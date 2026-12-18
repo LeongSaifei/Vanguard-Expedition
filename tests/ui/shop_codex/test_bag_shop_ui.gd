@@ -178,8 +178,8 @@ func run(tree: SceneTree, check: Callable) -> void:
 	closeup.select_staple("timber_bundle")
 	closeup.adjust_quantity(1)
 	await tree.process_frame
-	check.call(closeup.item_slot_rects().size() >= 14 and not closeup.has_scrollbar(),
-		"bag_shop ui: staples 3-tier cedar shelves display all 14 goods at once without scrollbar")
+	check.call(closeup.item_slot_rects().size() == 13 and not closeup.has_scrollbar(),
+		"bag_shop ui: staples 3-tier cedar shelves display all 13 goods at once without scrollbar")
 	var offer_description: RichTextLabel = closeup.offer_description_label()
 	check.call(offer_description != null
 		and str(offer_description.get("source_text")).contains("[[icon:wood]]")

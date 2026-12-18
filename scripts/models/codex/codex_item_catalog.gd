@@ -12,7 +12,7 @@ const Glossary = preload("res://scripts/contracts/glossary.gd")
 const CopyCatalog = preload("res://scripts/contracts/copy_catalog.gd")
 const CampNpcFestivals = preload("res://scripts/models/neighbors/camp_npc_festivals.gd")
 
-const CATEGORY_ORDER := ["all", "materials", "supplies", "gifts", "trinkets", "curios", "spoils", "gear"]
+const CATEGORY_ORDER := ["all", "materials", "supplies", "gifts", "trinkets", "curios", "spoils"]
 static var CATEGORY_LABELS: Dictionary = preload("res://scripts/contracts/glossary.gd").resolve_copy_data(preload("res://data/copy/labels/codex_ui.json").data["codex_item_catalog.category_labels"])
 static var SEASON_NAMES: Array = preload("res://scripts/contracts/glossary.gd").resolve_copy_data(preload("res://data/copy/labels/codex_ui.json").data["codex_item_catalog.season_names"])
 

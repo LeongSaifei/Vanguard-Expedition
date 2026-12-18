@@ -138,6 +138,24 @@
       "sha256": "f31e72a545845adacb437458cb7399f6ee70e16c54d0e72de5d83c553e22141b",
       "width": 96
     },
+    "camp_30": {
+      "content_rect": [
+        16,
+        8,
+        64,
+        80
+      ],
+      "file": "camp_30.png",
+      "generator": "Godot pixel grid",
+      "height": 96,
+      "name": "长明不熄",
+      "original": "camp_30.png",
+      "original_height": 96,
+      "original_sha256": "9e28ac3db6f3447281d440f5e650742c4620b6e854a78ba113c7e1f764ee8b8b",
+      "original_width": 96,
+      "sha256": "9e28ac3db6f3447281d440f5e650742c4620b6e854a78ba113c7e1f764ee8b8b",
+      "width": 96
+    },
     "camp_5": {
       "content_rect": [
         17,
@@ -425,40 +443,6 @@
       "original_sha256": "1f46d3ea380a8d31b1d737688548f08fe38b2498040769e3770ee327eab8a8bb",
       "original_width": 1024,
       "sha256": "3cb7de9c791c736b3ea2ababf05f16ebbcb7d10d4c6c8ccc6e8797889caf2e01",
-      "width": 96
-    },
-    "forge_inscription_first": {
-      "content_rect": [
-        8,
-        8,
-        80,
-        80
-      ],
-      "file": "forge_inscription_first.png",
-      "height": 96,
-      "name": "这把刀姓我的",
-      "original": "res://archive/sources/ui/icons/achievements/originals/forge_inscription_first.png",
-      "original_height": 512,
-      "original_sha256": "3991f0e0cf57704d6dcdb6793bc47d6ff27ec79c400a4eca8b1fbfef0d5a23b0",
-      "original_width": 512,
-      "sha256": "9e5f7857e18bd0d281c3662142342ec7cdc96724d8bdd4f21ab2f4e8fa619d96",
-      "width": 96
-    },
-    "forge_oil_win": {
-      "content_rect": [
-        20,
-        8,
-        56,
-        80
-      ],
-      "file": "forge_oil_win.png",
-      "height": 96,
-      "name": "全靠药油加持",
-      "original": "res://archive/sources/ui/icons/achievements/originals/forge_oil_win.png",
-      "original_height": 512,
-      "original_sha256": "8797a174c14e8911f4087c291234856ca244eb747b48579f78f76627be23709a",
-      "original_width": 512,
-      "sha256": "bb35e9bc3e40ccd7c6f67b39a4280b257409e5c79de31b25f6d52f9115bbba6a",
       "width": 96
     },
     "forge_smelt_first": {

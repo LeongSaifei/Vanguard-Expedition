@@ -105,6 +105,14 @@
       64
     ]
   },
+  "achievements/camp_30": {
+    "owner": "achievements/camp_30.png",
+    "image": "achievements/camp_30.png",
+    "sizes": [
+      50,
+      64
+    ]
+  },
   "achievements/camp_5": {
     "owner": "achievements/camp_5.png",
     "image": "achievements/camp_5.png",
@@ -243,19 +251,11 @@
   },
   "achievements/forge_inscription_first": {
     "owner": "achievements/forge_inscription_first.png",
-    "image": "achievements/forge_inscription_first.png",
-    "sizes": [
-      50,
-      64
-    ]
+    "image": "achievements/forge_inscription_first.png"
   },
   "achievements/forge_oil_win": {
     "owner": "achievements/forge_oil_win.png",
-    "image": "achievements/forge_oil_win.png",
-    "sizes": [
-      50,
-      64
-    ]
+    "image": "achievements/forge_oil_win.png"
   },
   "achievements/forge_smelt_first": {
     "owner": "achievements/forge_smelt_first.png",

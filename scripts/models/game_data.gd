@@ -712,7 +712,7 @@ static func starting_state(seed_value := 0) -> Dictionary:
 			"unseen": [],
 			"charms": {"fortune_wins": 0, "edict_wins": 0, "drum_wins": 0, "temper_ready": 0},
 			"stats": {"used_total": 0, "curios_found": 0},
-			"expedition_prep": [{"stage": "", "medkit": false, "bento": ""}, {"stage": "", "medkit": false, "bento": ""}],
+			"expedition_prep": [{"stage": "", "bento": ""}, {"stage": "", "bento": ""}],
 		},
 		"shop": {
 			"day": 0,

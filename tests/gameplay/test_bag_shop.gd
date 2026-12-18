@@ -321,12 +321,12 @@ func _test_use_feedback(check: Callable) -> void:
 	BagShop.add_item(model.state, "timber_bundle", 3)
 	var result := model.execute("bag_use", "timber_bundle@99")
 	check.call(result.ok and events == [result.note, 3], "bag_use emits one note then one completed batch count")
-	model.state.inventory.charms.drum_wins = BagShop.MAX_CHARM_WINS
-	BagShop.add_item(model.state, "war_drum_order", 1)
-	var blocked := model.availability("bag_use", "war_drum_order")
-	var refused := model.bag_use("war_drum_order")
+	model.state.inventory.charms.fortune_wins = BagShop.MAX_CHARM_WINS
+	BagShop.add_item(model.state, "fortune_omamori", 1)
+	var blocked := model.availability("bag_use", "fortune_omamori")
+	var refused := model.bag_use("fortune_omamori")
 	check.call(not blocked.ok and not refused.ok and refused.reason == blocked.reason
-		and events.size() == 2 and BagShop.item_qty(model.state, "war_drum_order") == 1
+		and events.size() == 2 and BagShop.item_qty(model.state, "fortune_omamori") == 1
 		and int(stats.used_total) == 3, "capped charge use preserves stock, counters and signals")
 
 func _test_sale_settlement(check: Callable) -> void:

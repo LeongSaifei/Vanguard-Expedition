@@ -2970,7 +2970,7 @@ func _test_class_camp_progression() -> void:
 	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
 	var model := ClassModel.new()
 	model.state.gold = 500000
-	model.state.wood = 481700
+	model.state.wood = 386000
 	for resource in ["iron","hide","dust"]: model.state.materials[resource] = 4000
 	var member := model.member_by_id("rogue")
 	var development: Dictionary = model.state.five_class.members.rogue
@@ -3056,7 +3056,7 @@ func _test_class_camp_progression() -> void:
 			var quote := model.class_snapshot()
 			check(quote.payments.weapon[0].qty == 8 and model.execute("five_style",weapon+"@"+item).ok, "regional style payment")
 			check(bag.item_qty(model.state,item) == 0 and development.enhance.weapon == 5 and member.five.weapon == 0, "only consume the selected payment")
-	check(model.state.wood == 0 and ClassModel.Rules.all_built(model.state.five_class), "30 fire levels and four level-10 workshops cost 481700 wood")
+	check(model.state.wood == 0 and ClassModel.Rules.all_built(model.state.five_class), "30 fire levels and three level-10 workshops cost 386000 wood")
 	check(ClassModel.Rules.forge_gold(model.state.five_class, 300) == 255, "forge X reduces enhancement gold by 15 percent")
 	check(model.execute("five_enhance","rogue@weapon").ok and model.camp_at_maximum() and not model.execute("five_build","fire").ok, "fire XXX and forge X")
 	var saved := SaveStore.validate(JSON.parse_string(JSON.stringify(model.export_state())))

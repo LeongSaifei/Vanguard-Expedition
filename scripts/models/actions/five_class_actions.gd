@@ -4,7 +4,7 @@ const Bag = preload("res://scripts/models/workshop/bag_shop.gd")
 const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
 const Stock = preload("res://scripts/models/camp/camp_resources.gd")
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
-const ACTIONS: Array[String] = ["five_gather","five_exchange","five_cancel_exchange","five_first","five_buy","five_direct","five_refresh","five_tech","five_ult","five_break","five_refund","five_path","five_guard","five_build","five_train","five_untrain","five_oil","five_apply","five_decor","five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
+const ACTIONS: Array[String] = ["five_gather","five_exchange","five_cancel_exchange","five_first","five_buy","five_direct","five_refresh","five_tech","five_ult","five_break","five_refund","five_path","five_guard","five_build","five_train","five_untrain","five_decor","five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
 const GEAR := ["five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
 
 static func offer(model: RefCounted,action: String,id: String) -> Dictionary:
@@ -105,7 +105,7 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 			var used := 0 if now >= int(f.refresh_at) else int(f.get("refresh_used", 1))
 			gold = 0 if used < int(Rules.book.camp_progression.free_refreshes[int(f.buildings.tavern)]) else int(Rules.book.market.refresh)
 		"five_build":
-			if not f.buildings.has(id): return fail(GameText.five_class("action.resolve.8"))
+			if not Rules.book.buildings.has(id) or not f.buildings.has(id): return fail(GameText.five_class("action.resolve.8"))
 			index=int(f.buildings[id])
 			if index >= Rules.building_max(id): return fail(GameText.five_class("action.resolve.9"), "max")
 			var progression: Dictionary = Rules.book.camp_progression
@@ -127,13 +127,6 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 			elif not f.get("decor",{}).has(id):
 				gold = int(Rules.book.market[id].get("gold", 0))
 				wood = int(Rules.book.market[id].get("wood", 0))
-		"five_oil":
-			if id not in ["gold","wood"]: return fail(GameText.five_class("action.resolve.11"))
-			gold = int(Rules.book.market.oil.gold) if id == "gold" else 0
-			wood = int(Rules.book.market.oil.wood) if id == "wood" else 0
-		"five_apply":
-			if id not in ["0","1"] or f.oil<1: return fail(GameText.five_class("action.resolve.12"))
-			if f.uses[int(id)]>0 or model.expedition_party_locked(int(id)): return fail(GameText.five_class("action.resolve.13"))
 		_:
 			if m.is_empty(): return fail(GameText.five_class("action.resolve.14"),"member")
 			if model.member_expedition_locked(id): return fail(GameText.five_class("action.resolve.3"),"busy")
@@ -210,10 +203,6 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 			else:
 				if not f.has("decor"): f.decor={}
 				f.decor[id]=not f.decor.get(id,false)
-		"five_oil": f.oil+=1
-		"five_apply":
-			f.oil-=1
-			f.uses[int(id)]=3
 		"five_break":
 			d.breaks+=1
 			Rules.add_xp(m, d, 0, int(s.camp))

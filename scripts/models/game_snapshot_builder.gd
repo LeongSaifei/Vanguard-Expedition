@@ -42,11 +42,8 @@ static func build(model: RefCounted, cache: Cache, domains: Array = DOMAINS, sin
 	var locks: Dictionary = model._expedition_party_locks
 	var forge := {}
 	if "forge" in domains or "bag" in domains or "shop" in domains:
-		var inventory: Variant = state.get("inventory")
-		var charms: Variant = inventory.get("charms") if inventory is Dictionary else null
-		var tempered := charms is Dictionary and int(charms.get("temper_ready", 0)) > 0
 		var quench_weather := bool(Data.Calendar.context_of(model).get("quench_weather", false))
-		forge = cache.read("forge", _inputs(state, FORGE, [actions, locks, tempered, quench_weather]),
+		forge = cache.read("forge", _inputs(state, FORGE, [actions, locks, quench_weather]),
 			func() -> Dictionary: return {"forge": ForgeWorkshop.snapshot(model)})
 	var snapshot := {}
 	if "common" in domains:
@@ -217,7 +214,6 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 		catalog.append(hero)
 		var combat_profile: Dictionary = equipment.get(id, {})
 		var member_mods: Dictionary = combat_profile.get("totals", {})
-		var inscription_snap: Dictionary = combat_profile.get("inscription", {})
 		var stats := cache.read("stats/" + id, [archetype, display, member_mods], _build_stats.bind(archetype, display, member_mods))
 		members[id] = {
 			"hero": hero, "slot": id, "archetype": archetype,
@@ -233,7 +229,6 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 			"talent_refresh": model.availability("talent", id),
 			"power": stats.power,
 			"forge_mods": member_mods, "modifier_entries": combat_profile.get("entries", []),
-			"inscription": inscription_snap,
 			"broken": bool(display.get("broken", false)),
 			"awakened": bool(display.get("awakened", false)),
 			"spec": spec_id,
@@ -277,7 +272,6 @@ static func _build_equipment(model: RefCounted, slots: Array) -> Dictionary:
 		var archetype := String(hero.archetype)
 		var visual_id := String(hero.get("visual_id", ""))
 		var profile := ForgeWorkshop.combat_profile(state, id, archetype, -1, visual_id)
-		profile.inscription = ForgeWorkshop.member_inscription_snapshot(state, id, archetype, visual_id)
 		result[id] = profile
 	return result
 

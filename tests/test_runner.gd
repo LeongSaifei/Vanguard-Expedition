@@ -1339,9 +1339,9 @@ func _test_achievements() -> void:
 	for mk in ["iron", "hide", "dust", "ash", "amber"]:
 		forge_model.state.materials[mk] = 200000
 	check(forge_model.forge_smelt("wood", "iron", 1) and forge_model.state.achievements.has("forge_smelt_first"), "achievement: direct forge_smelt immediately unlocks 回炉重造")
-	check(forge_model.forge_craft_inscription("ironwall") and forge_model.forge_equip_inscription(1, "knight") and forge_model.state.achievements.has("forge_inscription_first"), "achievement: direct forge_equip_inscription immediately unlocks 这把刀姓我的")
+	check(not forge_model.forge_craft_inscription("ironwall") and not forge_model.state.achievements.has("forge_inscription_first"), "achievement: retired inscription action grants no achievement")
 	for _i in range(5):
-		forge_model.forge_research("tempering")
+		forge_model.forge_research("smelting")
 	check(forge_model.state.achievements.has("forge_doctrine_5"), "achievement: direct forge_research immediately unlocks 工坊卷王")
 
 	# Legacy stage IDs ("r1_s5" etc.) must canonicalize consistently across duel & all_clear checks.
@@ -1741,7 +1741,6 @@ func _test_expedition_ladder() -> void:
 func _reference_roster(state: Dictionary, crew: Array, level: int, rows: Array, change_trinkets := false, change_armor := false) -> Array:
 	var f: Dictionary = state.five_class
 	f.buildings.fire = Five.fire_cap(state)
-	f.buildings.tent = 0
 	var roster := []
 	for id: String in crew:
 		var m := Five.member(id, level)
@@ -2981,7 +2980,7 @@ func _test_class_camp_progression() -> void:
 	for i in 26: seats.append(5)
 	check(prices.size() == 29 and seats.size() == 29, "camp curve covers 30 levels")
 	check(ClassModel.Rules.book.buildings.fire.size() == 31 and ClassModel.Rules.building_max("fire") == 30, "camp cap restored to 30")
-	for facility: String in ["tavern","forge","training","tent"]:
+	for facility: String in ["tavern","forge","training"]:
 		check(ClassModel.Rules.building_max(facility) == 10, "workshop cap is 10")
 		var row: Array = ClassModel.Rules.book.buildings[facility]
 		var previous_step := 0
@@ -3010,7 +3009,7 @@ func _test_class_camp_progression() -> void:
 			if stage_id not in model.state.cleared: model.state.cleared.append(stage_id)
 		check(model.availability("five_build","fire").wood == prices[i], "fire upgrade price")
 		check(model.execute("five_build","fire").ok and model.party_cap() == seats[i], "party capacity")
-		for facility: String in ["training","tavern","forge","tent"]:
+		for facility: String in ["training","tavern","forge"]:
 			while model.availability("five_build",facility).ok:
 				check(model.execute("five_build",facility).ok, "facility upgrade")
 		if i == 2:

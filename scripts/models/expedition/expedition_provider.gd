@@ -14,7 +14,6 @@ const Expedition = preload("res://scripts/models/expedition/expedition.gd")
 const Data = preload("res://scripts/models/game_data.gd")
 const StatMapper = preload("res://scripts/models/roster/stat_mapper.gd")
 const Names = preload("res://scripts/models/roster/character_names.gd")
-const ForgeWorkshop = preload("res://scripts/models/workshop/forge_workshop.gd")
 const Glossary = preload("res://scripts/contracts/glossary.gd")
 const Supplies = preload("res://scripts/models/expedition/expedition_supplies.gd")
 const Feast = preload("res://scripts/models/expedition/expedition_feast.gd")
@@ -738,7 +737,10 @@ func _team_combat_modifiers(party: Array) -> Dictionary:
 	var unit_mods := {}
 	if model.has_method("combat_mods_for"):
 		for hero_id in party:
-			unit_mods[String(hero_id)] = model.combat_mods_for(String(hero_id), team)
+			var raw: Variant = model.combat_mods_for(String(hero_id), team)
+			var clean: Dictionary = (raw as Dictionary).duplicate(true) if raw is Dictionary else {}
+			clean.erase("five_oil")
+			unit_mods[String(hero_id)] = clean
 	return unit_mods
 
 func _start_with_placements(placements: Dictionary) -> void:
@@ -748,10 +750,8 @@ func _start_with_placements(placements: Dictionary) -> void:
 	var party := _party_ids()
 	var unit_mods := _team_combat_modifiers(party)
 	var slots: Dictionary = model.state.get("slots", {})
-	var stage_id := Expedition.stage_id_at(stage_index)
-	var supply_options := Supplies.medkit_options(model.state, team, stage_id)
 	var startup := Time.get_ticks_usec()
-	var errors := run.begin(stage_index, party, model.state.roster, _seed, placements, slots, unit_mods, supply_options, _fixed_for_stage())
+	var errors := run.begin(stage_index, party, model.state.roster, _seed, placements, slots, unit_mods, {}, _fixed_for_stage())
 	startup_us = Time.get_ticks_usec() - startup
 	_seed += 1
 	if not errors.is_empty():
@@ -894,11 +894,7 @@ func tick(delta: float) -> void:
 		_emit_preparation()
 		model.notify_message(GameText.battle_ui("expedition.core_failed"))
 		return
-	var revives := run.drain_revives()
-	var rescue := Supplies.consume_medkit(model.state, team, Expedition.stage_id_at(stage_index), revives)
-	if not rescue.is_empty():
-		model.notify_message(GameText.battle_ui("expedition_provider.medkit_used"))
-		model.notify_changed()
+	run.drain_revives()
 	if run.finished():
 		_settle(_decorate_snapshot(run.snapshot()))
 		return
@@ -1085,7 +1081,6 @@ func _settle(snap: Dictionary) -> void:
 	var unlocked_before := int(model.state.unlocked)
 	var followers_before := int(model.followers())
 	var unlock_notice := ""
-	var oil_used := {}
 	var feast_used := {}
 	if won:
 		var credited: Dictionary
@@ -1094,8 +1089,7 @@ func _settle(snap: Dictionary) -> void:
 		else:
 			credited = model.grant_expedition_reward(int(payout.gold), int(payout.wood), int(payout.metals),region,stage,mutual)
 		payout.merge(credited, true)
-		if model.has_method("consume_team_oil"):
-			oil_used = model.consume_team_oil(team)
+		payout.erase("oil_drop")
 		feast_used = Feast.settle(model, team, stage_id)
 		if int(model.state.unlocked) > unlocked_before and int(model.state.unlocked) < Data.REGIONS.size():
 			unlock_notice = GameText.battle_ui("expedition_provider.settle.unlock_notice") % String(Data.REGIONS[int(model.state.unlocked)].name)
@@ -1110,7 +1104,6 @@ func _settle(snap: Dictionary) -> void:
 			loot += GameText.battle_ui("expedition_provider.settle_2")
 		if payout.has("xp"):
 			loot = model.five_reward_text(payout)
-			if payout.get("oil_drop",false): loot += GameText.five_class("battle.oil")
 		if mutual:
 			_result_text = GameText.battle_ui("expedition_provider.settle.result_text") % [
 				loot, int(round(seconds)),
@@ -1168,7 +1161,7 @@ func _settle(snap: Dictionary) -> void:
 		"waves": int(snap.get("waves", 0)), "wave": int(snap.get("wave", 0)) + 1,
 		"seconds": int(round(seconds)), "gold": int(payout.gold), "wood": int(payout.wood),
 		"metals": int(payout.metals), "metals_overflow": int(payout.get("metals_overflow", 0)),
-		"xp": int(payout.get("xp", 0)), "oil_drop": bool(payout.get("oil_drop", false)),
+		"xp": int(payout.get("xp", 0)),
 		"materials": payout.get("materials", {}), "items": payout.get("items", {}),
 		"first_clear": first, "auto": repeat_delay > 0.0,
 		"unlock_notice": unlock_notice, "unit_stats": unit_stats,
@@ -1181,7 +1174,6 @@ func _settle(snap: Dictionary) -> void:
 		"has_next": won and has_next,
 		"next_label": Expedition.stage_name_at(next_index) if has_next else "",
 		"codex_new": codex_updates,
-		"oil_used": oil_used,
 		"feast": feast_used,
 		"curio_id": String(payout.get("curio_id", "")),
 		"curio_name": String(payout.get("curio_name", "")),
@@ -1247,13 +1239,12 @@ func roster_line() -> Array:
 	return rows
 
 
-## 给战场快照盖上"这是哪一队、谁在打、生效油膏"。界面只读这些字段，不再自己查模型。
+## 给战场快照盖上"这是哪一队、谁在打"。界面只读这些字段，不再自己查模型。
 func _decorate(snap: Dictionary) -> void:
 	snap["team"] = team
 	snap["team_label"] = _team_label()
 	snap["dual_active"] = _dual_active()
 	snap["roster_line"] = _combat_roster.duplicate(true)
-	snap["active_oil"] = ForgeWorkshop.team_oil_state(model.state, team) if model != null else {}
 
 
 func _team_text() -> String:

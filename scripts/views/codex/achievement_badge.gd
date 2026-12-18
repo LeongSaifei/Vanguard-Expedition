@@ -35,8 +35,8 @@ const DESIGNS := {
 	"npc_trinket_collector": ["home", 2, "d4ad61"], "npc_festival_spirit": ["camp", 3, "d26947"],
 	"npc_stroll_buddy": ["home", 2, "799695"], "npc_story_keeper": ["book", 3, "c5aa76"],
 	"npc_peacemaker": ["party", 2, "91aaa5"], "npc_red_thread": ["camp", 3, "a94c3d"],
-	"forge_smelt_first": ["forge", 1, "d26947"], "forge_inscription_first": ["weapon", 2, "c5aa76"],
-	"forge_doctrine_5": ["book", 2, "91aaa5"], "forge_oil_win": ["forge", 3, "ab5748"],
+	"forge_smelt_first": ["forge", 1, "d26947"],
+	"forge_doctrine_5": ["book", 2, "91aaa5"],
 	"synoptic_spells_all": ["camp", 3, "799695"], "seasonal_items_4": ["home", 2, "d4ad61"],
 	"seasonal_items_all": ["book", 3, "a94c3d"], "spell_battle": ["weapon", 3, "d26947"],
 }

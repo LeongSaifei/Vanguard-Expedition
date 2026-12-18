@@ -25,9 +25,6 @@ var weapon_forge: Control
 var equip_tile_rows := {}
 var training_cost: ResourceText
 var equipment_cost: ResourceText
-var inscription_bar: Button
-var inscription_label: Label
-var inscription_bonus: Label
 var camp_expand_link: Button
 var camp_cap_bar: HBoxContainer
 var camp_cap_note: Label
@@ -668,35 +665,6 @@ func _build_growth_tabs() -> void:
 	weapon_forge.name = "WeaponForgeShowcase"
 	e_col.add_child(weapon_forge)
 
-	inscription_bar = Button.new()
-	inscription_bar.name = "InscriptionStrip"
-	inscription_bar.theme_type_variation = "QuietButton"
-	inscription_bar.custom_minimum_size.y = 32
-	inscription_bar.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var slot_style := _bamboo_slot_style()
-	inscription_bar.add_theme_stylebox_override("normal", slot_style)
-	inscription_bar.pressed.connect(func():
-		forge_workshop_requested.emit(String(growth_data.get("slot", ""))))
-	var ins_row := HBoxContainer.new()
-	ins_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ins_row.add_theme_constant_override("separation", 6)
-	inscription_bar.add_child(ins_row)
-	ins_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	ins_row.offset_left = slot_style.get_margin(SIDE_LEFT)
-	ins_row.offset_right = -slot_style.get_margin(SIDE_RIGHT)
-	inscription_label = Label.new()
-	inscription_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	inscription_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	inscription_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	inscription_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	inscription_label.theme_type_variation = "CaptionLabel"
-	inscription_label.add_theme_color_override("font_color", Color("4a3726"))
-	inscription_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	ins_row.add_child(inscription_label)
-	inscription_bonus = _equipment_gain_label()
-	inscription_bonus.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	ins_row.add_child(inscription_bonus)
-	e_col.add_child(inscription_bar)
 
 	var eq_grid := GridContainer.new()
 	eq_grid.name = "EquipmentGrid"
@@ -1109,15 +1077,6 @@ func present_growth(data: Dictionary, gold: int, camp_at_max := false) -> void:
 		var m_gear := int(data.get("member", {}).get("gear", 0))
 		var m_cap := int(data.get("gear_cap", GameCatalogView.MAX_GEAR))
 		weapon_forge.present(current_selection, str(data.get("hero", {}).get("job", "")), m_gear, m_cap, mat_name)
-	if is_instance_valid(inscription_bar):
-		inscription_bar.visible = owned
-		if owned:
-			var ins: Dictionary = data.get("inscription", {})
-			var inscription_name := String(ins.get("label", GameText.residence_ui("roster_page.present_growth.inscription_name")))
-			UI.set_copy(inscription_label, GameText.residence_ui("roster_page.present_growth.inscription_label_text") % inscription_name)
-			UI.set_copy(inscription_bonus, String(ins.get("effect_text", "")))
-			inscription_bonus.visible = not inscription_bonus.text.is_empty()
-			inscription_bar.accessibility_name = inscription_label.text
 	_present_inline_stat_deltas(data)
 	_present_stat_grid(growth_stats,data,"level_growth");_present_stat_grid(equipment_stats,data,"gear_growth")
 	_present_equip_tiles(data)

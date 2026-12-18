@@ -7,6 +7,9 @@ const Supplies = preload("res://scripts/models/expedition/expedition_supplies.gd
 const Expedition = preload("res://scripts/models/expedition/expedition.gd")
 
 
+const RETIRED_ITEMS := [Supplies.MEDKIT, "temper_sand", "war_drum_order"]
+
+
 static func register(registry: Dictionary) -> void:
 	registry[&"bag_shop"] = {"validate": validate_slice, "after": []}
 
@@ -38,7 +41,11 @@ static func _inventory_block(source: Variant) -> Dictionary:
 		return {}
 	var items := {}
 	for k in raw_items:
-		if not k is String or not BagShop.is_known_item(String(k)):
+		if not k is String:
+			return {}
+		if String(k) in RETIRED_ITEMS:
+			continue
+		if not BagShop.is_known_item(String(k)):
 			return {}
 		if not Format.whole(raw_items[k], 0, BagShop.MAX_STACK):
 			return {}
@@ -50,7 +57,11 @@ static func _inventory_block(source: Variant) -> Dictionary:
 		return {}
 	var discovered: Array = []
 	for d in raw_disc:
-		if not d is String or not BagShop.is_known_item(String(d)):
+		if not d is String:
+			return {}
+		if String(d) in RETIRED_ITEMS:
+			continue
+		if not BagShop.is_known_item(String(d)):
 			return {}
 		if not discovered.has(String(d)):
 			discovered.append(String(d))
@@ -69,7 +80,11 @@ static func _inventory_block(source: Variant) -> Dictionary:
 		return {}
 	var locked_items: Array = []
 	for li in raw_locked:
-		if not li is String or not BagShop.is_known_item(String(li)):
+		if not li is String:
+			return {}
+		if String(li) in RETIRED_ITEMS:
+			continue
+		if not BagShop.is_known_item(String(li)):
 			return {}
 		var sli := String(li)
 		if not locked_items.has(sli):
@@ -79,7 +94,11 @@ static func _inventory_block(source: Variant) -> Dictionary:
 		return {}
 	var unseen: Array = []
 	for ui_id in raw_unseen:
-		if not ui_id is String or not BagShop.is_known_item(String(ui_id)):
+		if not ui_id is String:
+			return {}
+		if String(ui_id) in RETIRED_ITEMS:
+			continue
+		if not BagShop.is_known_item(String(ui_id)):
 			return {}
 		var sui := String(ui_id)
 		if int(items.get(sui, 0)) > 0 and not unseen.has(sui):
@@ -111,17 +130,18 @@ static func _inventory_block(source: Variant) -> Dictionary:
 		if not row is Dictionary:
 			return {}
 		var stage: Variant = row.get("stage", "")
-		var medkit: Variant = row.get("medkit", false)
 		var bento: Variant = row.get("bento", "")
+		if row.has("medkit") and not row.get("medkit") is bool:
+			return {}
 		if row.has("scout") and not row.get("scout") is bool:
 			return {}
-		if not stage is String or not medkit is bool or not bento is String:
+		if not stage is String or not bento is String:
 			return {}
 		if not String(stage).is_empty() and Expedition.index_of_id(String(stage)) < 0:
 			return {}
-		if String(stage).is_empty() and (bool(medkit) or not String(bento).is_empty()):
+		if String(stage).is_empty() and not String(bento).is_empty():
 			return {}
-		expedition_prep[i] = {"stage": stage, "medkit": medkit, "bento": bento}
+		expedition_prep[i] = {"stage": stage, "bento": bento}
 	return {
 		"items": items,
 		"discovered": discovered,
@@ -162,6 +182,7 @@ static func _shop_block(source: Variant) -> Dictionary:
 	if not raw_offers is Array or (raw_offers as Array).size() > BagShop.DAILY_OFFER_COUNT:
 		return {}
 	var offers: Array = []
+	var retired_offer := false
 	for row in raw_offers:
 		if not row is Dictionary:
 			return {}
@@ -171,11 +192,11 @@ static func _shop_block(source: Variant) -> Dictionary:
 			return {}
 		var kind := String(kind_raw)
 		var tid := String(tid_raw)
+		if (kind == "oil" and not ForgeWorkshop.oil_def(tid).is_empty()) or (kind == "item" and tid in RETIRED_ITEMS):
+			retired_offer = true
+			continue
 		if kind == "material":
 			if not BagShop.MATERIAL_SELL_BASE.has(tid):
-				return {}
-		elif kind == "oil":
-			if ForgeWorkshop.oil_def(tid).is_empty():
 				return {}
 		elif kind == "item":
 			if not BagShop.is_known_item(tid):
@@ -204,6 +225,8 @@ static func _shop_block(source: Variant) -> Dictionary:
 			"stock": int(row.get("stock", 1)),
 			"bought": mini(int(row.get("bought", 0)), int(row.get("stock", 1))),
 		})
+	if retired_offer:
+		offers.clear()
 	var raw_stats: Variant = source.get("stats", {})
 	if not raw_stats is Dictionary:
 		return {}

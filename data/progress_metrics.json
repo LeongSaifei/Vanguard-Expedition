@@ -84,19 +84,9 @@
     "label": "转化材料次数",
     "authorable": true
   },
-  "forge_inscriptions_equipped": {
-    "mode": "count",
-    "label": "装备刀铭数量",
-    "authorable": true
-  },
   "forge_doctrine_total": {
     "mode": "count",
     "label": "工坊技艺总等级",
-    "authorable": true
-  },
-  "forge_oil_wins": {
-    "mode": "count",
-    "label": "涂油后远征获胜次数",
     "authorable": true
   },
   "npc_tea_parties": {

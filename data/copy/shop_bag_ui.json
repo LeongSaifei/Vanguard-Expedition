@@ -127,7 +127,6 @@
   "bag_page.append_provenance_rows_17": "[[term:ITEMS/swift_edict]] 生效中（余 %d 胜）",
   "bag_page.append_provenance_rows_18": "未生效，可在此[[term:VERBS/use]]",
   "bag_page.append_provenance_rows_19": "护油剩余",
-  "bag_page.append_provenance_rows_20": "[[term:ITEMS/war_drum_order]]生效 余 %d 个胜场免扣[[term:FORGE_STATIONS/oils]]次数",
   "bag_page.append_provenance_rows_21": "省料剩余",
   "bag_page.append_provenance_rows_22": "专属资材消耗减半 余 %d 次",
   "bag_page.append_provenance_rows_23": "未生效，最多累积 3 次",

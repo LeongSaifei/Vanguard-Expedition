@@ -351,7 +351,7 @@ func _test_gates_and_invalid_stages(check: Callable) -> void:
 	var state: Dictionary = model.state
 	state.seed = 991
 	state.camp = 1
-	var gated_ids := ["artisan_crate", "temper_sand", "war_drum_order", "swift_edict"]
+	var gated_ids := ["artisan_crate", "swift_edict"]
 	var leaked := false
 	for win in range(128):
 		state.wins = win
@@ -364,7 +364,7 @@ func _test_gates_and_invalid_stages(check: Callable) -> void:
 	for win in range(128):
 		state.wins = win
 		var result: Dictionary = Drops.roll(state, 9, false)
-		if result.items.has("artisan_crate") or result.items.has("temper_sand") or result.items.has("war_drum_order"):
+		if result.items.has("artisan_crate"):
 			unlocked = true
 	check.call(not leaked and unlocked,
 		"expedition drops: region and camp gates filter pools before weighted selection")

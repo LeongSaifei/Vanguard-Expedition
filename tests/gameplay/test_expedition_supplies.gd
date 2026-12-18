@@ -27,7 +27,7 @@ func run(check: Callable) -> void:
 
 
 func _test_registration(check: Callable) -> void:
-	var valid := Supplies.SUPPLY_IDS.size() == 3
+	var valid := Supplies.SUPPLY_IDS.size() == 2
 	for item_id: String in Supplies.SUPPLY_IDS:
 		var item := BagShop.item_def(item_id)
 		var spec := ItemEffects.spec(String(item.get("use_kind", "")))
@@ -36,65 +36,34 @@ func _test_registration(check: Callable) -> void:
 		valid = valid and int(item.get("buy_base", 0)) > 0 and int(item.get("sell_base", 0)) > 0
 		valid = valid and String(spec.get("handler", "")) == "supply"
 		valid = valid and ItemIcons.has_icon("items/expedition_supplies/" + item_id)
-	check.call(valid, "expedition supplies: three items share registered supply handlers, prices and pixel icon slices")
+	check.call(valid and BagShop.item_def(Supplies.MEDKIT).is_empty(),
+		"expedition supplies: order tag and bento remain registered while field_medkit is removed")
 
 
 func _test_medkit(check: Callable) -> void:
 	var model := Model.new()
 	var stage_id := Expedition.stage_id_at(0)
-	BagShop.add_item(model.state, Supplies.MEDKIT, 1)
-	model.execute("bag_use", Supplies.MEDKIT + "@0:" + stage_id)
-	var team1_blocked: Dictionary = model.execute("bag_use", Supplies.MEDKIT + "@1:" + stage_id)
-	check.call(not bool(team1_blocked.get("ok", true)),
-		"expedition supplies: single owned medkit cannot be reserved by two teams simultaneously")
-	var blocked := BagShop.can_sell_item_qty(model.state, Supplies.MEDKIT, 1)
-	check.call(not bool(blocked.get("ok", true)) and int(blocked.get("max_qty", -1)) == 0,
-		"expedition supplies: prepared medkit cannot be consigned")
+	check.call(BagShop.add_item(model.state, Supplies.MEDKIT, 1) == 0,
+		"expedition supplies: field_medkit can no longer be acquired into inventory")
+	model.state.inventory.items[Supplies.MEDKIT] = 1
+	var prep_res: Dictionary = model.execute("bag_use", Supplies.MEDKIT + "@0:" + stage_id)
+	check.call(not bool(prep_res.get("ok", true))
+		and int(model.state.inventory.items.get(Supplies.MEDKIT, 0)) == 1
+		and Supplies.medkit_options(model.state, 0, stage_id).is_empty()
+		and Supplies.consume_medkit(model.state, 0, stage_id, [{"unit_id": "p0", "wave": 0}]).is_empty(),
+		"expedition supplies: legacy field_medkit entry is rejected without consuming or reviving")
+	var cancel_res: Dictionary = model.execute("bag_use", Supplies.MEDKIT + "@0:" + stage_id + ":cancel")
+	check.call(not bool(cancel_res.get("ok", true))
+		and Supplies.reserved_qty(model.state, Supplies.MEDKIT) == 0,
+		"expedition supplies: legacy field_medkit cancel is rejected and never reserves slots")
+	model.state.inventory.items.erase(Supplies.MEDKIT)
+	# Generic sim rescue_red capability remains intact for historical simulation callers.
 	var provider := Provider.new(model)
 	provider.request_stage(stage_id)
 	provider.request_start()
-	var mid_cancel: Dictionary = model.execute("bag_use", Supplies.MEDKIT + "@0:" + stage_id + ":cancel")
-	check.call(not bool(mid_cancel.get("ok", true))
-		and bool(Supplies.preparation_snapshot(model, 0, stage_id).medkit),
-		"expedition supplies #40: cannot cancel prepared medkit while team is locked in battle")
-	var sim: RefCounted = provider.run._sim
-	var first := _first_red(sim)
-	var max_hp := float(first.max_hp)
-	sim._apply_damage([_lethal(String(first.id), max_hp)], 0)
-	provider.run._drain()
-	var revived := provider.run.drain_revives()
-	var rescue := Supplies.consume_medkit(model.state, 0, stage_id, revived)
-	check.call(revived.size() == 1 and String(revived[0].get("unit_id", "")) == String(first.id)
-		and is_equal_approx(float(first.hp), max_hp * 0.30) and not bool(first.dead)
-		and String(rescue.get("unit_id", "")) == String(first.id)
-		and BagShop.item_qty(model.state, Supplies.MEDKIT) == 0,
-		"expedition supplies: first red fatal hit revives at 30 percent and consumes one medkit")
-	provider.run._start_wave(1, 818)
-	var second_sim: RefCounted = provider.run._sim
-	var second := _first_red(second_sim)
-	second_sim._apply_damage([_lethal(String(second.id), float(second.max_hp))], 0)
-	provider.run._drain()
-	check.call(provider.run.drain_revives().is_empty() and bool(second.dead),
-		"expedition supplies: rescue stays used across waves and never resets")
-	provider._settle({"result": "defeat", "defeat_reason": "wipe", "elapsed": 12.0, "wave": 1, "waves": 2})
-	check.call(BagShop.item_qty(model.state, Supplies.MEDKIT) == 0
-		and not bool(Supplies.preparation_snapshot(model, 0, stage_id).medkit),
-		"expedition supplies: a triggered rescue is not refunded on defeat")
-
-	var retreat_model := Model.new()
-	BagShop.add_item(retreat_model.state, Supplies.MEDKIT, 1)
-	retreat_model.execute("bag_use", Supplies.MEDKIT + "@0:" + stage_id)
-	var retreat_provider := Provider.new(retreat_model)
-	retreat_provider.request_stage(stage_id)
-	retreat_provider.request_start()
-	retreat_provider.abort_run()
-	check.call(BagShop.item_qty(retreat_model.state, Supplies.MEDKIT) == 1
-		and bool(Supplies.preparation_snapshot(retreat_model, 0, stage_id).medkit),
-		"expedition supplies: retreat without a revive keeps the prepared medkit")
-	var cancel: Dictionary = retreat_model.execute("bag_use", Supplies.MEDKIT + "@0:" + stage_id + ":cancel")
-	check.call(bool(cancel.get("ok", false))
-		and bool(BagShop.can_sell_item_qty(retreat_model.state, Supplies.MEDKIT, 1).ok),
-		"expedition supplies: cancelling preparation releases the consignment reservation")
+	check.call(provider.run._supply_options.is_empty(),
+		"expedition supplies: expedition provider never passes medkit rescue options into battle")
+	provider.abort_run()
 
 
 func _test_order(check: Callable) -> void:
@@ -198,9 +167,10 @@ func _test_feast(check: Callable) -> void:
 func _test_saves(check: Callable) -> void:
 	var model := Model.new()
 	var stage_id := Expedition.stage_id_at(0)
-	BagShop.add_item(model.state, Supplies.MEDKIT, 1)
+	model.state.game_seconds = 14.0 * 1200.0 + 400.0
+	BagShop.add_item(model.state, Supplies.BENTO, 1)
 	BagShop.add_item(model.state, Supplies.ORDER, 1)
-	model.execute("bag_use", Supplies.MEDKIT + "@0:" + stage_id)
+	model.execute("bag_use", Supplies.BENTO + "@0:" + stage_id)
 	model.execute("bag_use", Supplies.ORDER + "@gifts")
 	var exported := model.export_state()
 	var validated := SaveStore.validate(exported)
@@ -208,6 +178,20 @@ func _test_saves(check: Callable) -> void:
 		and validated.inventory.expedition_prep == exported.inventory.expedition_prep
 		and validated.shop.order == exported.shop.order,
 		"expedition supplies: preparation and shop order survive save validation round-trip")
+	var legacy_medkit := exported.duplicate(true)
+	legacy_medkit.inventory.items[Supplies.MEDKIT] = 2
+	legacy_medkit.inventory.discovered.append(Supplies.MEDKIT)
+	legacy_medkit.inventory.locked_items.append(Supplies.MEDKIT)
+	legacy_medkit.inventory.unseen.append(Supplies.MEDKIT)
+	legacy_medkit.inventory.expedition_prep[0]["medkit"] = true
+	var cleaned := SaveStore.validate(legacy_medkit)
+	check.call(not cleaned.is_empty()
+		and not cleaned.inventory.items.has(Supplies.MEDKIT)
+		and not cleaned.inventory.discovered.has(Supplies.MEDKIT)
+		and not cleaned.inventory.locked_items.has(Supplies.MEDKIT)
+		and not cleaned.inventory.unseen.has(Supplies.MEDKIT)
+		and not cleaned.inventory.expedition_prep[0].has("medkit"),
+		"expedition supplies: legacy saves with field_medkit validate and strip medkit state")
 	var legacy := Data.starting_state(17)
 	legacy.version = 12
 	legacy.erase("inventory")

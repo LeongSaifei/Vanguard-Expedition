@@ -184,7 +184,6 @@
   "battle_sim.parse_options_8": "retarget_interval 必须是正有限数",
   "battle_sim.parse_options_9": "rescue_red 必须是布尔值",
   "battle_sim.parse_options_10": "rescue_fraction 必须在 0 与 1 之间",
-  "expedition_provider.medkit_used": "救伤药包已启用，首位倒下成员以 30% 生命复起。",
   "battle_sim.validate_placements": "%s 的职业 %s 不存在",
   "battle_sim.validate_placements_2": "%s 的身体超出地图范围",
   "expedition_module.preparation.stage": "尚未选择关卡",

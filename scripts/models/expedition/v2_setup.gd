@@ -26,13 +26,12 @@ static func _stats(member: Dictionary, arch: String, mods: Dictionary) -> Dictio
 	if member.has("five"):
 		var p: Dictionary = member.five
 		var stats := {"hp": float(p.hp), "damage": float(p.atk), "armor": float(p.def),
-			"range": float(p.range), "attack_interval": float(p.interval), "oil": bool(mods.get("five_oil", false))}
+			"range": float(p.range), "attack_interval": float(p.interval)}
 		var energy: Array = Five.book.roles[arch].energy
 		var bonus := float(p.ti) if p.get("trinket", -1) == 0 else 0.0
 		stats["initial_energy"] = int(energy[0]) + bonus
 		stats["release_energy"] = int(energy[1])
 		stats["energy_rate"] = int(energy[2])
-		stats["tent_level"] = int(p.get("tent", 0))
 		match int(p.get("armor", -1)):
 			0: stats["first_hit_guard"] = true
 			1: stats["low_hp_regen"] = true

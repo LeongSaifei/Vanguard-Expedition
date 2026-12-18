@@ -6,7 +6,7 @@
 本页由 `tools/api_doc_extractor.py` 从 `scripts/models/actions/*_actions.gd` 自动抽取生成，汇总 6 大业务域注册到 `ActionRegistry` 的全部动作 ID 与处理入口，严禁手工编辑生成区块。运行 `python3 tools/sync_docs_generated.py` 同步最新列表。
 
 <!-- GENERATED:BEGIN:api_actions -->
-> 以下动作清单由 `python3 tools/sync_docs_generated.py` 直接扫描 `scripts/models/actions/*_actions.gd` 生成（共 **7** 个业务域、**83** 个已注册动作）；严禁手工修改生成区。
+> 以下动作清单由 `python3 tools/sync_docs_generated.py` 直接扫描 `scripts/models/actions/*_actions.gd` 生成（共 **7** 个业务域、**81** 个已注册动作）；严禁手工修改生成区。
 
 所有玩家管理操作统一经控制器调用 `GameModel.availability(action, id)`（预检报价）与 `GameModel.execute(action, id)`（执行并向 `AppEventBus.action_executed` 发事件）。
 
@@ -15,7 +15,7 @@
 | `archive` | `ArchiveActions` | `scripts/models/actions/archive_actions.gd` | 2 | Domain ActionRegistry handlers for achievements & codex archive actions. |
 | `bag_shop` | `BagShopActions` | `scripts/models/actions/bag_shop_actions.gd` | 14 | Domain ActionRegistry handlers for Bag inventory, Yorozuya Shop, and Caravan trading actions. |
 | `camp` | `CampActions` | `scripts/models/actions/camp_actions.gd` | 14 | Domain ActionRegistry handlers for camp headquarters expansion and visitor lobby refresh. |
-| `five_class` | `five_class_actions` | `scripts/models/actions/five_class_actions.gd` | 28 | 复核报价，执行职业养成、招募、装备与营地操作。 |
+| `five_class` | `five_class_actions` | `scripts/models/actions/five_class_actions.gd` | 26 | 复核报价，执行职业养成、招募、装备与营地操作。 |
 | `forge` | `ForgeActions` | `scripts/models/actions/forge_actions.gd` | 11 | Domain ActionRegistry handlers for Forge Workshop actions (smelting, inscriptions, doctrines, oils). |
 | `npc` | `NpcActions` | `scripts/models/actions/npc_actions.gd` | 3 | Domain ActionRegistry handlers for camp neighbors & seasonal courtyard ritual actions. |
 | `roster` | `RosterActions` | `scripts/models/actions/roster_actions.gd` | 11 | Domain ActionRegistry handlers for roster growth, recruitment, specialization, and party formation. |
@@ -38,7 +38,7 @@
 ### 域 `five_class` · `five_class_actions`
 
 - **源码**: `scripts/models/actions/five_class_actions.gd` · **说明**: 复核报价，执行职业养成、招募、装备与营地操作。
-- **注册动作（28）**: `five_gather`, `five_exchange`, `five_cancel_exchange`, `five_first`, `five_buy`, `five_direct`, `five_refresh`, `five_tech`, `five_ult`, `five_break`, `five_refund`, `five_path`, `five_guard`, `five_build`, `five_train`, `five_untrain`, `five_oil`, `five_apply`, `five_decor`, `five_craft`, `five_gift`, `five_upgrade`, `five_enhance`, `five_wear`, `five_remove`, `five_salvage`, `five_lock`, `five_style`
+- **注册动作（26）**: `five_gather`, `five_exchange`, `five_cancel_exchange`, `five_first`, `five_buy`, `five_direct`, `five_refresh`, `five_tech`, `five_ult`, `five_break`, `five_refund`, `five_path`, `five_guard`, `five_build`, `five_train`, `five_untrain`, `five_decor`, `five_craft`, `five_gift`, `five_upgrade`, `five_enhance`, `five_wear`, `five_remove`, `five_salvage`, `five_lock`, `five_style`
 
 ### 域 `forge` · `ForgeActions`
 

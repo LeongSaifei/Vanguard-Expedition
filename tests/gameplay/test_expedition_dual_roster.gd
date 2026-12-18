@@ -241,28 +241,16 @@ func _run() -> void:
 	# Esc 收起点将卷
 	check(page.handle_back() and not page.dual_roster.visible, "ui: Esc / handle_back cleanly closes dual roster scroll")
 
-	# 极简竖排和纸药油浮笺校验
+	# 极简竖排和纸药油浮笺已在 9.1 切断远征侧入口：钮隐藏禁用、点击不弹浮层
+	check(not page.oil_button.visible and page.oil_button.disabled, "ui: 9.1 hides and disables expedition oil button")
 	page.oil_button.pressed.emit()
-	await _frames(3)
-	check(page.oil_slip != null and page.oil_slip.visible, "ui: clicking oil button opens frameless vertical washi oil slip")
-	check(page.oil_slip.rows_box.get_child_count() == 4, "ui: oil slip displays all 4 vertical oil flask rows")
-	var whet_row: Button = page.oil_slip.rows_box.get_node("OilRow_whetstone")
-	check(whet_row != null and not whet_row.disabled, "ui: stocked oil row is clickable")
-	var stocked: Label = whet_row.find_child("OilStock", true, false)
-	check(stocked.text == "持 1" and whet_row.find_child("OilStatus", true, false) == null,
-		"ui: inventory is labeled when there is no active oil")
-	whet_row.pressed.emit()
-	await _frames(3)
-	check(not page.oil_slip.visible, "ui: applying oil closes slip smoothly")
-	check(page._oil_pill_label.text.contains("余") and page._oil_pill_icon.texture == UIIcons.item_at("oil_whetstone", 24) and page._oil_active_dot.visible, "ui: active oil swaps top icon to colored pixel flask and shows remaining charges below")
+	await _frames(2)
+	check(page.oil_slip != null and not page.oil_slip.visible, "ui: 9.1 oil button press never opens oil slip on expedition")
 
 	page._apply_region_ui_theme(2, true)
 	var dark_ink: Color = page._active_ui_theme().ink
 	check(page._active_ui_theme().dark and page._team_captions[0].get_theme_color("font_color") == dark_ink and page._team_captions[1].get_theme_color("font_color") == dark_ink,
 		"ui: idle team captions follow the map palette even without a new battle snapshot")
-	check(page._oil_pill_icon.texture == UIIcons.item_at("oil_whetstone", 24, &"dark") and page._oil_pill_icon.texture.get_meta("icon_surface", &"") == &"dark_color",
-		"ui: active oil uses the shared colored dark-surface item icon")
-	check(String(page.oil_button.get("artifact_variant")) == "whetstone" and int(page.oil_button.get("pip_count")) > 0 and pill_buttons.all(func(button: Button): return is_equal_approx(button.size.y, 62.0)), "ui: oil activation tints ceramic flask glaze with charge pips and preserves tabletop alignment")
 	page._apply_region_ui_theme(0, true)
 
 	# 点击地图空白折收右上素笺密函，重选地标再次展开
@@ -272,54 +260,6 @@ func _run() -> void:
 	page.map_view.location_requested.emit(Expedition.stage_id_at(0))
 	await _frames(2)
 	check(page.war_letter.visible, "ui: selecting a landmark smoothly unfolds WarLetter again")
-
-	# 再次打开药油浮笺后 Esc 收起
-	page.oil_button.pressed.emit()
-	await _frames(2)
-	whet_row = page.oil_slip.rows_box.get_node("OilRow_whetstone")
-	var remaining: Label = whet_row.find_child("OilStatus", true, false)
-	var empty_stock: Label = whet_row.find_child("OilStock", true, false)
-	var wax_row: Button = page.oil_slip.rows_box.get_node("OilRow_ironwax")
-	var replace: Label = wax_row.find_child("OilStatus", true, false)
-	var wax_stock: Label = wax_row.find_child("OilStock", true, false)
-	var empty_row: Button = page.oil_slip.rows_box.get_node("OilRow_windbalm")
-	var inactive_stock: Label = empty_row.find_child("OilStock", true, false)
-	var forge_link: Button = page.oil_slip.forge_link_button
-	check(remaining.text == "余 %d 场" % model.snapshot().forge.team_oils[0].charges
-		and UI.copy_ink(remaining) == UI.GREEN and empty_stock.text == "持 0",
-		"ui: the active row shows remaining wins in green")
-	check(replace.text == "替换" and replace.get_theme_color("font_color") == UI.SEAL
-		and wax_stock.text == "持 2"
-		and empty_row.find_child("OilStatus", true, false) == null,
-		"ui: available alternatives show the red replacement status")
-	for oil_status: Label in [remaining, replace]:
-		var oil_name: Label = oil_status.get_parent().get_node("OilName")
-		var name_bounds := oil_name.get_global_rect()
-		var status_bounds := oil_status.get_global_rect()
-		check(absf(status_bounds.get_center().y - name_bounds.get_center().y) <= 1.0
-			and oil_status.get_theme_font_size("font_size") == oil_name.get_theme_font_size("font_size")
-			and oil_status.get_theme_font("font") != oil_name.get_theme_font("font"),
-			"ui: oil status shares the name line and font size with distinct typography")
-	for stock: Label in [empty_stock, wax_stock, inactive_stock]:
-		var stock_bounds: Rect2 = stock.get_global_rect()
-		var detail_line := stock.get_parent()
-		var effect: Label = detail_line.get_node("OilEffect")
-		var upper_status := detail_line.get_parent().find_child("OilStatus", true, false) as Label
-		check(is_equal_approx(stock_bounds.end.x, empty_stock.get_global_rect().end.x)
-			and absf(stock_bounds.get_center().y - effect.get_global_rect().get_center().y) <= 1.0
-			and (upper_status == null or is_equal_approx(upper_status.get_global_rect().end.x, stock_bounds.end.x))
-			and stock.get_theme_font_size("font_size") == effect.get_theme_font_size("font_size")
-			and UI.copy_ink(stock) == UI.copy_ink(empty_stock),
-			"ui: gray inventory aligns with effect text and shares the status right edge")
-	check(forge_link.text == "锻造坊"
-		and forge_link.global_position.x > page.oil_slip.title_label.global_position.x
-		and forge_link.global_position.y < whet_row.global_position.y, "ui: the forge link sits in the top right")
-	check(page.handle_back() and not page.oil_slip.visible, "ui: Esc cleanly dismisses oil slip")
-	var forge_requests: Array[String] = []
-	page.forge_workshop_requested.connect(func(station: String): forge_requests.append(station))
-	page.oil_button.pressed.emit()
-	forge_link.pressed.emit()
-	check(forge_requests == ["oils"] and not page.oil_slip.visible, "ui: the relocated forge button still opens the oil station")
 
 	# 选中空乙队点出征自动打开点将卷
 	model.state.party_b = []
@@ -712,10 +652,10 @@ func _check_batch_b_regressions(model: Model, page: Control, prov_a: Provider, p
 	shell.expedition_providers = [prov_a, prov_b]
 	prov_a.request_stage(Expedition.stage_id_at(0))
 	await _frames(2)
-	BagShop.add_item(model.state, Supplies.MEDKIT, 1)
+	BagShop.add_item(model.state, Supplies.BENTO, 1)
 	shell._on_gameplay_action("shop_buy_daily", "0", &"bag_shop", {"ok": true})
 	await _frames(2)
-	var sup_owned: int = int(page.team_prep.get(0, {}).get("supplies", {}).get("owned", {}).get(Supplies.MEDKIT, 0))
+	var sup_owned: int = int(page.team_prep.get(0, {}).get("supplies", {}).get("owned", {}).get(Supplies.BENTO, 0))
 	check(sup_owned >= 1 and page.supply_prep_button.visible,
 		"#85: Main._on_gameplay_action refreshes expedition supplies after shop_buy_daily")
 
@@ -730,16 +670,11 @@ func _check_batch_b_regressions(model: Model, page: Control, prov_a: Provider, p
 		"#58: ExpeditionDualRoster hides feedback when reduced-motion timer fires")
 	dual.set_motion_enabled(true)
 
-	# #91: ExpeditionOilPopover disables full-charge active oil row even with stock > 0
-	model.state.forge.oils["whetstone"] = 2
-	model.state.forge.oils["ironwax"] = 2
-	model.execute("forge_apply_oil", "whetstone@0")
+	# #91: 9.1 远征侧已切断药油浮层，present 不再生成药油行且保持隐藏
 	var oil_snap: Dictionary = model.snapshot().forge
 	page.oil_slip.present(oil_snap, 0)
-	var row_whet := page.oil_slip.rows_box.get_node_or_null("OilRow_whetstone") as Button
-	var row_wax := page.oil_slip.rows_box.get_node_or_null("OilRow_ironwax") as Button
-	check(row_whet != null and row_whet.disabled and row_wax != null and not row_wax.disabled,
-		"#91: ExpeditionOilPopover disables full-charge active oil row while keeping other oils clickable")
+	check(page.oil_slip.rows_box.get_child_count() == 0 and not page.oil_slip.visible,
+		"#91: 9.1 ExpeditionOilPopover renders no oil rows and stays hidden")
 	model.state.party = ["knight", "ranger", "mage"]
 	shell._on_gameplay_action("party_assign", "mage@0@2", &"roster", {"ok": true})
 	await _frames(2)

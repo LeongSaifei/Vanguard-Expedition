@@ -256,10 +256,6 @@ func before_skills() -> void:
 				strike(u,v,ev.amount+(55 if same and ev.extra=="last" and passive(u) else 0),"ult_follow")
 				if not same: actors[u.id].arrow_target=""
 			"thaw": tag(v,"chill",2,0.35)
-	if not external_clock and now==8*HZ and not profiles.is_empty():
-		var u:Dictionary=units[profiles.keys()[0]]
-		var friends:=allies(u)
-		if profiles[u.id].tent>0 and not friends.is_empty(): heal(friends[0],friends[0],friends[0].max_hp*float(CATALOG.data.camp_progression.tent_pct[int(profiles[u.id].tent)])/100.0)
 
 func tick_skills() -> void:
 	for id in profiles:
@@ -659,7 +655,6 @@ func mitigate(entry: Dictionary,v: Dictionary) -> float:
 	if kind=="share": return strip(v,amount)
 	if basic and not p.is_empty(): amount=amount*basic_pct(u,v)/100.0
 	if not p.is_empty():
-		if (basic or kind=="basic_splash") and p.get("oil",false): amount*=1.06
 		if kind=="tech":
 			if p.paths[0]==1 and p.job in ["rogue","mage"]: amount*=1.12
 			if p.job=="mage" and p.weapon==0: amount*=1.12

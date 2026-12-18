@@ -33,12 +33,6 @@ static func caravan(model: RefCounted, offer_id: String, purchase: bool) -> Dict
 	var reward: Dictionary = offer.reward
 	if _exceeds_metal_cap(state, reward):
 		return _result(GameText.camp_ui("camp_occasion_transactions.caravan_3"), gold)
-	var oil_id := String(reward.get("oil_id", ""))
-	var oil_qty := int(reward.get("oil_qty", 1))
-	if not oil_id.is_empty():
-		var forge := ForgeWorkshop.ensure_state(state)
-		if int(forge.oils.get(oil_id, 0)) + oil_qty > ForgeWorkshop.OIL_STOCK_CAP:
-			return _result(GameText.camp_ui("camp_occasion_transactions.caravan_4"), gold)
 	var reason: String = model._missing_workshop_resources(gold, materials)
 	if not purchase or not reason.is_empty():
 		return _result(reason, gold)
@@ -90,9 +84,6 @@ static func _bundle(reward: Dictionary) -> Dictionary:
 	for id in CampHub.SPECIALTY_MATS:
 		if reward.has(id):
 			bundle.materials[id] = reward[id]
-	var oil_id := String(reward.get("oil_id", ""))
-	if not oil_id.is_empty():
-		bundle.oils[oil_id] = int(reward.get("oil_qty", 1))
 	var item_id := String(reward.get("item_id", ""))
 	if not item_id.is_empty():
 		bundle.items[item_id] = int(reward.get("item_qty", 0))

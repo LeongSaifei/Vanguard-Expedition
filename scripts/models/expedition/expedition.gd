@@ -1009,7 +1009,7 @@ func _start_wave(index: int, random_seed: int) -> Array[String]:
 			var profiles := {}
 			for i in _party.size():
 				var p: Dictionary = _member(_roster,_party[i]).five.duplicate(true)
-				p.oil = _unit_mods.get(_party[i],{}).get("five_oil",false)
+				p.oil = false
 				profiles["p%d" % i] = p
 			sim.class_combat = _class_combat
 			_class_combat.terrain=sim._terrain

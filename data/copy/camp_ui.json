@@ -114,7 +114,7 @@
   "camp_hub.caravan_offers.curio_sub": "[[term:SHOP_STATIONS/caravan]]珍藏 限购一匣",
   "camp_hub.caravan_offers.curio_title_2": "%s [[term:SHOP_STATIONS/caravan]]特供",
   "camp_hub.caravan_offers.curio_title_3": "[[term:OILS/whetstone]]",
-  "camp_hub.caravan_offers.curio_sub_2": "免料直购 %s",
+  "camp_hub.caravan_offers.curio_sub_2": "职业材料 ×%d",
   "camp_hub.caravan_offers.curio_sub_3": "即涂即用",
   "camp_hub.caravan_offers.title": "[[term:SHOP_STATIONS/caravan]]特料 %s",
   "camp_hub.caravan_offers.subtitle": "[[term:SHOP_STATIONS/daily]]直购",

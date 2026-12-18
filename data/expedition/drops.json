@@ -1352,14 +1352,6 @@
         "qty_max": 1
       },
       {
-        "item_id": "temper_sand",
-        "weight": 7,
-        "min_region": 1,
-        "camp": 2,
-        "qty_min": 1,
-        "qty_max": 1
-      },
-      {
         "item_id": "sandglass",
         "weight": 6,
         "min_region": 1,
@@ -1377,14 +1369,6 @@
         "weight": 18,
         "min_region": 2,
         "camp": 3,
-        "qty_min": 1,
-        "qty_max": 1
-      },
-      {
-        "item_id": "war_drum_order",
-        "weight": 18,
-        "min_region": 1,
-        "camp": 2,
         "qty_min": 1,
         "qty_max": 1
       },
@@ -1417,22 +1401,6 @@
         "weight": 10,
         "min_region": 0,
         "camp": 1,
-        "qty_min": 1,
-        "qty_max": 1
-      },
-      {
-        "item_id": "temper_sand",
-        "weight": 8,
-        "min_region": 1,
-        "camp": 2,
-        "qty_min": 1,
-        "qty_max": 1
-      },
-      {
-        "item_id": "field_medkit",
-        "weight": 12,
-        "min_region": 1,
-        "camp": 2,
         "qty_min": 1,
         "qty_max": 1
       },

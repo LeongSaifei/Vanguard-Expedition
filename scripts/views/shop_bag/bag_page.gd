@@ -994,10 +994,7 @@ func _play_item_ritual(use_kind: String) -> void:
 		"open_wood", "open_mats", "seasonal_hearth":
 			sound_requested.emit("wood")
 			ritual_fx.play_ritual("wood", origin)
-		"temper_forge":
-			sound_requested.emit("sand_pour")
-			ritual_fx.play_ritual("temper", origin)
-		"charm_drum", "charm_fortune", "charm_edict":
+		"charm_fortune", "charm_edict":
 			sound_requested.emit("seal")
 			ritual_fx.play_ritual("drum", origin)
 		"recruit_lobby":
@@ -1052,16 +1049,10 @@ func _refresh_ambient_desk_strip() -> void:
 	ambient_strip.apply_desk_env(_desk_env_dict())
 	var fw := int(charms.get("fortune_wins", 0))
 	var ew := int(charms.get("edict_wins", 0))
-	var dw := int(charms.get("drum_wins", 0))
-	var tr := int(charms.get("temper_ready", 0))
 	if fw > 0:
 		parts.append(GameText.shop_bag_ui("bag_page.append_provenance_rows_14") % fw)
 	if ew > 0:
 		parts.append(GameText.shop_bag_ui("bag_page.append_provenance_rows_17") % ew)
-	if dw > 0:
-		parts.append(CopyFormat.meta(Glossary.item_name("war_drum_order"), "×%d" % dw))
-	if tr > 0:
-		parts.append(CopyFormat.meta(Glossary.item_name("temper_sand"), "×%d" % tr))
 	if active_category == "trinkets":
 		parts.insert(0, GameText.shop_bag_ui("bag_page.trinket.still_life_fmt") % [int(_bag.get("trinket_discovered", 0)), int(_bag.get("trinket_total", 54))])
 	var curio_sum: Array = _bag.get("curio_bonus_summary", [])

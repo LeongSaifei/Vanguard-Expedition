@@ -166,12 +166,6 @@ static func front_status_line(host: Control, slot: Dictionary) -> String:
 	if use_kind == "charm_edict":
 		var ew := int((host._bag.get("charms", {}) as Dictionary).get("edict_wins", 0))
 		return (GameText.shop_bag_ui("bag_page.append_provenance_rows_17") % ew) if ew > 0 else ""
-	if use_kind == "charm_drum":
-		var dw := int((host._bag.get("charms", {}) as Dictionary).get("drum_wins", 0))
-		return (GameText.shop_bag_ui("bag_page.append_provenance_rows_20") % dw) if dw > 0 else ""
-	if use_kind == "temper_forge":
-		var tr := int((host._bag.get("charms", {}) as Dictionary).get("temper_ready", 0))
-		return (GameText.shop_bag_ui("bag_page.append_provenance_rows_22") % tr) if tr > 0 else GameText.shop_bag_ui("bag_page.append_provenance_rows_23")
 	if use_kind == "weather_pray":
 		var wp: Dictionary = host._weather_pray_preview()
 		return GameText.shop_bag_ui("bag_page.append_provenance_rows_25") % [String(wp.label), String(wp.yield_text)]
@@ -216,16 +210,6 @@ static func build_item_controls(host: Control, slot: Dictionary) -> void:
 			host.stamp_fx.trigger(GameText.shop_bag_ui("bag_page.build_item_controls_5"))
 			host.bag_action_requested.emit("bag_use", "%s@%s:%d" % [iid, host._live_weather_cat, eff_b]))
 
-	elif use_kind == "temper_forge":
-		var can_t := use_blocked.is_empty()
-		host._set_context_pass(GameText.shop_bag_ui("bag_page.desk.pass_forge"), func():
-			host.sound_requested.emit("paper")
-			host.forge_requested.emit("inscriptions"))
-		host._set_seal(GameText.shop_bag_ui("bag_page.build_item_controls_6") if can_t else GameText.shop_bag_ui("bag_page.desk.seal_full_short"), can_t, func():
-			host._play_item_ritual("temper_forge")
-			host.stamp_fx.trigger(GameText.shop_bag_ui("bag_page.build_item_controls_9"))
-			host.bag_action_requested.emit("bag_use", iid))
-
 	elif use_kind == "recruit_lobby":
 		var can_r := use_blocked.is_empty()
 		host._set_context_pass(GameText.shop_bag_ui("bag_page.desk.pass_visitors"), func():
@@ -234,16 +218,6 @@ static func build_item_controls(host: Control, slot: Dictionary) -> void:
 		host._set_seal(GameText.shop_bag_ui("bag_page.build_item_controls_10") if can_r else GameText.shop_bag_ui("bag_page.build_item_controls_11"), can_r, func():
 			host._play_item_ritual("recruit_lobby")
 			host.stamp_fx.trigger(GameText.shop_bag_ui("bag_page.build_item_controls_13"))
-			host.bag_action_requested.emit("bag_use", iid))
-
-	elif use_kind == "charm_drum":
-		var can_d := use_blocked.is_empty()
-		host._set_context_pass(GameText.shop_bag_ui("bag_page.desk.pass_expedition"), func():
-			host.sound_requested.emit("paper")
-			host.expedition_requested.emit())
-		host._set_seal(GameText.shop_bag_ui("bag_page.build_item_controls_14") if can_d else GameText.shop_bag_ui("bag_page.desk.seal_full_short"), can_d, func():
-			host._play_item_ritual("charm_drum")
-			host.stamp_fx.trigger(GameText.shop_bag_ui("bag_page.build_item_controls_16"))
 			host.bag_action_requested.emit("bag_use", iid))
 
 	elif use_kind in ["camp_harvest", "charm_fortune", "charm_edict", "seasonal_brew", "seasonal_hearth", "weather_hearth", "weather_stargaze", "weather_talisman"]:
@@ -358,7 +332,7 @@ static func build_item_controls(host: Control, slot: Dictionary) -> void:
 					host.stamp_fx.trigger(GameText.shop_bag_ui("bag_page.build_item_controls_28"))
 					host.bag_action_requested.emit("bag_display_curio", iid))
 
-	elif use_kind in ["prepare_medkit", "prepare_feast"]:
+	elif use_kind == "prepare_feast":
 		var hint := Label.new()
 		hint.theme_type_variation = &"WashiCaptionMuted"
 		UI.set_copy(hint, GameText.interface("expedition_supplies.bag_supply_hint"))
@@ -551,10 +525,8 @@ static func build_oil_controls(host: Control, slot: Dictionary) -> void:
 	var team_row := HBoxContainer.new()
 	UI.set_spacing(team_row, 8)
 	var team_oils: Array = host._bag.get("team_oils", [])
-	var apply_offers: Array = slot.get("apply_actions", [])
 	for t in GameCatalogView.EXPEDITION_TEAMS:
 		var to: Dictionary = team_oils[t] if t < team_oils.size() else {}
-		var a_offer: Dictionary = apply_offers[t] if t < apply_offers.size() else {"ok": false, "reason": ""}
 		var active_name := String(to.get("name", ""))
 		var charges := int(to.get("charges", 0))
 		var has_oil := (not active_name.is_empty()) and charges > 0
@@ -562,7 +534,7 @@ static func build_oil_controls(host: Control, slot: Dictionary) -> void:
 		var tbtn := Button.new()
 		tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tbtn.custom_minimum_size = Vector2(0, 44)
-		tbtn.disabled = not bool(a_offer.get("ok", false))
+		tbtn.disabled = true
 		ForgeButtons.style_team_banner_tile(tbtn, t, has_oil)
 		var tidx := t
 		var apply_cb := func():

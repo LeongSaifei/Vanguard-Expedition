@@ -25,14 +25,6 @@ static var CHARGE_EFFECTS := {
 		"field": "edict_wins", "gain": BagShop.EDICT_CHARM_WINS, "limit": BagShop.MAX_CHARM_WINS,
 		"full": GameText.interface("bag_item_use.charge_effects.charm_edict.full"), "note": CopyCatalog.FEEDBACK["swift_edict_fmt"],
 	},
-	"charm_drum": {
-		"field": "drum_wins", "gain": BagShop.DRUM_CHARM_WINS, "limit": BagShop.MAX_CHARM_WINS,
-		"full": GameText.interface("bag_item_use.charge_effects.charm_drum.full"), "note": CopyCatalog.FEEDBACK["war_drum_used_fmt"],
-	},
-	"temper_forge": {
-		"field": "temper_ready", "gain": 1, "limit": BagShop.MAX_TEMPER_STACK,
-		"full": GameText.interface("bag_item_use.charge_effects.temper_forge.full"), "note": GameText.interface("bag_item_use.charge_effects.temper_forge.note"),
-	},
 }
 
 
@@ -179,6 +171,9 @@ static func _handler(entry: Dictionary) -> Dictionary:
 
 
 static func availability(model: RefCounted, item_id: String, target: String) -> Dictionary:
+	if item_id == Supplies.MEDKIT:
+		return {"ok": false, "reason": CopyCatalog.FEEDBACK["item_missing"], "code": &"bag_shop.item_missing",
+			"args": [], "cost": 0, "gold_cost": 0}
 	var entry := BagShop.item_def(item_id)
 	var outcome: Dictionary
 	if entry.is_empty():
@@ -508,13 +503,8 @@ static func _weather_hearth(model: RefCounted, def: Dictionary, _target: String)
 	state.gold = int(state.gold) + gold_gain
 	state.wood = int(state.wood) + wood_gain
 	model._ledger("in", "camp", gold_gain, wood_gain, GameText.interface("bag_item_use.weather_hearth.ledger"))
-	var charms: Dictionary = state.inventory.charms
-	var d_before := int(charms.get("drum_wins", 0))
-	charms["drum_wins"] = mini(BagShop.MAX_CHARM_WINS, d_before + 2)
-	var d_added := int(charms.drum_wins) - d_before
-	var drum_note := (GameText.interface("bag_item_use.weather_hearth.drum_note") % d_added) if d_added > 0 else ""
 	var boost_tag := GameText.interface("bag_item_use.weather_hearth.boost_tag") if boosted else ""
-	var note := GameText.interface("bag_item_use.weather_hearth.note") % [String(def.name), boost_tag, gold_gain, wood_gain, drum_note]
+	var note := GameText.interface("bag_item_use.weather_hearth.note") % [String(def.name), boost_tag, gold_gain, wood_gain, ""]
 	return {"ok": true, "note": note, "boosted": boosted}
 
 

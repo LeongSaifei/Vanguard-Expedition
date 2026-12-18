@@ -28,11 +28,17 @@ static func validate_slice(source: Dictionary, result: Dictionary) -> bool:
 	if f.has("refresh_used") and not Format.whole(f.refresh_used, 1, 4): return false
 	if not f.get("direct" if old else "first_used") is bool or not Format.whole(f.get("refresh_at"),0,4102444800) or not Format.whole(f.get("oil"),0,1000000000): return false
 	for key in Rules.book.buildings:
-		var minimum := 0 if key in ["tent","training"] else 1
+		var minimum := 0 if key == "training" else 1
 		var legacy_fire: bool = int(f.version) < Rules.FIRE_REBALANCE_VERSION
 		var maximum := 3 if legacy_fire else Rules.building_max(key)
 		if not Format.whole(f.buildings.get(key), minimum, maximum): return false
 		if legacy_fire and key != "fire" and f.buildings[key] > f.buildings.fire: return false
+	# Historical saves may still carry the retired tent level; validate its range if present.
+	if f.buildings.has("tent"):
+		var legacy_fire: bool = int(f.version) < Rules.FIRE_REBALANCE_VERSION
+		var maximum := 3 if legacy_fire else 10
+		if not Format.whole(f.buildings.tent, 0, maximum): return false
+		if legacy_fire and f.buildings.tent > f.buildings.fire: return false
 	if result.camp != f.buildings.fire or f.members.size() != result.roster.size(): return false
 	for key in Rules.book.roles:
 		if not old: break

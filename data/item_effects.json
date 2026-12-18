@@ -148,20 +148,6 @@
     "target": "none",
     "authorable": false
   },
-  "charm_drum": {
-    "handler": "charge",
-    "label": "charm_drum",
-    "variables": [],
-    "target": "none",
-    "authorable": false
-  },
-  "temper_forge": {
-    "handler": "charge",
-    "label": "temper_forge",
-    "variables": [],
-    "target": "none",
-    "authorable": false
-  },
   "prepare_medkit": {
     "handler": "supply",
     "label": "预备救伤药包",

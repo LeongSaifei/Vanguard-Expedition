@@ -34,7 +34,7 @@ static func make_team(ids: Array, gear: Dictionary) -> Dictionary:
 			if not (idx is float or idx is int) or int(idx) != idx or idx < 0 or idx >= 5 or indices.has(int(idx)):
 				return {}
 			indices.append(int(idx))
-	var f := {"members": {}, "inventory": {}, "buildings": {"tent": 0, "fire": 10}}
+	var f := {"members": {}, "inventory": {}, "buildings": {"fire": 10}}
 	var slots := {}
 	var roster := []
 	for i in ids.size():

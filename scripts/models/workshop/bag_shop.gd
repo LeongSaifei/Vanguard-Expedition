@@ -560,7 +560,7 @@ static func _offer_capacity(state: Dictionary, row: Dictionary) -> int:
 		"material":
 			room = CampResources.MAX_SAVED_BALANCE - CampResources.material_amount(state, target)
 		"oil":
-			room = ForgeWorkshop.OIL_STOCK_CAP - int(ForgeWorkshop._read_block(state).oils.get(target, 0))
+			return 0
 	return maxi(0, int(room / int(row.qty)))
 
 
@@ -717,10 +717,6 @@ static func _roll_daily_offers(state: Dictionary, day_n: int, restock_n: int, ca
 	else:
 		for entry: Dictionary in gift_pool:
 			slot2_pool.append({"kind": "item", "id": String(entry.id), "base_price": int(entry.buy_base)})
-		for oil: Dictionary in ForgeWorkshop.OILS:
-			var req_camp := int(oil.get("camp", 1))
-			if camp >= req_camp:
-				slot2_pool.append({"kind": "oil", "id": String(oil.id), "base_price": int(_rules.oil_base_price)})
 	var p2: Dictionary = slot2_pool[_hash_pick(seed_val, day_n, restock_n, 2, slot2_pool.size())]
 	var p2_supply := order_category == "supplies"
 	offers.append({
@@ -851,8 +847,8 @@ static func _purchase_quote(read: Dictionary, offers: Array, action: String, id 
 				var units := int(row.qty) * count
 				if count > remaining:
 					code = &"bag_shop.offer_sold_out"
-				elif row.kind == "oil" and int(ForgeWorkshop._read_block(read).oils.get(row.target_id, 0)) + units > ForgeWorkshop.OIL_STOCK_CAP:
-					code = &"bag_shop.stack_full"
+				elif row.kind == "oil":
+					code = &"bag_shop.offer_sold_out"
 				elif row.kind == "material" and CampResources.material_amount(read, String(row.target_id)) + units > CampResources.MAX_SAVED_BALANCE:
 					code = &"bag_shop.stack_full"
 				elif row.kind == "item" and item_qty(read, row.target_id) + units > MAX_STACK:
@@ -1040,63 +1036,6 @@ static func snapshot_bag(model: RefCounted, forge_snap: Dictionary = {}) -> Dict
 			"use_label": GameText.interface("bag_shop.snapshot_bag.use_label") if is_eq else GameText.interface("bag_shop.snapshot_bag_2"),
 		})
 
-	# 3. Forged Inscriptions (from ForgeWorkshop rack)
-	for ins: Dictionary in forge_snap.get("rack", []):
-		var uid := int(ins.uid)
-		var tier := int(ins.tier)
-		var owner_id := String(ins.get("owner", ""))
-		var owner_name := String(ins.get("owner_name", ""))
-		var rarity := "uncommon" if tier == 1 else ("rare" if tier == 2 else "epic")
-		slots_out.append({
-			"key": "ins:%d" % uid,
-			"kind": "inscription",
-			"id": String(ins.kind),
-			"uid": uid,
-			"icon_id": "ins_" + String(ins.kind),
-			"name": String(ins.label),
-			"category": "gear",
-			"rarity": rarity,
-			"tier": tier,
-			"qty": 1,
-			"owner": owner_id,
-			"owner_name": owner_name,
-			"owner_locked": bool(ins.get("owner_locked", false)),
-			"sellable": owner_id.is_empty(),
-			"sell_unit": inscription_sell_price(st, tier),
-			"short": String(ins.get("effect_text", "")),
-			"effect_text": String(ins.get("effect_text", "")),
-			"desc": (GameText.interface("bag_shop.snapshot_bag_3") % owner_name) if not owner_name.is_empty() else GameText.interface("bag_shop.snapshot_bag_4"),
-			"usable": true,
-			"use_kind": "equip_inscription",
-			"use_label": GameText.interface("bag_shop.snapshot_bag.use_label_2"),
-		})
-
-	# 4. Battle Oils (from ForgeWorkshop oils)
-	for oil: Dictionary in forge_snap.get("oils", []):
-		var stock := int(oil.stock)
-		if stock <= 0:
-			continue
-		var oid := String(oil.id)
-		slots_out.append({
-			"key": "oil:" + oid,
-			"kind": "oil",
-			"id": oid,
-			"icon_id": "oil_" + oid,
-			"name": String(oil.name),
-			"category": "gear",
-			"rarity": "rare" if int(oil.get("camp", 1)) >= 2 else "uncommon",
-			"qty": stock,
-			"sellable": false,
-			"sell_unit": 0,
-			"short": GameText.interface("bag_shop.snapshot_bag.short_2") % [String(oil.effect_text), int(oil.charges)],
-			"effect_text": String(oil.effect_text),
-			"desc": CopyCatalog.FEEDBACK["oil_bag_desc_fmt"] % [String(oil.desc), Glossary.team_name(0), Glossary.team_name(1)],
-			"usable": true,
-			"use_kind": "apply_oil",
-			"use_label": GameText.interface("bag_shop.snapshot_bag.use_label_3"),
-			"apply_actions": oil.get("apply_actions", []),
-		})
-
 	# 4b. Caught Pond Fish & Coffers (projected dynamically from camp_forage.fish_bag; keeps BagShop.ITEMS unchanged)
 	var forage_raw: Dictionary = st.get("camp_forage", {}) if st.get("camp_forage") is Dictionary else {}
 	var fish_bag: Dictionary = forage_raw.get("fish_bag", {}) if forage_raw.get("fish_bag") is Dictionary else {}
@@ -1236,14 +1175,13 @@ static func snapshot_bag(model: RefCounted, forge_snap: Dictionary = {}) -> Dict
 		"seasonal_discovered_ids": seasonal_discovered_ids(st),
 		"discovered": (inv.discovered as Array).duplicate(),
 		"proprietor": _proprietor_snapshot(st),
-		"team_oils": forge_snap.get("team_oils", []),
-		"targets": forge_snap.get("targets", []),
+		"targets": forge_snap.get("equip_targets", []).duplicate(true),
 		"used_total": int((inv.stats as Dictionary).get("used_total", 0)),
 		"curios_found": int((inv.stats as Dictionary).get("curios_found", 0)),
 	}
 
 
-static func snapshot_shop(model: RefCounted, forge_snap: Dictionary = {}) -> Dictionary:
+static func snapshot_shop(model: RefCounted, _forge_snap: Dictionary = {}) -> Dictionary:
 	var day_n: int = model.journey_day()
 	var st := _shop_for_day(model.state, day_n, CalendarModel.context_of(model))
 	var camp := maxi(1, int(st.get("camp", 1)))
@@ -1275,13 +1213,6 @@ static func snapshot_shop(model: RefCounted, forge_snap: Dictionary = {}) -> Dic
 			rarity = "common" if tid == "wood" else "uncommon"
 			short_txt = GameText.interface("bag_shop.snapshot_shop.short_txt")
 			desc_txt = GameText.interface("bag_shop.snapshot_shop.desc_txt") % [qty, CopyFormat.resource_icon(tid)]
-		elif kind == "oil":
-			var odef := ForgeWorkshop.oil_def(tid)
-			label = String(odef.get("name", tid))
-			icon_id = "oil_" + tid
-			rarity = "rare" if int(odef.get("camp", 1)) >= 2 else "uncommon"
-			short_txt = String(odef.get("effect_text", GameText.interface("bag_shop.snapshot_shop.short_txt_2")))
-			desc_txt = String(odef.get("desc", ""))
 		else:
 			var idef := item_def(tid)
 			label = String(idef.get("name", tid))
@@ -1435,26 +1366,6 @@ static func snapshot_shop(model: RefCounted, forge_snap: Dictionary = {}) -> Dic
 			"qty": amt,
 			"unit_price": material_sell_price(st, mid),
 			"short": GameText.interface("bag_shop.snapshot_shop.short"),
-		})
-	if forge_snap.is_empty():
-		forge_snap = ForgeWorkshop.snapshot(model)
-	for ins: Dictionary in forge_snap.get("rack", []):
-		if not String(ins.get("owner", "")).is_empty():
-			continue
-		var uid := int(ins.uid)
-		var tier := int(ins.tier)
-		sell_out.append({
-			"key": "ins:%d" % uid,
-			"kind": "inscription",
-			"id": String(ins.kind),
-			"uid": uid,
-			"icon_id": "ins_" + String(ins.kind),
-			"name": String(ins.label),
-			"category": "gear",
-			"rarity": "uncommon" if tier == 1 else ("rare" if tier == 2 else "epic"),
-			"qty": 1,
-			"unit_price": inscription_sell_price(st, tier),
-			"short": String(ins.get("effect_text", "")),
 		})
 
 	var restock := _purchase_quote(st, raw_offers, "shop_restock")

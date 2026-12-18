@@ -82,8 +82,6 @@ func run(tree: SceneTree, check: Callable) -> void:
 	BagShop.add_item(model.state, "celadon_censer", 3)
 	BagShop.add_item(model.state, "sakura_mochi", 2)
 	BagShop.add_item(model.state, "sakura_branch_fan", 1)
-	model.execute("forge_craft_inscription", "ironwall")
-	model.execute("forge_brew_oil", "whetstone")
 
 	var ctrl := Controller.new(model, MemorySaves.new(), MemoryPrefs.new())
 	var ui: Control = GameScene.instantiate()
@@ -404,10 +402,9 @@ func run(tree: SceneTree, check: Callable) -> void:
 
 	# 6. 床之间珍玩陈设条、珍藏锁、未阅点与全游 5 处静默就地联动校验
 	BagShop.add_item(model.state, "brocade_tea_jar", 1)
-	BagShop.add_item(model.state, "temper_sand", 2)
 	BagShop.add_item(model.state, "reroll_talisman", 2)
 	BagShop.add_item(model.state, "recruit_invite", 2)
-	BagShop.add_item(model.state, "war_drum_order", 2)
+	BagShop.add_item(model.state, "fortune_omamori", 2)
 	model.changed.emit()
 	await tree.process_frame
 
@@ -675,7 +672,7 @@ func run(tree: SceneTree, check: Callable) -> void:
 	# 6b. 远征符令挂札
 	ui._navigate("expedition")
 	check.call(ui.expedition.charm_prep_button != null and ui.expedition.charm_prep_button.visible,
-		"bag_shop ui: Expedition prep bar reveals quiet TeamCharmButton when owning war_drum_order")
+		"bag_shop ui: TeamCharmButton remains available for fortune_omamori")
 
 	# 6c. 居所天赋洗练符就地入口
 	ui._navigate("roster")
@@ -683,17 +680,7 @@ func run(tree: SceneTree, check: Callable) -> void:
 	check.call(ui.talent_talisman_btn != null and ui.talent_talisman_btn.visible,
 		"bag_shop ui: Residence talent block reveals quiet TalentTalismanButton when owning reroll_talisman")
 
-	# 6d. 锻造坊刀铭省料砂条
-	ui._open_forge_station("inscriptions")
-	await tree.process_frame
-	var temper_btn := ui.pages.forge.body_host.find_child("SprinkleTemperSandButton", true, false) as Button
-	check.call(temper_btn != null and temper_btn.visible,
-		"bag_shop ui: Forge inscriptions station reveals quiet SprinkleTemperSandButton when owning temper_sand")
-	if temper_btn != null:
-		temper_btn.pressed.emit()
-		await tree.process_frame
-	check.call(int(model.state.inventory.charms.temper_ready) == 1,
-		"bag_shop ui: clicking Forge SprinkleTemperSandButton activates temper_ready")
+	check.call(ui.pages.forge.body_host.find_child("SprinkleTemperSandButton", true, false) == null, "no retired temper sand action")
 
 	# 6e. 本阵招贤馆招贤帖入口
 	ui._navigate("camp")

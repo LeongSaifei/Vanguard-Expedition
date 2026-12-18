@@ -651,13 +651,8 @@ static func _show_settlement(host: Control, data: Dictionary) -> void:
 			b_tags.append(GameText.battle_ui("expedition_report_presenter.effects") % [casts, roundi(absorbed), roundi(shared)])
 		if int(data.get("xp", 0)) > 0:
 			b_tags.append(GameText.five_class("reward.xp") % int(data.xp))
-		if bool(data.get("oil_drop", false)):
-			b_tags.append(GameText.five_class("battle.oil").strip_edges())
 		if bool(data.get("fortune_used", false)):
 			b_tags.append(GameText.battle_ui("expedition_report_presenter.show_settlement_2"))
-		var oil_u: Dictionary = data.get("oil_used", {}) if data.get("oil_used") is Dictionary else {}
-		if bool(oil_u.get("drum_protected", false)):
-			b_tags.append(GameText.battle_ui("expedition_report_presenter.show_settlement_4"))
 		if int(data.get("drop_count", 0)) > 0:
 			b_tags.append(GameText.battle_ui("expedition_report_presenter.show_settlement_6") % int(data.drop_count))
 		if host.settle_bonus_lbl != null:

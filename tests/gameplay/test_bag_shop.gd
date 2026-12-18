@@ -123,12 +123,7 @@ func run(check: Callable) -> void:
 	check.call(not bool(m.execute("shop_sell_material", "metal@1").ok), "bag_shop: blocks selling Mithril")
 	check.call(bool(m.execute("shop_sell_material", "wood@5").ok), "bag_shop: sells 5 wood for gold")
 
-	check.call(bool(m.execute("forge_craft_inscription", "ironwall").ok), "bag_shop: crafts inscription for consignment test")
-	var uid := int(m.snapshot().forge.rack[0].uid)
-	check.call(bool(m.execute("forge_equip_inscription", "%d@knight" % uid).ok), "bag_shop: equips inscription to knight")
-	check.call(not bool(m.execute("shop_sell_inscription", str(uid)).ok), "bag_shop: blocks selling equipped inscription")
-	check.call(bool(m.execute("forge_equip_inscription", "%d@" % uid).ok), "bag_shop: unequips inscription")
-	check.call(bool(m.execute("shop_sell_inscription", str(uid)).ok), "bag_shop: sells unequipped inscription for gold")
+	check.call(not m.execute("shop_sell_inscription", "1").ok, "bag_shop: retired inscriptions cannot be sold")
 
 	# 7. SaveStore v12 -> v13 平滑迁移与白名单拒脏
 	var v12_raw := Data.starting_state(7)
@@ -271,25 +266,8 @@ func run(check: Callable) -> void:
 	m_new.state.wood = 200
 	for mk: String in ["iron", "hide", "dust", "ash", "amber"]:
 		m_new.state.materials[mk] = 100
-	var ForgeW = preload("res://scripts/models/workshop/forge_workshop.gd")
-	var base_ins_cost := ForgeW.inscription_cost(m_new.state, "ironwall", 1)
-	BagShop.add_item(m_new.state, "temper_sand", 4)
-	check.call(bool(m_new.execute("bag_use", "temper_sand").ok) and int(m_new.state.inventory.charms.temper_ready) == 1,
-		"bag_shop: temper_sand increments temper_ready")
-	var half_ins_cost := ForgeW.inscription_cost(m_new.state, "ironwall", 1)
-	check.call(bool(half_ins_cost.get("tempered", false))
-		and int(half_ins_cost.mats.iron) == ceili(float(base_ins_cost.mats.iron) * 0.5)
-		and int(half_ins_cost.mats.amber) == ceili(float(base_ins_cost.mats.amber) * 0.5),
-		"bag_shop: temper_sand halves inscription exclusive material costs")
-	var iron_b := m_new.material_amount("iron")
-	check.call(bool(m_new.execute("forge_craft_inscription", "ironwall").ok), "bag_shop: crafts inscription with active temper_sand")
-	check.call(m_new.material_amount("iron") == iron_b - int(half_ins_cost.mats.iron)
-		and int(m_new.state.inventory.charms.temper_ready) == 0,
-		"bag_shop: inscription craft consumes halved materials and 1 temper_ready stack")
-	m_new.execute("bag_use", "temper_sand")
-	m_new.execute("bag_use", "temper_sand")
-	m_new.execute("bag_use", "temper_sand")
-	check.call(not bool(m_new.execute("bag_use", "temper_sand").ok), "bag_shop: temper_sand enforces max 3 stack cap")
+	for retired in ["temper_sand", "war_drum_order", "field_medkit"]:
+		check.call(BagShop.item_def(retired).is_empty() and not m_new.execute("bag_use", retired).ok, "bag_shop: no retired item " + retired)
 
 	BagShop.add_item(m_new.state, "weather_incense", 4)
 	var r_iron0 := m_new.material_amount("iron")
@@ -314,17 +292,6 @@ func run(check: Callable) -> void:
 	check.call(bool(inv_res.ok) and int(m_new.state.gold) == gold_inv0 and int(m_new.state.get("talent_free_at", 0)) == free_at0 and feat_peak >= 1.119,
 		"bag_shop: recruit_invite refreshes lobby free without daily cooldown and guarantees >=1.12 talent candidate")
 
-	BagShop.add_item(m_new.state, "war_drum_order", 1)
-	check.call(bool(m_new.execute("forge_brew_oil", "whetstone").ok) and bool(m_new.execute("forge_apply_oil", "whetstone@0").ok),
-		"bag_shop: applies whetstone oil to team 0 for war_drum_order test")
-	var charges0 := int(m_new.state.forge.team_oils[0].charges)
-	check.call(bool(m_new.execute("bag_use", "war_drum_order").ok) and int(m_new.state.inventory.charms.drum_wins) == 3,
-		"bag_shop: war_drum_order grants 3 drum_wins")
-	var oil_cons := m_new.consume_team_oil(0)
-	check.call(bool(oil_cons.get("drum_protected", false))
-		and int(m_new.state.forge.team_oils[0].charges) == charges0
-		and int(m_new.state.inventory.charms.drum_wins) == 2,
-		"bag_shop: war_drum_order protects battle oil charge on victory and decrements drum_wins")
 
 	# 13. SaveStore v14 -> v15 迁移与新字段白名单拒脏
 	var v14_raw := Data.starting_state(9)
@@ -438,7 +405,6 @@ func _test_trinket_regift_tags(check: Callable) -> void:
 
 func _test_weather_items_and_linkages(check: Callable) -> void:
 	var FloatingReminders = preload("res://scripts/contracts/floating_reminders.gd")
-	var ForgeWorkshop = preload("res://scripts/models/workshop/forge_workshop.gd")
 	# 1. Weather prayer sync & gameplay_at cache invalidation
 	var m := Model.new()
 	m.state.camp = 10
@@ -482,8 +448,8 @@ func _test_weather_items_and_linkages(check: Callable) -> void:
 	var gb_gold0 := int(m.state.gold)
 	var gb_res := m.execute("bag_use", "ginger_broth")
 	check.call(bool(gb_res.ok) and bool(gb_res.get("boosted", false)) and int(m.state.gold) > gb_gold0
-		and int(m.state.inventory.charms.drum_wins) >= 2,
-		"weather_items: ginger_broth triggers +40% snow boost and adds battle drum wins")
+		and int(m.state.inventory.charms.drum_wins) == 0,
+		"weather_items: ginger_broth keeps snow boost without oil protection")
 
 	m.calendar.weather_override = 0
 	m.state.game_seconds = 14.0 * Data.Calendar.CYCLE + 1100.0 # Day 15 Full Moon night
@@ -541,29 +507,7 @@ func _test_weather_items_and_linkages(check: Callable) -> void:
 	var rem_after := FloatingReminders.collect(m_rem.snapshot(), 0)
 	check.call(not rem_after.has("festival_ritual"), "floating_reminders: clears festival_ritual after ritual is claimed")
 
-	# 6. Forge Quenching refunds 1 base material in quench weather (and not in dry sunny weather)
-	var m_fg := Model.new()
-	m_fg.state.camp = 6
-	m_fg.state.gold = 50000
-	for mk in ["iron", "hide", "dust", "ash", "amber"]:
-		m_fg._add_material(mk, 40)
-	var kind := String(ForgeWorkshop.INSCRIPTIONS[0].id)
-	var cost := ForgeWorkshop.inscription_cost(m_fg.state, kind, 1)
-	var first_mat := ""
-	for mk in cost.mats:
-		first_mat = String(mk)
-		break
-	var mat_cost := int(cost.mats[first_mat])
-	m_fg.calendar.weather_override = 6 # heavy rain -> quench weather
-	m_fg.calendar._gameplay_day = -1
-	var before_q := m_fg.material_amount(first_mat)
-	check.call(m_fg.forge_craft_inscription(kind) and m_fg.material_amount(first_mat) == before_q - mat_cost + 1,
-		"forge_quench: crafting an inscription in rain refunds 1 base material")
-	m_fg.calendar.weather_override = 0 # dry clear -> no quench
-	m_fg.calendar._gameplay_day = -1
-	var before_dry := m_fg.material_amount(first_mat)
-	check.call(m_fg.forge_craft_inscription(kind) and m_fg.material_amount(first_mat) == before_dry - mat_cost,
-		"forge_quench: crafting an inscription in dry clear weather pays exact material cost")
+	check.call(not m.forge_craft_inscription("ironwall"), "retired inscriptions cannot spend material during weather events")
 
 	# 7. Expedition weather loot applies pure-positive climate gold bonus
 	var m_exp := Model.new()

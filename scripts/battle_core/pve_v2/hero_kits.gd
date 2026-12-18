@@ -11,8 +11,6 @@ func setup(sim: RefCounted, party: Dictionary) -> void:
 	for unit: Dictionary in sim._units:
 		if unit.get("is_boss", false) or unit.has("boss"):
 			bosses[unit.id] = true
-	for id in party:
-		party[id].oil = sim._units_by_id[id].get("oil", false)
 	bind_wave(sim._units_by_id, party)
 	for id in party:
 		units[id].next_release_tick = 0

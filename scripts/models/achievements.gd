@@ -588,9 +588,7 @@ static var _counts := {
 	"npc_met": _count_npc_met,
 	"npc_max_bond": _count_npc_max_bond,
 	"forge_smelts": _count_forge_smelts,
-	"forge_inscriptions_equipped": _count_forge_inscriptions_equipped,
 	"forge_doctrine_total": _count_forge_doctrine_total,
-	"forge_oil_wins": _count_forge_oil_wins,
 	"npc_tea_parties": _count_npc_tea_parties,
 	"npc_favors_done": _count_npc_favors_done,
 	"npc_trinkets": _count_npc_trinkets,
@@ -681,16 +679,8 @@ static func _count_forge_smelts(state: Dictionary, _ctx: Dictionary) -> int:
 	return int(state.get("forge", {}).get("stats", {}).get("smelts", 0))
 
 
-static func _count_forge_inscriptions_equipped(state: Dictionary, _ctx: Dictionary) -> int:
-	return ForgeWorkshop.equipped_inscription_count(state)
-
-
 static func _count_forge_doctrine_total(state: Dictionary, _ctx: Dictionary) -> int:
 	return ForgeWorkshop.doctrine_total(state)
-
-
-static func _count_forge_oil_wins(state: Dictionary, _ctx: Dictionary) -> int:
-	return int(state.get("forge", {}).get("stats", {}).get("oil_wins", 0))
 
 
 static func _count_npc_tea_parties(state: Dictionary, _ctx: Dictionary) -> int:

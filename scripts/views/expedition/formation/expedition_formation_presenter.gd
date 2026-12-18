@@ -81,6 +81,8 @@ static func _build_team_picker(host: Control) -> void:
 	var oil_pack := _make_artifact_slot("TeamOilButton", "ceramic_oil_flask", "empty", oil_caption, oil_caption, UIIcons.texture_at("oil", PILL_ICON_SIZE))
 	host.oil_button = oil_pack.button
 	host.oil_button.custom_minimum_size = Vector2(52, 62)
+	host.oil_button.visible = false
+	host.oil_button.disabled = true
 	host._oil_pill_icon = oil_pack.icon
 	host._oil_pill_label = oil_pack.label
 	host.oil_button.pressed.connect(host._toggle_oil_slip)
@@ -117,7 +119,7 @@ static func _build_team_picker(host: Control) -> void:
 	host._supply_sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.team_picker.add_child(host._supply_sep)
 	var supply_caption := GameText.interface("expedition_supplies.button")
-	var supply_pack := _make_artifact_slot("TeamSupplyButton", "supply_satchel", "normal", supply_caption, supply_caption, UIIcons.item_at("field_medkit", PILL_ICON_SIZE))
+	var supply_pack := _make_artifact_slot("TeamSupplyButton", "supply_satchel", "normal", supply_caption, supply_caption, UIIcons.item_at("hanami_bento", PILL_ICON_SIZE))
 	host.supply_prep_button = supply_pack.button
 	host.supply_prep_button.custom_minimum_size = Vector2(52, 62)
 	host._supply_pill_icon = supply_pack.icon
@@ -174,8 +176,8 @@ static func _refresh_team_supply_button(host: Control) -> void:
 		return
 	var supplies := _supplies_for_selected_team(host)
 	var owned: Dictionary = supplies.get("owned", {})
-	var owned_total := int(owned.get("field_medkit", 0)) + int(owned.get("hanami_bento", 0))
-	var active_count := int(bool(supplies.get("medkit", false))) + int(bool(supplies.get("bento", false)))
+	var owned_total := int(owned.get("hanami_bento", 0))
+	var active_count := int(bool(supplies.get("bento", false)))
 	var show_button := not String(supplies.get("stage_id", "")).is_empty() and (owned_total > 0 or active_count > 0)
 	host.supply_prep_button.visible = show_button
 	host._supply_sep.visible = false
@@ -187,7 +189,7 @@ static func _refresh_team_supply_button(host: Control) -> void:
 	var t: Dictionary = host._active_ui_theme()
 	var dark := bool(t.get("dark", false))
 	var surf: StringName = &"dark" if dark else &"light"
-	var icon_id := "field_medkit" if bool(supplies.get("medkit", false)) else "hanami_bento" if bool(supplies.get("bento", false)) else "field_medkit"
+	var icon_id := "hanami_bento"
 	host._supply_pill_icon.texture = UIIcons.item_at(icon_id, PILL_ICON_SIZE, surf)
 	UI.set_copy(host._supply_pill_label, GameText.interface("expedition_supplies.button_active") % active_count if active_count > 0 else GameText.interface("expedition_supplies.button"))
 	UI.set_ink(host._supply_pill_label, Color("f4cc72") if dark else UI.SEAL if active_count > 0 else Color(t.ink))
@@ -232,21 +234,8 @@ static func _make_artifact_slot(node_name: String, kind: String, variant: String
 
 
 static func _toggle_oil_slip(host: Control) -> void:
-	if host.oil_slip == null or host.oil_button == null:
-		return
-	if host.oil_slip.visible:
-		close_oil_slip(host)
-		return
-	host.close_dual_roster()
-	close_supply_slip(host)
-	host.close_formation()
-	if host.chapter_popup != null and host.chapter_popup.visible:
-		host.chapter_popup.hide()
-	if host.oil_button is ArtifactBtn:
-		(host.oil_button as ArtifactBtn).trigger_impact(Color("78c8a2"))
-	host.sound_requested.emit("flask_cork", -15.5)
-	var forge_snap: Dictionary = host._projection.get("forge", {})
-	host.oil_slip.open_above(host.oil_button, forge_snap, host.selected_team)
+	## 9.1 已切断远征侧药油入口：保留节点与兼容方法签名，点击无效果且不打开油笺。
+	close_oil_slip(host)
 
 
 static func close_oil_slip(host: Control) -> void:
@@ -255,50 +244,13 @@ static func close_oil_slip(host: Control) -> void:
 
 
 static func _refresh_team_oil_button(host: Control) -> void:
-	if host.oil_button == null:
-		return
-	var forge_snap: Dictionary = host._projection.get("forge", {})
-	var team_oils: Array = forge_snap.get("team_oils", [])
-	var entry: Dictionary = team_oils[host.selected_team] if host.selected_team < team_oils.size() else {}
-	var active_id  := String(entry.get("id", ""))
-	var active_name  := String(entry.get("name", ""))
-	var charges  := int(entry.get("charges", 0))
-	var t  = host._active_ui_theme()
-	var dark  := bool(t.get("dark", false))
-	var surf: StringName = &"dark" if dark else &"light"
-	var art_btn := host.oil_button as ArtifactBtn
-	if not active_id.is_empty() and charges > 0:
-		var lbl_txt  := GameText.battle_ui("expedition_formation_presenter.refresh_team_oil_button.lbl_txt") % charges
-		host.oil_button.accessibility_name = GameText.battle_ui("expedition_formation_presenter.refresh_team_oil_button.host_oil_button_text") % [active_name.left(2), charges]
-		if host._oil_pill_icon != null:
-			host._oil_pill_icon.texture = UIIcons.item_at("oil_" + active_id, PILL_ICON_SIZE, surf)
-		if host._oil_pill_label != null:
-			UI.set_copy(host._oil_pill_label, lbl_txt)
-			UI.set_ink(host._oil_pill_label, Color("72e0a8") if dark else UI.GREEN)
-		if host._oil_active_dot != null:
-			host._oil_active_dot.visible = true
-		if art_btn != null:
-			art_btn.set_variant(active_id)
-			art_btn.whisper_text = lbl_txt
-			art_btn.set_pips(mini(charges, 3), 3, Color("74e0aa"))
-			art_btn.set_ambient(dark, Color("74e0aa"))
-	else:
-		var base_lbl := GameText.battle_ui("expedition_formation_presenter.build_team_picker.oil_pack")
-		host.oil_button.accessibility_name = base_lbl
-		if host._oil_pill_icon != null:
-			host._oil_pill_icon.texture = UIIcons.texture_at("oil", PILL_ICON_SIZE, surf)
-		if host._oil_pill_label != null:
-			UI.set_copy(host._oil_pill_label, base_lbl)
-			UI.set_ink(host._oil_pill_label, Color(t.ink))
-		if host._oil_active_dot != null:
-			host._oil_active_dot.visible = false
-		if art_btn != null:
-			art_btn.set_variant("empty")
-			art_btn.whisper_text = base_lbl
-			art_btn.set_pips(0, 0, Color("f0cc74"))
-			art_btn.set_ambient(dark, Color(t.accent))
-	if host.oil_slip != null and host.oil_slip.visible:
-		host.oil_slip.present(forge_snap, host.selected_team)
+	## 9.1 已移除远征侧药油按钮展示与快照读取。
+	if host.oil_button != null:
+		host.oil_button.visible = false
+		host.oil_button.disabled = true
+	if host._oil_active_dot != null:
+		host._oil_active_dot.visible = false
+	close_oil_slip(host)
 
 
 static func _bag_owned_qty(host: Control, item_id: String) -> int:
@@ -316,7 +268,6 @@ static func _open_charm_menu(host: Control) -> void:
 	var defs  := [
 		{"id": "fortune_omamori", "name": Glossary.ITEMS["fortune_omamori"], "wins_key": "fortune_wins", "desc": GameText.battle_ui("expedition_formation_presenter.open_charm_menu.desc")},
 		{"id": "swift_edict", "name": Glossary.ITEMS["swift_edict"], "wins_key": "edict_wins", "desc": GameText.battle_ui("expedition_formation_presenter.open_charm_menu.desc_2")},
-		{"id": "war_drum_order", "name": Glossary.ITEMS["war_drum_order"], "wins_key": "drum_wins", "desc": GameText.battle_ui("expedition_formation_presenter.open_charm_menu.desc_3")},
 	]
 	host.charm_prep_popup.clear()
 	for i in defs.size():
@@ -356,15 +307,12 @@ static func _refresh_team_charm_button(host: Control) -> void:
 	var charms: Dictionary = (host._projection.get("bag", {}) as Dictionary).get("charms", {})
 	var fw  := int(charms.get("fortune_wins", 0))
 	var ew  := int(charms.get("edict_wins", 0))
-	var dw  := int(charms.get("drum_wins", 0))
-	var owned_total  = _bag_owned_qty(host, "fortune_omamori") + _bag_owned_qty(host, "swift_edict") + _bag_owned_qty(host, "war_drum_order")
+	var owned_total  = _bag_owned_qty(host, "fortune_omamori") + _bag_owned_qty(host, "swift_edict")
 	var active_parts: Array[String] = []
 	if fw > 0:
 		active_parts.append(GameText.battle_ui("expedition_formation_presenter.refresh_team_charm_button") % fw)
 	if ew > 0:
 		active_parts.append(GameText.battle_ui("expedition_formation_presenter.refresh_team_charm_button_2") % ew)
-	if dw > 0:
-		active_parts.append(GameText.battle_ui("expedition_formation_presenter.refresh_team_charm_button_3") % dw)
 	var show_btn  = (not active_parts.is_empty()) or (owned_total > 0)
 	host.charm_prep_button.visible = show_btn
 	host._charm_sep.visible = show_btn

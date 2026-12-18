@@ -83,7 +83,7 @@ func _initialize() -> void:
 		check(setup.map.terrain.size() == int(map.height) and setup.map.deployment == map.deployment, "map")
 		var players: Array = setup.placements
 		check(players[1].class_id == "priest" and players[1].stats.kit_profile.job == "cleric" and players[1].stats.has("heal_base"), "priest")
-		check(players[2].stats.oil and players[3].stats.damage != players[4].stats.damage, "independent stats")
+		check(not players[2].stats.has("oil") and not players[2].stats.has("tent_level") and players[3].stats.damage != players[4].stats.damage, "independent stats without tent or five_oil")
 		for i in party.size():
 			var p: Dictionary = roster[i].five
 			var s: Dictionary = players[i].stats
@@ -153,7 +153,7 @@ func _race() -> void:
 	var plan := Race.default_plan(room)
 	var team := Race.formation(room, plan)
 	for hero: Dictionary in team.roster:
-		check(hero.level == 55 and hero.five.copies == 3 and hero.five.tent == 0 and hero.five.tech == 4
+		check(hero.level == 55 and hero.five.copies == 3 and not hero.five.has("tent") and hero.five.tech == 4
 			and hero.five.ult == 3 and hero.five.wl == 4 and hero.five.al == 4, "race fixes growth and excludes camp")
 	var invalid := plan.duplicate(true)
 	invalid.gear.weapon[0] = invalid.gear.weapon[1]
@@ -398,7 +398,7 @@ func _save_compatibility() -> void:
 	check(state.five_class.members == after, "no repeated offline XP")
 	var gold := int(state.gold)
 	var reward := restored.five_victory(0, 1, 0, false)
-	check(reward.gold == 0 and state.gold == gold and reward.get("oil_drop", false), "reloaded victory is sixth repeat, no first gold")
+	check(reward.gold == 0 and state.gold == gold and not reward.get("oil_drop", false), "reloaded victory is sixth repeat, no first gold or oil drop")
 	DirAccess.remove_absolute(store.path)
 
 
@@ -417,12 +417,12 @@ func _settlement() -> void:
 	var receipt: Dictionary = provider._last_snap.settlement
 	check(receipt.won and receipt.mutual and receipt.first_clear, "mutual victory grants first clear")
 	check(receipt.gold == expected.gold and receipt.wood == expected.wood and model.state.wood == expected.wood, "first clear credit")
-	check(receipt.xp == expected.xp and receipt.xp > 0 and f.uses[0] == 1, "first XP and oil")
+	check(receipt.xp == expected.xp and receipt.xp > 0 and f.uses[0] == 2, "first XP without five_class oil deduction")
 	f.repeats = 5
 	provider._settle(win.duplicate())
 	receipt = provider._last_snap.settlement
 	check(not receipt.first_clear and receipt.gold == 0 and receipt.wood == 6 and model.state.wood == expected.wood + 6, "repeat income")
-	check(receipt.oil_drop and f.oil == 1 and f.uses[0] == 0 and f.clock.wins[0] == 1, "sixth repeat oil and daily quota")
+	check(not receipt.has("oil_drop") and f.oil == 0 and f.uses[0] == 2 and f.clock.wins[0] == 1, "sixth repeat grants no oil drop and preserves daily quota")
 	check(provider._last_snap.reward.wood == receipt.wood and not provider._last_snap.reward.first_clear, "repeat snapshot")
 	f.uses[0] = 2
 	var before := model.export_state().duplicate(true)
@@ -1134,7 +1134,6 @@ func _gear_recovery() -> void:
 	var party := ["knight", "rogue", "cleric", "ranger", "mage"]
 	var roster := []
 	var f: Dictionary = state.five_class
-	f.buildings.tent = 3
 	for id in party:
 		var member := Setup.Five.member(id, 22)
 		var d := Setup.Five.development(22)
@@ -1193,16 +1192,11 @@ func _gear_recovery() -> void:
 	check(sim._regen_units.is_empty(), "low HP recovery only once per wave")
 	knight.hp = 0
 	sim._resolve_recovery(478)
-	check(rogue.hp == 96, "no early tent heal")
+	check(rogue.hp == 96, "no early recovery")
 	sim._resolve_recovery(479)
 	sim._resolve_recovery(480)
-	check(rogue.hp == 112 and knight.hp == 0, "tent heals lowest living ratio once")
-	sim._tent_level = 10
-	sim._tent_tick = 959
-	sim._resolve_recovery(959)
-	sim._resolve_recovery(960)
-	check(rogue.hp == 148, "maximum tent heals 18 percent once")
-	check(sim.start_wave(setup, 0).is_empty() and sim._units_by_id.p3.first_hit_guard and sim._units_by_id.p1.low_hp_regen and sim._tent_tick == 479, "new wave resets gear and tent")
+	check(rogue.hp == 96 and knight.hp == 0, "no tent heal at eight seconds")
+	check(sim.start_wave(setup, 0).is_empty() and sim._units_by_id.p3.first_hit_guard and sim._units_by_id.p1.low_hp_regen, "new wave resets gear")
 	_buffer_equivalence(setup)
 
 
@@ -1234,7 +1228,7 @@ func _buffer_equivalence(setup: Dictionary) -> void:
 		for event in frame.get("events", []):
 			if event.type == "heal":
 				recovery[event.kind] = true
-	check(recovery.has("priest_heal") and recovery.has("camp_tent") and recovery.has("armor_regen"), "battle emits all three recovery sources")
+	check(recovery.has("priest_heal") and not recovery.has("camp_tent") and recovery.has("armor_regen"), "battle keeps priest and armor recovery without tent")
 	var queue := Buffer.new()
 	queue.compact_playback = true
 	for delay in [0, 2000]:

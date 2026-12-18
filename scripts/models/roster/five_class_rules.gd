@@ -60,7 +60,7 @@ static func profile(m: Dictionary, f: Dictionary) -> Dictionary:
 	var growth: Dictionary = book.growth
 	var tier := star(d.copies)-1
 	var p := d.duplicate(true)
-	p.merge({"id":id,"job":key,"variant":book.roles[key].ids.find(id),"level":m.level,"interval":h.interval,"range":h.reach,"tent":f.buildings.tent,"ti":0,"wl":0,"al":0})
+	p.merge({"id":id,"job":key,"variant":book.roles[key].ids.find(id),"level":m.level,"interval":h.interval,"range":h.reach,"ti":0,"wl":0,"al":0})
 	var attack_pct := 0.0
 	var hp_pct := 0.0
 	var armor_add := 0
@@ -116,7 +116,7 @@ static func fill_slots(s: Dictionary) -> void:
 			slot.name = Data.visual_name(slot.visual)
 
 static func _progression() -> Dictionary:
-	var f := {"version":VERSION,"gather":"dust","gather_fraction":{"iron":0.0,"hide":0.0,"dust":0.0},"members":{},"buildings":{"fire":1,"tavern":1,"forge":1,"training":0,"tent":0},
+	var f := {"version":VERSION,"gather":"dust","gather_fraction":{"iron":0.0,"hide":0.0,"dust":0.0},"members":{},"buildings":{"fire":1,"tavern":1,"forge":1,"training":0},
 		"shop":[],"refresh_at":0,"first_used":false,"oil":0,"uses":[0,0],"training":{},
 		"assignments":[-1,-1],"fraction":[0.0,0.0],"repeats":0,"inventory":{},"serial":0,"claimed":[],
 		"repeat_wood_day":0,"repeat_wood_wins":0}

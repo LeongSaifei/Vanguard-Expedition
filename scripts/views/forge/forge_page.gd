@@ -238,10 +238,6 @@ func _build_ui() -> void:
 			anvil_table.fire_equip_fx(tid, true)
 			_emit_forge("forge_equip_inscription", "%d@%s" % [uid, tid], "inscriptions", "blade_ring"))
 	anvil_table.salvage_pressed.connect(_on_salvage_pressed)
-	anvil_table.temper_sand_requested.connect(func():
-		sound_requested.emit("blade_ring")
-		anvil_table.spawn_seal_bloom(Vector2(954, 420), GameText.forge_ui("forge_page.append_temper_sand_strip"), Color("d49a38"))
-		bag_item_use_requested.emit("temper_sand"))
 	anvil_table.gui_input.connect(_on_folio_gui_input)
 	closeup_host.add_child(anvil_table)
 
@@ -1123,7 +1119,6 @@ func _present_anvil_table() -> void:
 	var salvage_armed := false
 	var strike_label := ""
 	var reason := ""
-	var can_sand := false
 
 	if _ins_tab == 1:
 		var recipes: Array = _forge.get("recipes", [])
@@ -1142,7 +1137,6 @@ func _present_anvil_table() -> void:
 			costs = {"gold": selected_rec.cost.get("gold", 0)}
 			costs.merge(selected_rec.cost.get("mats", {}))
 			reason = String(offer.get("reason", "")) if not String(offer.get("code", "")).is_empty() else ""
-			can_sand = true
 			_primary_callback = func():
 				if not can_strike:
 					sound_requested.emit("locked_thud")
@@ -1184,7 +1178,6 @@ func _present_anvil_table() -> void:
 				costs = {"gold": next_c.get("gold", 0)}
 				costs.merge(next_c.get("mats", {}))
 				reason = String(t_offer.get("reason", "")) if not String(t_offer.get("code", "")).is_empty() else ""
-				can_sand = true
 				_primary_callback = func():
 					if not can_strike:
 						sound_requested.emit("locked_thud")
@@ -1194,14 +1187,6 @@ func _present_anvil_table() -> void:
 			var s_offer: Dictionary = selected_item.salvage_action
 			can_salvage = bool(s_offer.ok)
 			salvage_armed = (_salvage_armed_uid == cur_uid and can_salvage)
-
-	var bag_d: Dictionary = _snapshot.get("bag", {})
-	var temper_ready := int((bag_d.get("charms", {}) as Dictionary).get("temper_ready", 0))
-	var sand_qty := 0
-	for s_raw in bag_d.get("slots", []):
-		if s_raw is Dictionary and String(s_raw.get("kind", "")) == "item" and String(s_raw.get("id", "")) == "temper_sand":
-			sand_qty = int(s_raw.get("qty", 0))
-			break
 
 	anvil_table.present_state({
 		"craft_mode": _ins_tab == 1,
@@ -1220,9 +1205,6 @@ func _present_anvil_table() -> void:
 		"costs": costs,
 		"stock": stock,
 		"reason": reason,
-		"temper_ready": temper_ready,
-		"sand_qty": sand_qty,
-		"can_sand": can_sand,
 		"quench_weather": bool(_forge.get("quench_weather", false)),
 	})
 	inscription_costs = anvil_table.get_cost_row()

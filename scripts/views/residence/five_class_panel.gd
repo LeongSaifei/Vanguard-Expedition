@@ -732,7 +732,6 @@ func _building_effect(key: String, level: int) -> String:
 		"fire": args = [p.wood_bonus_pct[level-1], p.gather_bonus_pct[level-1]]
 		"tavern": args = [level+2, p.free_refreshes[level], p.direct_discount_pct[level]]
 		"training": args = [p.training_slots[level], p.training_pct[level]]
-		"tent": args = [p.tent_pct[level]]
 		"forge": args = [p.forge_discount_pct[level]]
 	var effect_key := "camp.stats.%s" % key
 	return GameText.five_class(effect_key) % args
@@ -774,7 +773,7 @@ func _camp() -> void:
 				_act(exchange,title,"five_exchange",key+"@"+str(f.gather))
 		return
 	if camp_area == "build":
-		var effects:={"fire":GameText.five_class("camp.party_slots") % int(state.party_cap),"tavern":GameText.five_class("panel.camp.3"),"forge":GameText.five_class("panel.camp.4"),"training":GameText.five_class("panel.camp.5"),"tent":GameText.five_class("panel.camp.6")}
+		var effects:={"fire":GameText.five_class("camp.party_slots") % int(state.party_cap),"tavern":GameText.five_class("panel.camp.3"),"forge":GameText.five_class("panel.camp.4"),"training":GameText.five_class("panel.camp.5")}
 		var grid := GridContainer.new()
 		grid.columns = 2
 		content.add_child(grid)
@@ -814,10 +813,6 @@ func _camp() -> void:
 				for i in 2: _act(row,[GameText.five_class("panel.camp.9"),GameText.five_class("panel.camp.10")][i],"five_train",id+"@"+str(i))
 		if count == 0: _text(content, GameText.five_class("nav.empty_training"))
 		return
-	_text(content,GameText.five_class("panel.camp.11") % f.oil)
-	var row:=_row()
-	for currency in ["gold","wood"]: _act(row,GameText.five_class("panel.camp.12"),"five_oil",currency)
-	for i in 2: _act(row,[GameText.five_class("panel.camp.13"),GameText.five_class("panel.camp.14")][i],"five_apply",str(i))
 	var decor_row:=_row()
 	for id in ["color","chime","festival"]:
 		var name_key:String={"color":GameText.five_class("camp.color"),"chime":GameText.five_class("camp.chime"),"festival":GameText.five_class("camp.festival")}[id]

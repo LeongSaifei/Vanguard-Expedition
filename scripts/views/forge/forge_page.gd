@@ -38,12 +38,10 @@ const QuickMenu = preload("res://scripts/views/camp/neighbors/camp_npc_quick_men
 const WALNUT_TEX: Texture2D = preload("res://assets/ui/textures/walnut_grain.png")
 const WASHI_TEX: Texture2D = preload("res://assets/ui/textures/washi_paper.png")
 
-const STATION_ORDER := ["smelt", "inscriptions", "doctrines", "oils"]
+const STATION_ORDER := ["smelt", "doctrines"]
 const STATION_ENTER_SOUND := {
 	"smelt": "hearth_crackle",
-	"inscriptions": "anvil_tink",
 	"doctrines": "paper",
-	"oils": "cork_pop",
 }
 static var STATION_META: Dictionary = preload("res://scripts/contracts/glossary.gd").resolve_copy_data(preload("res://data/copy/labels/forge_ui.json").data["forge_page.station_meta"])
 
@@ -109,8 +107,8 @@ var _smelt_to := "iron"
 var _smelt_batch_index := 0
 var _smelt_custom_quantity := -1
 
-var _selected_doctrine_id := "tempering"
-var _selected_oil_id := "whetstone"
+var _selected_doctrine_id := "smelting"
+var _selected_oil_id := ""
 
 var _primary_callback: Callable = Callable()
 var _fallback_cost_row: HBoxContainer
@@ -378,7 +376,7 @@ func _build_ui() -> void:
 	UI.set_spacing(eave_row, 12)
 	eave_bar.add_child(eave_row)
 
-	var station_icons := {"inscriptions": "inscription", "smelt": "smelt", "doctrines": "doctrine", "oils": "oil"}
+	var station_icons := {"smelt": "smelt", "doctrines": "doctrine"}
 	for key: String in STATION_ORDER:
 		var btn := Button.new()
 		btn.name = "Eave_" + key
@@ -629,7 +627,7 @@ func install_equipment_route(callback: Callable) -> void:
 
 
 func open_station(key: String, focus_member := "", target_mat := "") -> void:
-	if not STATION_META.has(key):
+	if not STATION_ORDER.has(key) or not STATION_META.has(key):
 		return
 	_close_genzo_card()
 	var mat_target := target_mat if not target_mat.is_empty() else (focus_member if key == "smelt" else "")
@@ -637,18 +635,6 @@ func open_station(key: String, focus_member := "", target_mat := "") -> void:
 		_smelt_to = mat_target
 		if _smelt_from == _smelt_to:
 			_smelt_from = "wood" if _smelt_to != "wood" else "iron"
-	elif key == "inscriptions":
-		var rack: Array = _forge.get("rack", [])
-		if not focus_member.is_empty():
-			_ins_tab = 0
-			for item in rack:
-				if String(item.get("owner", "")) == focus_member:
-					_selected_ins_uid = int(item.uid)
-					break
-		elif rack.is_empty():
-			_ins_tab = 1
-		else:
-			_ins_tab = 0
 	_salvage_armed_uid = -1
 	_reset_all_tables()
 	var switching_open := not active_station.is_empty() and active_station != key
@@ -673,8 +659,9 @@ func open_smelt_for(target_mat: String) -> void:
 	open_station("smelt", target_mat)
 
 
-func open_inscriptions_for(member_id: String) -> void:
-	open_station("inscriptions", member_id)
+func open_inscriptions_for(_member_id: String) -> void:
+	# He01: inscriptions station removed; keep no-op signature for compatibility.
+	return
 
 
 func close_drawer() -> void:
@@ -1007,12 +994,8 @@ func _rebuild_folio() -> void:
 	match active_station:
 		"smelt":
 			_present_smelt_table()
-		"inscriptions":
-			_present_anvil_table()
 		"doctrines":
 			_present_scroll_table()
-		"oils":
-			_present_cauldron_table()
 
 
 func _trigger_primary_action() -> void:

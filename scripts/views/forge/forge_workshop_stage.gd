@@ -17,24 +17,20 @@ const NpcSprites = preload("res://scripts/views/camp/neighbors/camp_npc_sprites.
 const Typography = preload("res://scripts/views/shared/widgets/typography.gd")
 const FORGE_SHADER: Shader = preload("res://assets/forge/shaders/forge_interior.gdshader")
 
-## Normalized hit rectangles on the 560x350 canvas
+## Normalized hit rectangles on the 560x350 canvas (He01: smelt & doctrines only)
 const STATION_RECTS := {
 	"smelt": Rect2(0.035, 0.16, 0.275, 0.64),
-	"inscriptions": Rect2(0.325, 0.34, 0.305, 0.48),
 	"doctrines": Rect2(0.675, 0.34, 0.285, 0.32),
-	"oils": Rect2(0.675, 0.64, 0.295, 0.22),
 }
 const GENZO_RECT := Rect2(0.478, 0.565, 0.092, 0.225)
 
 static var STATION_HOVER_LABEL := {
 	"smelt": {"label": GameText.forge_ui("forge_workshop_stage.station_hover_label.smelt.label"), "sub": GameText.forge_ui("forge_workshop_stage.station_hover_label.smelt.sub"), "pos": Vector2(0.155, 0.32)},
-	"inscriptions": {"label": GameText.forge_ui("forge_workshop_stage.station_hover_label.inscriptions.label"), "sub": GameText.forge_ui("forge_workshop_stage.station_hover_label.inscriptions.sub"), "pos": Vector2(0.485, 0.33)},
 	"doctrines": {"label": GameText.forge_ui("forge_workshop_stage.station_hover_label.doctrines.label"), "sub": GameText.forge_ui("forge_workshop_stage.station_hover_label.doctrines.sub"), "pos": Vector2(0.815, 0.33)},
-	"oils": {"label": GameText.forge_ui("forge_workshop_stage.station_hover_label.oils.label"), "sub": GameText.forge_ui("forge_workshop_stage.station_hover_label.oils.sub"), "pos": Vector2(0.825, 0.63)},
 }
 
 var camp_level := 1
-var unlocks := {"smelt": true, "inscriptions": false, "doctrines": false, "oils": true}
+var unlocks := {"smelt": true, "inscriptions": false, "doctrines": false, "oils": false}
 var rack_count := 0
 var quench_weather := false
 var genzo_bond_level := 0
@@ -391,7 +387,7 @@ func _norm_to_screen(norm_rect: Rect2) -> Rect2:
 func _pick_at(pos: Vector2) -> String:
 	if _norm_to_screen(GENZO_RECT).has_point(pos):
 		return "genzo"
-	for key: String in ["oils", "doctrines", "inscriptions", "smelt"]:
+	for key: String in ["doctrines", "smelt"]:
 		if _norm_to_screen(STATION_RECTS[key]).has_point(pos):
 			return key
 	return ""
@@ -450,16 +446,7 @@ func _draw_overlay() -> void:
 	var px := sr.size.x / float(InteriorArt.W)
 	var py := sr.size.y / float(InteriorArt.H)
 
-	# 1. Dynamic forged inscription medallions hanging neatly on lower rack shelf (up to 6!)
-	var shown := mini(6, rack_count)
-	for i in range(shown):
-		var rx := sr.position.x + (208.0 + float(i) * 21.0) * px
-		var ry := sr.position.y + 174.0 * py
-		_overlay.draw_rect(Rect2(rx + 4.0 * px, ry - 3.0 * py, 2.0 * px, 3.0 * py), Color("a83928")) # silk cord
-		_overlay.draw_rect(Rect2(rx, ry, 10.0 * px, 12.0 * py), Color("241911"))
-		_overlay.draw_rect(Rect2(rx + 1.0 * px, ry + 1.0 * py, 8.0 * px, 10.0 * py), Color("c9963a"))
-		_overlay.draw_rect(Rect2(rx + 2.0 * px, ry + 2.0 * py, 3.0 * px, 3.0 * py), Color("fae498"))
-		_overlay.draw_rect(Rect2(rx + 3.0 * px, ry + 6.0 * py, 4.0 * px, 3.0 * py), Color("a83928"))
+	# 1. Dynamic forged inscription medallions removed in He01.
 
 	# 2. Authentic 28x36 CampNpcSprites Blacksmith Genzo standing beside the anvil!
 	_draw_genzo_sprite(sr, px, py)

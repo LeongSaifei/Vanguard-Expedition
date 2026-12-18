@@ -8,9 +8,7 @@ const STATION_DOCTRINES := "doctrines"
 const STATION_OILS := "oils"
 const VALID_STATIONS := [
 	STATION_SMELT,
-	STATION_INSCRIPTIONS,
 	STATION_DOCTRINES,
-	STATION_OILS,
 ]
 
 ## Model actions accepted by GameModel.availability() / GameModel.execute() for Forge Workshop.
@@ -28,15 +26,7 @@ const ACTION_BREW_AND_APPLY_OIL := "forge_brew_and_apply_oil"
 const VALID_ACTIONS := [
 	ACTION_SMELT,
 	ACTION_CANCEL_SMELT,
-	ACTION_CRAFT_INSCRIPTION,
-	ACTION_UPGRADE_INSCRIPTION,
-	ACTION_EQUIP_INSCRIPTION,
-	ACTION_UNEQUIP_INSCRIPTION,
-	ACTION_SALVAGE_INSCRIPTION,
 	ACTION_RESEARCH,
-	ACTION_BREW_OIL,
-	ACTION_APPLY_OIL,
-	ACTION_BREW_AND_APPLY_OIL,
 ]
 
 ## Procedural smithy audio events emitted via ForgePage.sound_requested -> UiAudio.play_forge().
@@ -221,12 +211,12 @@ static func validate_snapshot(snap: Dictionary) -> Array[String]:
 		for rk: String in SMELT_RATIO_KEYS:
 			if not (ratios as Dictionary).has(rk):
 				errors.append("forge.smelt_ratios missing key: " + rk)
-	if not (snap.get("rack") is Array):
-		errors.append("forge.rack must be Array")
-	if not (snap.get("recipes") is Array) or (snap.get("recipes") as Array).size() != 6:
-		errors.append("forge.recipes must contain 6 inscription recipes")
-	if not (snap.get("doctrines") is Array) or (snap.get("doctrines") as Array).size() != 4:
-		errors.append("forge.doctrines must contain 4 doctrines")
+	if not (snap.get("rack") is Array) or not (snap.get("rack") as Array).is_empty():
+		errors.append("forge.rack must be empty Array after He01 subtraction")
+	if not (snap.get("recipes") is Array) or not (snap.get("recipes") as Array).is_empty():
+		errors.append("forge.recipes must be empty Array after He01 subtraction")
+	if not (snap.get("doctrines") is Array) or (snap.get("doctrines") as Array).size() != 1:
+		errors.append("forge.doctrines must contain 1 doctrine (smelting)")
 	else:
 		for doc_raw in (snap.get("doctrines") as Array):
 			if not (doc_raw is Dictionary):
@@ -236,8 +226,10 @@ static func validate_snapshot(snap: Dictionary) -> Array[String]:
 			for dk: String in DOCTRINE_KEYS:
 				if not doc.has(dk):
 					errors.append("forge.doctrine missing key: " + dk)
-	if not (snap.get("oils") is Array) or (snap.get("oils") as Array).size() != 4:
-		errors.append("forge.oils must contain 4 oils")
+			if String(doc.get("id", "")) != "smelting":
+				errors.append("forge.doctrines must only contain smelting")
+	if not (snap.get("oils") is Array) or not (snap.get("oils") as Array).is_empty():
+		errors.append("forge.oils must be empty Array after He01 subtraction")
 	if not (snap.get("team_oils") is Array) or (snap.get("team_oils") as Array).is_empty():
 		errors.append("forge.team_oils must be non-empty Array")
 	var mats: Variant = snap.get("materials")
@@ -255,6 +247,6 @@ static func validate_snapshot(snap: Dictionary) -> Array[String]:
 			for tk: String in EQUIP_TARGET_KEYS:
 				if not t.has(tk):
 					errors.append("forge.equip_target missing key: " + tk)
-	if int(snap.get("oil_charges", 0)) < 3:
-		errors.append("forge.oil_charges must be >= 3")
+	if int(snap.get("oil_charges", -1)) != 0:
+		errors.append("forge.oil_charges must be 0 after He01 subtraction")
 	return errors

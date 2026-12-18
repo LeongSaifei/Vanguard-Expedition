@@ -82,8 +82,13 @@ func run(tree: SceneTree, check: Callable) -> void:
 		"page refresh: opening embedded shop presents the latest snapshot immediately")
 	ui._navigate("forge")
 
-	# 3. 打开四大工位折帖：无 OptionButton、顶沿吊签显现并让位底栏、单朱印主钮可见
-	for station in ["smelt", "inscriptions", "doctrines", "oils"]:
+	# 3. 打开两个现行工位折帖（smelt / doctrines）；已停用的 inscriptions / oils 禁止打开
+	for retired_station in ["inscriptions", "oils"]:
+		ui.pages.forge.open_station(retired_station)
+		await tree.process_frame
+		check.call(ui.pages.forge.active_station.is_empty(),
+			"forge ui: retired station %s cannot be opened" % retired_station)
+	for station in ["smelt", "doctrines"]:
 		ui.pages.forge.open_station(station)
 		await tree.process_frame
 		check.call(ui.pages.forge.active_station == station and ui.pages.forge.drawer.visible,
@@ -162,70 +167,20 @@ func run(tree: SceneTree, check: Callable) -> void:
 	check.call(ui.pages.forge.veranda_bar.visible and not ui.pages.forge.eave_bar.visible,
 		"forge ui: closing drawer restores panoramic veranda and hides eave rail")
 
-	# 4. 居所装备页展示刀铭条，并可跳转锻造坊刀铭与熔炉；未装配刀铭支持二段熔毁确认
+	# 4. #43: 延迟挂载的锻造坊必须正确连接 station_changed 与 npc_veranda_requested；废弃刀铭与药油动作被拒且不扣费
+	var gold_guard := int(model.state.gold)
 	ui.pages.forge.forge_action_requested.emit("forge_craft_inscription", "ironwall")
+	ui.pages.forge.forge_action_requested.emit("forge_brew_oil", "whetstone")
+	ui.pages.forge.forge_action_requested.emit("forge_apply_oil", "whetstone@0")
 	await tree.process_frame
-	var uid := int(model.snapshot().forge.rack[0].uid)
-	ui.pages.forge.open_station("inscriptions")
-	await tree.process_frame
-	check.call(ui.pages.forge.salvage_btn.visible and ui.pages.forge.salvage_btn.text == "熔毁",
-		"forge ui: unequipped inscription offers quiet salvage button")
-	ui.pages.forge.salvage_btn.pressed.emit()
-	await tree.process_frame
-	check.call(ui.pages.forge.salvage_btn.text == "确认熔毁？",
-		"forge ui: salvage button arms 2-step confirmation before destroying inscription")
-	check.call(ui.pages.forge.anvil_table.visible and ui.pages.forge.anvil_table.is_salvage_armed(),
-		"forge ui: anvil close-up hearth enters armed crimson salvage state")
-
-	forge._selected_recipe_id = "farshot"
-	var add_peg := forge.anvil_table.find_child("ForgeNewStampPeg", true, false) as Button
-	check.call(add_peg != null, "forge ui: anvil rack exposes trailing + forging stamp peg")
-	add_peg.pressed.emit()
-	var dust_needed := int(model.snapshot().forge.recipes.filter(func(recipe): return recipe.id == "farshot")[0].cost.mats.dust)
-	model.state.materials.dust = dust_needed - 1
-	model.changed.emit()
-	await tree.process_frame
-	var dust_price: RichTextLabel = forge.inscription_costs.get_child(2)
-	check.call(forge.primary_seal_btn.disabled and not forge.ledge_cost.visible
-		and dust_price.get_parsed_text().replace(Typography.KEEP_TOGETHER, "").strip_edges() == str(dust_needed)
-		and dust_price._parts.has([str(dust_needed), Color("ff8a77")]) and dust_price.tooltip_text == "还差 1 星尘"
-		and forge.inscription_costs.get_child(0).tooltip_text.is_empty()
-		and forge.inscription_costs.get_child(1).tooltip_text.is_empty(),
-		"forge ui: only the deficient inscription material shows a red amount and shortage tooltip")
-	check.call(forge.back_to_camp_btn.text == "‹ 工坊" and forge.top_right_bar.visible and forge.eave_bar.visible,
-		"forge ui: close-up mode toggles top-left return pass, receding eave plaques and quiet purse")
-	model.state.materials.dust = dust_needed
-	model.changed.emit()
-	await tree.process_frame
-	dust_price = forge.inscription_costs.get_child(2)
-	check.call(not forge.primary_seal_btn.disabled and not dust_price.text.contains("[color=")
-		and dust_price.tooltip_text.is_empty(), "forge ui: sufficient materials clear the shortage state")
-	check.call(forge.handle_escape() and forge._ins_tab == 0 and forge.is_drawer_open(),
-		"forge ui: Escape returns from craft patterns to the existing rack")
-
-	ui.pages.forge.forge_action_requested.emit("forge_equip_inscription", "%d@knight" % uid)
-	await tree.process_frame
-
-	# #92: 刀铭铁砧底部点将槽点击已装配角色应成功卸下刀铭
-	forge.open_station("inscriptions")
-	await tree.process_frame
-	var owner_crest := forge.anvil_table.find_child("Crest_knight", true, false) as Button
-	check.call(owner_crest != null, "forge #92: anvil crest rail shows equipped owner plaque")
-	if owner_crest != null:
-		owner_crest.pressed.emit()
-		await tree.process_frame
-	check.call(String(model.snapshot().forge.rack[0].owner) == "",
-		"forge #92: clicking equipped owner crest on anvil unequips inscription cleanly")
-	ui.pages.forge.forge_action_requested.emit("forge_equip_inscription", "%d@knight" % uid)
-	await tree.process_frame
-
-	# #43: 延迟挂载的锻造坊必须正确连接 station_changed 与 npc_veranda_requested
+	check.call(int(model.state.gold) == gold_guard and model.snapshot().forge.rack.is_empty(),
+		"forge ui: retired inscription and oil signals spend zero gold and mutate nothing")
 	check.call(ui.pages.forge.station_changed.get_connections().size() >= 1
 		and ui.pages.forge.npc_veranda_requested.get_connections().size() >= 1,
 		"forge #43: lazy-mounted ForgePage connects station_changed and npc_veranda_requested")
-	ui.pages.forge.open_station("oils")
+	ui.pages.forge.open_station("doctrines")
 	await tree.process_frame
-	check.call(String(ui.camp_dock.ambient_audio._forge_station) == "oils",
+	check.call(String(ui.camp_dock.ambient_audio._forge_station) == "doctrines",
 		"forge #43: station_changed refreshes ambient audio forge station context")
 	ui.pages.forge.npc_veranda_requested.emit("blacksmith_genzo")
 	await tree.process_frame
@@ -234,11 +189,6 @@ func run(tree: SceneTree, check: Callable) -> void:
 	ui._navigate("forge")
 	await tree.process_frame
 
-	ui._navigate("roster")
-	ui._select_hero("knight")
-	await tree.process_frame
-	check.call(ui.refs.roster_browser.inscription_label.text.contains("铁壁铭"),
-		"forge ui: residence equipment tab displays equipped inscription")
 	ui.pages.camp.forge_smelt_requested.emit("iron")
 	await tree.process_frame
 	check.call(ui.active_page == "forge" and ui.pages.forge.active_station == "smelt",
@@ -252,25 +202,6 @@ func run(tree: SceneTree, check: Callable) -> void:
 		"forge ui: Genzo opens unified CampNpcQuickMenu for forge venue")
 	check.call(ui.pages.forge.handle_escape() and not ui.pages.forge.quick_menu.is_open,
 		"forge ui: Escape closes Genzo quick menu cleanly")
-
-	# 6. 远征页药油胶囊随涂抹状态同步更新；#91 铜釜战旗拦截满场同油直熬抹旗
-	ui.pages.forge.forge_action_requested.emit("forge_brew_oil", "whetstone")
-	ui.pages.forge.forge_action_requested.emit("forge_apply_oil", "whetstone@0")
-	await tree.process_frame
-	ui.pages.forge.open_station("oils")
-	ui.pages.forge._selected_oil_id = "whetstone"
-	ui.pages.forge._rebuild_folio()
-	await tree.process_frame
-	var gold_before_banner := int(model.state.gold)
-	var banner0 := ui.pages.forge.cauldron_table.find_child("WarBanner_0", true, false) as Button
-	if banner0 != null:
-		banner0.pressed.emit()
-		await tree.process_frame
-	check.call(int(model.state.gold) == gold_before_banner and int(model.snapshot().forge.team_oils[0].charges) == 3,
-		"forge #91: CauldronTable war banner blocks redundant brew-and-apply on full-charge same oil")
-	ui._navigate("expedition")
-	check.call(ui.expedition.oil_button != null and ui.expedition._oil_pill_label.text == "余3场",
-		"forge ui: expedition bar shows active team oil and remaining charges")
 
 	ui._navigate("forge")
 	# 7. 减动效模式同步到锻造坊舞台并立即收束活动补间
@@ -318,12 +249,10 @@ func run(tree: SceneTree, check: Callable) -> void:
 	await tree.process_frame
 
 func _check_closeup_tables(tree: SceneTree, forge: Control, check: Callable) -> void:
-	# Verify all 4 dedicated physical craft tabletops switch cleanly, stay mutually exclusive, and sync ambient station.
+	# He01: verify active 2 dedicated physical craft tabletops (smelt & doctrines) switch cleanly.
 	var pairs := [
 		["smelt", forge.smelt_table],
-		["inscriptions", forge.anvil_table],
 		["doctrines", forge.scroll_table],
-		["oils", forge.cauldron_table],
 	]
 	for p in pairs:
 		var st_key: String = p[0]
@@ -345,81 +274,6 @@ func _check_closeup_tables(tree: SceneTree, forge: Control, check: Callable) -> 
 	check.call(not forge.closeup_host.visible and forge.back_to_camp_btn.text == "‹ 庭院",
 		"forge close-up: closing zooms back to panoramic workshop and restores courtyard return pass")
 
-	# Verify 50-hero late-game crest rail paging + expandable Washi Roster Book filtering & Esc dismissal.
-	forge.open_station("inscriptions")
-	await tree.process_frame
-	var fake_targets: Array = []
-	var jobs := ["warden", "spear", "blade", "ranger", "shadow", "mystic"]
-	for i in range(50):
-		fake_targets.append({
-			"id": "hero_%02d" % i,
-			"name": "武士%02d" % (i + 1),
-			"job": jobs[i % jobs.size()],
-			"level": 10 + (i % 40),
-			"gear": 5,
-			"team": 0 if i < 5 else (1 if i < 10 else -1),
-			"locked": false,
-			"inscription_uid": 0,
-			"inscription_label": "",
-		})
-	var anvil: ForgeAnvilTable = forge.anvil_table
-	anvil.set_equip_targets_preview(fake_targets)
-	await tree.process_frame
-	var st0 := anvil.get_crest_rail_state()
-	check.call(int(st0.visible_count) == anvil.RAIL_PAGE_SIZE and String(st0.page_text) == "1 / 9",
-		"forge 50-hero: crest rail pages cleanly at 6 plaques/page across 50 heroes")
-	check.call(bool(st0.roster_book_visible),
-		"forge 50-hero: exposes Roster Book clasp when roster exceeds 6 heroes")
-	anvil.open_roster_book()
-	await tree.process_frame
-	check.call(anvil.is_roster_book_open() and anvil.has_blocking_overlay() and int(anvil.get_crest_rail_state().book_grid_count) == 50,
-		"forge 50-hero: Armory Nameplate Wall renders all 50 heroes in 4-column hanging plaque wall and reports blocking overlay")
-	check.call(not forge.step_station(1),
-		"forge 50-hero: step_station yields while Armory Nameplate Wall blocking overlay is open")
-	check.call(anvil.find_child("RosterWallSignboard", true, false) != null
-		and not ForgeRosterWall.hero_portrait("", "knight").is_empty(),
-		"forge 50-hero: Armory Nameplate Wall displays inscription signboard and resolves 16-bit hero sprite portraits")
-	anvil.set_roster_book_filter("team0")
-	check.call(int(anvil.get_crest_rail_state().book_grid_count) == 5,
-		"forge 50-hero: squad filter narrows Roster Book to Team 1 (5 heroes)")
-	anvil.set_roster_book_filter("all", "", "武士48")
-	check.call(int(anvil.get_crest_rail_state().book_grid_count) == 1,
-		"forge 50-hero: live search pinpoints a single hero out of 50")
-	var search_input := anvil.find_child("RosterBookSearch", true, false) as LineEdit
-	if search_input != null:
-		search_input.grab_focus()
-		var q_ev := InputEventKey.new()
-		q_ev.keycode = KEY_Q
-		q_ev.pressed = true
-		check.call(not forge.handle_shortcut(q_ev, search_input.get_viewport()),
-			"forge 50-hero: typing Q/E inside Roster Book search never hijacks station switching")
-	check.call(forge.handle_escape() and not anvil.is_roster_book_open() and forge.is_drawer_open(),
-		"forge 50-hero: Escape closes Roster Book first while staying on Anvil close-up")
-	anvil.set_roster_book_filter("all")
-
-	# Verify craft-mode 3-stage progression cards, quench_weather indicator, single-fire craft audio,
-	# newest-crafted auto-selection, and veranda_jump signal parity.
-	forge._ins_tab = 1
-	forge._rebuild_folio()
-	await tree.process_frame
-	check.call(anvil.find_child("CraftTierCard_1", true, false) != null
-		and anvil.find_child("CraftTierCard_2", true, false) != null
-		and anvil.find_child("CraftTierCard_3", true, false) != null,
-		"forge craft preview: displays 3-stage Tier I/II/III growth cards inside bottom walnut rail")
-
-	var before_rack_n: int = (forge._forge.get("rack", []) as Array).size()
-	var fired_sounds: Array[String] = []
-	var sound_cb := func(k: String): fired_sounds.append(k)
-	forge.sound_requested.connect(sound_cb)
-	forge.handle_confirm()
-	await tree.process_frame
-	forge.sound_requested.disconnect(sound_cb)
-	var after_rack: Array = forge._forge.get("rack", [])
-	check.call(after_rack.size() == before_rack_n + 1 and forge._selected_ins_uid == int(after_rack.back().uid),
-		"forge craft ux: crafting a new inscription auto-selects the newly forged item")
-	check.call(fired_sounds.count("forge_anvil") == 1,
-		"forge audio: crafting fires forge_anvil exactly once (zero double emission)")
-
 	var veranda_ids: Array[String] = []
 	var veranda_cb := func(nid: String): veranda_ids.append(nid)
 	forge.npc_veranda_requested.connect(veranda_cb)
@@ -437,20 +291,17 @@ func _check_closeup_tables(tree: SceneTree, forge: Control, check: Callable) -> 
 		"forge locked: locked station covers dimmed tabletop with full-rect click-blocking backdrop")
 	forge._forge["unlocks"]["doctrines"] = (saved_camp >= 3)
 
-	# Verify station-signature enter sounds, backdrop anti-shake overscan, reduced-motion bellows guard,
-	# temper-sand zero-qty disabled guard, and long hero name clamping.
+	# Verify station-signature enter sounds, backdrop anti-shake overscan, reduced-motion bellows guard
 	var enter_sounds := {}
 	var es_cb := func(k: String): enter_sounds[forge.active_station] = k
 	forge.sound_requested.connect(es_cb)
-	for st_k: String in ["smelt", "inscriptions", "doctrines", "oils"]:
+	for st_k: String in ["smelt", "doctrines"]:
 		forge.open_station(st_k)
 	forge.sound_requested.disconnect(es_cb)
 	check.call(
 		enter_sounds.get("smelt") == "hearth_crackle"
-		and enter_sounds.get("inscriptions") == "anvil_tink"
-		and enter_sounds.get("doctrines") == "paper"
-		and enter_sounds.get("oils") == "cork_pop",
-		"forge audio: each station plays its bespoke material enter cue")
+		and enter_sounds.get("doctrines") == "paper",
+		"forge audio: active stations play bespoke material enter cues")
 
 	var bd: Control = forge.smelt_table.find_child("CloseupBackdrop", true, false) as Control
 	check.call(bd != null and bd.offset_left <= -4.0 and bd.offset_top <= -4.0 and bd.offset_right >= 4.0 and bd.offset_bottom >= 4.0,
@@ -463,90 +314,18 @@ func _check_closeup_tables(tree: SceneTree, forge: Control, check: Callable) -> 
 	check.call(not forge.smelt_table.is_processing(),
 		"forge motion: pressing bellows in reduced-motion mode never restarts _process loop")
 
-	forge.open_station("inscriptions")
-	forge._ins_tab = 1
-	var snap_sand: Dictionary = forge._snapshot.duplicate(true)
-	if not snap_sand.has("bag"):
-		snap_sand["bag"] = {}
-	snap_sand["bag"]["charms"] = {"temper_ready": 1}
-	snap_sand["bag"]["slots"] = []
-	forge.present(snap_sand)
-	await tree.process_frame
-	var sand_btn := anvil.find_child("SprinkleTemperSandButton", true, false) as Button
-	var sand_emits := 0
-	var sand_cb := func(_id: String): sand_emits += 1
-	forge.bag_item_use_requested.connect(sand_cb)
-	if sand_btn != null:
-		sand_btn.pressed.emit()
-	forge.bag_item_use_requested.disconnect(sand_cb)
-	check.call(sand_btn != null and sand_btn.visible and sand_btn.disabled and sand_emits == 0,
-		"forge ui: active temper_ready with 0 sand pouches shows disabled status without firing item use")
-
 	var clamped := ForgeCloseupBase.clamp_text_width(Typography.HEADING, "极长武士测试名称超出牌宽展示", 14, 96.0)
 	check.call(clamped.ends_with("…") and Typography.text_size(Typography.HEADING, clamped, 14).x <= 96.5,
 		"forge ui: clamp_text_width safely ellipsizes long hero names within crest plaque bounds")
 
-	var rack_scroll_left := anvil.find_child("RackScrollLeftButton", true, false) as Button
-	var rack_scroll_right := anvil.find_child("RackScrollRightButton", true, false) as Button
-	check.call(rack_scroll_left != null and rack_scroll_right != null,
-		"forge 50-inscription: rack exposes left/right brass scroll buttons for large collections")
-
-	# #58: 焦点条穿透铁砧、8枚刀铭显示翻页箭头、挂牌与名牌转发鼠标滚轮
-	var focus_slip := anvil.find_child("AnvilFocusSlip", true, false) as Control
-	check.call(focus_slip != null and focus_slip.mouse_filter == Control.MOUSE_FILTER_IGNORE,
-		"forge #58: AnvilFocusSlip ignores mouse so lower half of ForgeAnvilHit stays interactive")
-	var snap8: Dictionary = forge._snapshot.duplicate(true)
-	var fake_rack: Array = []
-	for idx8 in range(8):
-		fake_rack.append({
-			"uid": 100 + idx8, "kind": "ironwall", "name": "铁壁铭", "label": "铁壁铭 I",
-			"subtitle": "", "accent": "a87c4f", "tier": 1, "max_tier": 3,
-			"owner": "", "owner_name": "", "owner_locked": false,
-			"effect_text": "", "next_effect_text": "", "next_cost": {},
-			"upgrade_action": {"ok": false, "reason": ""},
-			"salvage_yield": {}, "salvage_action": {"ok": true, "reason": ""},
-		})
-	var fake_targets8: Array = []
-	for ti in range(8):
-		fake_targets8.append({
-			"id": "h%d" % ti, "name": "武士%d" % ti, "job": "knight", "archetype": "knight",
-			"visual_id": "", "level": 1, "gear": 0, "team": -1, "locked": false,
-			"inscription_uid": 0, "inscription_kind": "", "inscription_label": "",
-		})
-	snap8["forge"]["rack"] = fake_rack
-	snap8["forge"]["equip_targets"] = fake_targets8
-	forge._ins_tab = 0
-	forge._selected_ins_uid = 100
-	forge.present(snap8)
-	forge.open_station("inscriptions")
-	await tree.process_frame
-	await tree.process_frame
-	var rack_scroll := anvil.find_child("AnvilRackScroll", true, false) as ScrollContainer
-	var rack_row := anvil.find_child("AnvilRackRow", true, false) as HBoxContainer
-	var crest_row := anvil.find_child("SamuraiCrestRail", true, false) as HBoxContainer
-	check.call(rack_scroll_right.visible,
-		"forge #58: 8 inscriptions + add peg overflows 964px and reveals right scroll arrow")
-	var wheel_down := InputEventMouseButton.new()
-	wheel_down.button_index = MOUSE_BUTTON_WHEEL_DOWN
-	wheel_down.pressed = true
-	if rack_row != null and rack_row.get_child_count() > 0:
-		(rack_row.get_child(0) as Control).gui_input.emit(wheel_down)
-	check.call(rack_scroll != null and rack_scroll.scroll_horizontal > 0,
-		"forge #58: mouse wheel over inscription peg scrolls AnvilRackScroll")
-	if crest_row != null and crest_row.get_child_count() > 0:
-		(crest_row.get_child(0) as Control).gui_input.emit(wheel_down)
-	check.call(anvil._rail_page == 1,
-		"forge #58: mouse wheel over hero crest plaque pages SamuraiCrestRail")
-
 	check.call(forge.scroll_table.find_child("ScrollBlueprintFold", true, false) != null,
 		"forge doctrines: ScrollTable renders right-hand illustrated blueprint fold & 5-stage hanko track")
 	forge.open_station("doctrines")
-	for did: String in ["tempering", "smelting", "engraving", "provisions"]:
-		forge._selected_doctrine_id = did
-		forge._rebuild_folio()
-		await tree.process_frame
-	check.call(forge.scroll_table.visible and forge._selected_doctrine_id == "provisions",
-		"forge doctrines: cycling all 4 illustrated blueprints renders cleanly with registered icons")
+	forge._selected_doctrine_id = "smelting"
+	forge._rebuild_folio()
+	await tree.process_frame
+	check.call(forge.scroll_table.visible and forge._selected_doctrine_id == "smelting",
+		"forge doctrines: smelting illustrated blueprint renders cleanly with registered icons")
 
 	var audio_probe := UiAudio.new()
 	var all_wavs_ok := true

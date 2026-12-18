@@ -15,16 +15,10 @@ const ForgeCloseupBase = preload("res://scripts/views/forge/forge_closeup_base.g
 static var STAGE_CHARS: PackedStringArray = GameText.forge_ui("forge_scroll.stage_chars").split(",")
 const STAGE_TILTS := [-0.055, 0.042, -0.036, 0.048, 0.0]
 const DOCTRINE_TITLE_KEYS := {
-	"tempering": "forge_scroll.title_tempering",
 	"smelting": "forge_scroll.title_smelting",
-	"engraving": "forge_scroll.title_engraving",
-	"provisions": "forge_scroll.title_provisions",
 }
 const DOCTRINE_ACCENTS := {
-	"tempering": Color("b83a24"),
 	"smelting": Color("cf6c22"),
-	"engraving": Color("375e82"),
-	"provisions": Color("427848"),
 }
 const SEAL_CENTERS_X := [56.0, 143.0, 230.0, 317.0, 404.0]
 const SEAL_CENTER_Y := 262.0
@@ -46,7 +40,7 @@ static func draw_blueprint_fold(canvas: Control, doc: Dictionary, can_research: 
 	if doc.is_empty():
 		return
 	var w := canvas.size.x
-	var did := String(doc.get("id", "tempering"))
+	var did := String(doc.get("id", "smelting"))
 	var nm := String(doc.get("name", ""))
 	var subtitle := String(doc.get("subtitle", ""))
 	var lv := int(doc.get("level", 0))
@@ -96,14 +90,8 @@ static func draw_blueprint_fold(canvas: Control, doc: Dictionary, can_research: 
 	ShopCraftChrome.draw_soft_glow(canvas, center, 92.0 + float(lv) * 10.0, Color(accent.r, accent.g, accent.b, halo_a))
 
 	match did:
-		"tempering":
-			_draw_tempering_diagram(canvas, bp, lv, max_lv, t_anim)
 		"smelting":
 			_draw_smelting_diagram(canvas, bp, lv, max_lv, t_anim)
-		"engraving":
-			_draw_engraving_diagram(canvas, bp, lv, max_lv, t_anim)
-		"provisions":
-			_draw_provisions_diagram(canvas, bp, lv, max_lv, t_anim)
 
 	# Quiet traditional seal watermark in blueprint corner
 	if fc != null:

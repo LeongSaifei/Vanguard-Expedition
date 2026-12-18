@@ -57,10 +57,37 @@ static func make_team(ids: Array, gear: Dictionary) -> Dictionary:
 			d.items[slot] = item
 			d.enhance[slot] = int(r.enhance)
 		f.members[id] = d
-		m.five = Five.profile(m, f)
+		m.five = _apply_race_star(m, f, Five.profile(m, f))
 		roster.append(m)
 		slots[id] = {"visual": Five.book.heroes[id].character_id, "archetype": role}
 	return {"slots": slots, "roster": roster}
+
+static func _growth_factor(n: int, coefficients: Array) -> float:
+	return 1.0 + float(coefficients[0]) * n + float(coefficients[1]) * n * n
+
+static func _apply_race_star(m: Dictionary, f: Dictionary, p: Dictionary) -> Dictionary:
+	var id: String = m.id
+	var h: Dictionary = Five.book.heroes[id]
+	var d: Dictionary = f.members[id]
+	var n := int(m.level) - 1
+	var growth: Dictionary = Five.book.growth
+	var tier := Five.star(int(d.copies)) - 1
+	var star_bonus := 1.0 + float(growth.star[tier])
+	var hp_pct := 0.0
+	var attack_pct := 0.0
+	var armor_item: Dictionary = f.inventory.get(d.items.armor, {})
+	if not armor_item.is_empty():
+		var aq := int(armor_item.q)
+		var ae := mini(int(d.enhance.armor), 2 + 2 * aq)
+		hp_pct = float(growth.main[aq]) + float(growth.enhance) * ae
+	var weapon_item: Dictionary = f.inventory.get(d.items.weapon, {})
+	if not weapon_item.is_empty():
+		var wq := int(weapon_item.q)
+		var we := mini(int(d.enhance.weapon), 2 + 2 * wq)
+		attack_pct = float(growth.main[wq]) + float(growth.enhance) * we
+	p.hp = roundi(float(h.hp) * _growth_factor(n, growth.hp) * star_bonus * (1.0 + hp_pct))
+	p.atk = roundi(float(h.atk) * _growth_factor(n, growth.atk) * star_bonus * (1.0 + attack_pct))
+	return p
 
 static func default_plan(room: Dictionary) -> Dictionary:
 	var gear := {"weapon": [0,1,2,3,4], "armor": [0,1,2,3,4], "trinket": [0,1,2,3,4]}

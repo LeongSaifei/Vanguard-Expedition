@@ -107,7 +107,6 @@ static func profile(m: Dictionary, f: Dictionary) -> Dictionary:
 	if d.is_empty(): d = development(int(m.level))
 	var n := int(m.level)-1
 	var growth: Dictionary = book.growth
-	var tier := star(d.copies)-1
 	var p := d.duplicate(true)
 	p.merge({"id":origin,"member_id":id,"template_id":origin,"job":key,"variant":book.roles[key].ids.find(origin),"level":m.level,"interval":h.interval,"range":h.reach,"ti":0,"wl":0,"al":0})
 	var attack_pct := 0.0
@@ -128,9 +127,8 @@ static func profile(m: Dictionary, f: Dictionary) -> Dictionary:
 				armor_add = 2+2*q+floori(e/2.0)
 				p.al = e
 			"trinket": p.ti = 5.0 + 2*q + 0.5*e
-	var star_bonus := 1.0 + float(growth.star[tier])
-	p.hp = roundi(float(h.hp) * _growth(n, growth.hp) * star_bonus * (1.0 + hp_pct))
-	p.atk = roundi(float(h.atk) * _growth(n, growth.atk) * star_bonus * (1.0 + attack_pct))
+	p.hp = roundi(float(h.hp) * _growth(n, growth.hp) * (1.0 + hp_pct))
+	p.atk = roundi(float(h.atk) * _growth(n, growth.atk) * (1.0 + attack_pct))
 	p.def = int(h.armor)+floori(n/10.0)*int(book.roles[key].armor_step)+armor_add
 	if p.trinket == 1 and (key != "cleric" or not preload("res://scripts/models/expedition/core_switch.gd").enabled()): p.interval /= 1.0 + float(p.ti)/100.0
 	p.level_cap = level_cap(int(f.buildings.fire), int(d.breaks))
@@ -300,16 +298,25 @@ static func gate(id: String) -> int:
 	var variant: int = book.roles[job(id)].ids.find(template_id(id))
 	return int(book.camp_progression.recruit_clear[variant])
 
+static func _owns_template(f: Dictionary, origin: String) -> bool:
+	if f.members.has(origin):
+		return true
+	for member_id: Variant in f.members:
+		if template_id(String(member_id)) == origin:
+			return true
+	return false
+
 static func unlocked(s: Dictionary, id: String) -> bool:
+	var origin := template_id(id)
+	if origin.is_empty():
+		return false
 	var f: Dictionary = s.five_class
-	return f.members.has(id) or cleared_stage(s, gate(id))
+	return f.members.has(id) or _owns_template(f, origin) or cleared_stage(s, gate(origin))
 
 static func candidates(s: Dictionary) -> Array:
 	var pool := []
-	var copy_cap := 8 if int(s.camp) < int(book.camp_progression.three_star_fire) else 9
 	for id: String in book.heroes:
-		var copies := int(s.five_class.members.get(id, {}).get("copies", 0))
-		if copies < copy_cap and unlocked(s, id):
+		if unlocked(s, id):
 			pool.append(id)
 	return pool
 

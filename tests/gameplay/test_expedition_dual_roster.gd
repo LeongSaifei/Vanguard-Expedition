@@ -12,6 +12,10 @@ const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
 const MainShell = preload("res://scripts/main.gd")
 const BagShop = preload("res://scripts/models/workshop/bag_shop.gd")
 const Supplies = preload("res://scripts/models/expedition/expedition_supplies.gd")
+const FiveModel = preload("res://scripts/models/roster/five_class_model.gd")
+const FiveRules = preload("res://scripts/models/roster/five_class_rules.gd")
+const PartyRules = preload("res://scripts/models/roster/party_roster_rules.gd")
+const V2Setup = preload("res://scripts/models/expedition/v2_setup.gd")
 
 var checks := 0
 var failures := 0
@@ -364,6 +368,7 @@ func _run() -> void:
 		"confirming retreat from pause returns to the map and unlocks the team without battle rewards")
 	await _check_deployment_bench(model, page, prov_a)
 	await _check_batch_b_regressions(model, page, prov_a, prov_b, controller)
+	await _check_individual_identity_chain(page.dual_roster)
 	page.battle_layer.set_snapshot({"phase": "deploy", "team": 1, "stage_name": Expedition.stage_name_at(0)})
 	check(page.battle_layer.team_flag.texture == UIIcons.team_banner(1, 24),
 		"ui: Team B deployment shows the Team B flag before combat")
@@ -772,6 +777,140 @@ func _check_paladin_contact() -> void:
 			break
 	check(published.preparing and published.release, "double speed publishes windup and release separately")
 	provider.reset_session()
+
+
+func _check_individual_identity_chain(dual_roster: Control) -> void:
+	var five := FiveModel.new()
+	var s: Dictionary = five.state
+	var f: Dictionary = s.five_class
+	s.camp = 10
+	f.buildings.fire = 10
+	var a := FiveRules.add_individual(s, "cleric")
+	var b := FiveRules.add_individual(s, "cleric")
+	var c := FiveRules.add_individual(s, "cleric")
+	check(not a.is_empty() and not b.is_empty() and not c.is_empty()
+		and a != b and b != c and a != c
+		and FiveRules.template_id(a) == "cleric"
+		and FiveRules.template_id(b) == "cleric"
+		and FiveRules.template_id(c) == "cleric",
+		"9.2: three same-template individuals get distinct stable uids")
+	var member_a: Dictionary = five.member_by_id(a)
+	var member_b: Dictionary = five.member_by_id(b)
+	member_a.level = 5
+	member_b.level = 3
+	var w_uid := FiveRules.new_item(f, "weapon", 0, 1, "cleric")
+	f.members[a].items.weapon = w_uid
+	f.members[a].enhance.weapon = 2
+	f.members[a].guard = b
+	s.party = [a, b]
+	s.party_b = [c]
+	five.sync_profiles()
+
+	check(five.party_of(0) == [a, b] and five.party_of(1) == [c],
+		"9.2: Team A accepts two same-template individuals while Team B holds a third")
+	check(not PartyRules.can_join(five, 1, a).ok and not PartyRules.can_join(five, 0, c).ok,
+		"9.2: same individual cannot belong to both teams simultaneously")
+
+	# Team lock preserves individual checks
+	five.set_expedition_party_locked(0, true)
+	check(not bool(five.execute("party_assign", "%s@1@-1" % a).ok)
+		and not bool(five.execute("party_assign", "%s@-1@-1" % a).ok),
+		"9.2: locked Team A blocks moving or removing individual A")
+	five.set_expedition_party_locked(0, false)
+
+	# Cross-team transfer and swap keep distinct individuals
+	var move_res := five.execute("party_assign", "%s@1@0" % a)
+	check(bool(move_res.ok) and five.party_of(0) == [c, b] and five.party_of(1) == [a],
+		"9.2: cross-team swap exchanges same-template individuals by uid")
+	var swap_back := five.execute("party_assign", "%s@0@0" % a)
+	check(bool(swap_back.ok) and five.party_of(0) == [a, b] and five.party_of(1) == [c],
+		"9.2: cross-team swap restores Team A [a, b] and Team B [c]")
+
+	# Distinct cells and formation save/restore roundtrip (dynamic uids not dropped by Data.SLOTS)
+	var map_data := Expedition.map_of(0)
+	var map_id := String(map_data.get("id", "camp_road"))
+	var defaults := Expedition.smart_default_placements(map_data, [a, b], s.roster, s.slots)
+	check(defaults.size() == 2 and defaults.has(a) and defaults.has(b) and defaults[a] != defaults[b],
+		"9.2: same-template individuals get distinct default deployment cells")
+	var all_cells: Array = Expedition.deployable_cells(map_data).all
+	var cell_a: Vector2i = defaults[a]
+	var cell_b: Vector2i = defaults[b]
+	var cell_c: Vector2i = all_cells[all_cells.size() - 1]
+	PartyRules.set_formation_for_map(five, map_id, {a: cell_a, b: cell_b, c: cell_c})
+	var loaded_form := PartyRules.formation_for_map(five.state, map_id)
+	check(loaded_form.get(a) == cell_a and loaded_form.get(b) == cell_b and loaded_form.get(c) == cell_c,
+		"9.2: formation_for_map retains dynamic individual keys without dropping them")
+
+	var saved := SaveStore.validate(JSON.parse_string(JSON.stringify(five.export_state())))
+	check(not saved.is_empty(), "9.2: dual-roster save with same-template individuals validates")
+	if not saved.is_empty():
+		var restored := FiveModel.new()
+		restored.restore_state(saved)
+		var rform := PartyRules.formation_for_map(restored.state, map_id)
+		check(restored.party_of(0) == [a, b] and restored.party_of(1) == [c]
+			and rform.get(a) == cell_a and rform.get(b) == cell_b and rform.get(c) == cell_c
+			and int(restored.member_by_id(a).level) == 5 and int(restored.member_by_id(b).level) == 3,
+			"9.2: save/restore roundtrip preserves teams, formation cells, and distinct levels")
+
+	# Real V2Setup.build verification: p0/p1 <-> uid, kit_profile.id == template, member_id == uid, guard_id == p1
+	var setup := V2Setup.build(0, [a, b], s.roster, 7, {a: cell_a, b: cell_b}, s.slots, {})
+	check(bool(setup.get("ok", false)) and setup.placements.size() == 2,
+		"9.2: V2Setup.build accepts two same-template individuals on distinct cells")
+	if bool(setup.get("ok", false)) and setup.placements.size() == 2:
+		var p0: Dictionary = setup.placements[0]
+		var p1: Dictionary = setup.placements[1]
+		var kp0: Dictionary = p0.stats.get("kit_profile", {})
+		var kp1: Dictionary = p1.stats.get("kit_profile", {})
+		check(p0.id == "p0" and p0.hero_id == a and p1.id == "p1" and p1.hero_id == b,
+			"9.2: battle unit ids p0/p1 map 1:1 to individual uids")
+		check(kp0.get("id", "") == "cleric" and kp0.get("member_id", "") == a and kp0.get("template_id", "") == "cleric"
+			and kp1.get("id", "") == "cleric" and kp1.get("member_id", "") == b and kp1.get("template_id", "") == "cleric",
+			"9.2: kit_profile.id stays template while member_id points to target individual")
+		check(String(p0.stats.get("guard_id", "")) == "p1",
+			"9.2: guard target resolves by individual uid to battle unit p1")
+		check(float(p0.stats.damage) > float(p1.stats.damage) and float(p0.stats.heal_base) > float(p1.stats.heal_base),
+			"9.2: equipped/higher-level individual carries distinct battle stats and heal_base")
+	check(not bool(V2Setup.build(0, [a, a], s.roster, 7, {a: cell_a, b: cell_b}, s.slots, {}).get("ok", false)),
+		"9.2: V2Setup.build rejects deploying the same individual twice")
+
+	# Dual roster UI: same-template tiles distinct + >25 reserve members remain accessible
+	dual_roster._render_sig = ""
+	dual_roster.present(five.snapshot(), 0)
+	await _frames(2)
+	var camp0_ids: Array[String] = []
+	for child in dual_roster.camp_slots_rows[0].get_children():
+		if child.get("hero_id") != null and not String(child.hero_id).is_empty():
+			camp0_ids.append(String(child.hero_id))
+	var camp1_ids: Array[String] = []
+	for child in dual_roster.camp_slots_rows[1].get_children():
+		if child.get("hero_id") != null and not String(child.hero_id).is_empty():
+			camp1_ids.append(String(child.hero_id))
+	check(camp0_ids == [a, b] and camp1_ids == [c],
+		"9.2: dual roster UI displays both same-template Team A tiles and Team B tile without dedup")
+	check(bool(dual_roster._eval_local_assign(a, 0, 1).get("ok", false))
+		and bool(dual_roster._eval_local_assign(a, 1, 0).get("ok", false)),
+		"9.2: dual roster UI allows reordering/swapping same-template individuals")
+
+	var extra_ids: Array[String] = []
+	for _i in 26:
+		var uid := FiveRules.add_individual(s, "rogue")
+		if not uid.is_empty():
+			extra_ids.append(uid)
+	five.sync_profiles()
+	dual_roster._render_sig = ""
+	dual_roster.present(five.snapshot(), 0)
+	await _frames(2)
+	var reserve_ids: Array[String] = []
+	for child in dual_roster.reserve_row.get_children():
+		if child.get("hero_id") != null:
+			reserve_ids.append(String(child.hero_id))
+	var all_reserve_present := true
+	for uid in extra_ids:
+		if not reserve_ids.has(uid):
+			all_reserve_present = false
+			break
+	check(extra_ids.size() == 26 and reserve_ids.size() >= 26 and all_reserve_present and dual_roster.reserve_scroller.visible,
+		"9.2: reserve bench exposes >25 individuals inside horizontal scroller without truncation")
 
 
 func _actor_in(units: Array, id: String) -> Dictionary:

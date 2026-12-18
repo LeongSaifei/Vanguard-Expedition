@@ -2,6 +2,7 @@ extends SceneTree
 const Model = preload("res://scripts/models/roster/five_class_model.gd")
 const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
 const Save = preload("res://scripts/services/save_store.gd")
+const Race = preload("res://scripts/models/expedition/race.gd")
 const Setup = preload("res://scripts/models/expedition/v2_setup.gd")
 var checks := 0
 var failures := 0
@@ -53,6 +54,8 @@ func _run() -> void:
 	var setup := Setup.build(0, s.party, s.roster, 7, {"cleric": Vector2i.ZERO, a: Vector2i(0,1)}, s.slots, {})
 	check(setup.ok and setup.placements[1].hero_id == a and setup.placements[1].stats.kit_profile.id == "cleric", "duplicate templates can deploy in PvE")
 	check(not Setup.build(0, [a,a], s.roster, 7, {a:Vector2i.ZERO,b:Vector2i(0,1)}, s.slots, {}).ok, "reject duplicate PvE member")
+	var gear := {"weapon":range(5), "armor":range(5), "trinket":range(5)}
+	check(Race.make_team([a,"rogue","knight","ranger","mage"],gear).is_empty(), "race accepts only template keys")
 	var raw := model.export_state()
 	var snap := model.snapshot()
 	check(snap.members.has(a) and snap.members.has(b) and snap.catalog.size() == 25 and snap.roster_limit == 200, "separate catalog and individuals")

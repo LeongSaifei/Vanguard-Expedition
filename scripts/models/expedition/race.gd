@@ -40,7 +40,7 @@ static func make_team(ids: Array, gear: Dictionary) -> Dictionary:
 	for i in ids.size():
 		var id: String = ids[i]
 		var role := Five.job(id)
-		if role.is_empty() or slots.has(id):
+		if not Five.book.heroes.has(id) or role.is_empty() or slots.has(id):
 			return {}
 		var m := Five.member(id, int(r.level))
 		var d := Five.development(int(r.level))

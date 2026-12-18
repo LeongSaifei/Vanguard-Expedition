@@ -81,25 +81,33 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 			materials[id] = int(Rules.book.materials.exchange[id][arg][0])
 		"five_first","five_buy","five_direct":
 			var key:=Rules.job(id)
-			if not Rules.book.heroes.has(id) or (d.is_empty() and s.roster.size() >= Rules.MEMBER_LIMIT) or int(d.get("copies",0))>=9: return fail(GameText.five_class("action.resolve.1"),"pool")
-			if not Rules.unlocked(s, id) and not (action == "five_buy" and id in f.shop):
+			var owned: bool = s.roster.any(func(row: Dictionary) -> bool: return Rules.template_id(String(row.id)) == id)
+			if not Rules.book.heroes.has(id) or Rules.next_member_id(s, id).is_empty(): return fail(GameText.five_class("action.resolve.1"),"pool")
+			if not owned and not Rules.unlocked(s, id) and not (action == "five_buy" and id in f.shop):
 				return fail(GameText.five_class("action.resolve.2") % Rules.gate(id), "stage")
 			if action == "five_first" and not Rules.cleared_stage(s, 2):
 				return fail(GameText.five_class("action.resolve.2") % 2, "stage")
-			var count := int(d.get("copies", 0))
-			if count in [2, 8]:
-				var required := int(Rules.book.market.stars[0 if count == 2 else 1])
-				if int(m.level) < required: return fail(GameText.five_class("action.resolve.16") % required, "level")
-			if not d.is_empty() and model.member_expedition_locked(id): return fail(GameText.five_class("action.resolve.3"),"busy")
-			if action=="five_first" and (f.first_used or id!=key or s.roster.any(func(row):return row.archetype==key)): return fail(GameText.five_class("action.resolve.4"),"first")
+			if action=="five_first" and (f.first_used or id!=key or s.roster.any(func(row: Dictionary) -> bool: return row.archetype==key)): return fail(GameText.five_class("action.resolve.4"),"first")
 			if action=="five_buy" and id not in f.shop: return fail(GameText.five_class("action.resolve.5"),"sold")
 			if action=="five_direct" and f.buildings.tavern<2: return fail(GameText.five_class("action.resolve.6"),"tavern")
 			gold = int(Rules.book.market.first if action == "five_first" else Rules.book.market.recruit)
-			if count > 0:
+			if owned:
 				gold = int(Rules.book.market.repeat)
 				if action == "five_direct":
 					var discount := int(Rules.book.camp_progression.direct_discount_pct[int(f.buildings.tavern)])
 					gold = roundi(int(Rules.book.market.direct) * (100 - discount) / 100.0)
+			var quote := price(s, gold, wood, false, materials)
+			if not apply or not quote.ok: return quote
+			var member_id := Rules.add_individual(s, id)
+			if member_id.is_empty(): return fail(GameText.five_class("action.resolve.1"), "pool")
+			var charged := price(s, gold, wood, true, materials)
+			charged.member_id = member_id
+			charged.template_id = id
+			if action=="five_buy" and id in f.shop: f.shop[f.shop.find(id)]=""
+			if action=="five_first": f.first_used=true
+			model.sync_profiles()
+			model.notify_changed()
+			return charged
 		"five_refresh":
 			if Rules.candidates(s).is_empty(): return fail(GameText.five_class("action.resolve.7"),"pool")
 			var used := 0 if now >= int(f.refresh_at) else int(f.get("refresh_used", 1))
@@ -175,17 +183,6 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 		"five_exchange":
 			if not f.has("exchange_queue"): f.exchange_queue = []
 			f.exchange_queue.append([id, arg])
-		"five_first","five_buy","five_direct":
-			if d.is_empty():
-				var level := Rules.recruit_level(s.roster)
-				var recruit := Rules.member(id, 1)
-				s.roster.append(recruit)
-				f.members[id] = Rules.development(1)
-				Rules.add_xp(recruit, f.members[id], Rules.total_xp(level), int(s.camp))
-				s.codex.humans[s.slots[id].visual]={"recruited":true}
-			else: d.copies+=1
-			if id in f.shop and (action=="five_buy" or f.members[id].copies==9): f.shop[f.shop.find(id)]=""
-			if action=="five_first": f.first_used=true
 		"five_refresh":
 			Rules.roll_shop(s)
 			if gold == 0:

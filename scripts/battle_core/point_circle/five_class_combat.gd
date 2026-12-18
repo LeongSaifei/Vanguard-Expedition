@@ -65,7 +65,8 @@ func reach(u: Dictionary) -> Array:
 
 func guard(u: Dictionary) -> Dictionary:
 	for f in near(u,true):
-		if f.id!=u.id and profiles.get(f.id,{}).get("id","")==profiles[u.id].guard: return f
+		var target: Dictionary = profiles.get(f.id, {})
+		if f.id != u.id and not target.is_empty() and target.get("member_id", target.id) == profiles[u.id].guard: return f
 	if profiles[u.id].id in ["s8","cleric4"]:
 		var friends := allies(u).filter(func(f): return f.id != u.id)
 		for friend: Dictionary in friends:

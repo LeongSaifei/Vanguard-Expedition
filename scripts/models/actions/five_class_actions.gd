@@ -81,7 +81,7 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 			materials[id] = int(Rules.book.materials.exchange[id][arg][0])
 		"five_first","five_buy","five_direct":
 			var key:=Rules.job(id)
-			if key=="" or int(d.get("copies",0))>=9: return fail(GameText.five_class("action.resolve.1"),"pool")
+			if not Rules.book.heroes.has(id) or (d.is_empty() and s.roster.size() >= Rules.MEMBER_LIMIT) or int(d.get("copies",0))>=9: return fail(GameText.five_class("action.resolve.1"),"pool")
 			if not Rules.unlocked(s, id) and not (action == "five_buy" and id in f.shop):
 				return fail(GameText.five_class("action.resolve.2") % Rules.gate(id), "stage")
 			if action == "five_first" and not Rules.cleared_stage(s, 2):

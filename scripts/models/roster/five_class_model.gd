@@ -36,9 +36,13 @@ func restore_state(value: Dictionary) -> void:
 
 func sync_profiles() -> void:
 	for m in state.roster:
+		if not m.has("talent"): talent_of(m.id)
 		m.five = Rules.profile(m, state.five_class)
 		if m.id in state.party or m.id in state.party_b:
 			state.five_class.training.erase(m.id)
+
+func roster_cap() -> int:
+	return Rules.MEMBER_LIMIT if state.has("five_class") else super()
 
 func party_cap() -> int:
 	return int(Rules.book.camp_progression.party_slots[int(state.camp) - 1]) if state.has("five_class") else super()
@@ -337,7 +341,14 @@ func class_snapshot() -> Dictionary:
 func class_roster_ids() -> Array:
 	return Rules.book.heroes.keys()
 
+func class_snapshot_ids() -> Array:
+	var ids := class_roster_ids()
+	for row: Dictionary in state.roster:
+		if not Rules.book.heroes.has(row.id): ids.append(row.id)
+	return ids
+
 func class_hall_entry(id: String) -> Dictionary:
+	id = Rules.template_id(id)
 	var hero: Dictionary = Rules.book.heroes[id]
 	var unlocked := Rules.unlocked(state, id)
 	var hint := "" if unlocked else GameText.five_class("action.resolve.2") % Rules.gate(id)

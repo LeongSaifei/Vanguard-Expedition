@@ -3,7 +3,9 @@ extends RefCounted
 
 const Data = preload("res://scripts/models/game_data.gd")
 const FIRE_REBALANCE_VERSION := 7
-const VERSION := 8
+const VERSION := 9
+const MEMBER_LIMIT := 200
+const MAX_MEMBER_SERIAL := 2000000000
 const BALANCE_CAP := preload("res://scripts/models/camp/camp_resources.gd").MAX_SAVED_BALANCE
 const RAW := ["iron", "hide", "dust"]
 const SLOTS := ["weapon","armor","trinket"]
@@ -19,7 +21,53 @@ static func forge_gold(f: Dictionary, gold: int) -> int:
 	var level := clampi(int(f.buildings.get("forge", 0)), 0, discounts.size() - 1)
 	return maxi(1, roundi(float(gold) * (100.0 - float(discounts[level])) / 100.0))
 
+## Existing template keys are permanent legacy identities. Only this codec knows
+## the new key format. A future profession change must not rewrite an identity.
+static func template_id(id: String) -> String:
+	if book.heroes.has(id): return id
+	var split := id.find("_")
+	if split < 2 or split > 11 or not id.begins_with("u"): return ""
+	var digits := id.substr(1, split - 1)
+	var number := digits.to_int()
+	if number < 1 or number > MAX_MEMBER_SERIAL or str(number) != digits: return ""
+	var origin := id.substr(split + 1)
+	return origin if book.heroes.has(origin) else ""
+
+
+static func member_serial(id: String) -> int:
+	if book.heroes.has(id) or template_id(id).is_empty(): return 0
+	return id.substr(1, id.find("_") - 1).to_int()
+
+
+## Pure quote. Only a committed insertion consumes the serial.
+static func next_member_id(s: Dictionary, origin: String) -> String:
+	if not book.heroes.has(origin) or s.roster.size() >= MEMBER_LIMIT: return ""
+	var f: Dictionary = s.five_class
+	var number := int(f.get("member_serial", -1)) + 1
+	if number < 1 or number > MAX_MEMBER_SERIAL or not s.slots.has(origin): return ""
+	var uid := "u%d_%s" % [number, origin]
+	if s.slots.has(uid) or f.members.has(uid): return ""
+	return uid
+
+
+## Called by a validated action. No price, event, shop or RNG side effects.
+static func add_individual(s: Dictionary, origin: String) -> String:
+	var uid := next_member_id(s, origin)
+	if uid.is_empty(): return ""
+	var f: Dictionary = s.five_class
+	var recruit := member(uid, 1)
+	var progress := development(1)
+	add_xp(recruit, progress, total_xp(recruit_level(s.roster)), int(s.camp))
+	s.slots[uid] = s.slots[origin].duplicate(true)
+	f.members[uid] = progress
+	s.roster.append(recruit)
+	f.member_serial = member_serial(uid)
+	s.codex.humans[s.slots[uid].visual] = {"recruited":true}
+	return uid
+
+
 static func job(id: String) -> String:
+	id = template_id(id)
 	for key in book.roles:
 		if id in book.roles[key].ids: return key
 	return ""
@@ -52,7 +100,8 @@ static func talent_count(level: int) -> int:
 
 static func profile(m: Dictionary, f: Dictionary) -> Dictionary:
 	var id: String = m.id
-	var h: Dictionary = book.heroes[id]
+	var origin := template_id(id)
+	var h: Dictionary = book.heroes[origin]
 	var key := job(id)
 	var d: Dictionary = f.members.get(id, {})
 	if d.is_empty(): d = development(int(m.level))
@@ -60,7 +109,7 @@ static func profile(m: Dictionary, f: Dictionary) -> Dictionary:
 	var growth: Dictionary = book.growth
 	var tier := star(d.copies)-1
 	var p := d.duplicate(true)
-	p.merge({"id":id,"job":key,"variant":book.roles[key].ids.find(id),"level":m.level,"interval":h.interval,"range":h.reach,"ti":0,"wl":0,"al":0})
+	p.merge({"id":origin,"member_id":id,"template_id":origin,"job":key,"variant":book.roles[key].ids.find(origin),"level":m.level,"interval":h.interval,"range":h.reach,"ti":0,"wl":0,"al":0})
 	var attack_pct := 0.0
 	var hp_pct := 0.0
 	var armor_add := 0
@@ -116,7 +165,7 @@ static func fill_slots(s: Dictionary) -> void:
 			slot.name = Data.visual_name(slot.visual)
 
 static func _progression() -> Dictionary:
-	var f := {"version":VERSION,"gather":"dust","gather_fraction":{"iron":0.0,"hide":0.0,"dust":0.0},"members":{},"buildings":{"fire":1,"tavern":1,"forge":1,"training":0},
+	var f := {"version":VERSION,"member_serial":0,"gather":"dust","gather_fraction":{"iron":0.0,"hide":0.0,"dust":0.0},"members":{},"buildings":{"fire":1,"tavern":1,"forge":1,"training":0},
 		"shop":[],"refresh_at":0,"first_used":false,"oil":0,"uses":[0,0],"training":{},
 		"assignments":[-1,-1],"fraction":[0.0,0.0],"repeats":0,"inventory":{},"serial":0,"claimed":[],
 		"repeat_wood_day":0,"repeat_wood_wins":0}
@@ -248,7 +297,7 @@ static func level_cap(fire: int, breaks: int) -> int:
 	return mini(20 + 20 * breaks, int(book.camp_progression.hero_level_cap[fire - 1]))
 
 static func gate(id: String) -> int:
-	var variant: int = book.roles[job(id)].ids.find(id)
+	var variant: int = book.roles[job(id)].ids.find(template_id(id))
 	return int(book.camp_progression.recruit_clear[variant])
 
 static func unlocked(s: Dictionary, id: String) -> bool:
@@ -351,7 +400,8 @@ static func migrate(s: Dictionary) -> void:
 	if int(f.version) < FIRE_REBALANCE_VERSION:
 		f.buildings.fire = [1, 3, 5][int(f.buildings.fire) - 1]
 		s.camp = f.buildings.fire
-	f.clock = clocks()
+	if int(f.version) < 8: f.clock = clocks()
+	f.member_serial = 0
 	f.version = VERSION
 
 static func _migrate_first_clear_wood(s: Dictionary) -> void:

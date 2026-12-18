@@ -64,3 +64,18 @@
 | 《云顶之弈》13.23 商店与经验 | 7 级每格出四费卡的概率为 10%，8 级为 18%；升 7／8／9／10 级分别需 36／48／80／84 经验。[官方版本说明](https://teamfighttactics.leagueoflegends.com/en-sg/news/game-updates/teamfight-tactics-patch-13-23-notes/) | 招募所扩容增加可见候选数，保留指定招募。 |
 | 《多多自走棋》独角兽 | 治疗每 1.5 秒结算，单次最多三名友军、每人 25 点，持续 11 秒。[官方棋子页](https://ac.dragonest.com/zh-cn/charactor/detail/16eaba5e231) | 群疗单独规定目标数、每跳数值、时点；用实际补回的生命和单救对照。 |
 | 《云顶之弈》10.19 装备 | 石像鬼石板甲按锁定持有者的敌人数提供双抗，每敌人各加 12；朔极之矛按普攻回复固定 5 法力。[官方版本说明](https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-10-19-notes/) | 同槽通过触发条件区分用途。开场能量改变第一次大招时间，持续普攻改变整场出手次数。 |
+
+## 9.2 个体身份及存档契约
+
+五职业存档使用外层 v17、内层 `five_class.version = 9`。通用 v17 夹具仍覆盖没有五职业块的旧档，带职业块的 v8 迁移与 v9 往返由 [身份专项](../../../tests/gameplay/test_member_identity.gd) 构造并验证。已有成员键、阵型和装备归属不重排，v8 的结算时钟不重置。旧份数不展开成新人。原始通用名册和竞速模板保持各自规则。
+
+| 数据 | 使用的键 | 约束 |
+|---|---|---|
+| 名册、队伍、阵型、训练、守护、培养和装备归属 | member.id | 同一人全团只占一个出战位，多个同模板个体可同队 |
+| 商店、图鉴、技能、职业变体 | Rules.template_id(member.id) | 25 个模板。禁止按姓名或立绘反查 |
+| 成员战斗档案 | five.member_id 为个体，five.template_id 为来源模板 | five.id 兼容旧技能表，仍为模板。局内 p0 等编号仅在当场有效 |
+| 序号 | five_class.member_serial | 独立于装备 serial。只增不减，达到上界拒绝分配 |
+
+现有模板键作为历史个体键继续有效。新个体使用单调序号和不可变来源模板组成的键，调用方只经 FiveClassRules 解析。转职或改名不能重写此键。模板槽保留给招募预览，新增成员有独立槽位和培养字典。class_roster_ids() 返回模板，class_snapshot_ids() 另含新个体，snapshot().members 按个体键查询，catalog 只列模板。
+
+报价调用 Rules.next_member_id(state, template_id)，空字符串表示不能分配。通过全部交易校验后才可调用 Rules.add_individual(state, template_id)。该方法沿用新人追赶规则并返回新键，不扣款、不消耗货位、不发信号。动作层负责一次性完成交易、sync_profiles() 和变更通知。名册上限 200，不改变两队出战上限。9.2 核心提交仅提供上述接口，旧招募动作和星级退出由后续任务接入。

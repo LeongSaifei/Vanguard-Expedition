@@ -165,7 +165,8 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 	var cap := Data.level_cap(camp)
 
 	var market_rows := {}
-	var slot_ids: Array = model.class_roster_ids() if model.state.has("five_class") else Data.SLOTS
+	var templates: Array = model.class_roster_ids() if state.has("five_class") else []
+	var slot_ids: Array = model.class_snapshot_ids() if model.state.has("five_class") else Data.SLOTS
 	# Currency changes affect offers, but do not change equipment or combat modifiers.
 	var equipment := cache.read("roster_equipment", _inputs(state,
 		["roster", "slots", "forge", "npc_bonds", "camp_hub", "camp"], [slot_ids]),
@@ -177,7 +178,7 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 			continue
 		var archetype := String(hero.archetype)
 		var member: Dictionary = model.member_by_id(id)
-		var talent: Dictionary = model.talent_of(id)
+		var talent := Recruitment.preview_talent(state, id)
 		var gate := Data.unlock_state(archetype, state.roster, camp)
 		if model.state.has("five_class"):
 			var design: Dictionary = model.class_hall_entry(id)
@@ -187,7 +188,7 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 			gate = design.gate
 		var profile := Recruitment.slot_profile(hero, talent, gate, recruit_cost)
 		if state.has("five_class"):
-			market_rows[id] = profile
+			if id in templates: market_rows[id] = profile
 		elif member.is_empty():
 			lobby.append(profile)
 		var display: Dictionary = member if not member.is_empty() else {
@@ -211,7 +212,7 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 			})
 		var spec_id := String(display.get("spec", ""))
 		var mat_id := Data.forge_material(display)
-		catalog.append(hero)
+		if templates.is_empty() or id in templates: catalog.append(hero)
 		var combat_profile: Dictionary = equipment.get(id, {})
 		var member_mods: Dictionary = combat_profile.get("totals", {})
 		var stats := cache.read("stats/" + id, [archetype, display, member_mods], _build_stats.bind(archetype, display, member_mods))
@@ -331,7 +332,7 @@ static func _build_common(model: RefCounted, camp: int) -> Dictionary:
 		"teams": model.teams_snapshot(),
 		"party_limit": model.party_cap(), "party_limit_max": Data.PARTY_LIMIT,
 		"party_next_camp": Data.next_tier_camp(camp, model.party_cap(), Data.PARTY_LIMIT, Data.PARTY_STEP),
-		"roster_limit": model.roster_cap(), "roster_limit_max": Data.ROSTER_LIMIT,
+		"roster_limit": model.roster_cap(), "roster_limit_max": model.roster_cap() if state.has("five_class") else Data.ROSTER_LIMIT,
 		"roster_next_camp": Data.next_tier_camp(camp, model.roster_cap(), Data.ROSTER_LIMIT, Data.ROSTER_STEP),
 		"residence_slots_per_floor": Data.RESIDENCE_SLOTS_PER_FLOOR,
 		"residence_floors_unlocked": Data.residence_unlocked_floors(camp),

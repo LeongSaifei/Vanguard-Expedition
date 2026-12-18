@@ -61,7 +61,7 @@ static func validate_slice(source: Dictionary, result: Dictionary) -> bool:
 	for id in f.shop:
 		if not id is String: return false
 		if id == "": continue
-		if Rules.job(id) == "" or seen.has(id): return false
+		if not Rules.book.heroes.has(id) or seen.has(id): return false
 		seen[id] = true
 	for id in f.training:
 		if not f.members.has(id) or not Format.whole(f.training[id],0,1): return false
@@ -152,7 +152,7 @@ static func _valid_items(f: Dictionary) -> bool:
 
 ## JSON numbers decode as floats. Keep identifiers and rank counters integral after loading.
 static func _integer_fields(f: Dictionary) -> void:
-	for key in ["version","serial","repeats","oil","refresh_at","repeat_wood_day","repeat_wood_wins"]: f[key]=int(f[key])
+	for key in ["version","member_serial","serial","repeats","oil","refresh_at","repeat_wood_day","repeat_wood_wins"]: f[key]=int(f[key])
 	for key in ["uses","assignments","claimed"]:
 		for i in f[key].size(): f[key][i]=int(f[key][i])
 	for key in f.buildings: f.buildings[key]=int(f.buildings[key])

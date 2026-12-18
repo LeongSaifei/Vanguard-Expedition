@@ -10,16 +10,26 @@ static func register(registry: Dictionary) -> void:
 
 
 static func validate_slice(source: Dictionary, result: Dictionary) -> bool:
-	# 上限必须是**旅团名额**（12），不是职业数（6）。写死 HEROES.size() 的时候，
-	# 玩家招到第 7 个人就会连写盘都过不了校验，整份档又被判成损坏。
 	var custom := source.get("five_class") is Dictionary
 	var expanded: bool = custom and Format.whole(source.five_class.get("version"),2,Classes.VERSION)
+	var individual: bool = expanded and int(source.five_class.version) >= 9
 	var allowed: Array = Data.SLOTS.duplicate()
 	if expanded:
 		for id in Classes.book.heroes:
 			if id not in allowed: allowed.append(id)
-	if not source.get("roster") is Array or source.roster.is_empty() or source.roster.size() > (25 if expanded else Data.ROSTER_LIMIT):
+	if not source.get("roster") is Array or source.roster.is_empty() or source.roster.size() > (Classes.MEMBER_LIMIT if individual else (25 if expanded else Data.ROSTER_LIMIT)):
 		return false
+	if individual:
+		var ceiling: Variant = source.five_class.get("member_serial")
+		if not Format.whole(ceiling, 0, Classes.MAX_MEMBER_SERIAL): return false
+		var seen := {}
+		for row in source.roster:
+			if not row is Dictionary or not row.get("id") is String: return false
+			if Classes.book.heroes.has(row.id): continue
+			var serial := Classes.member_serial(row.id)
+			if serial == 0 or serial > ceiling or seen.has(serial): return false
+			seen[serial] = true
+			allowed.append(row.id)
 	# 身份映射（槽位 → 职业 + 名字）先落位：成员里的 spec 校验要靠它才知道这人是哪一行。
 	var slots := _slots_block(source.get("slots", null),allowed)
 	if slots.is_empty():
@@ -40,6 +50,9 @@ static func validate_slice(source: Dictionary, result: Dictionary) -> bool:
 		if not allowed.has(member.id) or ids.has(member.id):
 			return false
 		var archetype := String(member.get("archetype", member.id))
+		if individual and Classes.member_serial(member.id) > 0:
+			var slot: Dictionary = slots[member.id]
+			if slot.archetype != archetype or not slot.has("visual") or slot.visual != slots[Classes.template_id(member.id)].get("visual"): return false
 		if Data.hero(archetype).is_empty():
 			return false
 		if not Format.whole(member.get("level"), 1, Classes.book.xp.size() + 1 if expanded else Data.MAX_LEVEL) or not Format.whole(member.get("gear"), 0, Data.MAX_GEAR):

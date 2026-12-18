@@ -39,7 +39,7 @@ static func _stats(member: Dictionary, arch: String, mods: Dictionary) -> Dictio
 		if arch == "cleric":
 			if p.get("trinket", -1) == 2:
 				stats["aid_given_pct"] = float(p.get("ti", 0))
-			stats.heal_base = Priest.HEAL * float(p.atk) / float(Five.book.heroes[member.id].atk)
+			stats.heal_base = Priest.HEAL * float(p.atk) / float(Five.book.heroes[Five.template_id(member.id)].atk)
 			stats.attack_interval = Priest.INTERVAL
 		return stats
 	# Pre-five-class saves use their original growth values, without effective-HP conversion.

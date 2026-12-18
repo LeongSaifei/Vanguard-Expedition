@@ -169,6 +169,7 @@ def _runtime_gates(base: list[str], engine: str, full: bool, output: Path) -> li
         ("test_account_switch", "architecture/test_account_switch", r"ACCOUNT_SWITCH_TEST_COMPLETE checks=[1-9]\d* failures=0$"),
         ("test_perf_budget", "architecture/test_perf_budget", r"PERF_BUDGET_COMPLETE checks=[1-9]\d* failures=0$"),
         ("test_expedition_dual_roster", "gameplay/test_expedition_dual_roster", f"RESULT: {CHECKS}$"),
+        ("member_identity", "gameplay/test_member_identity", f"RESULT: {CHECKS}$"),
         ("expedition_cleanup", "gameplay/test_he02_expedition_cleanup", f"RESULT: {CHECKS}$"),
         ("camp_cleanup", "gameplay/test_he03_cleanup", f"HE03 RESULT: {CHECKS}$"),
         ("retired_mechanics", "gameplay/he04_91_regression", "HE04_91_COMPLETE status=PASS"),

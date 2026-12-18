@@ -85,7 +85,7 @@
   "panel.gear.18": "穿戴",
   "panel.gear.19": "分解，得%s",
   "panel.recruit.1": "首次自选　选一个尚未拥有的职业",
-  "panel.recruit.2": "[[level:25]] 集齐 3 份升二星，[[level:65]] 集齐 9 份升三星。每日免费换批次数随招募所升级。",
+  "panel.recruit.2": "可重复招募同名角色，每名成员独立养成。每日免费换批次数随招募所升级。",
   "panel.recruit.3": "换一批",
   "panel.recruit.4": "角色预览与指定招募",
   "panel.recruit.5": "指定招募",
@@ -275,5 +275,10 @@
   "camp.stats.tavern": "候选 %d 人，每日免费 %d 次，指定重复招募省 %d%%",
   "camp.stats.training": "后备 %d 人，经验 %d%%",
   "camp.stats.forge": "强化和升品省 %d%% 金币",
-  "camp.stats.next": "升级后 %s"
+  "camp.stats.next": "升级后 %s",
+  "member.indexed": "%s #%d",
+  "market.owned_count": "已有 %d 人",
+  "market.owned_summary": "同源成员已有 %d 人",
+  "market.roster_count": "名册 %d / %d",
+  "market.roster_full": "名册已满，无法继续招募"
 }

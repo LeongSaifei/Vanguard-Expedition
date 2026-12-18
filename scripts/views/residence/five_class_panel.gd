@@ -33,6 +33,8 @@ var pending := false
 var gift_index := 0
 var decor_state := []
 var routes_enabled := false
+var _member_indices := {}
+var _template_counts := {}
 
 func setup(controller: RefCounted, view: Control) -> void:
 	game = controller
@@ -128,20 +130,112 @@ func _back() -> bool:
 	return true
 
 
+func _template_id(id: String, profile: Dictionary = {}) -> String:
+	if catalog.heroes.has(id): return id
+	if not profile.is_empty():
+		var origin_from_profile := String(profile.get("template_id", profile.get("id", "")))
+		if catalog.heroes.has(origin_from_profile): return origin_from_profile
+	var row: Dictionary = state.get("roster", {}).get(id, {})
+	if not row.is_empty():
+		var five: Dictionary = row.get("five", {})
+		var origin_from_row := String(five.get("template_id", five.get("id", "")))
+		if catalog.heroes.has(origin_from_row): return origin_from_row
+	if model != null:
+		var fallback: Dictionary = model.class_recruit_profile(id)
+		var origin_from_fallback := String(fallback.get("template_id", fallback.get("id", "")))
+		if catalog.heroes.has(origin_from_fallback): return origin_from_fallback
+	return ""
+
+
+func _roster_limit() -> int:
+	if state.has("roster_limit"): return int(state.roster_limit)
+	if model != null and model.has_method("roster_cap"): return int(model.roster_cap())
+	return 200
+
+
+func _rebuild_roster_cache() -> void:
+	_member_indices.clear()
+	_template_counts.clear()
+	var groups := {}
+	var roster: Dictionary = state.get("roster", {})
+	for uid: String in roster:
+		var origin_id := _template_id(uid)
+		if origin_id.is_empty(): continue
+		_template_counts[origin_id] = int(_template_counts.get(origin_id, 0)) + 1
+		if not groups.has(origin_id):
+			var empty: Array[String] = []
+			groups[origin_id] = empty
+		groups[origin_id].append(uid)
+	for origin_id: String in groups:
+		var group: Array[String] = groups[origin_id]
+		if group.size() <= 1: continue
+		group.sort_custom(func(a: String, b: String) -> bool:
+			var a_legacy := a == origin_id
+			var b_legacy := b == origin_id
+			if a_legacy != b_legacy:
+				return a_legacy
+			return a.naturalnocasecmp_to(b) < 0)
+		for i in group.size():
+			_member_indices[group[i]] = i + 1
+
+
+func _member_index(id: String) -> int:
+	return int(_member_indices.get(id, 0))
+
+
+func _member_tag(id: String) -> String:
+	var index := _member_index(id)
+	return "" if index <= 0 else "#%d" % index
+
+
+func _member_name(id: String) -> String:
+	var base: String = model.class_label(id)
+	var index := _member_index(id)
+	return base if index <= 0 else GameText.five_class("member.indexed") % [base, index]
+
+
+func _member_caption(id: String, with_level := true) -> String:
+	var name_text := _member_name(id)
+	if not with_level: return name_text
+	var row: Dictionary = state.get("roster", {}).get(id, {})
+	if row.is_empty(): return name_text
+	return CopyFormat.meta(name_text, CopyFormat.level(int(row.level)))
+
+
 func _open_selected() -> void:
 	var id := String(host.selected_hero)
-	_open_member(id if catalog.heroes.has(id) else selected)
+	var snap: Dictionary = model.class_snapshot()
+	_open_member(id if snap.roster.has(id) or catalog.heroes.has(id) else selected)
 
 
-func _open_member(id: String) -> void:
+func _open_candidate(id: String) -> void:
 	if not catalog.heroes.has(id): return
 	_reset_detail()
 	from_market = sheet.visible and (tab == 4 or from_market)
-	selected = id
-	var owned: bool = model.class_snapshot().roster.has(id)
-	tab = 0 if owned else 2
-	section = "level" if owned else "acquire"
 	recruit_id = id
+	tab = 2
+	section = "acquire"
+	open()
+
+
+func _open_member(id: String) -> void:
+	var snap: Dictionary = model.class_snapshot()
+	var owned: bool = snap.roster.has(id)
+	if not owned and not catalog.heroes.has(id): return
+	state = snap
+	_rebuild_roster_cache()
+	_reset_detail()
+	from_market = sheet.visible and (tab == 4 or from_market)
+	if owned:
+		selected = id
+		var origin_id := _template_id(id)
+		if not origin_id.is_empty(): recruit_id = origin_id
+		tab = 0
+		section = "level"
+	else:
+		recruit_id = id
+		tab = 2
+		section = "acquire"
 	open()
 
 
@@ -256,14 +350,15 @@ func _use(action: String,id: String,title: String) -> void:
 		UI.set_copy(status,GameText.five_class("panel.use.1") % title)
 		return
 	confirm_action=""
-	var had_member: bool = state.roster.has(id)
 	var result:Dictionary=game.perform(action,id)
-	if result.ok and action in ["five_first", "five_buy", "five_direct"] and not had_member:
-		if tab == 4: from_market = true
-		selected = id
-		tab = 0
-		_reset_detail()
-		title = GameText.five_class("nav.recruit_ok") % model.class_label(id)
+	if result.ok and action in ["five_first", "five_buy", "five_direct"]:
+		var target_id := String(result.get("member_id", id))
+		if not target_id.is_empty():
+			if tab == 4: from_market = true
+			selected = target_id
+			tab = 0
+			_reset_detail()
+			title = GameText.five_class("nav.recruit_ok") % model.class_label(target_id)
 	status.show()
 	UI.set_copy(status,title if result.ok else String(result.reason))
 	_dirty()
@@ -273,7 +368,7 @@ func _choose(parent: Control, identifiers: Array,current: String,callback: Calla
 	parent.add_child(picker)
 	picker.custom_minimum_size.x = 116
 	picker.accessibility_name = GameText.five_class("sheet.entry")
-	for id in identifiers: picker.add_item(model.class_label(id))
+	for id in identifiers: picker.add_item(_member_caption(String(id), true))
 	picker.select(maxi(0,identifiers.find(current)))
 	picker.item_selected.connect(func(i:int): callback.call(identifiers[i]))
 
@@ -298,6 +393,7 @@ func _render() -> void:
 		content.remove_child(child)
 		child.queue_free()
 	state=model.class_snapshot()
+	_rebuild_roster_cache()
 	var wallet := PackedStringArray()
 	for key: String in ["gold","wood","iron","hide","dust"]:
 		wallet.append(CopyFormat.resource_item(key, int(state.get(key,state.materials.get(key,0)))))
@@ -316,7 +412,7 @@ func _render() -> void:
 		0: _character(selected, true)
 		1:
 			var page := Dossier.new()
-			page.build(content, selected, model.class_recruit_profile(selected), catalog, model, host.character_library, true, true)
+			page.build(content, selected, model.class_recruit_profile(selected), catalog, model, host.character_library, true, true, _member_tag(selected))
 			var heading_label := Dossier.label(page.picker_row, GameText.five_class("nav.gear_hero"), &"heading", 20, UI.INK)
 			heading_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_choose(page.picker_row, state.roster.keys(), selected, _select)
@@ -354,7 +450,8 @@ func _skill(value: String) -> void:
 func _character(id: String, owned: bool) -> void:
 	var page := Dossier.new()
 	var profile: Dictionary = model.class_recruit_profile(id)
-	page.build(content, id, profile, catalog, model, host.character_library, owned, section == "gear")
+	var template_key := _template_id(id, profile)
+	page.build(content, id, profile, catalog, model, host.character_library, owned, section == "gear", _member_tag(id) if owned else "")
 	page.sections(section, owned, _section)
 	if owned:
 		_choose(page.picker_row, state.roster.keys(), id, _select)
@@ -364,13 +461,13 @@ func _character(id: String, owned: bool) -> void:
 			_growth(page, id, profile)
 		"skills":
 			if state.core_enabled: _text(page.right, GameText.five_class("pending.skills"))
-			var hero: Dictionary = catalog.heroes[id]
+			var hero: Dictionary = catalog.heroes[template_key]
 			if state.core_enabled and hero.role == catalog.heroes.cleric.role:
 				hero = hero.duplicate(true)
-				var basic_key := "support." + id
+				var basic_key := "support." + template_key
 				hero.kit.basic = GameText.five_class(basic_key)
 				hero.skill_cues.basic = GameText.five_class("support.basic")
-				if id == "cleric5":
+				if template_key == "cleric5":
 					for key in ["tech", "ult", "passive"]:
 						var copy_key := "support." + String(key)
 						hero.kit[key] = GameText.five_class(copy_key)
@@ -383,13 +480,18 @@ func _character(id: String, owned: bool) -> void:
 		"gear": _gear(page.right)
 		"acquire":
 			page.stats(profile, {})
+			var owned_count := int(_template_counts.get(template_key, 0))
+			if owned_count > 0:
+				_text(page.right, GameText.five_class("market.owned_summary") % owned_count)
+			if state.roster.size() >= _roster_limit():
+				_text(page.right, GameText.five_class("market.roster_full"))
 			var bar := page.actions()
 			var f: Dictionary = state.five_class
-			var first: Dictionary = model.availability("five_first", id)
-			if not f.first_used and id in catalog.roles and first.get("code","") in ["", "five.resources"]:
-				_act(bar, GameText.five_class("nav.eligible_first"), "five_first", id)
-			if id in f.shop: _act(bar, GameText.five_class("nav.offer_buy"), "five_buy", id)
-			_act(bar, GameText.five_class("nav.direct"), "five_direct", id)
+			var first: Dictionary = model.availability("five_first", template_key)
+			if not f.first_used and template_key in catalog.roles and first.get("code","") in ["", "five.resources"]:
+				_act(bar, GameText.five_class("nav.eligible_first"), "five_first", template_key)
+			if template_key in f.shop: _act(bar, GameText.five_class("nav.offer_buy"), "five_buy", template_key)
+			_act(bar, GameText.five_class("nav.direct"), "five_direct", template_key)
 
 
 func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
@@ -427,13 +529,13 @@ func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
 		UI.style_seal_button(depart)
 	else:
 		_button(bar, GameText.five_class("nav.arrange"), _section.bind("squad"))
-	if int(profile.copies) < 9:
-		var copies := _row(page.right)
-		var threshold := 3 if int(profile.copies) < 3 else 9
-		var gate := int(catalog.market.stars[0 if threshold == 3 else 1])
-		_text(copies, GameText.five_class("nav.star_goal") % [CopyFormat.level(gate), threshold - int(profile.copies)])
-		var listed: bool = id in state.five_class.shop
-		_act(copies, GameText.five_class("nav.offer_buy" if listed else "nav.direct"), "five_buy" if listed else "five_direct", id)
+	var template_key := _template_id(id, profile)
+	if not template_key.is_empty():
+		var recruit_row := _row(page.right)
+		var owned_count := int(_template_counts.get(template_key, 0))
+		_text(recruit_row, GameText.five_class("market.owned_summary") % owned_count)
+		var listed: bool = template_key in state.five_class.shop
+		_act(recruit_row, GameText.five_class("nav.offer_buy" if listed else "nav.direct"), "five_buy" if listed else "five_direct", template_key)
 
 
 func _experience_team(id: String) -> int:
@@ -488,12 +590,13 @@ func _talents(parent: Control, id: String, profile: Dictionary, editable: bool) 
 				_act(row, catalog.roles[profile.job].talents[i][side], "five_path", "%s@%d@%d" % [id, i, side + 1])
 		else:
 			_text(parent, " ／ ".join(catalog.roles[profile.job].talents[i]))
-	if editable and id in ["s8", "cleric4"]:
-		_text(parent, GameText.five_class("panel.member.13") + (model.class_label(profile.guard) if profile.guard != "" else GameText.five_class("panel.member.14")))
+	var template_key := _template_id(id, profile)
+	if editable and template_key in ["s8", "cleric4"]:
+		_text(parent, GameText.five_class("panel.member.13") + (_member_name(profile.guard) if profile.guard != "" else GameText.five_class("panel.member.14")))
 		var row := _row(parent)
 		_act(row, GameText.five_class("panel.member.15"), "five_guard", id + "@")
 		for target: String in state.roster:
-			if target != id: _act(row, model.class_label(target), "five_guard", id + "@" + target)
+			if target != id: _act(row, _member_caption(target, true), "five_guard", id + "@" + target)
 
 
 func _slot(value: String) -> void:
@@ -660,7 +763,11 @@ func _market_column(parent: Control, heading: String) -> VBoxContainer:
 func _candidate(parent: Control, id: String, action: String) -> void:
 	var row := HBoxContainer.new()
 	parent.add_child(row)
-	var inspect := _button(row, CopyFormat.meta(model.class_label(id), catalog.heroes[id].duty), _open_member.bind(id))
+	var owned_count := int(_template_counts.get(id, 0))
+	var caption := CopyFormat.meta(model.class_label(id), catalog.heroes[id].duty)
+	if owned_count > 0:
+		caption = CopyFormat.meta(caption, GameText.five_class("market.owned_count") % owned_count)
+	var inspect := _button(row, caption, _open_candidate.bind(id))
 	inspect.icon = Dossier.character_texture(host.character_library, model.class_visual(id))
 	inspect.expand_icon = true
 	inspect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -674,14 +781,18 @@ func _candidate(parent: Control, id: String, action: String) -> void:
 
 func _market(parent: Control) -> void:
 	var f: Dictionary = state.five_class
-	_text(parent, GameText.five_class("panel.recruit.2"))
+	var limit := _roster_limit()
+	var count_text := GameText.five_class("market.roster_count") % [state.roster.size(), limit]
+	_text(parent, CopyFormat.meta(count_text, GameText.five_class("panel.recruit.2")))
+	if state.roster.size() >= limit:
+		_text(parent, GameText.five_class("market.roster_full"))
 	var columns := HBoxContainer.new()
 	parent.add_child(columns)
 	UI.set_spacing(columns, 14)
 	if not f.first_used:
 		var first := _market_column(columns, GameText.five_class("nav.first"))
 		for id: String in catalog.roles:
-			if not f.members.has(id): _candidate(first, id, "five_first")
+			if int(_template_counts.get(id, 0)) == 0: _candidate(first, id, "five_first")
 	var offers := _market_column(columns, GameText.five_class("nav.offers"))
 	var count := 0
 	for id: String in f.shop:
@@ -695,9 +806,14 @@ func _market(parent: Control) -> void:
 	row.add_child(picker)
 	picker.add_item(GameText.five_class("nav.other"))
 	var ids: Array = catalog.heroes.keys()
-	for id: String in ids: picker.add_item(model.class_label(id))
+	for id: String in ids:
+		var owned_count := int(_template_counts.get(id, 0))
+		var item_text: String = model.class_label(id)
+		if owned_count > 0:
+			item_text = CopyFormat.meta(item_text, GameText.five_class("market.owned_count") % owned_count)
+		picker.add_item(item_text)
 	picker.item_selected.connect(func(index: int):
-		if index > 0: _open_member(String(ids[index - 1])))
+		if index > 0: _open_candidate(String(ids[index - 1])))
 
 
 var exchange_bar: ProgressBar
@@ -807,7 +923,7 @@ func _camp() -> void:
 			if id in state.party or id in state.party_b: continue
 			count += 1
 			var row:=_row()
-			_text(row,model.class_label(id))
+			_text(row,_member_caption(String(id), true))
 			if f.training.has(id): _act(row,GameText.five_class("panel.camp.8"),"five_untrain",id)
 			elif f.buildings.training>0:
 				for i in 2: _act(row,[GameText.five_class("panel.camp.9"),GameText.five_class("panel.camp.10")][i],"five_train",id+"@"+str(i))

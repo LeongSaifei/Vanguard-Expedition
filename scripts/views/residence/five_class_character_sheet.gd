@@ -44,7 +44,7 @@ static func choice(parent: Control, value: String, active: bool, callback: Calla
 	return button
 
 
-func build(parent: Control, id: String, profile: Dictionary, catalog: Dictionary, model: RefCounted, library: RefCounted, owned: bool, pin_portrait := false) -> void:
+func build(parent: Control, id: String, profile: Dictionary, catalog: Dictionary, model: RefCounted, library: RefCounted, owned: bool, pin_portrait := false, member_tag := "") -> void:
 	var split := HBoxContainer.new()
 	parent.add_child(split)
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -60,11 +60,13 @@ func build(parent: Control, id: String, profile: Dictionary, catalog: Dictionary
 	var bio := VBoxContainer.new()
 	identity.add_child(bio)
 	UI.set_spacing(bio, 5)
+	var origin := String(profile.get("template_id", profile.get("id", id)))
+	if not catalog.heroes.has(origin): origin = id
 	var job: String = library.group_title(visual)
-	var duty: String = catalog.heroes[id].duty
+	var duty: String = catalog.heroes[origin].duty
 	label(bio, duty if job == model.class_label(id) else CopyFormat.meta(job, duty), &"section", 15, Color("#e7cea0"))
 	label(bio, model.class_label(id), &"display", 32, UI.IVORY)
-	label(bio, catalog.heroes[id].intro, &"body", 15, UI.IVORY, true)
+	label(bio, catalog.heroes[origin].intro, &"body", 15, UI.IVORY, true)
 	var training := paper(left, UI.PAPER_WARM, 18, 11)
 	var progress := VBoxContainer.new()
 	training.add_child(progress)
@@ -75,7 +77,8 @@ func build(parent: Control, id: String, profile: Dictionary, catalog: Dictionary
 	var head := label(line, level if owned else GameText.five_class("preview.recruited") % level, &"heading", 17, UI.INK)
 	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if owned:
-		label(line, GameText.five_class("sheet.copies") % [3 if profile.copies >= 9 else (2 if profile.copies >= 3 else 1), profile.copies], &"caption", 13, UI.MUTED)
+		if not member_tag.is_empty():
+			label(line, member_tag, &"caption", 13, UI.MUTED).name = "MemberIndexTag"
 		var bar := ProgressBar.new()
 		progress.add_child(bar)
 		bar.custom_minimum_size.y = 5

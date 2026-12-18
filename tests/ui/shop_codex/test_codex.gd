@@ -565,7 +565,7 @@ func _test_ui_and_links(tree: SceneTree, check: Callable) -> void:
 	var resolved_ids := {}
 	for entry: Dictionary in ItemCatalog.resolve_entries(item_snap):
 		resolved_ids[entry.id] = true
-	var complete := resolved_ids.size() == ItemCatalog.total_count()
+	var complete: bool = resolved_ids.size() == ItemCatalog.total_count()
 	for material in ["wood", "iron", "hide", "dust", "ash", "amber", "metal"]:
 		complete = complete and resolved_ids.has(material)
 	for item: Dictionary in preload("res://scripts/models/workshop/bag_shop.gd").ITEMS:

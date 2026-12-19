@@ -42,7 +42,7 @@ static func _study_action(model: RefCounted, m: Dictionary, f: Dictionary, s: Di
 					return fail(GameText.five_class("action.resolve.16") % target, "level")
 				return fail(GameText.five_class("nav.cap"), "level")
 			"stored": return fail(GameText.five_class("nav.level_bank"), "stored")
-			"balance": return fail(GameText.five_class("action.resolve.25"), "balance")
+			"balance": return fail(GameText.five_class("study.reason.balance"), "balance")
 			_: return fail(GameText.five_class("action.resolve.25"), err_code)
 	var result := price(s, 0, 0, false, {})
 	result.study = quote

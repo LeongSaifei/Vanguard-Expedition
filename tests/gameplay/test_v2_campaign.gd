@@ -418,7 +418,7 @@ func _save_compatibility() -> void:
 	restored.apply_offline(idle_start + 900)
 	for id in before_xp:
 		var current := Setup.Five.total_xp(restored.member_by_id(id).level) + int(state.five_class.members[id].xp)
-		check(current == before_xp[id] + 25, "900 seconds at 100 XP/hour per nonempty team " + id)
+		check(current == before_xp[id] + 2 and is_equal_approx(state.five_class.clock.xp[0 if id == "rogue" else 1], 0.5), "900 seconds at 10 XP/hour per dispatched team " + id)
 	check(state.five_class.assignments == [-1, -1], "offline closes both runs")
 	check(state.cleared == saved.cleared and state.wins == saved.wins, "offline cannot award first clear")
 	var after: Dictionary = state.five_class.members.duplicate(true)
@@ -445,7 +445,7 @@ func _settlement() -> void:
 	var receipt: Dictionary = provider._last_snap.settlement
 	check(receipt.won and receipt.mutual and receipt.first_clear, "mutual victory grants first clear")
 	check(receipt.gold == expected.gold and receipt.wood == expected.wood and model.state.wood == expected.wood, "first clear credit")
-	check(receipt.xp == expected.xp and receipt.xp > 0 and f.uses[0] == 2, "first XP without five_class oil deduction")
+	check(receipt.xp == expected.xp and receipt.xp == 0 and receipt.handbooks == expected.handbooks and receipt.handbooks > 0 and f.uses[0] == 2, "first handbooks without five_class oil deduction")
 	f.repeats = 5
 	provider._settle(win.duplicate())
 	receipt = provider._last_snap.settlement
@@ -667,8 +667,8 @@ func _campaign_saves() -> void:
 			check(not provider.can_start(index + 1).ok, "cannot skip stage %d" % (index + 1))
 		var reward := model.five_reward(region, slot, true)
 		var earned := model.five_victory(region, slot, 0, false)
-		check(earned.xp == reward.xp and earned.gold == reward.gold, "preview matches stage %d" % (index + 1))
-		xp += int(earned.xp)
+		check(earned.xp == 0 and reward.xp == 0 and earned.handbooks == reward.handbooks and earned.gold == reward.gold, "preview matches stage %d" % (index + 1))
+		xp += int(earned.handbooks)
 		gold += int(earned.gold)
 		if index == 49:
 			check(xp == 26000 and gold == 39000, "original first clears")
@@ -767,6 +767,7 @@ func _trial_income() -> void:
 	model.execute("five_gather","iron")
 	f.clock.seconds = 36000.0
 	f.clock.wins = [72,2]
+	model.dispatch(0, 0)
 	model.member_by_id("rogue").level = 20
 	f.members.rogue.xp = 0
 	model.sync_profiles()
@@ -779,7 +780,8 @@ func _trial_income() -> void:
 		Trial.advance_extra(model, 0.0625, 3600, [])
 		model.tick(0.0625)
 	check(model.state.gold == reference.state.gold and model.state.wood == reference.state.wood
-		and model.state.materials == reference.state.materials and f.members == reference.state.five_class.members,
+		and model.state.materials == reference.state.materials and f.members == reference.state.five_class.members
+		and f.handbooks == reference.state.five_class.handbooks,
 		"trial matches 3600 normal steps, including diminished returns, XP and selected material")
 	check(f.clock.wins == [72, 2] and f.festival_until == 0, "expire effects without resetting same-day wins")
 	check(model.member_by_id("rogue").level == 20 and f.members.rogue.breaks == 0 and f.members.rogue.xp > 0,
@@ -1286,7 +1288,7 @@ func _deployment() -> void:
 		OS.delay_usec(1000)
 	check(model.expedition_cleared(Expedition.stage_id_at(0)), "first clear recorded")
 	var terminal := provider._last_snap.duplicate(true)
-	check(terminal.settlement.first_clear and terminal.settlement.xp > 0 and terminal.reward.xp == terminal.settlement.xp, "real v2 payout")
+	check(terminal.settlement.first_clear and terminal.settlement.xp == 0 and terminal.reward.xp == 0 and terminal.settlement.handbooks > 0 and terminal.reward.handbooks == terminal.settlement.handbooks, "real v2 payout")
 	var balances: Dictionary = model.state.five_class.duplicate(true)
 	wallet = _wallet(model)
 	provider._settle(terminal)

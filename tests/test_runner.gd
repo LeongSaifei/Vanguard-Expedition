@@ -3341,7 +3341,7 @@ func _test_progression_wood() -> void:
 	var model := ClassModel.new()
 	model.state.unlocked = 2
 	var first := model.five_victory(2,1,0,false)
-	check(first.gold == 600 and first.wood == 0 and first.xp == 400, "second band first clear")
+	check(first.gold == 600 and first.wood == 0 and first.xp == 0 and first.handbooks == 400, "second band first clear")
 	var clock: Dictionary = model.state.five_class.clock
 	var day := int(clock.day)
 	var preview := model.five_reward(2,1,false,day)
@@ -3363,10 +3363,10 @@ func _test_progression_wood() -> void:
 	var full := model._produce(7200, float(ts))
 	model.state.last_seen = ts
 	var offline := model.apply_offline(ts + 28800)
-	check(full.gold == 1200 and full.wood == 240 and full.xp == 200, "online income")
-	check(offline.gold == 4800 and offline.wood == 960 and offline.xp == 800 and model.apply_offline(ts+28800).gold == 0, "single offline credit")
+	check(full.gold == 1200 and full.wood == 240 and full.xp == 0 and full.handbooks == 3500, "online income")
+	check(offline.gold == 4800 and offline.wood == 960 and offline.xp == 0 and offline.handbooks == 14000 and model.apply_offline(ts+28800).gold == 0, "single offline credit")
 	var slow := model._produce(3600, float(ts+32400))
-	check(slow.gold == 140 and slow.xp == 25, "quarter income with 20-gold payout batches")
+	check(slow.gold == 140 and slow.xp == 0 and slow.handbooks == 437, "quarter income with 20-gold payout batches")
 	var previous := ClassModel.new().export_state()
 	previous.five_class.version = 5
 	previous.five_class.erase("repeat_wood_day")

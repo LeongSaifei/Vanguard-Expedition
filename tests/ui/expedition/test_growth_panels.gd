@@ -1150,7 +1150,7 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 	var before := classes.export_state()
 	var draft := classes.class_candidate_profile("cleric")
 	var quote := classes.availability("five_direct", "cleric")
-	check.call(before == classes.export_state() and draft.level == 14, "recruit preview uses catch-up, not the existing cleric")
+	check.call(before == classes.export_state() and draft.level == 1, "recruit preview starts at level 1, not the existing cleric")
 	panel.tab = 4
 	panel._use("five_direct", "cleric", "ok")
 	var uid_c := String(s.roster.back().id)
@@ -1258,7 +1258,7 @@ func check_class_growth(check: Callable) -> void:
 		model.sync_profiles()
 		page.build(root, "rogue", member.five, model.class_catalog(), model, library, true)
 		var bars := root.find_children("*", "ProgressBar", true, false)
-		check.call(bars.size() == 1 and bars[0].max_value == (1419 if level == 30 else 1), "growth: XP bar " + str(level))
+		check.call(bars.size() == 1 and bars[0].max_value == (int(model.class_catalog().xp[level - 1]) if level == 30 else 1), "growth: XP bar " + str(level))
 		root.free()
 
 
@@ -1478,10 +1478,10 @@ func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check:
 	var uid_max := Rules.add_individual(s, "mage")
 	classes.member_by_id(uid_a).level = 1
 	s.five_class.members[uid_a].xp = 10
-	s.five_class.members[uid_a].handbooks_spent = 120
+	s.five_class.members[uid_a].handbooks_spent = 0
 	classes.member_by_id(uid_b).level = 3
 	s.five_class.members[uid_b].xp = 0
-	s.five_class.members[uid_b].handbooks_spent = 450
+	s.five_class.members[uid_b].handbooks_spent = 95
 	classes.member_by_id(uid_break).level = 20
 	s.five_class.members[uid_break].breaks = 0
 	s.five_class.members[uid_break].xp = 350
@@ -1496,6 +1496,7 @@ func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check:
 
 	var controller := preload("res://scripts/controllers/game_controller.gd").new(classes, preload("res://scripts/services/save_store.gd").new("user://he04-study-ui.json"), null)
 	controller.view = game
+	game.bind_snapshot_source(Callable(classes, "project_domains"))
 	var panel := preload("res://scripts/views/residence/five_class_panel.gd").new()
 	game.management_window.size = Vector2i(1120, 700)
 	game.management_window.add_child(panel)
@@ -1516,7 +1517,7 @@ func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check:
 	var target_btn := panel.content.find_child("StudyTargetButton", true, false) as Button
 	var max_btn := panel.content.find_child("StudyMaxButton", true, false) as Button
 	check.call(handbooks_lbl != null and handbooks_lbl.text.contains("100")
-		and invested_lbl != null and invested_lbl.text.contains("120")
+		and invested_lbl != null and invested_lbl.text.contains("0")
 		and caps_lbl != null and caps_lbl.text.contains("20")
 		and one_btn != null and not one_btn.disabled
 		and target_input != null and target_btn != null and max_btn != null,
@@ -1538,7 +1539,7 @@ func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check:
 	await tree.process_frame
 	invested_lbl = panel.content.find_child("StudyInvested", true, false) as Label
 	target_input = panel.content.find_child("StudyTargetInput", true, false) as SpinBox
-	check.call(panel.selected == uid_b and invested_lbl != null and invested_lbl.text.contains("450")
+	check.call(panel.selected == uid_b and invested_lbl != null and invested_lbl.text.contains("95")
 		and target_input != null and int(target_input.value) == 4,
 		"he04: switching same-template UID resets study target and displays member's own invested handbooks")
 
@@ -1560,15 +1561,27 @@ func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check:
 		and quote_lbl != null and quote_lbl.text.contains("手札不足"),
 		"he04: zero balance disables study buttons and explains insufficient handbooks")
 
-	# 4) Independent branch without five_study handler never bypasses model
+	# 4) Recheck the actual cost and target when passive production changes the balance.
 	s.five_class.handbooks = 500
 	panel._open_member(uid_a)
 	await tree.process_frame
 	one_btn = panel.content.find_child("StudyOneButton", true, false) as Button
+	var max_label := panel.content.find_child("StudyMaxQuote", true, false) as Label
+	check.call(max_label != null and max_label.text.contains("425"), "max study previews actual affordable cost")
+	var old_quote := classes.availability("five_study", uid_a + "@2").study as Dictionary
+	s.five_class.members[uid_a].xp = 11
+	panel._perform_study(uid_a, 2, 2, "stale", old_quote)
+	check.call(s.five_class.handbooks == 500 and classes.member_by_id(uid_a).level == 1, "changed cost requires fresh confirmation")
+	s.five_class.members[uid_a].xp = 10
+	game.render(classes.snapshot())
+	panel._open_member(uid_a)
+	await tree.process_frame
+	one_btn = panel.content.find_child("StudyOneButton", true, false) as Button
+	s.five_class.handbooks += 1
 	one_btn.pressed.emit()
 	await tree.process_frame
-	check.call(int(classes.member_by_id(uid_a).level) == 1 and int(s.five_class.handbooks) == 500,
-		"he04: study button routes through formal action without direct model mutation")
+	check.call(int(classes.member_by_id(uid_a).level) == 2 and int(s.five_class.handbooks) == 460
+		and s.five_class.members[uid_a].handbooks_spent == 41, "passive income does not invalidate an unchanged quote")
 
 	# 5) Breakthrough shows default safe after_level and injected after_level
 	classes.injected_after_level = -1

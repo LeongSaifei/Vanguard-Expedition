@@ -712,6 +712,18 @@ func _test_xp_settlement_and_training_catchup() -> void:
 	var late_empty := Model.handbook_rates(6, 0, [34, 34], [0, 0])
 	var late_t10_normal := Model.handbook_rates(6, 10, [30, 31], [5, 5])
 	var late_t10_spec := Model.handbook_rates(6, 10, [34, 34], [5, 5])
+	for training in 11:
+		var ordinary := Model.handbook_rates(6, training, [30, 31], [5, 5])
+		var special := Model.handbook_rates(6, training, [34, 39], [5, 5])
+		var mixed := Model.handbook_rates(6, training, [30, 39], [5, 5])
+		check(is_equal_approx(special.total, ordinary.total * 1.5) and is_equal_approx(mixed.total, ordinary.total * 1.25), "specialty scales with training %d" % training)
+	var idle := Model.new()
+	idle.five_victory(0, 1, 0, false)
+	var idle_result := idle._credit_production(3600.0)
+	check(idle_result.handbooks == 350 and idle_result.xp == 0 and idle.state.five_class.members.rogue.xp == 0, "idle party earns only passive handbooks")
+	idle.state.five_class.assignments[0] = 0
+	var active_result := idle._credit_production(3600.0)
+	check(active_result.handbooks == 425 and active_result.xp == 10 and idle.state.five_class.members.rogue.xp == 10, "only dispatched party earns personal xp")
 	var mid_normal := Model.handbook_rates(2, 0, [10, 11], [5, 5])
 	var early_normal := Model.handbook_rates(0, 0, [0, 1], [5, 5])
 	check(is_equal_approx(float(late_normal.total), 12500.0), "late dual normal = 12500/hr")
@@ -721,12 +733,12 @@ func _test_xp_settlement_and_training_catchup() -> void:
 	check(is_equal_approx(float(late_empty.total), 8750.0), "empty teams get no dispatch bonus")
 	check(is_equal_approx(float(late_t10_normal.passive), 8750.0 * 1.5), "training Lv 10 adds +50% to passive only")
 	check(is_equal_approx(float(late_t10_normal.total), 16875.0), "late training Lv 10 dual normal = 16875/hr")
-	check(is_equal_approx(float(late_t10_spec.total), 23125.0), "late training Lv 10 dual specialty = 23125/hr")
+	check(is_equal_approx(float(late_t10_spec.total), 25312.5), "late training Lv 10 dual specialty = 25312.5/hr")
 	check(is_equal_approx(float(mid_normal.total), 2500.0) and is_equal_approx(float(early_normal.total), 500.0), "band 0/1 normal rates match config")
-	print("HANDBOOK_TABLE early=%d mid=%d late_t0_idle=%d late_t0_norm=%d late_t0_mix=%d late_t0_spec=%d late_t10_norm=%d late_t10_spec=%d" % [
+	print("HANDBOOK_TABLE early=%d mid=%d late_t0_idle=%d late_t0_norm=%d late_t0_mix=%d late_t0_spec=%d late_t10_norm=%d late_t10_spec=%.1f" % [
 		int(early_normal.total), int(mid_normal.total), int(late_idle.total),
 		int(late_normal.total), int(late_mixed.total), int(late_spec.total),
-		int(late_t10_normal.total), int(late_t10_spec.total),
+		int(late_t10_normal.total), float(late_t10_spec.total),
 	])
 
 	# 4. Same template split between active party and legacy training bench: legacy bench readable but produces 0.

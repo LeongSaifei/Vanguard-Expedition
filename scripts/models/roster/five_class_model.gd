@@ -191,7 +191,11 @@ static func handbook_rates(unlocked_region: int, training_level: int, assignment
 		var region := floori(float(stage_index) / Data.STAGES_PER_REGION)
 		var stage := stage_index % Data.STAGES_PER_REGION + 1
 		var team_base := float(cfg.hourly[Rules.band(region)])
-		var pct := float(cfg.specialty_team_pct if is_specialty_stage(stage) else cfg.normal_team_pct)
+		var pct := float(cfg.normal_team_pct)
+		if is_specialty_stage(stage):
+			# 用目标关卡同档双普通的产率计算增量，避免低档关吃到高档加成。
+			var normal_pct := float(cfg.passive_pct) * training_factor + 2.0 * pct
+			pct += normal_pct * (float(cfg.specialty_team_pct) - pct) / 100.0
 		teams[team] = team_base * pct / 100.0
 	return {
 		"passive": passive,
@@ -311,7 +315,7 @@ func _credit_production(seconds: float) -> Dictionary:
 	if not state.cleared.is_empty():
 		var personal_rate := _personal_hourly_rate(band)
 		for team in 2:
-			if party_of(team).is_empty(): continue
+			if int(f.assignments[team]) < 0 or party_of(team).is_empty(): continue
 			var balance := float(f.clock.xp[team]) + seconds * personal_rate / 3600.0
 			var earned := floori(balance + 1e-7)
 			f.clock.xp[team] = maxf(0.0, balance - earned)

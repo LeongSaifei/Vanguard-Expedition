@@ -332,8 +332,8 @@ func _five_class_independent_recruit(check: Callable) -> void:
 	check.call(int(s.gold) == gold - int(Rules.book.market.first) and bool(f.first_used) and f.shop == ["knight", "mage"],
 		"five_recruit: first recruit deducts first price without consuming shop slot")
 	var m1 := model.member_by_id(String(r1.member_id))
-	check.call(int(m1.level) == 8 and m1.level == projected.level and int(f.members[r1.member_id].copies) == 1,
-		"five_recruit: first recruit applies catch-up level without extra copies")
+	check.call(int(m1.level) == 1 and int(f.members[r1.member_id].xp) == 0 and m1.level == projected.level and int(f.members[r1.member_id].copies) == 1,
+		"five_recruit: first recruit starts at level 1 without extra copies")
 	# 模拟同模板成员在远征锁定中：购买新个体不应被拦截，也不得改动原出战者。
 	s.party = ["rogue", "cleric", String(r1.member_id)]
 	model.set_expedition_party_locked(0, true)
@@ -344,8 +344,8 @@ func _five_class_independent_recruit(check: Callable) -> void:
 	check.call(int(s.gold) == gold - int(Rules.book.market.repeat) and f.shop == ["", "mage"],
 		"five_recruit: shop repeat recruit charges repeat price and consumes matching slot")
 	var m2 := model.member_by_id(String(r2.member_id))
-	check.call(int(m2.level) == 8 and int(f.members[r2.member_id].copies) == 1,
-		"five_recruit: shop repeat recruit stays an independent level-8 one-copy member")
+	check.call(int(m2.level) == 1 and int(f.members[r2.member_id].xp) == 0 and int(f.members[r2.member_id].copies) == 1,
+		"five_recruit: shop repeat recruit stays an independent level-1 one-copy member")
 	# 重复点击已售出货位必须原子拒绝。
 	gold = int(s.gold)
 	var dup := model.execute("five_buy", "knight")

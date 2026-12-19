@@ -306,6 +306,7 @@
   "study.target_label": "目标等级",
   "study.one": "升级 +1",
   "study.to_target": "升至 %s",
+  "study.max_preview": "一键升级可达 %s，消耗 %d 手札",
   "study.max": "升至阶段最高",
   "study.quote": "预计升至 %s，消耗手札 %d（先抵当前经验）。",
   "study.quote_partial": "余额仅够部分升级：目标 %s，实际可达 %s，消耗手札 %d。",
@@ -315,7 +316,7 @@
   "study.reason.cap": "已达当前阶段上限，请先突破或提升营火。",
   "study.reason.max": "已达最高等级，无需继续升级。",
   "study.reason.busy": "队伍出征中，暂不可使用手札升级。",
-  "study.reason.unavailable": "手札升级动作尚未接入，当前仅展示只读预览。",
+  "study.reason.unavailable": "暂时无法升级，请重新选择英雄。",
   "study.stale": "状态或余额已变化，已刷新报价，请重新确认。",
   "study.break_after": "突破后释放储存经验，可直接升至 %s。",
   "study.break_keep": "突破后保留已储存经验 %d，用于后续升级。"

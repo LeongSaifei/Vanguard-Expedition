@@ -600,59 +600,11 @@ func _experience_team(id: String) -> int:
 	return -1
 
 
-func _rules_script() -> Script:
-	var script: Script = model.get_script() if model != null else null
-	while script != null:
-		var constants: Dictionary = script.get_script_constant_map()
-		if constants.has("Rules"):
-			return constants.Rules
-		script = script.get_base_script()
-	return null
-
-
-func _study_snapshot_for(id: String, source_state: Dictionary) -> Dictionary:
-	var f: Dictionary = source_state.get("five_class", {})
-	var d: Dictionary = f.get("members", {}).get(id, {})
-	var level := 1
-	for row: Dictionary in source_state.get("roster", []):
-		if String(row.get("id", "")) == id:
-			level = int(row.get("level", 1))
-			break
-	return {
-		"uid": id,
-		"handbooks": int(f.get("handbooks", 0)),
-		"level": level,
-		"xp": int(d.get("xp", 0)),
-		"breaks": int(d.get("breaks", 0)),
-		"fire": int(source_state.get("camp", f.get("buildings", {}).get("fire", 1))),
-	}
-
-
-func _study_quote(id: String, requested_target: int, use_live := false) -> Dictionary:
-	var arg := "%s@%d" % [id, requested_target]
-	var offer: Dictionary = model.availability("five_study", arg)
-	if offer.get("study") is Dictionary:
-		var q: Dictionary = offer.study.duplicate(true)
-		if String(offer.get("code", "")) == "five.busy":
-			q.ok = false
-			q.code = "busy"
-		return q
-	var rules := _rules_script()
-	var source: Dictionary = model.state if use_live else state
-	var member := {}
-	if use_live:
-		member = model.member_by_id(id)
-	else:
-		member = source.get("roster", {}).get(id, {})
-	if rules != null and not member.is_empty():
-		var f: Dictionary = source.get("five_class", {})
-		var fire := int(source.get("camp", f.get("buildings", {}).get("fire", 1)))
-		var q: Dictionary = rules.handbook_quote(member, f, requested_target, fire)
-		if String(offer.get("code", "")) == "five.busy":
-			q.ok = false
-			q.code = "busy"
-		return q
-	return {"ok": false, "code": "unavailable", "cap": int(member.get("level", 1))}
+func _study_quote(id: String, requested_target: int) -> Dictionary:
+	var offer: Dictionary = model.availability("five_study", "%s@%d" % [id, requested_target])
+	if offer.get("ok", false) and offer.get("study") is Dictionary:
+		return offer.study
+	return {"ok":false, "code":String(offer.get("code", "unavailable")).trim_prefix("five.")}
 
 
 func _study_reason(code: String) -> String:
@@ -721,17 +673,12 @@ func _study_panel(parent: Control, id: String, profile: Dictionary, level: int, 
 	else:
 		quote_text = _study_reason(String(target_quote.get("code", "unavailable")))
 	Dossier.label(stack, quote_text, &"caption", 13, UI.GREEN if bool(target_quote.get("ok", false)) else UI.MUTED, true).name = "StudyQuote"
-	var snap := {
-		"uid": id,
-		"handbooks": handbooks,
-		"level": level,
-		"xp": int(d.get("xp", 0)),
-		"breaks": int(d.get("breaks", 0)),
-		"fire": int(state.get("camp", f.get("buildings", {}).get("fire", 1))),
-	}
+	if bool(max_quote.get("ok", false)):
+		var max_text := GameText.five_class("study.max_preview") % [CopyFormat.level(int(max_quote.target)), int(max_quote.cost)]
+		Dossier.label(stack, max_text, &"caption", 13, UI.MUTED, true).name = "StudyMaxQuote"
 	var controls := _row(stack)
 	UI.set_spacing(controls, 6, 4)
-	_study_button(controls, "StudyOneButton", GameText.five_class("study.one"), id, level + 1, one_quote, snap)
+	_study_button(controls, "StudyOneButton", GameText.five_class("study.one"), id, level + 1, one_quote)
 	Dossier.label(controls, GameText.five_class("study.target_label"), &"caption", 13, UI.MUTED)
 	var picker := SpinBox.new()
 	picker.name = "StudyTargetInput"
@@ -748,14 +695,14 @@ func _study_panel(parent: Control, id: String, profile: Dictionary, level: int, 
 			_study_target = next_target
 			_render())
 	var target_btn_level := int(target_quote.target) if bool(target_quote.get("ok", false)) else _study_target
-	_study_button(controls, "StudyTargetButton", GameText.five_class("study.to_target") % CopyFormat.level(target_btn_level), id, _study_target, target_quote, snap)
-	_study_button(controls, "StudyMaxButton", GameText.five_class("study.max"), id, 0, max_quote, snap)
+	_study_button(controls, "StudyTargetButton", GameText.five_class("study.to_target") % CopyFormat.level(target_btn_level), id, _study_target, target_quote)
+	_study_button(controls, "StudyMaxButton", GameText.five_class("study.max"), id, 0, max_quote)
 
 
-func _study_button(parent: Control, node_name: String, caption: String, id: String, requested: int, quote: Dictionary, snap: Dictionary) -> Button:
+func _study_button(parent: Control, node_name: String, caption: String, id: String, requested: int, quote: Dictionary) -> Button:
 	var ok := bool(quote.get("ok", false))
 	var preview_target := int(quote.get("target", requested))
-	var button := _button(parent, caption, _perform_study.bind(id, requested, preview_target, caption, snap))
+	var button := _button(parent, caption, _perform_study.bind(id, requested, preview_target, caption, quote))
 	button.name = node_name
 	button.set_meta("growth_action", "five_study")
 	button.set_meta("growth_target", "%s@%d" % [id, preview_target])
@@ -765,14 +712,15 @@ func _study_button(parent: Control, node_name: String, caption: String, id: Stri
 	return button
 
 
-func _perform_study(preview_uid: String, requested: int, preview_target: int, title: String, snap: Dictionary) -> void:
-	if selected != preview_uid or _study_snapshot_for(preview_uid, model.state) != snap:
+func _perform_study(preview_uid: String, requested: int, preview_target: int, title: String, preview: Dictionary) -> void:
+	if selected != preview_uid:
 		status.show()
 		UI.set_copy(status, GameText.five_class("study.stale"))
 		_render()
 		return
-	var live_quote := _study_quote(preview_uid, requested, true)
-	if not bool(live_quote.get("ok", false)) or int(live_quote.get("target", -1)) != preview_target:
+	var live_quote := _study_quote(preview_uid, requested)
+	if not live_quote.ok or int(live_quote.target) != preview_target \
+			or live_quote.level != preview.get("level") or live_quote.cost != preview.get("cost"):
 		status.show()
 		UI.set_copy(status, GameText.five_class("study.stale") if bool(live_quote.get("ok", false)) else _study_reason(String(live_quote.get("code", "unavailable"))))
 		_render()

@@ -190,7 +190,7 @@ func refresh() -> void:
 		var done := bool(row_data.get("done", false))
 		var lbl := Label.new()
 		lbl.theme_type_variation = &"CaptionLabel"
-		var mark := "✓ " if done else ("▸ " if i == cur_idx else "○ ")
+		var mark := "✓ " if done else ("→ " if i == cur_idx else "○ ")
 		UI.set_copy(lbl, mark + _step_title(step_id))
 		UI.set_ink(lbl, UI.MUTED if done else (UI.SEAL if i == cur_idx else UI.INK))
 		_steps_box.add_child(lbl)

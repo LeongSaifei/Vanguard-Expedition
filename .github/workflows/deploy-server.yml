@@ -6,9 +6,10 @@ on:
       - main
     paths:
       - 'tools/online/**'
-      - 'scripts/battle_core/**'
-      - 'scripts/models/expedition/**'
-      - 'scripts/models/roster/**'
+      - 'scripts/**'
+      - 'addons/**'
+      - 'scenes/**'
+      - 'assets/**'
       - 'data/**'
       - 'project.godot'
       - '.github/workflows/deploy-server.yml'
@@ -25,61 +26,36 @@ jobs:
   deploy:
     name: Sync & restart duel-race service
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    if: github.ref == 'refs/heads/main'
+    environment: duel-race-production
+    timeout-minutes: 15
     steps:
-      - name: Check deployment secrets
-        id: check
-        shell: bash
-        env:
-          HAS_HOST: ${{ secrets.DEPLOY_HOST != '' }}
-          HAS_USER: ${{ secrets.DEPLOY_USER != '' }}
-          HAS_KEY: ${{ secrets.DEPLOY_SSH_KEY != '' }}
-        run: |
-          if [[ "$HAS_HOST" == "true" && "$HAS_USER" == "true" && "$HAS_KEY" == "true" ]]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            {
-              echo "### Server auto-sync skipped (secrets not configured)"
-              echo "Configure repository secrets \`DEPLOY_HOST\`, \`DEPLOY_USER\`, and \`DEPLOY_SSH_KEY\` (optional \`DEPLOY_PORT\`, default \`22\`) in GitHub Settings → Secrets and variables → Actions to enable automatic server sync on \`main\`."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: Sync /opt/duel-race/game and restart service
-        if: steps.check.outputs.ready == 'true'
+      - name: Stage, verify and switch the running release
         shell: bash
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
         run: |
           set -euo pipefail
-          PORT="${DEPLOY_PORT:-22}"
-          mkdir -p "$HOME/.ssh"
-          chmod 700 "$HOME/.ssh"
-          KEY_FILE="$HOME/.ssh/deploy_key"
-          printf '%s\n' "$DEPLOY_SSH_KEY" > "$KEY_FILE"
-          chmod 600 "$KEY_FILE"
-
-          SSH_OPTS=(-i "$KEY_FILE" -p "$PORT" -o BatchMode=yes -o ConnectTimeout=15)
-          if [[ -n "$DEPLOY_HOST_KEY" ]]; then
-            printf '%s\n' "$DEPLOY_HOST_KEY" > "$HOME/.ssh/known_hosts"
-            chmod 644 "$HOME/.ssh/known_hosts"
-            SSH_OPTS+=(-o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts")
-          else
-            SSH_OPTS+=(-o StrictHostKeyChecking=accept-new)
-          fi
-
-          ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s <<'REMOTE_EOF'
-          set -euo pipefail
-          cd /opt/duel-race/game
-          git fetch origin main
-          git reset --hard origin/main
-          sudo -n systemctl restart duel-race.service
-          sleep 2
-          systemctl is-active --quiet duel-race.service
-          curl --fail --silent --show-error --max-time 10 http://127.0.0.1:18081/api/v2/ready >/dev/null
-          echo "Server synced to $(git rev-parse --short HEAD) and duel-race.service is healthy."
-          REMOTE_EOF
+          : "${DEPLOY_HOST:?Missing server address}" "${DEPLOY_USER:?Missing deployment user}"
+          : "${DEPLOY_SSH_KEY:?Missing deployment key}" "${DEPLOY_HOST_KEY:?Missing pinned host key}"
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+          mkdir "$work/game"
+          git archive "$GITHUB_SHA" project.godot addons assets data scenes scripts tools/online | tar -xf - -C "$work/game"
+          umask 077
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$work/key"
+          printf '%s\n' "$DEPLOY_HOST_KEY" > "$work/known_hosts"
+          unset DEPLOY_SSH_KEY
+          export RSYNC_RSH="ssh -i $work/key -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$work/known_hosts"
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          # The restricted account exposes only an isolated upload directory and a fixed installer.
+          rsync -rc --delete --timeout=150 "$work/game/" "$target:./"
+          printf '%s\n' "$GITHUB_SHA" | $RSYNC_RSH "$target" deploy
+          echo "Server is running $GITHUB_SHA."

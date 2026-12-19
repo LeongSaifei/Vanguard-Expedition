@@ -1,17 +1,77 @@
 """Run with python -m tools.online.verify_service. No account service or live database required."""
 import os
+import sys
 import random
 import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
-from unittest.mock import patch
+from threading import BoundedSemaphore, Event
+from unittest.mock import call, patch
 
 from fastapi import BackgroundTasks, HTTPException
 
 from . import app as service
+from . import install_release
 from .backup import snapshot
+
+
+class Release(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        self.source = self.base / "incoming"
+        self.live = self.base / "game"
+        self.live.mkdir()
+        (self.live / "old").write_text("original")
+        (self.base / "cloud.sqlite3").write_bytes(b"untouched")
+        self.revision = "e" * 40
+        for name in ("project.godot", ".godot/global_script_class_cache.cfg", "tools/online/app.py",
+                     "tools/online/adjudicate.gd", "tools/online/backup.py"):
+            path = self.source / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        self.control = self.enterContext(patch.object(install_release, "control"))
+        self.check_ready = install_release.wait_ready
+        self.ready = self.enterContext(patch.object(install_release, "wait_ready"))
+
+    def tearDown(self):
+        self.assertEqual((self.base / "cloud.sqlite3").read_bytes(), b"untouched")
+        self.assertFalse(list(self.base.glob(".release-*")))
+
+    def test_switch_and_check_revision(self):
+        install_release.install(self.base, self.source, self.revision)
+        self.assertEqual((self.live / "SERVER_REVISION").read_text().strip(), self.revision)
+        self.assertFalse((self.live / "old").exists())
+        self.ready.assert_called_once_with(self.revision)
+        self.assertEqual(self.control.call_args_list, [call("stop"), call("start")])
+
+    def test_failed_health_check_restores_previous(self):
+        self.ready.side_effect = [RuntimeError("wrong build"), None]
+        with self.assertRaisesRegex(RuntimeError, "wrong build"):
+            install_release.install(self.base, self.source, self.revision)
+        self.assertEqual((self.live / "old").read_text(), "original")
+        self.assertFalse((self.live / "SERVER_REVISION").exists())
+        self.assertEqual(self.ready.call_args_list, [call(self.revision), call(None)])
+        self.assertEqual(self.control.call_args_list, [call("stop"), call("start")] * 2)
+
+    def test_wrong_build_never_reports_success(self):
+        with patch.object(install_release.urllib.request, "urlopen") as request, \
+                patch.object(install_release.time, "sleep"):
+            response = request.return_value.__enter__.return_value
+            response.read.return_value = b'{"protocol":1, "build":"old"}'
+            with self.assertRaises(RuntimeError):
+                self.check_ready(self.revision)
+            self.check_ready("old")
+
+    def test_incomplete_import_keeps_service_running(self):
+        (self.source / ".godot/global_script_class_cache.cfg").unlink()
+        with self.assertRaisesRegex(ValueError, "Missing release"):
+            install_release.install(self.base, self.source, self.revision)
+        self.control.assert_not_called()
+        self.assertEqual((self.live / "old").read_text(), "original")
 
 
 class Rooms(unittest.TestCase):
@@ -21,13 +81,110 @@ class Rooms(unittest.TestCase):
         database = patch.object(service, "DATABASE", str(Path(tmp.name) / "test.sqlite3"))
         database.start()
         self.addCleanup(database.stop)
+        service.initialize_database()
         service.rooms.clear()
+        service.unsaved_results.clear()
         service.limits.clear()
         self.tasks = BackgroundTasks()
         self.code = ""
 
     def do(self, user, action, **fields):
         return service.room_action(user, user, action, dict(code=self.code, **fields), self.tasks)
+
+    def test_ready_checks_real_dependencies(self):
+        with patch.object(service, "ENGINE", sys.executable):
+            self.assertEqual(service.ready()["build"], service.BUILD)
+            with patch.object(service, "DATABASE", service.DATABASE + ".missing"):
+                with self.assertRaises(sqlite3.Error):
+                    service.ready()
+                self.assertFalse(Path(service.DATABASE).exists())
+        with patch.object(service, "ENGINE", service.DATABASE + ".missing"):
+            with self.assertRaises(HTTPException) as exc:
+                service.ready()
+            self.assertEqual(exc.exception.status_code, 503)
+
+    def test_invalid_auth_reply(self):
+        for data in [None, {}, {"user": None}, {"user": {"id": "", "username": "guest"}}]:
+            with self.assertRaises(HTTPException) as exc:
+                service.checked_user(data)
+            self.assertEqual(exc.exception.status_code, 503)
+
+    def test_recovery_isolates_corrupt_rooms(self):
+        valid = self.do("a", "create", stage=17)
+        with closing(service.connect()) as db, db:
+            db.executemany("INSERT INTO rooms VALUES(?,?,?)",
+                           [("bad", "{", 9999999999), ("empty", "{}", 9999999999)])
+        with self.assertLogs(service.LOG, "WARNING"):
+            service.recover_rooms()
+        self.assertEqual(set(service.rooms), {valid["code"]})
+        self.assertEqual(self.do("a", "status"), valid)
+
+    def test_adjudication_releases_slot_and_retries_persistence(self):
+        self.code = self.do("a", "create", stage=17)["code"]
+        self.do("b", "join")
+        room = service.rooms[self.code]
+        room.update(phase="running", seed=31, heroes=["rogue", "knight", "mage", "ranger", "cleric"])
+        service.persist_room(room)
+        slots = BoundedSemaphore(1)
+        with patch.object(service, "race_slots", slots), self.assertLogs(service.LOG, "WARNING"):
+            self.assertTrue(slots.acquire(False))
+            with patch.object(service, "worker", return_value={"scores": None}):
+                service.adjudicate(room)
+            self.assertEqual(room["phase"], "error")
+            self.assertTrue(slots.acquire(False))
+            room["phase"] = "running"
+            with patch.object(service, "worker", return_value={"scores": [{"clear": True, "ticks": 17}] * 2}), \
+                    patch.object(service, "persist_room", side_effect=sqlite3.OperationalError("busy")):
+                service.adjudicate(room)
+            self.assertTrue(slots.acquire(False))
+            self.assertIn(self.code, service.unsaved_results)
+            self.assertEqual(self.do("a", "status")["winner"], -1)
+            self.assertNotIn(self.code, service.unsaved_results)
+            service.recover_rooms()
+            self.assertEqual(self.do("b", "status")["phase"], "done")
+
+    def test_due_batch_passes_failed_rows(self):
+        with closing(service.connect()) as db, db:
+            for i in range(service.BATCH_SIZE + 1):
+                service.store_progress(db, f"player-{i:03}", 1, 0, "{}", [], 0, 1000)
+        last = f"player-{service.BATCH_SIZE:03}"
+        def advance(row, _now):
+            if row[0] != last:
+                raise sqlite3.OperationalError("busy")
+        with patch.object(service, "advance_one", side_effect=advance) as simulate, self.assertLogs(service.LOG, "WARNING"):
+            cursor = service.advance_batch(Event(), None)
+            self.assertIsNotNone(cursor)
+            self.assertIsNone(service.advance_batch(Event(), cursor))
+            self.assertEqual(simulate.call_args.args[0][0], last)
+
+    def test_upload_preflight_and_commit_conflict(self):
+        data = {"state": {"version": 17}, "revision": 0}
+        with patch.object(service, "worker", return_value={"valid": True}) as validate:
+            service.cloud("a", data)
+            with self.assertRaises(HTTPException) as exc:
+                service.cloud("a", data)
+            self.assertEqual(exc.exception.status_code, 409)
+            self.assertEqual(validate.call_count, 1)
+        def competing_writer(_payload):
+            with closing(service.connect()) as db, db:
+                service.store_progress(db, "a", 2, 100, "{}", [], 100, 0)
+            return {"valid": True}
+        with patch.object(service, "worker", side_effect=competing_writer):
+            with self.assertRaises(HTTPException) as exc:
+                service.cloud("a", dict(data, revision=1))
+            self.assertEqual(exc.exception.status_code, 409)
+            self.assertEqual(service.cloud("a")["revision"], 2)
+
+    def test_bad_backup_cannot_replace_a_checked_copy(self):
+        root = Path(service.DATABASE).parent
+        snapshot(Path(service.DATABASE), root)
+        backup, = root.glob("cloud-*.sqlite3")
+        original = backup.read_bytes()
+        with closing(service.connect()) as db, db:
+            db.execute("INSERT INTO journeys VALUES('orphan',1,'[]',0,0)")
+        with self.assertRaises(RuntimeError):
+            snapshot(Path(service.DATABASE), root)
+        self.assertEqual(backup.read_bytes(), original)
 
     def test_email(self):
         for invalid in ["legacy_user", "a@b", "a@b..com", "a@-b.org", "a b@foo.net", "a..b@foo.net",
@@ -179,6 +336,7 @@ class Rooms(unittest.TestCase):
     def test_cloud(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(service, "DATABASE", Path(temp) / "test.db"), \
                 patch.object(service, "worker", return_value={"valid":True}):
+            service.initialize_database()
             state = {"version":17}
             data = {"revision":0, "state":state}
             self.assertEqual(service.cloud("a",data)["revision"], 1)

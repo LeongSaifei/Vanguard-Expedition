@@ -250,3 +250,5 @@ Lv 20 与 Lv 55 依次开放两层，每层二选一，首次激活消耗 1 枚�
 邮箱注册与登录走 `/api/v2/auth/register` 和 `/api/v2/auth/login`。服务端使用 HMAC 将邮箱映射到旧账号服务可识别的内部标识，房间只展示玩家代号。部署时由 systemd 从 `/etc/duel-race/email-key` 加载 32 字节随机密钥。迁移时必须保留原密钥，备份在 `/var/backups/duel-race/email-key`。
 
 服务器每天 04:15 在本机备份新版存档库，校验后保留最近七份。定时器为 `duel-race-backup.timer`，备份目录为 `/var/backups/duel-race`。服务端自测用 `python -m tools.online.verify_service`，需要 FastAPI。
+
+GitHub 的 `duel-race-production` 环境只允许 main 发布，需配置 DEPLOY_HOST、DEPLOY_USER、DEPLOY_SSH_KEY 和 DEPLOY_HOST_KEY。专用账号 duel-publish 只能同步到独立暂存目录或触发固定安装程序。服务器由管理员单独安装和更新 `/usr/local/libexec/duel-race/install_release.py`。发布前在隔离目录导入游戏、自测并备份云档。切换后核对 /api/v2/ready 返回的 build 与提交 SHA，失败时恢复原目录并重启。只替换 /opt/duel-race/game，存档和密钥保留在目录外。

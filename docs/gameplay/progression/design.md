@@ -264,7 +264,7 @@ Lv 20 与 Lv 55 依次开放两层，每层二选一，首次激活消耗 1 枚�
 
 ## 资质洗练与升品二选一（9.3）
 
-`scripts/models/roster/aptitude_reroll.gd` 提供无 `class_name` 的纯静态二选一规则模块，当前尚未接入商铺、行囊、动作分发或界面，通过 begin_with_rng 复用正式资质生成器：
+`scripts/models/roster/aptitude_reroll.gd` 提供无 `class_name` 的纯静态二选一规则模块，9.6 已通过正式动作接入英雄详情，与旧商铺及行囊的天赋道具独立，通过 begin_with_rng 复用正式资质生成器：
 
 - `begin(member, kind, locks, balance, costs, roller)`：深拷贝输入，先校验 `kind`（`manual` / `promotion`）、待选互斥、品质、现有资质、锁项与费用，再调用一次 `roller.call(target_quality)` 并校验候选整组在目标品质上限内。失败返回原内容副本与零消耗。
 - `manual`：允许 0～2 个不重复合法锁键（`hp` / `atk` / `def`），按锁数取 `costs[lock_count]`（须为三个正且严格递增的整数），余额充足才抽，候选锁项覆盖为旧值，返回应扣额由外层原子扣款与保存。

@@ -1697,6 +1697,13 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	f.members[uid_break].xp = 200
 	classes.sync_profiles()
 
+	var controller := AptitudeReceiverController.new(classes, preload("res://scripts/services/save_store.gd").new("user://he02-aptitude-ui.json"), null)
+	controller.view = game
+	game.bind_snapshot_source(Callable(classes, "project_domains"))
+	var panel := PanelScript.new()
+	game.management_window.size = Vector2i(1120, 700)
+	game.management_window.add_child(panel)
+	panel.setup(controller, game)
 	# 1) Cross-check UI quote helper against Reroll.quote across operations, locks & qualities
 	var parity_ok := true
 	for case_item: Array in [
@@ -1710,18 +1717,11 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 		[uid_b, "manual", ["atk", "def"], 3],
 	]:
 		var rq: Dictionary = Reroll.quote(f, String(case_item[0]), String(case_item[1]), case_item[2], int(case_item[3]))
-		var uq: Dictionary = PanelScript._apt_quote(f, String(case_item[0]), String(case_item[1]), case_item[2], int(case_item[3]))
+		var uq: Dictionary = panel._apt_quote(String(case_item[0]), String(case_item[1]), case_item[2], int(case_item[3]))
 		if rq != uq:
 			parity_ok = false
 	check.call(parity_ok, "he02: UI aptitude quote matches Reroll.quote across manual, locks, promotion, gold and stale cases")
 
-	var controller := AptitudeReceiverController.new(classes, preload("res://scripts/services/save_store.gd").new("user://he02-aptitude-ui.json"), null)
-	controller.view = game
-	game.bind_snapshot_source(Callable(classes, "project_domains"))
-	var panel := PanelScript.new()
-	game.management_window.size = Vector2i(1120, 700)
-	game.management_window.add_child(panel)
-	panel.setup(controller, game)
 	game.render(classes.snapshot())
 	game._navigate("roster")
 	await tree.process_frame
@@ -1896,4 +1896,60 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 
 	panel.close()
 	panel.queue_free()
+	await tree.process_frame
+
+	# Use the real controller to cover dispatch changes after opening a confirmation.
+	var live := ClassModel.new()
+	var wallet: Dictionary = live.state.five_class
+	wallet.aptitude_tickets = 4
+	wallet.promotion_stones = 1
+	var hero: Dictionary = wallet.members.rogue
+	var original: Dictionary = hero.aptitude.duplicate()
+	var real := preload("res://scripts/controllers/game_controller.gd").new(live, preload("res://scripts/services/save_store.gd").new("user://qa-aptitude-live.json"), null)
+	real.view = game
+	game.bind_snapshot_source(Callable(live, "project_domains"))
+	var detail := PanelScript.new()
+	game.management_window.add_child(detail)
+	detail.setup(real, game)
+	game.render(live.snapshot())
+	game._navigate("roster")
+	await tree.process_frame
+	detail._open_member("rogue")
+	await tree.process_frame
+	var button := func(key: String) -> Button:
+		return detail.content.find_child("Aptitude" + key, true, false) as Button
+	for key in ["ManageToggle", "Lock_hp", "Lock_def", "ManualButton"]:
+		button.call(key).pressed.emit()
+		await tree.process_frame
+	live.set_expedition_party_locked(0, true)
+	await tree.process_frame
+	check.call(button.call("ManualButton").disabled and button.call("PromoteButton").disabled
+		and button.call("ConfirmYes").disabled and button.call("Lock_hp").disabled, "dispatch disables open aptitude confirmation and controls")
+	check.call(wallet.aptitude_tickets == 4 and hero.aptitude_pending.is_empty(), "locking party charges nothing")
+	live.set_expedition_party_locked(0, false)
+	await tree.process_frame
+	check.call(not button.call("ConfirmYes").disabled, "unchanged confirmation available after return")
+	button.call("ConfirmYes").pressed.emit()
+	await tree.process_frame
+	check.call(wallet.aptitude_tickets == 0 and hero.aptitude_revision == 1 and hero.aptitude == original
+		and hero.aptitude_pending.locks == ["hp","def"], "real action charges two-lock price once")
+	live.set_expedition_party_locked(0, true)
+	await tree.process_frame
+	check.call(button.call("KeepButton").disabled and button.call("AcceptButton").disabled, "pending choices blocked on expedition")
+	live.set_expedition_party_locked(0, false)
+	await tree.process_frame
+	var next: Dictionary = hero.aptitude_pending.candidate.duplicate()
+	button.call("AcceptButton").pressed.emit()
+	await tree.process_frame
+	check.call(hero.aptitude_pending.is_empty() and hero.aptitude == next and wallet.aptitude_tickets == 0, "returned party accepts pending without new cost")
+	if not detail._apt_open:
+		button.call("ManageToggle").pressed.emit()
+		await tree.process_frame
+	for key in ["PromoteButton", "ConfirmYes", "KeepButton"]:
+		button.call(key).pressed.emit()
+		await tree.process_frame
+	check.call(hero.quality == 1 and hero.aptitude == next and wallet.promotion_stones == 0
+		and hero.promotion_spent == 1 and hero.aptitude_pending.is_empty(), "keep after promotion does not refund or downgrade")
+	detail.close()
+	detail.queue_free()
 	await tree.process_frame

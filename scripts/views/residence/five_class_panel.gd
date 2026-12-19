@@ -46,12 +46,6 @@ const APT_DONE_KEYS := {
 	"keep": "aptitude.done.keep",
 	"accept": "aptitude.done.accept",
 }
-const APT_CAPS: Array[int] = [8, 11, 14, 17, 20]
-const APT_TICKET_COSTS: Array[int] = [1, 2, 4]
-const APT_STONE_COSTS: Array[int] = [1, 2, 4, 8]
-const APT_MAX_QUALITY := 4
-const APT_MAX_LOCKS := 2
-const APT_LIMIT := 2147483647
 var _apt_member := ""
 var _apt_open := false
 var _apt_locks: Array[String] = []
@@ -1134,20 +1128,6 @@ func _reset_apt_state(id: String) -> void:
 	_apt_confirm_rev = -1
 
 
-static func _apt_int(raw: Variant, fallback := 0) -> int:
-	if raw is int:
-		return raw
-	if raw is float and not is_nan(raw) and not is_inf(raw) and raw == floorf(raw):
-		return int(raw)
-	return fallback
-
-
-static func _apt_cap(quality: int) -> int:
-	if quality < 0 or quality >= APT_CAPS.size():
-		return 0
-	return APT_CAPS[quality]
-
-
 static func _apt_locks_to_mask(locks: Array) -> int:
 	var mask := 0
 	if "hp" in locks: mask |= 1
@@ -1164,47 +1144,18 @@ static func _apt_mask_to_locks(mask: int) -> Array[String]:
 	return result
 
 
-static func _apt_quote(f: Dictionary, uid: String, operation: String, locks: Array, revision: int) -> Dictionary:
-	var members: Dictionary = f.get("members", {})
-	var d: Dictionary = members.get(uid, {})
-	if d.is_empty(): return {"ok":false, "code":"member"}
-	if revision != _apt_int(d.get("aptitude_revision", 0)): return {"ok":false, "code":"stale"}
-	var quality := _apt_int(d.get("quality", 0))
-	var pending_raw: Variant = d.get("aptitude_pending", {})
-	var has_pending := pending_raw is Dictionary and not (pending_raw as Dictionary).is_empty()
-	var tickets := 0
-	var stones := 0
-	if operation == "keep" or operation == "accept":
-		if not locks.is_empty(): return {"ok":false, "code":"locks"}
-		if not has_pending: return {"ok":false, "code":"no_pending"}
-	elif operation == "manual" or operation == "promotion":
-		if has_pending: return {"ok":false, "code":"pending_exists"}
-		if revision >= APT_LIMIT: return {"ok":false, "code":"limit"}
-		if operation == "manual":
-			if locks.size() > APT_MAX_LOCKS: return {"ok":false, "code":"locks"}
-			var seen := {}
-			for item: Variant in locks:
-				var k := String(item)
-				if not (k in APT_KEYS) or seen.has(k): return {"ok":false, "code":"locks"}
-				seen[k] = true
-			tickets = APT_TICKET_COSTS[locks.size()]
-		else:
-			if not locks.is_empty(): return {"ok":false, "code":"locks"}
-			if quality >= APT_MAX_QUALITY: return {"ok":false, "code":"max_quality"}
-			stones = APT_STONE_COSTS[quality]
-			if _apt_int(d.get("promotion_spent", 0)) > APT_LIMIT - stones: return {"ok":false, "code":"limit"}
-			quality += 1
-	else:
-		return {"ok":false, "code":"operation"}
-	var code := "ok"
-	if tickets > _apt_int(f.get("aptitude_tickets", 0)): code = "tickets"
-	if stones > _apt_int(f.get("promotion_stones", 0)): code = "stones"
-	return {"ok":code == "ok", "code":code, "tickets":tickets, "stones":stones,
-		"quality":quality, "cap":_apt_cap(quality), "revision":revision}
+func _apt_quote(uid: String, operation: String, locks: Array, revision: int) -> Dictionary:
+	var arg := "%s@%s@%d@%d" % [uid, operation, revision, _apt_locks_to_mask(locks)]
+	var offer: Dictionary = model.availability("five_aptitude", arg)
+	if offer.get("aptitude") is Dictionary:
+		return offer.aptitude
+	return {"ok":false, "code":String(offer.get("code", "stale")).trim_prefix("five.")}
 
 
 func _apt_error_text(code: String) -> String:
 	if code == "busy":
+		return GameText.five_class("action.resolve.3")
+	if code == "submitting":
 		return GameText.five_class("aptitude.reason.busy")
 	if code == "stale":
 		return GameText.five_class("aptitude.stale")
@@ -1230,11 +1181,11 @@ func _aptitude_controls(page: Dossier, id: String) -> void:
 		return
 	if _apt_member != id:
 		_reset_apt_state(id)
-	var quality := _apt_int(d.get("quality", 0))
-	var cap := _apt_cap(quality)
-	var revision := _apt_int(d.get("aptitude_revision", 0))
-	var tickets := _apt_int(f.get("aptitude_tickets", 0))
-	var stones := _apt_int(f.get("promotion_stones", 0))
+	var quality := int(d.get("quality", 0))
+	var cap := int(catalog.aptitude_caps[quality])
+	var revision := int(d.get("aptitude_revision", 0))
+	var tickets := int(f.get("aptitude_tickets", 0))
+	var stones := int(f.get("promotion_stones", 0))
 	var pending_raw: Variant = d.get("aptitude_pending", {})
 	var has_pending := pending_raw is Dictionary and not (pending_raw as Dictionary).is_empty()
 	var toggle_key := "aptitude.manage_hide" if _apt_open else "aptitude.manage"
@@ -1245,19 +1196,20 @@ func _aptitude_controls(page: Dossier, id: String) -> void:
 		_render())
 	toggle_btn.name = "AptitudeManageToggle"
 	if has_pending:
+		_apt_confirm = ""
 		var pend: Dictionary = pending_raw
 		var kind := String(pend.get("kind", "manual"))
 		var cand: Dictionary = pend.get("candidate", {})
 		var cur: Dictionary = d.get("aptitude", {})
 		var p_locks: Array = pend.get("locks", [])
-		var old_cap := _apt_cap(maxi(0, quality - 1)) if kind == "promotion" else cap
-		var keep_q := _apt_quote(f, id, "keep", [], revision)
-		var accept_q := _apt_quote(f, id, "accept", [], revision)
+		var old_cap := int(catalog.aptitude_caps[maxi(0, quality - 1)]) if kind == "promotion" else cap
+		var keep_q := _apt_quote(id, "keep", [], revision)
+		var accept_q := _apt_quote(id, "accept", [], revision)
 		var keep_ok := not _apt_busy and bool(keep_q.get("ok", false))
 		var accept_ok := not _apt_busy and bool(accept_q.get("ok", false))
 		var p_reason := ""
 		if _apt_busy:
-			p_reason = _apt_error_text("busy")
+			p_reason = _apt_error_text("submitting")
 		elif not bool(keep_q.get("ok", false)):
 			p_reason = _apt_error_text(String(keep_q.get("code", "stale")))
 		Dossier.aptitude_pending_card(
@@ -1275,9 +1227,12 @@ func _aptitude_controls(page: Dossier, id: String) -> void:
 	panel.add_child(stack)
 	var top_row := _row(stack)
 	UI.set_spacing(top_row, 12, 3)
-	var tier_name := GameText.five_class(APT_TIER_KEYS[clampi(quality, 0, APT_MAX_QUALITY)])
+	var tier_name := GameText.five_class(APT_TIER_KEYS[clampi(quality, 0, catalog.aptitude_caps.size() - 1)])
 	Dossier.label(top_row, GameText.five_class("aptitude.quality_cap") % [tier_name, cap], &"section", 14, UI.INK).name = "AptitudeManageSummary"
 	Dossier.label(top_row, GameText.five_class("aptitude.balance") % [tickets, stones], &"caption", 13, UI.SEAL).name = "AptitudeBalance"
+	var manual_q := _apt_quote(id, "manual", _apt_locks, revision)
+	var promo_q := _apt_quote(id, "promotion", [], revision)
+	var deployed: bool = manual_q.code == "busy"
 	var lock_row := _row(stack)
 	UI.set_spacing(lock_row, 6, 4)
 	Dossier.label(lock_row, GameText.five_class("aptitude.lock_hint"), &"caption", 13, UI.MUTED)
@@ -1286,40 +1241,38 @@ func _aptitude_controls(page: Dossier, id: String) -> void:
 		var lock_btn := Dossier.choice(lock_row, GameText.five_class(APT_LABELS[key]), locked, func() -> void:
 			_toggle_apt_lock(id, key))
 		lock_btn.name = "AptitudeLock_" + key
-		lock_btn.disabled = _apt_busy or (not locked and _apt_locks.size() >= APT_MAX_LOCKS)
+		lock_btn.disabled = deployed or _apt_busy or (not locked and _apt_locks.size() >= int(catalog.aptitude_max_locks))
 	Dossier.label(lock_row, GameText.five_class("aptitude.lock_count") % _apt_locks.size(), &"caption", 12, UI.MUTED).name = "AptitudeLockCount"
-	var manual_q := _apt_quote(f, id, "manual", _apt_locks, revision)
-	var promo_q := _apt_quote(f, id, "promotion", [], revision)
 	var mask := _apt_locks_to_mask(_apt_locks)
 	var manual_row := _row(stack)
 	UI.set_spacing(manual_row, 8, 4)
-	var m_cost := APT_TICKET_COSTS[_apt_locks.size()]
-	Dossier.label(manual_row, GameText.five_class("aptitude.manual_cost") % [m_cost, _apt_locks.size()], &"caption", 13, UI.MUTED).name = "AptitudeManualCost"
+	if manual_q.has("tickets"):
+		Dossier.label(manual_row, GameText.five_class("aptitude.manual_cost") % [int(manual_q.tickets), _apt_locks.size()], &"caption", 13, UI.MUTED).name = "AptitudeManualCost"
 	var manual_btn := _button(manual_row, GameText.five_class("aptitude.manual_btn"), func() -> void:
 		_open_apt_confirm(id, "manual", revision, mask, manual_q))
 	manual_btn.name = "AptitudeManualButton"
 	manual_btn.disabled = _apt_busy or not bool(manual_q.get("ok", false))
 	if manual_btn.disabled:
-		var m_code := "busy" if _apt_busy else String(manual_q.get("code", "stale"))
+		var m_code := "submitting" if _apt_busy else String(manual_q.get("code", "stale"))
 		Dossier.label(manual_row, _apt_error_text(m_code), &"caption", 12, UI.SEAL, true).name = "AptitudeManualReason"
 	var promo_row := _row(stack)
 	UI.set_spacing(promo_row, 8, 4)
-	if quality < APT_MAX_QUALITY:
-		var next_tier := GameText.five_class(APT_TIER_KEYS[quality + 1])
-		var next_cap := _apt_cap(quality + 1)
-		var s_cost := APT_STONE_COSTS[quality]
+	if promo_q.has("stones"):
+		var next_tier := GameText.five_class(APT_TIER_KEYS[int(promo_q.quality)])
+		var next_cap := int(promo_q.cap)
+		var s_cost := int(promo_q.stones)
 		Dossier.label(promo_row, GameText.five_class("aptitude.promote_cost") % [next_tier, next_cap, s_cost], &"caption", 13, UI.MUTED).name = "AptitudePromoteCost"
-	else:
+	elif promo_q.code == "max_quality":
 		Dossier.label(promo_row, GameText.five_class("aptitude.error.max_quality"), &"caption", 13, UI.MUTED).name = "AptitudePromoteCost"
 	var promo_btn := _button(promo_row, GameText.five_class("aptitude.promote_btn"), func() -> void:
 		_open_apt_confirm(id, "promotion", revision, 0, promo_q))
 	promo_btn.name = "AptitudePromoteButton"
 	promo_btn.disabled = _apt_busy or not bool(promo_q.get("ok", false))
-	if promo_btn.disabled and quality < APT_MAX_QUALITY:
-		var p_code := "busy" if _apt_busy else String(promo_q.get("code", "stale"))
+	if promo_btn.disabled and promo_q.code != "max_quality":
+		var p_code := "submitting" if _apt_busy else String(promo_q.get("code", "stale"))
 		Dossier.label(promo_row, _apt_error_text(p_code), &"caption", 12, UI.SEAL, true).name = "AptitudePromoteReason"
 	if not _apt_confirm.is_empty():
-		_render_apt_confirm(stack, id, quality)
+		_render_apt_confirm(stack, id, promo_q if _apt_confirm == "promotion" else manual_q)
 
 
 func _toggle_apt_lock(id: String, key: String) -> void:
@@ -1327,7 +1280,7 @@ func _toggle_apt_lock(id: String, key: String) -> void:
 		_reset_apt_state(id)
 	if key in _apt_locks:
 		_apt_locks.erase(key)
-	elif _apt_locks.size() < APT_MAX_LOCKS:
+	elif _apt_locks.size() < int(catalog.aptitude_max_locks):
 		_apt_locks.append(key)
 	_apt_confirm = ""
 	_render()
@@ -1345,7 +1298,7 @@ func _open_apt_confirm(id: String, operation: String, revision: int, mask: int, 
 	_render()
 
 
-func _render_apt_confirm(parent: Control, id: String, quality: int) -> void:
+func _render_apt_confirm(parent: Control, id: String, current: Dictionary) -> void:
 	if _apt_confirm_uid != id:
 		_apt_confirm = ""
 		return
@@ -1359,8 +1312,8 @@ func _render_apt_confirm(parent: Control, id: String, quality: int) -> void:
 	Dossier.label(lines, GameText.five_class(title_key), &"section", 15, UI.SEAL).name = "AptitudeConfirmTitle"
 	var body_text := ""
 	if is_promo:
-		var next_tier := GameText.five_class(APT_TIER_KEYS[clampi(quality + 1, 0, APT_MAX_QUALITY)])
-		var next_cap := _apt_cap(quality + 1)
+		var next_tier := GameText.five_class(APT_TIER_KEYS[int(_apt_confirm_quote.quality)])
+		var next_cap := int(_apt_confirm_quote.cap)
 		body_text = GameText.five_class("aptitude.promote_confirm_body") % [int(_apt_confirm_quote.get("stones", 0)), next_tier, next_cap]
 	else:
 		var locks := _apt_mask_to_locks(_apt_confirm_mask)
@@ -1371,7 +1324,7 @@ func _render_apt_confirm(parent: Control, id: String, quality: int) -> void:
 	var yes_btn := _button(btn_row, GameText.five_class(yes_key), _submit_aptitude.bind(
 		_apt_confirm_uid, _apt_confirm, _apt_confirm_rev, _apt_confirm_mask, _apt_confirm_quote))
 	yes_btn.name = "AptitudeConfirmYes"
-	yes_btn.disabled = _apt_busy
+	yes_btn.disabled = _apt_busy or not current.ok or current != _apt_confirm_quote
 	if not yes_btn.disabled:
 		UI.style_seal_button(yes_btn)
 	var cancel_btn := _button(btn_row, GameText.five_class("aptitude.cancel"), func() -> void:
@@ -1389,9 +1342,8 @@ func _submit_aptitude(preview_uid: String, operation: String, preview_revision: 
 		UI.set_copy(status, GameText.five_class("aptitude.stale"))
 		_render()
 		return
-	var live_f: Dictionary = model.state.get("five_class", {})
 	var locks := _apt_mask_to_locks(preview_mask)
-	var live_q := _apt_quote(live_f, preview_uid, operation, locks, preview_revision)
+	var live_q := _apt_quote(preview_uid, operation, locks, preview_revision)
 	if not bool(live_q.get("ok", false)) \
 			or int(live_q.get("revision", -1)) != preview_revision \
 			or int(live_q.get("tickets", -1)) != int(preview_quote.get("tickets", -2)) \

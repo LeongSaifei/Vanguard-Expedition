@@ -428,7 +428,10 @@ func class_hourly_income(fire := -1) -> Dictionary:
 	return rates
 
 func class_catalog() -> Dictionary:
-	return Rules.book.duplicate(true)
+	var catalog := Rules.book.duplicate(true)
+	catalog.aptitude_caps = Rules.Aptitude.CAPS.duplicate()
+	catalog.aptitude_max_locks = Operations.Reroll.MAX_LOCKS
+	return catalog
 
 func class_next_style(slot: String, style: int, role: String) -> int:
 	return Rules.next_style(slot, style, role)

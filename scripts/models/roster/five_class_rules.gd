@@ -5,7 +5,7 @@ const Data = preload("res://scripts/models/game_data.gd")
 const Attributes = preload("res://scripts/models/roster/hero_attributes.gd")
 const Aptitude = preload("res://scripts/models/roster/hero_aptitude.gd")
 const FIRE_REBALANCE_VERSION := 7
-const VERSION := 10
+const VERSION := 11
 const MEMBER_LIMIT := 200
 const MAX_MEMBER_SERIAL := 2000000000
 const BALANCE_CAP := preload("res://scripts/models/camp/camp_resources.gd").MAX_SAVED_BALANCE
@@ -95,7 +95,7 @@ static func recruit_level(roster: Array) -> int:
 	return level
 
 static func development(level: int) -> Dictionary:
-	return {"copies":1,"xp":0,"tech":int(level>=2),"ult":int(level>=4),"breaks":floori((level - 1) / 20.0),
+	return {"copies":1,"handbooks_spent":0,"xp":0,"tech":int(level>=2),"ult":int(level>=4),"breaks":floori((level - 1) / 20.0),
 		"spent":{"tech":0,"ult":0},"spent_dust":{"tech":0,"ult":0},"paths":[0,0],"enhance":{"weapon":0,"armor":0,"trinket":0},
 		"items":{"weapon":"","armor":"","trinket":""},"guard":""}
 
@@ -188,7 +188,7 @@ static func fill_slots(s: Dictionary) -> void:
 			slot.name = Data.visual_name(slot.visual)
 
 static func _progression() -> Dictionary:
-	var f := {"version":VERSION,"member_serial":0,"gather":"dust","gather_fraction":{"iron":0.0,"hide":0.0,"dust":0.0},"members":{},"buildings":{"fire":1,"tavern":1,"forge":1,"training":0},
+	var f := {"version":VERSION,"handbooks":0,"handbook_fraction":0.0,"handbook_half":0,"member_serial":0,"gather":"dust","gather_fraction":{"iron":0.0,"hide":0.0,"dust":0.0},"members":{},"buildings":{"fire":1,"tavern":1,"forge":1,"training":0},
 		"shop":[],"refresh_at":0,"first_used":false,"oil":0,"uses":[0,0],"training":{},
 		"assignments":[-1,-1],"fraction":[0.0,0.0],"repeats":0,"inventory":{},"serial":0,"claimed":[],
 		"repeat_wood_day":0,"repeat_wood_wins":0}
@@ -366,6 +366,55 @@ static func add_xp(m: Dictionary, d: Dictionary, amount: int, fire: int) -> void
 	d.tech=maxi(int(d.tech),int(m.level>=2))
 	d.ult=maxi(int(d.ult),int(m.level>=4))
 
+static func credit_handbooks(f: Dictionary, amount: int) -> int:
+	var accepted := clampi(amount, 0, BALANCE_CAP - int(f.handbooks))
+	f.handbooks += accepted
+	return accepted
+
+
+# 只有已经到达 100 级才回流，突破门槛处保持储存。
+static func grant_natural_xp(m: Dictionary, f: Dictionary, amount: int, fire: int) -> int:
+	if amount <= 0: return 0
+	var d: Dictionary = f.members[m.id]
+	var room := total_xp(100) - total_xp(int(m.level)) - int(d.xp)
+	add_xp(m, d, amount, fire)
+	if int(m.level) < 100 or amount <= room: return 0
+	var halves := int(f.handbook_half) + amount - room
+	f.handbook_half = halves % 2
+	return credit_handbooks(f, halves >> 1)
+
+
+# target 为绝对等级，0 表示本阶段可负担的最高整级。
+static func handbook_quote(m: Dictionary, f: Dictionary, target: int, fire: int) -> Dictionary:
+	var d: Dictionary = f.members.get(m.get("id", ""), {})
+	if d.is_empty(): return {"ok":false, "code":"member"}
+	var level := int(m.level)
+	var cap := level_cap(fire, int(d.breaks))
+	var goal := cap if target == 0 else target
+	if goal <= level or goal > cap: return {"ok":false, "code":"level", "cap":cap}
+	var cost := -int(d.xp)
+	var reached := level
+	while reached < goal:
+		var next_cost := cost + int(book.xp[reached - 1])
+		if next_cost > int(f.handbooks): break
+		cost = next_cost
+		reached += 1
+	if reached == level:
+		return {"ok":false, "code":"balance", "cap":cap}
+	if cost <= 0: return {"ok":false, "code":"stored", "cap":cap}
+	return {"ok":true, "code":"ok", "level":level, "requested":goal, "target":reached, "cost":cost, "cap":cap}
+
+
+static func spend_handbooks(m: Dictionary, f: Dictionary, target: int, fire: int) -> Dictionary:
+	var quote := handbook_quote(m, f, target, fire)
+	if not quote.ok: return quote
+	var d: Dictionary = f.members[m.id]
+	f.handbooks -= int(quote.cost)
+	d.handbooks_spent += int(quote.cost)
+	add_xp(m, d, int(quote.cost), fire)
+	return quote
+
+
 static func band(region: int) -> int:
 	return 0 if region<2 else (1 if region<6 else 2)
 
@@ -441,6 +490,20 @@ static func migrate(s: Dictionary) -> void:
 		f.member_serial = 0
 	if int(f.version) < 10:
 		_migrate_aptitude(s)
+	# v10 的储存经验按旧表逐级还原，末级进度向下取整。
+	f.handbook_fraction = 0.0
+	f.handbooks = 0
+	f.handbook_half = 0
+	for member in s.roster:
+		var d: Dictionary = f.members[member.id]
+		d.handbooks_spent = 0
+		var left := int(d.xp)
+		d.xp = 0
+		for index in range(int(member.level) - 1, book.xp.size()):
+			if left <= 0: break
+			var old_cost := 85 + 46 * index
+			d.xp += floori(float(mini(left, old_cost) * int(book.xp[index])) / old_cost)
+			left -= old_cost
 	f.version = VERSION
 
 static func _init_aptitude(progress: Dictionary, quality := 0, rng: RandomNumberGenerator = null) -> void:

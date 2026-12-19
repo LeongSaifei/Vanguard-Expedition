@@ -142,7 +142,12 @@ func five_reward_text(payout: Dictionary) -> String:
 	bundle.gold = int(payout.gold)
 	bundle.wood = int(payout.wood)
 	bundle.metals = int(payout.get("metals", 0))
-	return CopyFormat.meta(GameText.five_class("reward.xp") % int(payout.xp), CopyFormat.resource_bundle(bundle))
+	var text := CopyFormat.resource_bundle(bundle)
+	if int(payout.get("xp", 0)) > 0:
+		text = CopyFormat.meta(GameText.five_class("reward.xp") % int(payout.xp), text)
+	if int(payout.get("handbooks", 0)) > 0:
+		text = CopyFormat.meta(GameText.five_class("reward.handbooks") % int(payout.handbooks), text)
+	return text
 
 ## 计算本批经验结算的追赶目标总经验；训练场未建造时返回 0。
 static func catchup_target_xp(roster: Array, camp: int, training_level: int) -> int:

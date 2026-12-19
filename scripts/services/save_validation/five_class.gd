@@ -19,6 +19,11 @@ static func validate_slice(source: Dictionary, result: Dictionary) -> bool:
 	var work: Variant = f.get("exchange_progress", 0)
 	if not (work is int or work is float) or not is_finite(work) or work < 0 or work > 1: return false
 	if queue.is_empty() and work != 0: return false
+	if f.version >= 11:
+		var fraction: Variant = f.get("handbook_fraction")
+		if typeof(fraction) not in [TYPE_FLOAT, TYPE_INT] or not is_finite(fraction) or fraction < 0 or fraction >= 1: return false
+		if not Format.whole(f.get("handbooks"), 0, Rules.BALANCE_CAP): return false
+		if not Format.whole(f.get("handbook_half"), 0, 1): return false
 	var old: bool = f.version==1
 	for field in ["members",("gear" if old else "inventory"),"buildings","training"]:
 		if not f.get(field) is Dictionary: return false
@@ -49,9 +54,10 @@ static func validate_slice(source: Dictionary, result: Dictionary) -> bool:
 	for member in result.roster:
 		var d: Variant = f.members.get(member.id)
 		if not d is Dictionary or Rules.job(member.id) != member.archetype or member.level > (100 if f.version >= 8 else 30): return false
+		if f.version >= 11 and not Format.whole(d.get("handbooks_spent"), 0, Rules.total_xp(int(member.level))): return false
 		if not old and not _valid_member(d,f,int(member.level),member.id): return false
 		for key in (["copies","xp","tech","ult","weapon","armor","trinket"] if old else ["copies","xp","tech","ult"]):
-			var limits: Array = {"copies":[1,9],"xp":[0,639 if old else (231561 if f.version >= 8 else 7000)],"tech":[0,3 if old else 5],"ult":[0,3 if old else 5],"weapon":[0,1],"armor":[0,2],"trinket":[0,4]}[key]
+			var limits: Array = {"copies":[1,9],"xp":[0,639 if old else (Rules.total_xp(100) - Rules.total_xp(int(member.level)) if f.version >= 11 else (231561 if f.version >= 8 else 7000))],"tech":[0,3 if old else 5],"ult":[0,3 if old else 5],"weapon":[0,1],"armor":[0,2],"trinket":[0,4]}[key]
 			if not Format.whole(d.get(key), limits[0], limits[1]): return false
 		if not d.get("paths") is Array or d.paths.size()!=2: return false
 		for n in d.paths:
@@ -180,7 +186,7 @@ static func _valid_items(f: Dictionary) -> bool:
 
 ## JSON numbers decode as floats. Keep identifiers and rank counters integral after loading.
 static func _integer_fields(f: Dictionary) -> void:
-	for key in ["version","member_serial","serial","repeats","oil","refresh_at","repeat_wood_day","repeat_wood_wins"]: f[key]=int(f[key])
+	for key in ["handbooks","handbook_half","version","member_serial","serial","repeats","oil","refresh_at","repeat_wood_day","repeat_wood_wins"]: f[key]=int(f[key])
 	for key in ["uses","assignments","claimed"]:
 		for i in f[key].size(): f[key][i]=int(f[key][i])
 	for key in f.buildings: f.buildings[key]=int(f.buildings[key])
@@ -188,7 +194,7 @@ static func _integer_fields(f: Dictionary) -> void:
 		item.q=int(item.q)
 		item.style=int(item.style)
 	for d in f.members.values():
-		for key in ["tech","ult","xp","breaks","copies"]: d[key]=int(d[key])
+		for key in ["handbooks_spent","tech","ult","xp","breaks","copies"]: d[key]=int(d[key])
 		for key in ["spent","spent_dust","enhance"]:
 			for field in d[key]: d[key][field]=int(d[key][field])
 		d.paths=[int(d.paths[0]),int(d.paths[1])]

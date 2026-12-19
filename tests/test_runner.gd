@@ -2996,7 +2996,7 @@ func _test_class_camp_progression() -> void:
 		fire_step = step
 	check(model.availability("five_build","training").code == "five.fire", "training requires fire III")
 	check(model.availability("five_build","forge").code == "five.fire", "blue forge requires fire IV")
-	model.grant_team_xp(0, 231561)
+	model.grant_team_xp(0, ClassModel.Rules.total_xp(100))
 	check(member.level == 20 and development.xp > 0, "bank experience at first cap")
 	var craft := model.execute("five_craft", "rogue@weapon@0")
 	var weapon := "rogue@weapon@" + String(craft.uid)
@@ -3090,8 +3090,8 @@ func _test_class_camp_progression() -> void:
 			d_gold.quality = 4
 			d_gold.aptitude = {"hp": 10, "atk": 9, "def": 8}
 			d_gold.aptitude_pending = {"kind": "manual", "locks": ["atk"], "candidate": {"hp": 11, "atk": 9, "def": 8}}
-			ClassModel.Rules.add_xp(m_white, d_white, 231561, int(twin_model.state.camp))
-			ClassModel.Rules.add_xp(m_gold, d_gold, 231561, int(twin_model.state.camp))
+			ClassModel.Rules.add_xp(m_white, d_white, ClassModel.Rules.total_xp(100), int(twin_model.state.camp))
+			ClassModel.Rules.add_xp(m_gold, d_gold, ClassModel.Rules.total_xp(100), int(twin_model.state.camp))
 			twin_model.sync_profiles()
 			var white_quote := twin_model.availability("five_break", "rogue")
 			var gold_quote := twin_model.availability("five_break", twin_id)

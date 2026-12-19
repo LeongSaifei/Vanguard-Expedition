@@ -20,7 +20,42 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 
+func _handbooks() -> void:
+	var model := Model.new()
+	var f: Dictionary = model.state.five_class
+	var m: Dictionary = model.state.roster[0]
+	var d: Dictionary = f.members[m.id]
+	for pair in [[1,0],[20,2000],[40,12500],[60,50000],[80,200000],[90,450000],[100,1000000]]:
+		check(Rules.total_xp(pair[0]) == pair[1], "handbook curve %d" % pair[0])
+	Rules.grant_natural_xp(m, f, 1, 1)
+	Rules.credit_handbooks(f, 51)
+	check(not Rules.spend_handbooks(m, f, 21, 1).ok and f.handbooks == 51, "reject crossing cap")
+	check(Rules.handbook_quote(m, f, 0, 1).cost == 50 and f.handbooks == 51, "read only quote")
+	check(Rules.spend_handbooks(m, f, 3, 1).target == 2 and m.level == 2 and f.handbooks == 1 and d.handbooks_spent == 50, "only actual cost recorded")
+	var raw := model.export_state()
+	var saved := Save.validate(JSON.parse_string(JSON.stringify(raw)))
+	check(not saved.is_empty() and saved.five_class.members[m.id].handbooks_spent == 50, "ledger persists")
+	for key in ["handbooks", "handbook_half", "handbook_fraction"]:
+		var bad := raw.duplicate(true)
+		bad.five_class[key] = -1
+		check(Save.validate(bad).is_empty(), "reject invalid " + key)
+	raw.five_class.version = 10
+	raw.five_class.members[m.id].xp = 132
+	var migrated := Save.validate(raw)
+	check(not migrated.is_empty() and migrated.five_class.members[m.id].xp == 54 and migrated.five_class.handbooks == 0 and migrated.five_class.members[m.id].handbooks_spent == 0, "convert old bank without refund")
+	Rules.credit_handbooks(f, 1000000)
+	check(not Rules.spend_handbooks(m, f, 21, 10).ok, "no automatic breakthrough")
+	Rules.grant_natural_xp(m, f, 100, 10)
+	d.breaks = 4
+	var balance := int(f.handbooks)
+	Rules.grant_natural_xp(m, f, 1000000 - 151 + 1, 10)
+	check(m.level == 100 and f.handbook_half == 1 and f.handbooks == balance, "only overflow converted")
+	Rules.grant_natural_xp(m, f, 1, 10)
+	check(f.handbook_half == 0 and f.handbooks == balance + 1 and d.handbooks_spent == 50, "half carry")
+
+
 func _run() -> void:
+	_handbooks()
 	var model := Model.new()
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class

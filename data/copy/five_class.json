@@ -163,6 +163,7 @@
   "material.full": "转料队列已满",
   "material.queue": "转料中　%s　还需 %d 秒　共 %d 份",
   "material.blocked": "库存已满，转料暂停",
+  "reward.handbooks": "旅团手札 +%d",
   "reward.xp": "上阵者经验 +%d",
   "material.have_need": "%s %d/%d",
   "material.receive": "换%s",

@@ -22,7 +22,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from asset_paths import ROOT, RUNTIME_ANIMATIONS, character_path
+from asset_paths import ROOT, RUNTIME_ANIMATIONS, character_path, primary_checkout
 import build_batch_1x
 import forge_unit_1x
 import pixelize_1x
@@ -32,9 +32,6 @@ import rig_bake_1x as rb
 
 BACKUP_DIR = ROOT / ".tools/sprite_cleanup/backups/phase3_v6"
 WORK_DIR = ROOT / ".tools/sprite_cleanup/work/phase3_v6"
-MAIN_CONCEPTS_FALLBACK = Path(
-    "/Users/wangyanlin/Desktop/Learning/2026Fall/软件工程/Duelist-Idle-Expedition/docs/animation/sprite/concepts"
-)
 
 # 20 Flagship [NEW] Units: 10 Region Bosses + 10 Flagship Core Humans
 # Format: unit_id -> {weight_class, attacks: [(anim_name, folder, archetype, element, melee_effect, melee_pigment)]}
@@ -188,8 +185,9 @@ def _find_concepts_root() -> Path | None:
     local = ROOT / "docs/animation/sprite/concepts"
     if local.is_dir() and any(local.glob("*/pixel_1x_20261127/raw/Base/000.png")):
         return local
-    if MAIN_CONCEPTS_FALLBACK.is_dir():
-        return MAIN_CONCEPTS_FALLBACK
+    primary = primary_checkout() / "docs/animation/sprite/concepts"
+    if primary != local and primary.is_dir():
+        return primary
     return None
 
 

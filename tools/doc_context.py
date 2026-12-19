@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Documentation lookup for Duelist-Idle-Expedition.
+"""Documentation lookup for Vanguard-Expedition.
 
 Given a repository file path or a keyword/symbol, instantly resolves:
   - Nearest governing AGENTS.md rules

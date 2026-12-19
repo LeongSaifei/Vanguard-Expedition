@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Automated engineering standards gate for Duelist-Idle-Expedition.
+"""Automated engineering standards gate for Vanguard-Expedition.
 
 Enforces docs/development/engineering-standards.md:
   1. Hard red lines (zero tolerance; any violation fails with non-zero exit code).

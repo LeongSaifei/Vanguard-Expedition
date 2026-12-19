@@ -1,5 +1,5 @@
 (() => {
-  const REPO = "LeongSaifei/Duelist-Idle-Expedition";
+  const REPO = "LeongSaifei/Vanguard-Expedition";
   const GITHUB_API_LATEST = `https://api.github.com/repos/${REPO}/releases/latest`;
   const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
   let detectedOs = "other";

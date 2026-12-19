@@ -1,4 +1,4 @@
-# 远征旅团 / Duelist-Idle-Expedition
+# 远征旅团 / Vanguard-Expedition
 
 《远征旅团》是一款运行在 Windows 与 macOS 上的和风桌面放置远征游戏，基于 **Godot 4.7.2 标准版（GL Compatibility）** 与 GDScript 构建。桌面营地随四季、昼夜与天气实时演变并持续产出；玩家可在居所整备旅团、在本阵经营五厅与 36 位邻里互动、在锻造坊与商铺/行囊调配器物，并派出甲队与乙队并行远征（选关并确认布阵后主动开战）。
 

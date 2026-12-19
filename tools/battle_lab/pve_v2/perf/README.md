@@ -25,7 +25,7 @@ python tools/battle_lab/pve_v2/perf/run_lab.py --modes core 2x
 
 默认顺序为 core、2x、1x、profile，各关每组运行一次。建议在相同电源模式下串行复测，关闭其他重负载程序。
 按需用 `--out` 指定报告目录。默认写入当前仓库的 `.local/artifacts/pve-v2-perf/<时间>/`。
-原始 JSONL 由 Godot 写到本次运行独立的 user:// 目录。为兼容本机低完整性进程，若同级旧仓库已有 .local/artifacts，则借用其下独立的 pve-v2-perf 子目录。无需修改系统权限。
+原始 JSONL 由 Godot 写到本次运行独立的 user:// 目录。独立工作树可复用主工作区的 Godot，测试数据保存在当前工作树。
 给 `--read` 传入已有 JSONL 所在目录可重新汇总，不会重复启动游戏。
 完整运行输出 lab.html、lab.csv 和 lab.json，部分模式只生成 CSV 和 JSON。
 不同机器的耗时不可直接比较。Git 基线只记录 HEAD，未提交改动需另行保留。

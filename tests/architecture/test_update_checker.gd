@@ -74,8 +74,8 @@ func _test_manifest_parsing() -> void:
 		"version": "0.2.0",
 		"tag": "v0.2.0",
 		"notes": "新增联机更新日志",
-		"download_page_url": "https://leongsaifei.github.io/Duelist-Idle-Expedition/",
-		"release_url": "https://github.com/LeongSaifei/Duelist-Idle-Expedition/releases/tag/v0.2.0",
+		"download_page_url": "https://leongsaifei.github.io/Vanguard-Expedition/",
+		"release_url": "https://github.com/LeongSaifei/Vanguard-Expedition/releases/tag/v0.2.0",
 		"platforms": {
 			"windows": {
 				"filename": "ExpeditionGuild-v0.2.0-windows-x86_64.zip",
@@ -98,7 +98,9 @@ func _test_manifest_parsing() -> void:
 	_check(String(win_res.get("tag", "")) == "v0.2.0", "extracts tag")
 	_check(String(win_res.get("direct_url", "")) == "https://example.com/win.zip", "resolves windows direct URL")
 	_check(String(win_res.get("sha256", "")) == "abc123", "resolves windows sha256")
-	_check(String(win_res.get("download_url", "")).begins_with("https://"), "resolves download page URL")
+	_check(String(win_res.get("download_url", "")) == UpdateChecker.DEFAULT_DOWNLOAD_PAGE, "resolves current download page")
+	_check(UpdateChecker.PAGES_MANIFEST_URL == "https://leongsaifei.github.io/Vanguard-Expedition/latest.json", "Pages manifest URL")
+	_check(UpdateChecker.RELEASE_MANIFEST_URL == "https://github.com/LeongSaifei/Vanguard-Expedition/releases/latest/download/latest.json", "Release fallback URL")
 
 	var mac_res := UpdateChecker.parse_manifest(payload, "0.2.0", "macOS")
 	_check(bool(mac_res.get("ok", false)) and String(mac_res.get("state", "")) == "up_to_date", "0.2.0 == 0.2.0 reports up_to_date")

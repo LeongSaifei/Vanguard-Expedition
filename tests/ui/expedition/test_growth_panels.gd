@@ -1939,8 +1939,9 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	live.set_expedition_party_locked(0, false)
 	await tree.process_frame
 	check.call(not button.call("ConfirmYes").disabled, "unchanged confirmation available after return")
-	button.call("ConfirmYes").pressed.emit()
+	button.call("ConfirmSkip").pressed.emit()
 	await tree.process_frame
+	check.call(not game.get_preferences().confirm_aptitude_reroll, "successful manual roll saves skip preference")
 	check.call(wallet.aptitude_tickets == 0 and hero.aptitude_revision == 1 and hero.aptitude == original
 		and hero.aptitude_pending.locks == ["hp","def"], "real action charges two-lock price once")
 	live.set_expedition_party_locked(0, true)
@@ -1957,11 +1958,36 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	await tree.process_frame
 	check.call(hero.aptitude_pending.is_empty() and hero.aptitude == next and wallet.aptitude_tickets == 0, "returned party accepts pending without new cost")
 	check.call(detail._apt_open and button.call("PromoteButton") != null, "promotion visible immediately after choice")
-	for key in ["PromoteButton", "ConfirmYes", "KeepButton"]:
+	check.call(detail._apt_locks == ["hp","def"], "keep locks after selection")
+	detail._open_member("cleric")
+	await tree.process_frame
+	check.call(detail._apt_locks.is_empty(), "no lock leakage between heroes")
+	detail._open_member("rogue")
+	await tree.process_frame
+	check.call(detail._apt_locks == ["hp","def"], "locks restored on return")
+	wallet.aptitude_tickets = 8
+	detail._render()
+	button.call("ManualButton").pressed.emit()
+	await tree.process_frame
+	check.call(wallet.aptitude_tickets == 4 and hero.aptitude_pending.locks == ["hp","def"] and button.call("ConfirmYes") == null, "skip only the cost prompt, never the pending choice")
+	button.call("KeepButton").pressed.emit()
+	await tree.process_frame
+	button.call("PromoteButton").pressed.emit()
+	await tree.process_frame
+	check.call(button.call("ConfirmYes") != null and button.call("ConfirmSkip") == null and hero.quality == 0, "promotion always confirms")
+	for key in ["ConfirmYes", "KeepButton"]:
 		button.call(key).pressed.emit()
 		await tree.process_frame
 	check.call(hero.quality == 1 and hero.aptitude == next and wallet.promotion_stones == 0
 		and hero.promotion_spent == 1 and hero.aptitude_pending.is_empty(), "keep after promotion does not refund or downgrade")
+	game.pages.settings.confirm_aptitude_reroll.button_pressed = true
+	button.call("ManualButton").pressed.emit()
+	await tree.process_frame
+	check.call(button.call("ConfirmYes") != null and wallet.aptitude_tickets == 4, "settings restore confirmation before payment")
+	real.session_reset.emit()
+	detail._open_member("rogue")
+	await tree.process_frame
+	check.call(detail._apt_locks.is_empty() and detail._session_locks.is_empty(), "new session clears all lock selections")
 	detail.close()
 	detail.queue_free()
 	await tree.process_frame

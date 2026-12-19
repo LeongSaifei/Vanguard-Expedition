@@ -329,6 +329,7 @@
   "aptitude.promote_confirm_title": "确认升品",
   "aptitude.promote_confirm_body": "将消耗升品石 %d 升至%s（新上限 %d），并免费全随机生成一组新资质（不锁定、不耗符）。升品立即生效且不退费，保留原资质不会降回旧品质。",
   "aptitude.promote_confirm_yes": "确认升品",
+  "aptitude.manual_skip": "确认并不再提示",
   "aptitude.cancel": "取消",
   "aptitude.pending_manual": "待选资质（普通洗练）",
   "aptitude.pending_promotion": "待选资质（升品免费生成）",

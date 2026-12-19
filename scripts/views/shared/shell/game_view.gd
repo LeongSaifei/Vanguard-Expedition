@@ -719,6 +719,7 @@ func _bind_settings_controls() -> void:
 			camp_dock.set_occasion_override(fest_id, ev_id)
 			_save_settings())
 	pages.settings.climate_reset_requested.connect(_reset_climate_auto)
+	pages.settings.confirm_aptitude_reroll.toggled.connect(func(_enabled: bool) -> void: _save_settings())
 	pages.settings.defaults_reset_requested.connect(_reset_default_preferences)
 	pages.settings.fps_chosen.connect(func(target_fps: int):
 		fps_cap = 30 if target_fps <= 30 else 60
@@ -1035,6 +1036,7 @@ func _reset_default_preferences() -> void:
 		if refs.has(weather_ref):
 			refs[weather_ref].set_pressed_no_signal(true)
 	start_compact_enabled = false
+	pages.settings.confirm_aptitude_reroll.set_pressed_no_signal(true)
 	villager_bubbles_enabled = true
 	if refs.has("start_compact"):
 		refs.start_compact.set_pressed_no_signal(false)

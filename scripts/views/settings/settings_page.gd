@@ -82,6 +82,7 @@ var _last_temp := 12.0
 var _last_clock := "08:00"
 var _last_rain_norm := 0.0
 var _last_snow_norm := 0.0
+var confirm_aptitude_reroll := CheckButton.new()
 var _display_scale := 1.0
 var _display_pinned := false
 var _display_dock_pinned := true
@@ -109,6 +110,12 @@ var _update_available := false
 
 
 func _ready() -> void:
+	confirm_aptitude_reroll.name = "ConfirmAptitudeReroll"
+	confirm_aptitude_reroll.set_pressed_no_signal(true)
+	confirm_aptitude_reroll.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	confirm_aptitude_reroll.accessibility_name = GameText.settings_ui("settings_page.confirm_aptitude_reroll")
+	display_content.add_child(confirm_aptitude_reroll)
+	display_content.move_child(confirm_aptitude_reroll, display_content.get_node("AudioGap").get_index())
 	var controls := Bindings.collect(self, "game_ref")
 	camp_time = controls.camp_time
 	camp_time_label = controls.camp_time_label
@@ -641,6 +648,7 @@ func _switches() -> Array[CheckButton]:
 		display_content.get_node("Motion/Value"),
 		comp_row.get_node("Bubbles"),
 		comp_row.get_node("StartCompact"),
+		confirm_aptitude_reroll,
 		sfx_row.get_node("Value"),
 		sfx_row.get_node("AmbientAudio"),
 		sfx_row.get_node("Battle"),
@@ -818,6 +826,7 @@ func sync_switches() -> void:
 		sfx_row.get_node("Value"): GameText.settings_ui("settings_page.sync_switches_3"),
 		sfx_row.get_node("AmbientAudio"): GameText.settings_ui("settings_page.sync_switches_4"),
 		comp_row.get_node("Bubbles"): GameText.settings_ui("settings_page.sync_switches_bubbles"),
+		confirm_aptitude_reroll: GameText.settings_ui("settings_page.confirm_aptitude_reroll"),
 		comp_row.get_node("StartCompact"): GameText.settings_ui("settings_page.sync_switches_start_compact"),
 	}
 	for button in _switches():

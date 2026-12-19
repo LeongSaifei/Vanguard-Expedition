@@ -49,6 +49,7 @@ const APT_DONE_KEYS := {
 var _apt_member := ""
 var _apt_open := false
 var _apt_locks: Array[String] = []
+var _session_locks: Dictionary = {}
 var _apt_confirm := ""
 var _apt_confirm_quote := {}
 var _apt_confirm_uid := ""
@@ -113,6 +114,9 @@ func setup(controller: RefCounted, view: Control) -> void:
 
 func _sync_session() -> void:
 	close()
+	_session_locks.clear()
+	_reset_apt_state("")
+	_apt_open = false
 	routes_enabled = model.state.has("five_class")
 	if routes_enabled:
 		if not host.class_member_requested.is_connected(_open_member):
@@ -1120,7 +1124,7 @@ func _plain_rates(value: String) -> String:
 
 func _reset_apt_state(id: String) -> void:
 	_apt_member = id
-	_apt_locks.clear()
+	_apt_locks.assign(_session_locks.get(id, []))
 	_apt_confirm = ""
 	_apt_confirm_quote = {}
 	_apt_confirm_uid = ""
@@ -1282,12 +1286,16 @@ func _toggle_apt_lock(id: String, key: String) -> void:
 		_apt_locks.erase(key)
 	elif _apt_locks.size() < int(catalog.aptitude_max_locks):
 		_apt_locks.append(key)
+	_session_locks[id] = _apt_locks.duplicate()
 	_apt_confirm = ""
 	_render()
 
 
 func _open_apt_confirm(id: String, operation: String, revision: int, mask: int, quote: Dictionary) -> void:
 	if _apt_busy or not bool(quote.get("ok", false)):
+		return
+	if operation == "manual" and not host.pages.settings.confirm_aptitude_reroll.button_pressed:
+		_submit_aptitude(id, operation, revision, mask, quote)
 		return
 	_apt_member = id
 	_apt_confirm = operation
@@ -1327,13 +1335,18 @@ func _render_apt_confirm(parent: Control, id: String, current: Dictionary) -> vo
 	yes_btn.disabled = _apt_busy or not current.ok or current != _apt_confirm_quote
 	if not yes_btn.disabled:
 		UI.style_seal_button(yes_btn)
+	if not is_promo:
+		var skip_btn := _button(btn_row, GameText.five_class("aptitude.manual_skip"), _submit_aptitude.bind(
+			_apt_confirm_uid, _apt_confirm, _apt_confirm_rev, _apt_confirm_mask, _apt_confirm_quote, true))
+		skip_btn.name = "AptitudeConfirmSkip"
+		skip_btn.disabled = yes_btn.disabled
 	var cancel_btn := _button(btn_row, GameText.five_class("aptitude.cancel"), func() -> void:
 		_apt_confirm = ""
 		_render())
 	cancel_btn.name = "AptitudeConfirmCancel"
 
 
-func _submit_aptitude(preview_uid: String, operation: String, preview_revision: int, preview_mask: int, preview_quote: Dictionary) -> void:
+func _submit_aptitude(preview_uid: String, operation: String, preview_revision: int, preview_mask: int, preview_quote: Dictionary, skip_next := false) -> void:
 	if _apt_busy:
 		return
 	if selected != preview_uid:
@@ -1362,9 +1375,9 @@ func _submit_aptitude(preview_uid: String, operation: String, preview_revision: 
 	_apt_busy = false
 	_apt_confirm = ""
 	if bool(result.get("ok", false)):
-		if operation == "manual" or operation == "promotion":
-			_apt_locks.clear()
-		else:
+		if operation == "manual" and skip_next:
+			host.pages.settings.confirm_aptitude_reroll.button_pressed = false
+		if operation == "keep" or operation == "accept":
 			_apt_open = true
 		status.show()
 		UI.set_copy(status, GameText.five_class(String(APT_DONE_KEYS.get(operation, "aptitude.stale"))))

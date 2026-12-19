@@ -144,26 +144,59 @@ func five_reward_text(payout: Dictionary) -> String:
 	bundle.metals = int(payout.get("metals", 0))
 	return CopyFormat.meta(GameText.five_class("reward.xp") % int(payout.xp), CopyFormat.resource_bundle(bundle))
 
-func grant_team_xp(team: int, amount: int) -> void:
-	var f: Dictionary = state.five_class
-	if amount <= 0: return
-	var training := int(f.buildings.training)
+## 计算本批经验结算的追赶目标总经验；训练场未建造时返回 0。
+static func catchup_target_xp(roster: Array, camp: int, training_level: int) -> int:
+	if training_level <= 0:
+		return 0
 	var leader := 1
-	for member: Dictionary in state.roster: leader = maxi(leader, int(member.level))
-	var target := Rules.total_xp(maxi(1, floori(leader * (0.95 if int(state.camp) >= 10 else 0.9)))) if training > 0 else 0
+	for member: Dictionary in roster:
+		leader = maxi(leader, int(member.level))
+	var ratio := 0.95 if camp >= 10 else 0.9
+	return Rules.total_xp(maxi(1, floori(leader * ratio)))
+
+## 按百分之一单位累计训练分成经验，返回本次整点经验与保留余数（0..99）。
+static func training_xp_share(remainder_units: int, amount: int, training_pct: int) -> Dictionary:
+	var kept := maxi(0, remainder_units)
+	if amount <= 0 or training_pct <= 0:
+		return {"xp": 0, "remainder": kept}
+	var units := kept + amount * training_pct
+	return {"xp": floori(units / 100.0), "remainder": units % 100}
+
+## 计算单次经验结算的基础量、追赶额外量与总入账量（已储经验计入差额，额外量不超过基础量）。
+static func resolve_xp_grant(level: int, stored_xp: int, base_amount: int, target_xp: int) -> Dictionary:
+	if base_amount <= 0:
+		return {"base": 0, "extra": 0, "total": 0}
+	var current_xp := Rules.total_xp(level) + stored_xp
+	var extra := clampi(target_xp - current_xp - base_amount, 0, base_amount)
+	return {"base": base_amount, "extra": extra, "total": base_amount + extra}
+
+func grant_team_xp(team: int, amount: int) -> void:
+	if team not in [0, 1] or amount <= 0:
+		return
+	var f: Dictionary = state.five_class
+	var training := int(f.buildings.training)
+	# 在本批结算开始前快照领队等级，确保同批出战与训练成员共用同一追赶目标。
+	var target := catchup_target_xp(state.roster, int(state.camp), training)
+	var pct_table: Array = Rules.book.camp_progression.training_pct
+	var pct := int(pct_table[clampi(training, 0, pct_table.size() - 1)])
+	# 先结算本队出战成员，再结算挂靠本队且未在甲乙任一队出战的训练成员。
 	for id: String in party_of(team):
 		_grant_xp(id, amount, target)
 	for id: String in f.training:
 		if int(f.training[id]) == team and id not in state.party and id not in state.party_b:
-			var units := int(f.clock.bench.get(id, 0)) + amount * int(Rules.book.camp_progression.training_pct[training])
-			f.clock.bench[id] = units % 100
-			_grant_xp(id, floori(units / 100.0), target)
+			var share := training_xp_share(int(f.clock.bench.get(id, 0)), amount, pct)
+			f.clock.bench[id] = int(share.remainder)
+			var bench_xp := int(share.xp)
+			if bench_xp > 0:
+				_grant_xp(id, bench_xp, target)
 
 func _grant_xp(id: String, amount: int, target: int) -> void:
 	var member := member_by_id(id)
+	if member.is_empty() or not state.five_class.members.has(id):
+		return
 	var d: Dictionary = state.five_class.members[id]
-	var extra := clampi(target - Rules.total_xp(int(member.level)) - int(d.xp) - amount, 0, amount)
-	Rules.add_xp(member, d, amount + extra, int(state.camp))
+	var grant := resolve_xp_grant(int(member.level), int(d.xp), amount, target)
+	Rules.add_xp(member, d, int(grant.total), int(state.camp))
 
 func combat_mods_for(member_id: String, team := -1) -> Dictionary:
 	return super(member_id, team)

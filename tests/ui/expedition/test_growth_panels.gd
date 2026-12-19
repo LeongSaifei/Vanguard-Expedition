@@ -854,6 +854,7 @@ func check_management_sheet(tree: SceneTree, game: Control, check: Callable) -> 
 		check.call(not panel.sheet.visible and game.management_window.visible, "growth: one tab click closes only " + area)
 	await check_individual_roster_ui(tree, game, check)
 	await check_aptitude_projection_ui(tree, game, check)
+	await check_growth_guidance_and_skill_cleanup(tree, game, check)
 
 
 class AptitudeFixtureModel extends "res://scripts/models/roster/five_class_model.gd":
@@ -864,6 +865,8 @@ class AptitudeFixtureModel extends "res://scripts/models/roster/five_class_model
 		var base := super.class_recruit_profile(id, next)
 		if not next and injected_profiles.has(id):
 			var extra: Dictionary = injected_profiles[id]
+			for field: String in ["quality","aptitude_cap","aptitude"]:
+				base.erase(field)
 			for k: Variant in extra:
 				base[k] = extra[k]
 		return base
@@ -1153,7 +1156,11 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 	check.call(uid_c != uid_b and panel.selected == uid_c and panel.tab == 0 and panel.from_market,
 		"real recruit action focuses new individual")
 	var actual: Dictionary = classes.member_by_id(uid_c).five
-	check.call(s.gold == 50000 - quote.cost and actual.level == draft.level and actual.atk == draft.atk and actual.hp == draft.hp and actual.xp == draft.xp,
+	var no_roll: Dictionary = s.five_class.duplicate(true)
+	no_roll.members[uid_c].erase("aptitude")
+	var neutral := Rules.profile(classes.member_by_id(uid_c), no_roll)
+	check.call(not draft.has("aptitude") and Rules.Aptitude.valid(0, actual.aptitude) and actual.hp > neutral.hp and actual.atk >= neutral.atk, "review94: preview is neutral and real aptitude is applied")
+	check.call(s.gold == 50000 - quote.cost and actual.level == draft.level and neutral.atk == draft.atk and neutral.hp == draft.hp and neutral.def == draft.def and actual.xp == draft.xp,
 		"recruit preview and price match the issued individual")
 
 	# 4) Test 200-member cap: single dossier build, scrollable training tail, full-roster market hint
@@ -1218,12 +1225,10 @@ func check_class_growth(check: Callable) -> void:
 	check.call(d.tech == 2 and d.spent.tech == 100 and d.paths == [1, 0] and d.enhance.trinket == 1,
 		"growth: retain paid skills, paths and enhancement on restore")
 	var before: Dictionary = model.state.duplicate(true)
-	for pair: Array in [["five_tech","rogue"],["five_gift","rogue@trinket@0@5"],["five_upgrade","rogue@trinket@"+uid]]:
+	for pair: Array in [["five_gift","rogue@trinket@0@5"],["five_upgrade","rogue@trinket@"+uid]]:
 		check.call(not model.availability(pair[0],pair[1]).ok and not model.execute(pair[0],pair[1]).ok, "growth: earned gates " + pair[0])
 	check.call(model.state == before, "growth: no side effects on refused purchases")
-	check.call(model.execute("five_refund", "rogue@tech").ok and d.tech == 1 and model.state.gold == 10080, "growth: explicit refund")
-	for pair: Array in [["five_tech","rogue"],["five_ult","rogue"],["five_craft","rogue@trinket@2"]]:
-		check.call(model.availability(pair[0],pair[1]).ok and model.execute(pair[0],pair[1]).ok, "growth: enabled " + pair[0])
+	check.call(model.availability("five_craft","rogue@trinket@2").ok and model.execute("five_craft","rogue@trinket@2").ok, "growth: enabled five_craft")
 	for slot: String in ["weapon", "armor", "trinket"]:
 		var target := "rogue@" + slot
 		var made: Dictionary = model.execute("five_craft", target + "@1")
@@ -1257,3 +1262,199 @@ func check_class_growth(check: Callable) -> void:
 		var bars := root.find_children("*", "ProgressBar", true, false)
 		check.call(bars.size() == 1 and bars[0].max_value == (1419 if level == 30 else 1), "growth: XP bar " + str(level))
 		root.free()
+
+
+class GrowthGuidanceFixtureModel extends "res://scripts/models/roster/five_class_model.gd":
+	var custom_catalog := {}
+	var injected_profiles := {}
+
+	func class_catalog() -> Dictionary:
+		if not custom_catalog.is_empty():
+			return custom_catalog
+		return super.class_catalog()
+
+	func class_recruit_profile(id: String, next := false) -> Dictionary:
+		var base := super.class_recruit_profile(id, next)
+		if not next and injected_profiles.has(id):
+			var extra: Dictionary = injected_profiles[id]
+			for k: Variant in extra:
+				base[k] = extra[k]
+		return base
+
+
+func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, check: Callable) -> void:
+	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+	const Sheet = preload("res://scripts/views/residence/five_class_character_sheet.gd")
+	var classes := GrowthGuidanceFixtureModel.new()
+	var s: Dictionary = classes.state
+	var uid_a := "cleric"
+	var uid_b := Rules.add_individual(s, "cleric")
+	var uid_c := Rules.add_individual(s, "rogue")
+	classes.member_by_id(uid_a).level = 1
+	classes.member_by_id(uid_b).level = 20
+	s.five_class.members[uid_b].breaks = 0
+	s.five_class.members[uid_b].xp = 350
+	classes.member_by_id(uid_c).level = 100
+	s.five_class.members[uid_c].breaks = 4
+	s.five_class.buildings.training = 1
+	s.party = [uid_a]
+	s.party_b = []
+	s.five_class.training = {}
+	classes.sync_profiles()
+
+	var controller := preload("res://scripts/controllers/game_controller.gd").new(classes, preload("res://scripts/services/save_store.gd").new("user://he04-guidance-ui.json"), null)
+	var panel := preload("res://scripts/views/residence/five_class_panel.gd").new()
+	game.management_window.size = Vector2i(1120, 700)
+	game.management_window.add_child(panel)
+	panel.setup(controller, game)
+	game.render(classes.snapshot())
+	game._navigate("roster")
+	await tree.process_frame
+
+	# 1) Gaining XP while in party: auto level-up wording + expedition jump
+	panel._open_member(uid_a)
+	await tree.process_frame
+	var goal_a := panel.content.find_child("LevelGoal", true, false) as Label
+	var hint_a := panel.content.find_child("LevelHint", true, false) as Label
+	var depart_a := panel.content.find_child("ExperienceExpedition", true, false) as Button
+	check.call(goal_a != null and String(goal_a.get_meta("growth_state", "")) == "gaining"
+		and hint_a != null and hint_a.text.contains("自动升级") and hint_a.text.contains("甲队")
+		and depart_a != null and not depart_a.disabled,
+		"he04: in-party hero shows gaining XP state, auto level-up hint, and expedition jump")
+
+	# 2) Gaining XP while in reserve training
+	s.party = []
+	s.five_class.training = {uid_a: 1}
+	classes.sync_profiles()
+	panel._open_member(uid_a)
+	await tree.process_frame
+	var hint_train := panel.content.find_child("LevelHint", true, false) as Label
+	var depart_train := panel.content.find_child("ExperienceExpedition", true, false) as Button
+	check.call(hint_train != null and hint_train.text.contains("乙队") and hint_train.text.contains("训练")
+		and hint_train.text.contains("自动升级") and depart_train != null,
+		"he04: training reserve hero shows team training hint and auto level-up wording")
+
+	# 3) Reserve hero NOT in training: must NOT imply automatic XP
+	s.five_class.training = {}
+	classes.sync_profiles()
+	panel._open_member(uid_a)
+	await tree.process_frame
+	var hint_res := panel.content.find_child("LevelHint", true, false) as Label
+	check.call(hint_res != null and hint_res.text.contains("暂不获得经验")
+		and panel.content.find_child("ExperienceExpedition", true, false) == null,
+		"he04: idle reserve hero explicitly states it does not gain XP without party or training")
+
+	# 4) Pending personal breakthrough: unavailable (short resources) vs available (enough resources)
+	s.gold = 0
+	s.metals = 0
+	panel._open_member(uid_b)
+	await tree.process_frame
+	var goal_b := panel.content.find_child("LevelGoal", true, false) as Label
+	var stored_b := panel.content.find_child("StoredXp", true, false) as Label
+	var break_btn_off: Button = null
+	for btn: Button in panel.content.find_children("*", "Button", true, false):
+		if String(btn.get_meta("growth_action", "")) == "five_break":
+			break_btn_off = btn
+	check.call(goal_b != null and String(goal_b.get_meta("growth_state", "")) == "break"
+		and stored_b != null and stored_b.text.contains("350")
+		and break_btn_off != null and break_btn_off.disabled,
+		"he04: breakthrough state shows stored XP and disables five_break when resources are insufficient")
+
+	s.gold = 50000
+	s.metals = 5
+	panel._open_member(uid_b)
+	await tree.process_frame
+	var break_btn_on: Button = null
+	for btn: Button in panel.content.find_children("*", "Button", true, false):
+		if String(btn.get_meta("growth_action", "")) == "five_break":
+			break_btn_on = btn
+	check.call(break_btn_on != null and not break_btn_on.disabled,
+		"he04: breakthrough state enables five_break when resources are sufficient")
+	var sheet_rect := panel.sheet.get_global_rect()
+	var hint_b := panel.content.find_child("LevelHint", true, false) as Control
+	var stored_b_ctrl := panel.content.find_child("StoredXp", true, false) as Control
+	check.call(hint_b != null and stored_b_ctrl != null and sheet_rect.encloses(hint_b.get_global_rect())
+		and sheet_rect.encloses(stored_b_ctrl.get_global_rect()) and sheet_rect.encloses(break_btn_on.get_global_rect()),
+		"he04: breakthrough hint, stored XP and action button fit inside 1120x700 sheet")
+
+	# 5) Camp-fire limited state (via fixture catalog cap)
+	var gated_catalog := classes.class_catalog().duplicate(true)
+	gated_catalog.camp_progression.hero_level_cap[0] = 20
+	classes.custom_catalog = gated_catalog
+	panel.catalog = gated_catalog
+	s.camp = 1
+	panel._open_member(uid_b)
+	await tree.process_frame
+	var goal_camp := panel.content.find_child("LevelGoal", true, false) as Label
+	var open_camp := panel.content.find_child("OpenCampButton", true, false) as Button
+	check.call(goal_camp != null and String(goal_camp.get_meta("growth_state", "")) == "camp_gate"
+		and open_camp != null and open_camp.visible,
+		"he04: camp-fire capped hero distinguishes camp_gate state and shows camp jump button")
+	classes.custom_catalog = {}
+	panel.catalog = classes.class_catalog()
+
+	# 6) Max level state (Lv 100)
+	panel._open_member(uid_c)
+	await tree.process_frame
+	var goal_max := panel.content.find_child("LevelGoal", true, false) as Label
+	var max_has_break := false
+	for btn: Button in panel.content.find_children("*", "Button", true, false):
+		if String(btn.get_meta("growth_action", "")) == "five_break":
+			max_has_break = true
+	check.call(goal_max != null and String(goal_max.get_meta("growth_state", "")) == "max" and not max_has_break,
+		"he04: Lv 100 hero displays max state without breakthrough action")
+
+	# 7) Skill details cleanup: 0/1 projection, no paid actions, no tier numerals, fixed multiplier, unlock & energy preserved
+	var sample_source := "造成 100→160%A 伤害"
+	check.call(Sheet.skill_value(sample_source, 0) == Sheet.skill_value(sample_source, 1)
+		and Sheet.skill_value(sample_source, 1) == Sheet.skill_value(sample_source, 5)
+		and Sheet.skill_value(sample_source, 1).contains("100%"),
+		"he04: skill_value displays fixed first-tier multiplier without rank interpolation")
+
+	# Locked projection (Lv 1, tech=0, ult=0)
+	classes.injected_profiles[uid_a] = {"tech": 0, "ult": 0}
+	panel._open_member(uid_a)
+	panel._section("skills")
+	await tree.process_frame
+	var locked_checks_ok := true
+	var expected_unlocks := {"tech": "2", "ult": "4", "passive": "12"}
+	for skill_key: String in ["basic", "tech", "ult", "passive"]:
+		panel._skill(skill_key)
+		await tree.process_frame
+		var hdr := panel.content.find_child("SkillHeader", true, false) as Label
+		var desc := panel.content.find_child("SkillDescription", true, false) as Label
+		if hdr == null or desc == null or not sheet_rect.encloses(desc.get_global_rect()):
+			locked_checks_ok = false
+		if expected_unlocks.has(skill_key) and (hdr == null or not hdr.text.contains("解锁") or not hdr.text.contains(expected_unlocks[skill_key])):
+			locked_checks_ok = false
+		if skill_key == "ult" and (hdr == null or not hdr.text.contains("100 能量")):
+			locked_checks_ok = false
+		for btn: Button in panel.content.find_children("*", "Button", true, false):
+			if String(btn.get_meta("growth_action", "")) in ["five_tech", "five_ult", "five_refund"]:
+				locked_checks_ok = false
+	check.call(locked_checks_ok, "he04: locked skill projection shows unlock levels, energy, no paid buttons, and fits 1120x700")
+
+	# Unlocked projection (Lv 20, tech=1, ult=1) & same-template switch
+	classes.injected_profiles[uid_b] = {"tech": 1, "ult": 1}
+	panel._open_member(uid_b)
+	panel._section("skills")
+	await tree.process_frame
+	var unlocked_checks_ok := true
+	for skill_key: String in ["tech", "ult"]:
+		panel._skill(skill_key)
+		await tree.process_frame
+		var hdr := panel.content.find_child("SkillHeader", true, false) as Label
+		if hdr == null or hdr.text.contains("解锁"):
+			unlocked_checks_ok = false
+		if hdr != null and (hdr.text.ends_with(" I") or hdr.text.contains(" II") or hdr.text.contains(" III") or hdr.text.contains(" IV") or hdr.text.contains(" V")):
+			unlocked_checks_ok = false
+		if skill_key == "ult" and (hdr == null or not hdr.text.contains("100 能量")):
+			unlocked_checks_ok = false
+		for btn: Button in panel.content.find_children("*", "Button", true, false):
+			if String(btn.get_meta("growth_action", "")) in ["five_tech", "five_ult", "five_refund"]:
+				unlocked_checks_ok = false
+	check.call(unlocked_checks_ok, "he04: unlocked skill projection hides tier numerals and removes all paid/refund buttons")
+
+	panel.close()
+	panel.queue_free()
+	await tree.process_frame

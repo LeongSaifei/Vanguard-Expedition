@@ -57,7 +57,7 @@ static func make_team(ids: Array, gear: Dictionary) -> Dictionary:
 			d.items[slot] = item
 			d.enhance[slot] = int(r.enhance)
 		f.members[id] = d
-		m.five = _apply_race_star(m, f, Five.profile(m, f))
+		m.five = _apply_race_star(m, f, Five.profile(m, f, false))
 		roster.append(m)
 		slots[id] = {"visual": Five.book.heroes[id].character_id, "archetype": role}
 	return {"slots": slots, "roster": roster}

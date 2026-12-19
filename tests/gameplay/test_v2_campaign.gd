@@ -136,6 +136,7 @@ func _initialize() -> void:
 	_hero_attributes()
 
 	_trinket_costs()
+	_fixed_skill_tiers()
 	_progression_skills()
 	_fresh_party()
 	_save_compatibility()
@@ -940,6 +941,154 @@ func _trinket_costs() -> void:
 	quote = model.availability("five_enhance", key)
 	check(model.execute("five_enhance", key).ok and state.gold == gold - quote.cost and state.materials.dust == dust - quote.materials.dust, "enhance charged once")
 	check(model.execute("five_remove", key).ok and state.five_class.members.rogue.items.trinket == "", "remove opening energy trinket")
+
+
+func _fixed_skill_tiers() -> void:
+	const Race = preload("res://scripts/models/expedition/race.gd")
+	var book: Dictionary = Setup.Five.book
+	# Unlock gating for levels 1..4, independent of attribute growth and legacy paid tiers.
+	var prev_hp := 0
+	var prev_atk := 0
+	for level: int in [1, 2, 3, 4]:
+		var state := Setup.Five.fresh()
+		var f: Dictionary = state.five_class
+		var d := Setup.Five.development(level)
+		d.tech = 5
+		d.ult = 5
+		d.spent = {"tech": 1800, "ult": 2400}
+		d.spent_dust = {"tech": 10, "ult": 15}
+		d.aptitude = {"hp": 0, "atk": 0, "def": 0}
+		f.members["rogue"] = d
+		var d_before := d.duplicate(true)
+		var m := Setup.Five.member("rogue", level)
+		var p := Setup.Five.profile(m, f)
+		check(p.tech == (1 if level >= 2 else 0), "Lv%d tech projects %d" % [level, int(level >= 2)])
+		check(p.ult == (1 if level >= 4 else 0), "Lv%d ult projects %d" % [level, int(level >= 4)])
+		check(f.members["rogue"] == d_before and p.spent == d_before.spent and p.spent_dust == d_before.spent_dust,
+			"Lv%d profile preserves legacy skill records and spending" % level)
+		check(p.hp > prev_hp and p.atk >= prev_atk, "Lv%d attributes grow independently of skill tier" % level)
+		var h: Dictionary = book.heroes["rogue"]
+		var growth: Dictionary = book.growth
+		var n := level - 1
+		var expected_hp := roundi(float(h.hp) * Setup.Five._growth(n, growth.hp))
+		var expected_atk := roundi(float(h.atk) * Setup.Five._growth(n, growth.atk))
+		check(p.hp == expected_hp and p.atk == expected_atk, "Lv%d attributes follow growth formula" % level)
+		prev_hp = p.hp
+		prev_atk = p.atk
+		var d_free := d.duplicate(true)
+		d_free.tech = int(level >= 2)
+		d_free.ult = int(level >= 4)
+		f.members["rogue"] = d_free
+		var p_free := Setup.Five.profile(m, f)
+		check(p.hp == p_free.hp and p.atk == p_free.atk and p.def == p_free.def and p.tech == p_free.tech and p.ult == p_free.ult,
+			"Lv%d legacy paid tier matches free tier projection" % level)
+	# Same class, different qualities all project fixed skill tiers without losing quality metadata.
+	for quality: int in [0, 1, 2]:
+		var q_state := Setup.Five.fresh()
+		var q_f: Dictionary = q_state.five_class
+		var q_dev := Setup.Five.development(10)
+		q_dev.quality = quality
+		q_dev.tech = 5
+		q_dev.ult = 5
+		q_dev.aptitude = {"hp": 0, "atk": 0, "def": 0}
+		q_f.members["rogue"] = q_dev
+		var q_p := Setup.Five.profile(Setup.Five.member("rogue", 10), q_f)
+		check(q_p.tech == 1 and q_p.ult == 1 and q_p.quality == quality,
+			"quality %d keeps fixed skill tier 1" % quality)
+	# Race rules stay unchanged and explicit opt-out preserves synthetic tiers.
+	check(int(Race.RULES.data.tech) == 4 and int(Race.RULES.data.ult) == 3, "race skill config unchanged")
+	check(float(book.heroes.rogue.rates.tech[0][0]) != float(book.heroes.mage.rates.tech[0][0]),
+		"distinct heroes retain distinct skill rate tables")
+	var opt_state := Setup.Five.fresh()
+	var opt_dev := Setup.Five.development(55)
+	opt_dev.tech = int(Race.RULES.data.tech)
+	opt_dev.ult = int(Race.RULES.data.ult)
+	opt_state.five_class.members["rogue"] = opt_dev
+	var opt_p := Setup.Five.profile(Setup.Five.member("rogue", 55), opt_state.five_class, false)
+	check(opt_p.tech == 4 and opt_p.ult == 3, "explicit non-fixed context preserves synthetic skill tiers")
+	# Actual combat value paths: attack (rogue), healing (cleric), share (s8).
+	var attack_hits := {}
+	var heal_amounts := {}
+	var share_fracs := {}
+	for variant: String in ["free", "legacy_paid", "opt_out_paid"]:
+		var state := Setup.Five.fresh()
+		var f: Dictionary = state.five_class
+		var party := ["rogue", "cleric", "s8"]
+		var roster := []
+		for id: String in party:
+			var m := Setup.Five.member(id, 22)
+			var d := Setup.Five.development(22)
+			d.tech = 1 if variant == "free" else 5
+			d.ult = 1 if variant == "free" else 5
+			d.aptitude = {"hp": 0, "atk": 0, "def": 0}
+			if id == "s8":
+				d.guard = "rogue"
+			f.members[id] = d
+			m.five = Setup.Five.profile(m, f, variant != "opt_out_paid")
+			roster.append(m)
+		var cells := Expedition.resolve_placements(Expedition.map_of(0), party, roster, state.slots)
+		var setup := Setup.build(0, party, roster, 7, cells, state.slots, {})
+		var sim := Sim.new()
+		check(sim.start_wave(setup, 0).is_empty(), "fixed tier wave " + variant)
+		var kits = sim.class_combat
+		var units: Dictionary = sim._units_by_id
+		var rogue: Dictionary = units.p0
+		var cleric: Dictionary = units.p1
+		var s8: Dictionary = units.p2
+		var foe: Dictionary = units.e00
+		foe.max_hp = 100000.0
+		foe.hp = 100000.0
+		foe.armor = 0.0
+		# Attack path: rogue tech + breach unique mechanic
+		var expected_rogue_tech := float(book.heroes.rogue.rates.tech[0][0]) if variant != "opt_out_paid" else float(book.heroes.rogue.rates.tech[0][1])
+		check(is_equal_approx(kits.rate(rogue, "tech"), expected_rogue_tech), "rogue tech rate " + variant)
+		kits.actors.p0.combo = 3
+		kits.cast_tech(rogue, foe, [rogue, cleric, s8])
+		check(kits.get_tag(foe, "breach", 0) == 12, "rogue keeps combo breach mechanic " + variant)
+		attack_hits[variant] = float(kits.hits.back().amount)
+		check(is_equal_approx(attack_hits[variant], rogue.damage * expected_rogue_tech / 100.0), "rogue tech hit " + variant)
+		kits.hits.clear()
+		# Healing path: cleric ult + delayed follow-up heal unique mechanic
+		var expected_cleric_ult := float(book.heroes.cleric.rates.ult[0][0]) if variant != "opt_out_paid" else float(book.heroes.cleric.rates.ult[0][1])
+		check(is_equal_approx(kits.rate(cleric, "ult"), expected_cleric_ult), "cleric ult rate " + variant)
+		rogue.hp = rogue.max_hp * 0.2
+		var hp_before := float(rogue.hp)
+		kits.cast_ult(cleric, {}, [rogue, cleric, s8], [])
+		heal_amounts[variant] = float(rogue.hp) - hp_before
+		check(is_equal_approx(heal_amounts[variant], cleric.damage * expected_cleric_ult / 100.0), "cleric ult heal " + variant)
+		check(kits.delayed.any(func(ev: Dictionary) -> bool: return ev.kind == "heal" and ev.u == "p1"), "cleric keeps delayed ult heal " + variant)
+		# Share path: s8 ult fraction on guarded ally
+		var expected_s8_ult := float(book.heroes.s8.rates.ult[0][0]) if variant != "opt_out_paid" else float(book.heroes.s8.rates.ult[0][1])
+		check(is_equal_approx(kits.rate(s8, "ult"), expected_s8_ult), "s8 ult rate " + variant)
+		kits.cast_ult(s8, {}, [s8, rogue, cleric], [])
+		var share_tag: Variant = kits.get_tag(rogue, "share", null)
+		check(share_tag is Dictionary, "s8 applies share tag to guarded ally " + variant)
+		share_fracs[variant] = float(share_tag.fraction) if share_tag is Dictionary else 0.0
+		check(is_equal_approx(share_fracs[variant], expected_s8_ult / 100.0), "s8 share fraction " + variant)
+	check(is_equal_approx(attack_hits.legacy_paid, attack_hits.free) and attack_hits.opt_out_paid > attack_hits.free,
+		"legacy paid rogue tech equals free tier and is below opt-out max")
+	check(is_equal_approx(heal_amounts.legacy_paid, heal_amounts.free) and heal_amounts.opt_out_paid > heal_amounts.free,
+		"legacy paid cleric ult equals free tier and is below opt-out max")
+	check(is_equal_approx(share_fracs.legacy_paid, share_fracs.free) and share_fracs.opt_out_paid > share_fracs.free,
+		"legacy paid s8 share equals free tier and is below opt-out max")
+	# Lv 1 locked skills cannot fire in combat tick_skills / tick_ults.
+	var lock_state := Setup.Five.fresh()
+	var lock_m := Setup.Five.member("rogue", 1)
+	var lock_d := Setup.Five.development(1)
+	lock_d.tech = 5
+	lock_d.ult = 5
+	lock_state.five_class.members["rogue"] = lock_d
+	lock_m.five = Setup.Five.profile(lock_m, lock_state.five_class)
+	var lock_cells := Expedition.resolve_placements(Expedition.map_of(0), ["rogue"], [lock_m], lock_state.slots)
+	var lock_setup := Setup.build(0, ["rogue"], [lock_m], 7, lock_cells, lock_state.slots, {})
+	var lock_sim := Sim.new()
+	check(lock_sim.start_wave(lock_setup, 0).is_empty(), "locked skill wave starts")
+	lock_sim.class_combat.actors.p0.skill_at = 0
+	lock_sim.class_combat.actors.p0.energy = 100.0
+	lock_sim._units_by_id.p0.position = lock_sim._units_by_id.e00.position
+	lock_sim.class_combat.tick_skills()
+	lock_sim.class_combat.tick_ults()
+	check(lock_sim.class_combat.hits.is_empty(), "Lv1 projected 0 blocks both tech and ult despite legacy paid 5")
 
 
 func _progression_skills() -> void:

@@ -9,6 +9,64 @@ const MAX_QUALITY = Aptitude.MAX_QUALITY
 const MAX_LOCKS := 2
 const KIND_MANUAL := "manual"
 const KIND_PROMOTION := "promotion"
+# 9.6 试算价格，按锁项数和升品前品质索引。旧天赋道具不参与。
+const TICKET_COSTS := [1, 2, 4]
+const STONE_COSTS := [1, 2, 4, 8]
+const LIMIT := preload("res://scripts/models/camp/camp_resources.gd").MAX_SAVED_BALANCE
+
+
+## 面向已验证的五职业存档。动作层负责出征保护、同步属性和发送通知。
+static func quote(f: Dictionary, uid: String, operation: String, locks: Array, revision: int) -> Dictionary:
+	var d: Dictionary = f.members.get(uid, {})
+	if d.is_empty(): return {"ok":false, "code":"member"}
+	if revision != int(d.aptitude_revision): return {"ok":false, "code":"stale"}
+	var quality := int(d.quality)
+	var tickets := 0
+	var stones := 0
+	if operation == "keep" or operation == "accept":
+		if not locks.is_empty(): return {"ok":false, "code":"locks"}
+		if d.aptitude_pending.is_empty(): return {"ok":false, "code":"no_pending"}
+	elif operation == KIND_MANUAL or operation == KIND_PROMOTION:
+		if not d.aptitude_pending.is_empty(): return {"ok":false, "code":"pending_exists"}
+		if revision >= LIMIT: return {"ok":false, "code":"limit"}
+		if operation == KIND_MANUAL:
+			if not _parse_locks(locks).ok: return {"ok":false, "code":"locks"}
+			tickets = TICKET_COSTS[locks.size()]
+		else:
+			if not locks.is_empty(): return {"ok":false, "code":"locks"}
+			if quality >= MAX_QUALITY: return {"ok":false, "code":"max_quality"}
+			stones = STONE_COSTS[quality]
+			if int(d.promotion_spent) > LIMIT - stones: return {"ok":false, "code":"limit"}
+			quality += 1
+	else:
+		return {"ok":false, "code":"operation"}
+	var code := "ok"
+	if tickets > int(f.aptitude_tickets): code = "tickets"
+	if stones > int(f.promotion_stones): code = "stones"
+	return {"ok":code == "ok", "code":code, "tickets":tickets, "stones":stones,
+		"quality":quality, "cap":Aptitude.cap(quality), "revision":revision}
+
+
+## 每次成功生成待选递增一次序号，防止旧选择误操作同一英雄的下一轮。
+static func transact(f: Dictionary, uid: String, operation: String, locks: Array, revision: int, rng: RandomNumberGenerator = null) -> Dictionary:
+	var offer := quote(f, uid, operation, locks, revision)
+	if not offer.ok: return offer
+	var d: Dictionary = f.members[uid]
+	var result: Dictionary
+	if operation == "keep" or operation == "accept":
+		result = resolve(d, operation == "accept")
+	else:
+		var roller := rng if rng != null else RandomNumberGenerator.new()
+		result = begin_with_rng(d, operation, locks, int(f.aptitude_tickets), TICKET_COSTS, roller)
+	if not result.ok: return {"ok":false, "code":result.error}
+	f.aptitude_tickets -= int(offer.tickets)
+	f.promotion_stones -= int(offer.stones)
+	d.promotion_spent += int(offer.stones)
+	for key in ["quality", "aptitude", "aptitude_pending"]:
+		d[key] = result.member[key]
+	if not d.aptitude_pending.is_empty(): d.aptitude_revision += 1
+	offer.revision = int(d.aptitude_revision)
+	return offer
 
 
 static func begin_with_rng(member: Dictionary, kind: String, locks: Array, balance: int, costs: Array, rng: RandomNumberGenerator) -> Dictionary:

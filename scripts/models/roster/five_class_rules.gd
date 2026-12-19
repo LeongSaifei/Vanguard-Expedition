@@ -5,7 +5,7 @@ const Data = preload("res://scripts/models/game_data.gd")
 const Attributes = preload("res://scripts/models/roster/hero_attributes.gd")
 const Aptitude = preload("res://scripts/models/roster/hero_aptitude.gd")
 const FIRE_REBALANCE_VERSION := 7
-const VERSION := 11
+const VERSION := 12
 const MEMBER_LIMIT := 200
 const MAX_MEMBER_SERIAL := 2000000000
 const BALANCE_CAP := preload("res://scripts/models/camp/camp_resources.gd").MAX_SAVED_BALANCE
@@ -91,7 +91,7 @@ static func recruit_level(_roster: Array) -> int:
 	return 1
 
 static func development(level: int) -> Dictionary:
-	return {"copies":1,"handbooks_spent":0,"xp":0,"tech":int(level>=2),"ult":int(level>=4),"breaks":floori((level - 1) / 20.0),
+	return {"copies":1,"promotion_spent":0,"aptitude_revision":0,"handbooks_spent":0,"xp":0,"tech":int(level>=2),"ult":int(level>=4),"breaks":floori((level - 1) / 20.0),
 		"spent":{"tech":0,"ult":0},"spent_dust":{"tech":0,"ult":0},"paths":[0,0],"enhance":{"weapon":0,"armor":0,"trinket":0},
 		"items":{"weapon":"","armor":"","trinket":""},"guard":""}
 
@@ -153,6 +153,8 @@ static func profile(m: Dictionary, f: Dictionary, fixed_skills := true) -> Dicti
 	p.quality = quality
 	p.aptitude_cap = Aptitude.cap(quality)
 	p.erase("aptitude_pending")
+	p.erase("promotion_spent")
+	p.erase("aptitude_revision")
 	return p
 
 static func _growth(n: int, coefficients: Array) -> float:
@@ -184,7 +186,7 @@ static func fill_slots(s: Dictionary) -> void:
 			slot.name = Data.visual_name(slot.visual)
 
 static func _progression() -> Dictionary:
-	var f := {"version":VERSION,"handbooks":0,"handbook_fraction":0.0,"handbook_half":0,"member_serial":0,"gather":"dust","gather_fraction":{"iron":0.0,"hide":0.0,"dust":0.0},"members":{},"buildings":{"fire":1,"tavern":1,"forge":1,"training":0},
+	var f := {"version":VERSION,"aptitude_tickets":0,"promotion_stones":0,"handbooks":0,"handbook_fraction":0.0,"handbook_half":0,"member_serial":0,"gather":"dust","gather_fraction":{"iron":0.0,"hide":0.0,"dust":0.0},"members":{},"buildings":{"fire":1,"tavern":1,"forge":1,"training":0},
 		"shop":[],"refresh_at":0,"first_used":false,"oil":0,"uses":[0,0],"training":{},
 		"assignments":[-1,-1],"fraction":[0.0,0.0],"repeats":0,"inventory":{},"serial":0,"claimed":[],
 		"repeat_wood_day":0,"repeat_wood_wins":0}
@@ -486,6 +488,18 @@ static func migrate(s: Dictionary) -> void:
 		f.member_serial = 0
 	if int(f.version) < 10:
 		_migrate_aptitude(s)
+	if int(f.version) < 11:
+		_migrate_handbooks(s)
+	f.aptitude_tickets = 0
+	f.promotion_stones = 0
+	for d: Dictionary in f.members.values():
+		d.promotion_spent = 0
+		d.aptitude_revision = 0
+	f.version = VERSION
+
+
+static func _migrate_handbooks(s: Dictionary) -> void:
+	var f: Dictionary = s.five_class
 	# v10 的储存经验按旧表逐级还原，末级进度向下取整。
 	f.handbook_fraction = 0.0
 	f.handbooks = 0
@@ -500,7 +514,6 @@ static func migrate(s: Dictionary) -> void:
 			var old_cost := 85 + 46 * index
 			d.xp += floori(float(mini(left, old_cost) * int(book.xp[index])) / old_cost)
 			left -= old_cost
-	f.version = VERSION
 
 static func _init_aptitude(progress: Dictionary, quality := 0, rng: RandomNumberGenerator = null) -> void:
 	var roller := rng

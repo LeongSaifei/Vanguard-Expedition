@@ -54,7 +54,57 @@ func _handbooks() -> void:
 	check(f.handbook_half == 0 and f.handbooks == balance + 1 and d.handbooks_spent == 50, "half carry")
 
 
+func _aptitude_transactions() -> void:
+	const Reroll = preload("res://scripts/models/roster/aptitude_reroll.gd")
+	var model := Model.new()
+	var f: Dictionary = model.state.five_class
+	var uid := "rogue"
+	var d: Dictionary = f.members[uid]
+	var old: Dictionary = d.aptitude.duplicate()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 96
+	var before := rng.state
+	var snapshot := model.export_state()
+	check(not Reroll.transact(f, uid, "manual", [], 0, rng).ok and rng.state == before and snapshot == model.export_state(), "insufficient tickets do not roll")
+	f.aptitude_tickets = 7
+	f.promotion_stones = 15
+	f.handbooks = 321
+	d.xp = 17
+	var price := Reroll.quote(f, uid, "manual", ["hp","atk"], 0)
+	check(price.ok and price.tickets == 4 and f.aptitude_tickets == 7 and rng.state == before, "quote does not roll or charge")
+	check(not Reroll.transact(f, uid, "manual", ["hp","hp"], 0, rng).ok and rng.state == before, "invalid locks rejected")
+	var roll := Reroll.transact(f, uid, "manual", ["hp","atk"], 0, rng)
+	check(roll.ok and roll.revision == 1 and f.aptitude_tickets == 3 and d.aptitude == old and d.aptitude_pending.candidate.hp == old.hp and d.aptitude_pending.candidate.atk == old.atk, "manual locked roll charged once")
+	before = rng.state
+	check(not Reroll.transact(f, uid, "promotion", [], 1, rng).ok and f.promotion_stones == 15 and rng.state == before, "pending prevents promotion")
+	var raw := model.export_state()
+	var saved := Save.validate(JSON.parse_string(JSON.stringify(raw)))
+	check(not saved.is_empty() and saved.five_class.members[uid].aptitude_pending == d.aptitude_pending and saved.five_class.aptitude_tickets == 3, "v12 pending and wallet persist")
+	var legacy := raw.duplicate(true)
+	legacy.five_class.version = 11
+	for key in ["aptitude_tickets","promotion_stones"]: legacy.five_class.erase(key)
+	for row: Dictionary in legacy.five_class.members.values():
+		row.erase("aptitude_revision")
+		row.erase("promotion_spent")
+	var migrated := Save.validate(legacy)
+	check(not migrated.is_empty() and migrated.five_class.handbooks == 321 and migrated.five_class.members[uid].xp == 17 and migrated.five_class.members[uid].aptitude_pending == d.aptitude_pending and migrated.five_class.promotion_stones == 0, "v11 preserves handbook progress and pending")
+	for key in ["aptitude_tickets","promotion_stones","aptitude_revision","promotion_spent"]:
+		var bad := raw.duplicate(true)
+		var target: Dictionary = bad.five_class if key in bad.five_class else bad.five_class.members[uid]
+		target[key] = -1
+		check(Save.validate(bad).is_empty(), "reject invalid " + key)
+	check(Reroll.transact(f, uid, "keep", [], 1).ok and f.aptitude_tickets == 3 and d.aptitude == old, "keeping does not refund")
+	for level in range(1, 5):
+		var promoted := Reroll.transact(f, uid, "promotion", [], level, rng)
+		check(promoted.ok and d.quality == level and d.aptitude_pending.locks.is_empty() and d.aptitude == old and f.aptitude_tickets == 3, "promotion rolls free at new quality")
+		check(not Reroll.transact(f, uid, "accept", [], level).ok, "old choice cannot resolve later roll")
+		var candidate: Dictionary = d.aptitude_pending.candidate.duplicate()
+		check(Reroll.transact(f, uid, "accept" if level == 4 else "keep", [], level + 1).ok and d.aptitude == (candidate if level == 4 else old) and d.quality == level, "whole choice keeps quality")
+	check(f.promotion_stones == 0 and d.promotion_spent == 15 and not Reroll.quote(f, uid, "promotion", [], 5).ok and not Save.validate(model.export_state()).is_empty(), "promotion ledger and gold limit")
+
+
 func _run() -> void:
+	_aptitude_transactions()
 	_handbooks()
 	var model := Model.new()
 	var s: Dictionary = model.state

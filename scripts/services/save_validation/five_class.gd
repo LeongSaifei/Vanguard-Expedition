@@ -19,6 +19,9 @@ static func validate_slice(source: Dictionary, result: Dictionary) -> bool:
 	var work: Variant = f.get("exchange_progress", 0)
 	if not (work is int or work is float) or not is_finite(work) or work < 0 or work > 1: return false
 	if queue.is_empty() and work != 0: return false
+	if f.version >= 12:
+		for field in ["aptitude_tickets", "promotion_stones"]:
+			if not Format.whole(f.get(field), 0, Rules.BALANCE_CAP): return false
 	if f.version >= 11:
 		var fraction: Variant = f.get("handbook_fraction")
 		if typeof(fraction) not in [TYPE_FLOAT, TYPE_INT] or not is_finite(fraction) or fraction < 0 or fraction >= 1: return false
@@ -132,6 +135,9 @@ static func _valid_member(d: Dictionary,f: Dictionary,level: int,id: String) -> 
 		if uid=="": continue
 		var item: Variant=f.inventory.get(uid)
 		if not item is Dictionary or item.get("slot")!=slot or (slot=="weapon" and item.get("job")!=Rules.job(id)): return false
+	if int(f.version) >= 12:
+		for field in ["promotion_spent", "aptitude_revision"]:
+			if not Format.whole(d.get(field), 0, Rules.BALANCE_CAP): return false
 	if int(f.version) >= 10:
 		if not Format.whole(d.get("quality"), 0, Aptitude.MAX_QUALITY): return false
 		var quality := int(d.quality)
@@ -186,7 +192,7 @@ static func _valid_items(f: Dictionary) -> bool:
 
 ## JSON numbers decode as floats. Keep identifiers and rank counters integral after loading.
 static func _integer_fields(f: Dictionary) -> void:
-	for key in ["handbooks","handbook_half","version","member_serial","serial","repeats","oil","refresh_at","repeat_wood_day","repeat_wood_wins"]: f[key]=int(f[key])
+	for key in ["aptitude_tickets","promotion_stones","handbooks","handbook_half","version","member_serial","serial","repeats","oil","refresh_at","repeat_wood_day","repeat_wood_wins"]: f[key]=int(f[key])
 	for key in ["uses","assignments","claimed"]:
 		for i in f[key].size(): f[key][i]=int(f[key][i])
 	for key in f.buildings: f.buildings[key]=int(f.buildings[key])
@@ -194,7 +200,7 @@ static func _integer_fields(f: Dictionary) -> void:
 		item.q=int(item.q)
 		item.style=int(item.style)
 	for d in f.members.values():
-		for key in ["handbooks_spent","tech","ult","xp","breaks","copies"]: d[key]=int(d[key])
+		for key in ["promotion_spent","aptitude_revision","handbooks_spent","tech","ult","xp","breaks","copies"]: d[key]=int(d[key])
 		for key in ["spent","spent_dust","enhance"]:
 			for field in d[key]: d[key][field]=int(d[key][field])
 		d.paths=[int(d.paths[0]),int(d.paths[1])]

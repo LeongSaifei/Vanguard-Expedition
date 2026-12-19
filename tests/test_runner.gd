@@ -3044,11 +3044,76 @@ func _test_class_camp_progression() -> void:
 					var extra := model.execute("five_direct","rogue")
 					check(extra.ok and model.member_by_id(extra.member_id).level == expected.level and expected.weapon == -1, "repeat below 65 gets fresh gear and catch-up level")
 					check(development == prior and model.member_by_id(extra.member_id).five.weapon == -1, "hire leaves equipment and old copies intact")
+			var max_gold := int(model.state.gold)
+			var max_metals := int(model.state.metals)
+			var max_offer := model.availability("five_break","rogue")
+			check(not max_offer.ok and max_offer.code == "five.max" and not model.execute("five_break","rogue").ok and model.state.gold == max_gold and model.state.metals == max_metals, "breakthrough: maxed member rejects without charge")
 			var last := model.execute("five_direct","rogue")
 			check(last.ok and member.five.copies == 8 and model.state.five_class.members[last.member_id].copies == 1, "further recruits remain separate")
-			for skill in ["five_tech","five_ult"]:
-				for rank in 4: check(model.execute(skill,"rogue").ok, "paid skill rank")
-				check(not model.execute(skill,"rogue").ok, "skill capped")
+			# Retired paid skill actions must be rejected everywhere without mutating resources or legacy ledgers.
+			for retired_action: String in ["five_tech", "five_ult", "five_refund"]:
+				check(retired_action not in ClassModel.Operations.ACTIONS, "retired action removed from ACTIONS: " + retired_action)
+			development.tech = 3
+			development.ult = 2
+			development.spent = {"tech": 4500, "ult": 1500}
+			development.spent_dust = {"tech": 18, "ult": 0}
+			var retired_gold := int(model.state.gold)
+			var retired_wood := int(model.state.wood)
+			var retired_metals := int(model.state.metals)
+			var retired_dust := int(model.state.materials.dust)
+			var retired_dev := development.duplicate(true)
+			for pair: Array in [["five_tech", "rogue"], ["five_ult", "rogue"], ["five_refund", "rogue@tech"], ["five_refund", "rogue@ult"]]:
+				var act := String(pair[0])
+				var arg := String(pair[1])
+				check(not model.availability(act, arg).ok, "retired action availability rejected: " + act)
+				check(not model.execute(act, arg).ok, "retired action execute rejected: " + act)
+				check(not ClassModel.Operations.offer(model, act, arg).ok, "retired action direct offer rejected: " + act)
+				check(not ClassModel.Operations.perform(model, act, arg).ok, "retired action direct perform rejected: " + act)
+				check(not ClassModel.Operations.resolve(model, act, arg, true).ok, "retired action direct resolve rejected: " + act)
+			check(model.state.gold == retired_gold and model.state.wood == retired_wood and model.state.metals == retired_metals and model.state.materials.dust == retired_dust, "retired actions preserve all resources")
+			check(development == retired_dev, "retired actions preserve skill ranks, spent, and spent_dust")
+			# Breakthrough: same price across qualities, independent by UID, insufficient gold, repeat click, preserves aptitude/pending.
+			var twin_model := ClassModel.new()
+			twin_model.state.gold = 50000
+			twin_model.state.metals = 10
+			twin_model.state.five_class.buildings.tavern = 2
+			var twin_hire := twin_model.execute("five_direct", "rogue")
+			check(twin_hire.ok and String(twin_hire.member_id) != "rogue", "breakthrough twin: distinct UID hired")
+			var twin_id := String(twin_hire.member_id)
+			var m_white := twin_model.member_by_id("rogue")
+			var d_white: Dictionary = twin_model.state.five_class.members["rogue"]
+			var m_gold := twin_model.member_by_id(twin_id)
+			var d_gold: Dictionary = twin_model.state.five_class.members[twin_id]
+			d_white.quality = 0
+			d_white.aptitude = {"hp": 1, "atk": 2, "def": 1}
+			d_white.aptitude_pending = {"kind": "manual", "candidate": {"hp": 2, "atk": 2, "def": 1}}
+			d_gold.quality = 3
+			d_gold.aptitude = {"hp": 10, "atk": 9, "def": 8}
+			d_gold.aptitude_pending = {"kind": "manual", "candidate": {"hp": 11, "atk": 9, "def": 8}}
+			ClassModel.Rules.add_xp(m_white, d_white, 231561, int(twin_model.state.camp))
+			ClassModel.Rules.add_xp(m_gold, d_gold, 231561, int(twin_model.state.camp))
+			twin_model.sync_profiles()
+			var white_quote := twin_model.availability("five_break", "rogue")
+			var gold_quote := twin_model.availability("five_break", twin_id)
+			check(white_quote.ok and gold_quote.ok and white_quote.cost == gold_quote.cost and white_quote.materials == gold_quote.materials, "breakthrough: white and gold quality share identical cost")
+			var saved_gold_member := m_gold.duplicate(true)
+			var saved_gold_dev := d_gold.duplicate(true)
+			var white_apt: Dictionary = d_white.aptitude.duplicate(true)
+			var white_pend: Dictionary = d_white.aptitude_pending.duplicate(true)
+			var gold_apt: Dictionary = d_gold.aptitude.duplicate(true)
+			var gold_pend: Dictionary = d_gold.aptitude_pending.duplicate(true)
+			check(twin_model.execute("five_break", "rogue").ok and int(m_white.level) == 40 and int(d_white.breaks) == 1 and int(d_white.xp) > 0, "breakthrough: stops at next cap with backlog retained")
+			check(m_gold == saved_gold_member and d_gold == saved_gold_dev, "breakthrough: same template twin unaffected")
+			check(int(d_white.quality) == 0 and d_white.aptitude == white_apt and d_white.aptitude_pending == white_pend, "breakthrough: preserves quality, aptitude, and pending")
+			var next_offer := twin_model.availability("five_break", "rogue")
+			check(next_offer.ok and int(next_offer.cost) == int(ClassModel.Rules.book.breakthrough.gold[1]) and int(next_offer.materials.get("metals", 0)) == 1, "breakthrough: repeat click requotes next tier")
+			check(twin_model.execute("five_break", "rogue").ok and int(m_white.level) == 60 and int(d_white.breaks) == 2, "breakthrough: repeat click releases backlog to next cap")
+			check(twin_model.execute("five_break", twin_id).ok and int(m_gold.level) == 40 and int(d_gold.quality) == 3 and d_gold.aptitude == gold_apt and d_gold.aptitude_pending == gold_pend, "breakthrough: gold quality breakthrough preserves aptitude and pending")
+			twin_model.state.gold = 0
+			var no_gold_metals := int(twin_model.state.metals)
+			var no_gold_breaks := int(d_white.breaks)
+			var no_gold_level := int(m_white.level)
+			check(not twin_model.availability("five_break", "rogue").ok and not twin_model.execute("five_break", "rogue").ok and int(twin_model.state.metals) == no_gold_metals and int(d_white.breaks) == no_gold_breaks and int(m_white.level) == no_gold_level, "breakthrough: insufficient gold preserves state")
 			for j in 2: check(model.execute("five_enhance","rogue@weapon").ok, "blue slot enhancement")
 			check(model.execute("five_upgrade",weapon).ok, "purple quality")
 			check(model.execute("five_enhance","rogue@weapon").ok and model.availability("five_enhance","rogue@weapon").code == "five.forge", "forge V gate")

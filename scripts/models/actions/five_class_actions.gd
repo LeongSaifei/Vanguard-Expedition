@@ -4,7 +4,8 @@ const Bag = preload("res://scripts/models/workshop/bag_shop.gd")
 const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
 const Stock = preload("res://scripts/models/camp/camp_resources.gd")
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
-const ACTIONS: Array[String] = ["five_gather","five_exchange","five_cancel_exchange","five_first","five_buy","five_direct","five_refresh","five_tech","five_ult","five_break","five_refund","five_path","five_guard","five_build","five_train","five_untrain","five_decor","five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
+const ACTIONS: Array[String] = ["five_gather","five_exchange","five_cancel_exchange","five_first","five_buy","five_direct","five_refresh","five_break","five_path","five_guard","five_build","five_train","five_untrain","five_decor","five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
+const RETIRED := ["five_tech","five_ult","five_refund"]
 const GEAR := ["five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
 
 static func offer(model: RefCounted,action: String,id: String) -> Dictionary:
@@ -34,6 +35,8 @@ static func price(s: Dictionary, gold: int, wood: int, apply: bool, materials: D
 		"code":"" if reason.is_empty() else "five.resources","args":[]}
 
 static func resolve(model: RefCounted,action: String,raw: String,apply: bool) -> Dictionary:
+	if action in RETIRED:
+		return fail(GameText.five_class("action.resolve.25"), "retired")
 	var s: Dictionary=model.state
 	var f: Dictionary=s.five_class
 	var parts:=raw.split("@")
@@ -138,7 +141,7 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 				gold = int(Rules.book.market[id].get("gold", 0))
 				wood = int(Rules.book.market[id].get("wood", 0))
 		_:
-			if m.is_empty(): return fail(GameText.five_class("action.resolve.14"),"member")
+			if m.is_empty() or d.is_empty(): return fail(GameText.five_class("action.resolve.14"),"member")
 			if model.member_expedition_locked(id): return fail(GameText.five_class("action.resolve.3"),"busy")
 			match action:
 				"five_break":
@@ -149,20 +152,6 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 					if not lock.is_empty(): return lock
 					gold = int(Rules.book.breakthrough.gold[index])
 					materials.metals = int(Rules.book.breakthrough.metals[index])
-				"five_tech","five_ult":
-
-					var skill:=action.trim_prefix("five_")
-					index=int(d[skill])
-					if index>=5: return fail(GameText.five_class("action.resolve.17"),"max")
-					var rule: Dictionary=Rules.book.skill[skill]
-					if m.level<rule.levels[index]: return fail(GameText.five_class("action.resolve.16") % int(rule.levels[index]),"level")
-					if index == 4:
-						var lock := fire_required(s, int(Rules.book.camp_progression.fifth_skill_fire))
-						if not lock.is_empty(): return lock
-					gold = int(rule.gold[index])
-					if rule.dust[index] > 0: materials.dust = int(rule.dust[index])
-				"five_refund":
-					if arg not in ["tech","ult"] or d[arg]<=1: return fail(GameText.five_class("action.resolve.18"),"rank")
 				"five_path":
 					if parts.size()!=3 or choice not in [0,1] or parts[2] not in ["1","2"]: return fail(GameText.five_class("action.resolve.19"))
 					if m.level<Rules.book.talent_levels[choice] or (choice==1 and d.paths[0]==0): return fail(GameText.five_class("action.resolve.20"),"level")
@@ -205,17 +194,6 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 		"five_break":
 			d.breaks+=1
 			Rules.add_xp(m, d, 0, int(s.camp))
-		"five_tech","five_ult":
-			var skill:=action.trim_prefix("five_")
-			d[skill]+=1
-			d.spent[skill]+=gold
-			d.spent_dust[skill] += int(materials.get("dust",0))
-		"five_refund":
-			s.gold = mini(Rules.BALANCE_CAP, int(s.gold) + floori(int(d.spent[arg]) * 0.8))
-			d[arg]=1
-			d.spent[arg]=0
-			Stock.add_material(s, "dust", int(d.spent_dust[arg]))
-			d.spent_dust[arg] = 0
 		"five_path": d.paths[choice]=int(parts[2])
 		"five_guard": d.guard=arg
 		"five_train": f.training[id]=choice
@@ -225,6 +203,8 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 	return result
 
 static func gear_action(model: RefCounted,action: String,parts: PackedStringArray,apply: bool) -> Dictionary:
+	if action in RETIRED:
+		return fail(GameText.five_class("action.resolve.25"), "retired")
 	var s: Dictionary=model.state
 	var f: Dictionary=s.five_class
 	if parts.size()<2: return fail(GameText.five_class("action.gear_action.1"))

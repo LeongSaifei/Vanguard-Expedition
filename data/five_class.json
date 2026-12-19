@@ -1788,6 +1788,25 @@
       "repeatCeil": 300,
       "halfWins": 60,
       "passive": 12
+    },
+    "handbooks": {
+      "hourly": [
+        500,
+        2500,
+        12500
+      ],
+      "passive_pct": 70,
+      "normal_team_pct": 15,
+      "specialty_team_pct": 40,
+      "training_bonus_pct": 5,
+      "specialty_stages": [
+        5
+      ],
+      "personal_hourly": [
+        10,
+        45,
+        220
+      ]
     }
   },
   "materials": {

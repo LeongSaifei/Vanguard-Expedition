@@ -117,7 +117,8 @@ func _settlement(region: int, stage: int, first: bool, clock: Dictionary, team: 
 	if not first: clock.wins[team] = wins + 1
 	return {
 		"gold": int(Rules.book.income["clear"][band]) if first else 0, "wood": 0 if first or total >= 72 else (2 + int(state.camp)) * (2 if total < 24 else 1), "metals": Data.DUEL_METALS if first and stage == Data.DUEL_STAGE else 0,
-		"xp": Rules.first_clear_xp(region, stage) if first else _repeat_xp(wins + 1) - _repeat_xp(wins),
+		"xp": 0 if first else _repeat_xp(wins + 1) - _repeat_xp(wins),
+		"handbooks": Rules.first_clear_xp(region, stage) if first else 0,
 		"materials": Rules.stage_materials(region, stage, first, total, clock.drops),
 	}
 
@@ -129,7 +130,10 @@ func five_victory(region: int, stage: int, team: int, mutual: bool) -> Dictionar
 	# Use the shared settlement once so news, supplies, loot and achievement progress still apply.
 	var credited := grant_expedition_reward(int(payout.gold), int(payout.wood), int(payout.metals), region, stage, mutual, payout.materials)
 	payout.merge(credited, true)
-	grant_team_xp(team, payout.xp)
+	if int(payout.handbooks) > 0:
+		payout.handbooks = Rules.credit_handbooks(state.five_class, int(payout.handbooks))
+	if int(payout.xp) > 0:
+		grant_team_xp(team, int(payout.xp))
 	sync_profiles()
 	recent_loot = five_reward_text(payout)
 	notify_message(recent_loot)
@@ -149,59 +153,82 @@ func five_reward_text(payout: Dictionary) -> String:
 		text = CopyFormat.meta(GameText.five_class("reward.handbooks") % int(payout.handbooks), text)
 	return text
 
-## 计算本批经验结算的追赶目标总经验；训练场未建造时返回 0。
-static func catchup_target_xp(roster: Array, camp: int, training_level: int) -> int:
-	if training_level <= 0:
-		return 0
-	var leader := 1
-	for member: Dictionary in roster:
-		leader = maxi(leader, int(member.level))
-	var ratio := 0.95 if camp >= 10 else 0.9
-	return Rules.total_xp(maxi(1, floori(leader * ratio)))
+## 追赶机制已退场，保留兼容签名并返回 0。
+static func catchup_target_xp(_roster: Array, _camp: int, _training_level: int) -> int:
+	return 0
 
-## 按百分之一单位累计训练分成经验，返回本次整点经验与保留余数（0..99）。
-static func training_xp_share(remainder_units: int, amount: int, training_pct: int) -> Dictionary:
-	var kept := maxi(0, remainder_units)
-	if amount <= 0 or training_pct <= 0:
-		return {"xp": 0, "remainder": kept}
-	var units := kept + amount * training_pct
-	return {"xp": floori(units / 100.0), "remainder": units % 100}
+## 跟队训练分成已退场，保留兼容签名且不产出经验，仅原样保留非负余数。
+static func training_xp_share(remainder_units: int, _amount: int, _training_pct: int) -> Dictionary:
+	return {"xp": 0, "remainder": maxi(0, remainder_units)}
 
-## 计算单次经验结算的基础量、追赶额外量与总入账量（已储经验计入差额，额外量不超过基础量）。
-static func resolve_xp_grant(level: int, stored_xp: int, base_amount: int, target_xp: int) -> Dictionary:
+## 追赶加成已退场，保留兼容签名，直接返回基础自然经验。
+static func resolve_xp_grant(_level: int, _stored_xp: int, base_amount: int, _target_xp: int) -> Dictionary:
 	if base_amount <= 0:
 		return {"base": 0, "extra": 0, "total": 0}
-	var current_xp := Rules.total_xp(level) + stored_xp
-	var extra := clampi(target_xp - current_xp - base_amount, 0, base_amount)
-	return {"base": base_amount, "extra": extra, "total": base_amount + extra}
+	return {"base": base_amount, "extra": 0, "total": base_amount}
+
+## 判断关卡槽位（1..5）是否为手札特产关，配置集中于 data/five_class.json。
+static func is_specialty_stage(stage: int) -> bool:
+	var cfg: Dictionary = Rules.book.income.handbooks
+	for entry: Variant in cfg.get("specialty_stages", [5]):
+		if int(entry) == stage:
+			return true
+	return false
+
+## 计算每小时旅团共享手札产出明细（常驻按历史进度与训练场等级计一次，特产按有效派遣队伍计）。
+static func handbook_rates(unlocked_region: int, training_level: int, assignments: Array, party_sizes: Array) -> Dictionary:
+	var cfg: Dictionary = Rules.book.income.handbooks
+	var passive_base := float(cfg.hourly[Rules.band(unlocked_region)])
+	var training_factor := 1.0 + float(cfg.training_bonus_pct) * maxi(0, training_level) / 100.0
+	var passive := passive_base * float(cfg.passive_pct) / 100.0 * training_factor
+	var teams: Array[float] = [0.0, 0.0]
+	for team in 2:
+		if team >= party_sizes.size() or int(party_sizes[team]) <= 0:
+			continue
+		if team >= assignments.size() or int(assignments[team]) < 0:
+			continue
+		var stage_index := int(assignments[team])
+		var region := floori(float(stage_index) / Data.STAGES_PER_REGION)
+		var stage := stage_index % Data.STAGES_PER_REGION + 1
+		var team_base := float(cfg.hourly[Rules.band(region)])
+		var pct := float(cfg.specialty_team_pct if is_specialty_stage(stage) else cfg.normal_team_pct)
+		teams[team] = team_base * pct / 100.0
+	return {
+		"passive": passive,
+		"teams": teams,
+		"total": passive + teams[0] + teams[1],
+		"base_hourly": passive_base,
+		"training_factor": training_factor,
+	}
+
+func handbook_hourly_income(training_level := -1) -> Dictionary:
+	var f: Dictionary = state.five_class
+	var level := int(f.buildings.get("training", 0)) if training_level < 0 else training_level
+	return handbook_rates(int(state.unlocked), level, f.assignments, [party_of(0).size(), party_of(1).size()])
+
+static func _personal_hourly_rate(band: int) -> int:
+	var cfg: Dictionary = Rules.book.income.handbooks
+	var rates: Array = cfg.get("personal_hourly", [])
+	if band >= 0 and band < rates.size():
+		return int(rates[band])
+	return int(Rules.book.income.time.rate)
 
 func grant_team_xp(team: int, amount: int) -> void:
-	if team not in [0, 1] or amount <= 0:
-		return
-	var f: Dictionary = state.five_class
-	var training := int(f.buildings.training)
-	# 在本批结算开始前快照领队等级，确保同批出战与训练成员共用同一追赶目标。
-	var target := catchup_target_xp(state.roster, int(state.camp), training)
-	var pct_table: Array = Rules.book.camp_progression.training_pct
-	var pct := int(pct_table[clampi(training, 0, pct_table.size() - 1)])
-	# 先结算本队出战成员，再结算挂靠本队且未在甲乙任一队出战的训练成员。
-	for id: String in party_of(team):
-		_grant_xp(id, amount, target)
-	for id: String in f.training:
-		if int(f.training[id]) == team and id not in state.party and id not in state.party_b:
-			var share := training_xp_share(int(f.clock.bench.get(id, 0)), amount, pct)
-			f.clock.bench[id] = int(share.remainder)
-			var bench_xp := int(share.xp)
-			if bench_xp > 0:
-				_grant_xp(id, bench_xp, target)
+	_grant_team_natural_xp(team, amount)
 
-func _grant_xp(id: String, amount: int, target: int) -> void:
-	var member := member_by_id(id)
-	if member.is_empty() or not state.five_class.members.has(id):
-		return
-	var d: Dictionary = state.five_class.members[id]
-	var grant := resolve_xp_grant(int(member.level), int(d.xp), amount, target)
-	Rules.add_xp(member, d, int(grant.total), int(state.camp))
+func _grant_team_natural_xp(team: int, amount: int) -> int:
+	if team not in [0, 1] or amount <= 0:
+		return 0
+	var f: Dictionary = state.five_class
+	var fire := int(state.camp)
+	var overflow := 0
+	# 仅向本队实际出战成员发放自然经验；旧 training / bench 字段可读但不再生产。
+	for id: String in party_of(team):
+		var member := member_by_id(id)
+		if member.is_empty() or not f.members.has(id):
+			continue
+		overflow += Rules.grant_natural_xp(member, f, amount, fire)
+	return overflow
 
 func combat_mods_for(member_id: String, team := -1) -> Dictionary:
 	return super(member_id, team)
@@ -225,7 +252,7 @@ func tick(delta: float) -> void:
 	var expired: bool = f.get("festival_until",0)>0 and progression_time()>=f.festival_until
 	if expired:
 		f.festival_until=0
-	if not totals.exchanged.is_empty() or expired or (use_camp_clock and day != f.clock.day) or int(totals.gold) + int(totals.wood) + int(totals.gathered) + int(totals.xp) + int(totals.metals) > 0:
+	if not totals.exchanged.is_empty() or expired or (use_camp_clock and day != f.clock.day) or int(totals.gold) + int(totals.wood) + int(totals.gathered) + int(totals.xp) + int(totals.handbooks) + int(totals.metals) > 0:
 		notify_changed()
 
 func _advance_exchange(seconds: float) -> Dictionary:
@@ -280,16 +307,24 @@ func _credit_production(seconds: float) -> Dictionary:
 	var perks := CampNpcs.production_perks(state)
 	var rates := [roundi(int(Rules.book.income.gold[band]) * (1.0 + perks.resident / 100.0)), roundi(_wood_hourly_income(band, int(state.camp)) * (1.0 + perks.pet / 100.0))]
 	totals.xp = 0
+	totals.handbooks = 0
 	if not state.cleared.is_empty():
+		var personal_rate := _personal_hourly_rate(band)
 		for team in 2:
 			if party_of(team).is_empty(): continue
-			var balance := float(f.clock.xp[team]) + seconds * int(Rules.book.income.time.rate) / 3600.0
+			var balance := float(f.clock.xp[team]) + seconds * personal_rate / 3600.0
 			var earned := floori(balance + 1e-7)
 			f.clock.xp[team] = maxf(0.0, balance - earned)
 			if earned > 0:
-				grant_team_xp(team, earned)
-				totals.xp = earned
-		if totals.xp > 0: sync_profiles()
+				totals.handbooks += _grant_team_natural_xp(team, earned)
+				totals.xp += earned
+		var handbook_rate := float(handbook_hourly_income().total)
+		var handbook_balance := float(f.get("handbook_fraction", 0.0)) + seconds * handbook_rate / 3600.0
+		var handbooks_produced := floori(handbook_balance + 1e-10)
+		f.handbook_fraction = maxf(0.0, handbook_balance - handbooks_produced)
+		if handbooks_produced > 0:
+			totals.handbooks += Rules.credit_handbooks(f, handbooks_produced)
+		if int(totals.xp) > 0: sync_profiles()
 	for i in 2:
 		var key := "gold" if i == 0 else "wood"
 		var batch := int(Rules.book.income.payout[key])

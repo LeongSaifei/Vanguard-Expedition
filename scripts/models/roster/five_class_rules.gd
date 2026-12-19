@@ -53,11 +53,10 @@ static func next_member_id(s: Dictionary, origin: String) -> String:
 
 
 ## Project a fresh recruit without reading an existing member's equipment or XP.
-static func recruit_draft(s: Dictionary, origin: String) -> Dictionary:
+static func recruit_draft(_s: Dictionary, origin: String) -> Dictionary:
 	if not book.heroes.has(origin): return {}
 	var recruit := member(origin, 1)
 	var progress := development(1)
-	add_xp(recruit, progress, total_xp(recruit_level(s.roster)), int(s.camp))
 	return {"member":recruit, "progress":progress}
 
 
@@ -88,11 +87,8 @@ static func job(id: String) -> String:
 static func member(id: String, level: int) -> Dictionary:
 	return {"id":id,"archetype":job(id),"level":level,"gear":0,"broken":false,"awakened":false,"spec":""}
 
-static func recruit_level(roster: Array) -> int:
-	var level := 1
-	for member_row: Dictionary in roster:
-		level = maxi(level, floori(int(member_row.level) * 0.8))
-	return level
+static func recruit_level(_roster: Array) -> int:
+	return 1
 
 static func development(level: int) -> Dictionary:
 	return {"copies":1,"handbooks_spent":0,"xp":0,"tech":int(level>=2),"ult":int(level>=4),"breaks":floori((level - 1) / 20.0),

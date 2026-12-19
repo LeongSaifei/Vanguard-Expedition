@@ -123,3 +123,48 @@
 
 - **营火与突破释放路径（动作层，未在本组改动）**：`scripts/models/actions/five_class_actions.gd` 中 `five_break` 在 `d.breaks += 1` 后调用 `Rules.add_xp(m, d, 0, int(s.camp))` 释放已储经验；`five_build` 升级 `"fire"` 时遍历 `s.roster`，仅对 `not model.member_expedition_locked(member.id)` 的成员调用 `Rules.add_xp(..., 0, int(s.camp))`，远征锁定中的成员不会在升级瞬间释放，需待下次结算或解锁动作。另当前 `data/five_class.json` 中 `camp_progression.hero_level_cap` 全为 `100`，营火等级暂不构成低于 `Lv 100` 的实际卡级上限。
 - **新人追赶（只读检查，未改动招募）**：`scripts/models/roster/five_class_rules.gd` 的 `recruit_level()` 按全团最高等级的 `80%` 向下取整；`recruit_draft()` 以 `breaks = 0` 调用 `add_xp()`，因此例如领队 `Lv 100` 时新兵显示 `Lv 20`，并将至 `Lv 80` 的差额经验储存在 `progress.xp` 中待突破释放。
+
+## 9.5 共享手札产出、训练场与追赶退场
+
+本节记录 `five_class v11` 共享手札结算（He01）的数值配置、实测产率、天数换算假设及跨组交接事项。共用升级、曲线与迁移实现保持基线不变。
+
+### 产出配置与公式
+
+配置集中于 `data/five_class.json` 的 `income.handbooks`，可按后续平衡替换 `specialty_stages`、`hourly` 与比例：
+
+| 字段 | 当前值 | 含义 |
+| --- | --- | --- |
+| `hourly` | `[500, 2500, 12500]` | 分段 `band 0 / 1 / 2` 的基准手札产率（训练场 `Lv 0`、双普通队合计，手札/有效小时） |
+| `passive_pct` | `70` | 常驻部分占比；按历史最高主线进度 `state.unlocked` 对应分段与训练场等级计算，全旅团仅计一次，无需驻人 |
+| `normal_team_pct` | `15` | 非空队伍派遣至普通关时的增量占比（按目标关所在分段计算） |
+| `specialty_team_pct` | `40` | 非空队伍派遣至特产关时的增量占比（空队、未派遣均为 `0`） |
+| `training_bonus_pct` | `5` | 训练场每级对**常驻部分**的加成百分比（`Lv 0` 为 `1.0×`，`Lv 10` 为 `1.5×`，不影响派遣增量） |
+| `specialty_stages` | `[5]` | 每 5 关中第 5 关视为特产关 |
+| `personal_hourly` | `[10, 45, 220]` | 每名上阵成员的个人自然经验/有效小时（按双队满编 10 人试算约占总经验 15%，不按每人发全团额度） |
+
+- **有效时间与尾数**：`_credit_production()` 沿用 `_effective_seconds()` 的跨日、`fullHours = 10` 与超额 `slow = 25%` 边界（不改动通用经济规则）。生产尾数保存在 `f.handbook_fraction`，与个人时钟 `f.clock.xp`、满级溢出半点 `f.handbook_half` 分离；跨日分段与存档往返不丢量。
+- **个人经验占比核算**：典型双队满编 10 人在 `band 2` 双普通下，个人自然经验合计 `220 × 10 = 2200`/有效小时，对比共享手札 `12500`/有效小时，占比为 `2200 / (12500 + 2200) = 14.97%`（约 15%）；`band 0 / 1` 在满编 10 人下分别为 `100 / 600 = 16.7%` 与 `450 / 2950 = 15.3%`。
+- **首通与重刷契约**：`five_reward()` 与 `five_victory()` 均同时返回 `xp` 与 `handbooks` 两键。首通（含回程 `region >= REGIONS_PER_ACT`）直接发放表值一份到手札池（不乘人数，`xp = 0`）；重刷保留少量个人自然经验经 `Rules.grant_natural_xp()` 入账（`handbooks = 0`），仅 `Lv 100` 溢出按 50% 回流。预览不写状态；金币、木材、材料、掉落、成就与通知次数保持不变。
+- **追赶与后备退场**：移除新人 80% 补级、90%/95% 追赶与后备分成；`Rules.recruit_level()` 返 `1`，`recruit_draft()` 与 `add_individual()` 均为 `Lv 1`、`0` 经验，已有成员不回退。`catchup_target_xp()`、`training_xp_share()`、`resolve_xp_grant()` 保留兼容签名但不再产出追赶或训练分成；旧 `f.training` 与 `f.clock.bench` 字段保持可读但不再生产。
+
+### 实测产率与天数换算假设
+
+来自 `tests/gameplay/test_member_identity.gd`（`579 checks, 0 failures`）的 `HANDBOOK_TABLE`：
+
+| 场景（分段 / 训练场等级 / 派遣） | 常驻/有效小时 | 派遣增量/有效小时 | 合计/有效小时 | 折算 10h/日 | 1 人满级（100 万） | 5 人满级（500 万） | 10 人满级（1000 万） |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 前期 `band 0` / `Lv 0` / 双普通 | 350 | 75 + 75 | 500 | 5,000 | — | — | — |
+| 中期 `band 1` / `Lv 0` / 双普通 | 1,750 | 375 + 375 | 2,500 | 25,000 | — | — | — |
+| 后期 `band 2` / `Lv 0` / 空队或未派遣 | 8,750 | 0 | 8,750 | 87,500 | 11.4 天 | 57.1 天 | 114.3 天 |
+| 后期 `band 2` / `Lv 0` / 双普通 | 8,750 | 1,875 + 1,875 | 12,500 | 125,000 | 8.0 天 | 40.0 天 | 80.0 天 |
+| 后期 `band 2` / `Lv 0` / 混刷 | 8,750 | 1,875 + 5,000 | 15,625 | 156,250 | 6.4 天 | 32.0 天 | 64.0 天 |
+| 后期 `band 2` / `Lv 0` / 双特产 | 8,750 | 5,000 + 5,000 | 18,750 | 187,500 | 5.3 天 | 26.7 天 | 53.3 天 |
+| 后期 `band 2` / `Lv 10` / 双普通 | 13,125 | 1,875 + 1,875 | 16,875 | 168,750 | 5.9 天 | 29.6 天 | 59.3 天 |
+| 后期 `band 2` / `Lv 10` / 双特产 | 13,125 | 5,000 + 5,000 | 23,125 | 231,250 | 4.3 天 | 21.6 天 | 43.2 天 |
+
+> 上表天数仅按“已处于后期 `band 2`、每日固定 10 个满额有效小时（如 2h 在线 + 8h 离线）、全部手札集中投入且不计突破/金币/材料门槛与前期爬坡”的稳态口径折算；真实新档从头推进至全队满级需更久，不宣称 3～5 天毕业。超过 10h/日的部分受现有 `slow = 25%` 限制，每多 1 实际小时仅增 `0.25` 有效小时。
+
+### 跨组依赖与交接事项
+
+- **其他测试套件旧断言（需集成人统一对齐）**：`tests/test_runner.gd:3206` 仍断言重刷 `five_reward(2,1,false,day,1).xp == 4`；`tests/test_runner.gd:2999`、`tests/ui/expedition/test_growth_panels.gd:1214`、`tests/architecture/test_beginner_guide.gd:152` 调用 `grant_team_xp()`。
+- **动作与界面接线（He02 / He04）**：`scripts/models/actions/five_class_actions.gd` 仍保留 `five_train` / `five_untrain`（由 He02 停动作）；`scripts/views/residence/five_class_panel.gd:885` 与 `scripts/services/save_validation/five_class.gd:108` 仍引用 `training_slots` / `training_pct`，因此 `data/five_class.json` 中保留这两组兼容字段未删。

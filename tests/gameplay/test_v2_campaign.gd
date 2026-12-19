@@ -141,6 +141,7 @@ func _initialize() -> void:
 	_fresh_party()
 	_save_compatibility()
 	_settlement()
+	_reward_preview_and_report()
 	_deployment()
 	_playback(party, roster, state.slots)
 	print("RESULT: %d checks, %d failures" % [checks, failures])
@@ -459,6 +460,95 @@ func _settlement() -> void:
 		check(not receipt.won and receipt.defeat_reason == reason and not receipt.auto, "defeat stops")
 		check(receipt.wood == 0 and receipt.gold == 0 and receipt.xp == 0 and receipt.materials.is_empty() and provider._last_snap.reward.is_empty(), "no phantom payout")
 		check(f.uses[0] == 2 and f.clock.wins[0] == 1 and model.state.wood == before.wood and model.state.gold == before.gold and f.members == before.five_class.members, "loss preserves balances")
+
+class RewardStubModel extends Model:
+	var scripted_reward: Dictionary = {}
+	var victory_calls := 0
+
+	func five_reward(_region: int, _stage: int, _first: bool, _day := -1, _team := 0) -> Dictionary:
+		return scripted_reward.duplicate(true)
+
+	func five_victory(_region: int, _stage: int, _team: int, _mutual: bool) -> Dictionary:
+		victory_calls += 1
+		return scripted_reward.duplicate(true)
+
+
+func _reward_preview_and_report() -> void:
+	const ReportPresenter := preload("res://scripts/views/expedition/formation/expedition_report_presenter.gd")
+	var handbook_fmt := GameText.five_class("reward.handbooks")
+	var xp_fmt := GameText.five_class("reward.xp")
+	var model := RewardStubModel.new()
+	model.state = Setup.Five.fresh()
+	model.state.party = ["rogue", "cleric", "knight"]
+	model.state.roster.clear()
+	for id: String in model.state.party:
+		var m := Setup.Five.member(id, 1)
+		model.state.five_class.members[id] = Setup.Five.development(1)
+		m.five = Setup.Five.profile(m, model.state.five_class)
+		model.state.roster.append(m)
+	var before_state := model.export_state().duplicate(true)
+	var cases := [
+		{"name": "handbooks_only", "reward": {"gold": 0, "wood": 6, "metals": 0, "materials": {}, "handbooks": 200}, "has_five": true, "xp": 0, "hb": 200, "tags": [handbook_fmt % 200]},
+		{"name": "xp_only", "reward": {"gold": 0, "wood": 6, "metals": 0, "materials": {}, "xp": 35}, "has_five": true, "xp": 35, "hb": 0, "tags": [xp_fmt % 35]},
+		{"name": "both", "reward": {"gold": 300, "wood": 0, "metals": 0, "materials": {}, "handbooks": 200, "xp": 40}, "has_five": true, "xp": 40, "hb": 200, "tags": [handbook_fmt % 200, xp_fmt % 40]},
+		{"name": "all_zero", "reward": {"gold": 0, "wood": 0, "metals": 0, "materials": {}, "handbooks": 0, "xp": 0}, "has_five": true, "xp": 0, "hb": 0, "tags": []},
+		{"name": "legacy_missing", "reward": {"gold": 100, "wood": 50, "metals": 0, "materials": {}}, "has_five": false, "xp": 0, "hb": 0, "tags": []},
+	]
+	for idx in cases.size():
+		var c: Dictionary = cases[idx]
+		var name_tag: String = c.name
+		var raw: Dictionary = c.reward
+		var raw_copy := raw.duplicate(true)
+		check(Provider.has_five_reward_fields(raw) == bool(c.has_five), "has_five_reward_fields " + name_tag)
+		check(Provider.reward_progression_fields(raw) == {"xp": int(c.xp), "handbooks": int(c.hb)}, "reward_progression_fields " + name_tag)
+		var tags_first := ReportPresenter.progression_reward_tags(raw)
+		var tags_second := ReportPresenter.progression_reward_tags(raw)
+		check(tags_first == c.tags and tags_second == c.tags, "progression_reward_tags stable " + name_tag)
+		check(raw == raw_copy, "reward dict unchanged after tag build " + name_tag)
+		var text := model.five_reward_text(raw)
+		check(text.contains(handbook_fmt % int(c.hb)) == (int(c.hb) > 0), "five_reward_text handbooks " + name_tag)
+		check(text.contains(xp_fmt % int(c.xp)) == (int(c.xp) > 0), "five_reward_text xp " + name_tag)
+		model.scripted_reward = raw.duplicate(true)
+		var provider := Provider.new(model)
+		provider.stage_index = 0
+		provider.auto_repeat = false
+		var prep := provider.preparation()
+		var map_entry: Dictionary = provider.map_presentation().locations[0]
+		check(int(map_entry.reward.get("handbooks", 0)) == int(c.hb) and int(map_entry.reward.get("xp", 0)) == int(c.xp), "map_presentation forwards " + name_tag)
+		if int(c.hb) > 0:
+			check(String(prep.stage).contains(handbook_fmt % int(c.hb)) and not String(prep.stage).contains(handbook_fmt % (int(c.hb) * 3)), "preparation handbooks not multiplied " + name_tag)
+		else:
+			check(not String(prep.stage).contains(handbook_fmt.replace("%d", "")), "preparation omits zero handbooks " + name_tag)
+		if int(c.xp) > 0:
+			check(String(prep.stage).contains(xp_fmt % int(c.xp)), "preparation xp " + name_tag)
+		else:
+			check(not String(prep.stage).contains(xp_fmt.replace("%d", "")), "preparation omits zero xp " + name_tag)
+		check(model.victory_calls == 0 and model.export_state() == before_state, "preview never awards " + name_tag)
+		# Verify normal and mutual victory settlement carry exact values without multiplying handbooks.
+		for mutual: bool in [false, true]:
+			provider._encounter_id += 1
+			var calls_before := model.victory_calls
+			var snap := {"encounter_id": provider._encounter_id, "result": "victory", "mutual": mutual, "wave": 0, "waves": 1, "elapsed": 12.0}
+			provider._settle(snap)
+			var receipt: Dictionary = provider._last_snap.settlement
+			check(model.victory_calls == calls_before + 1, "settle credits once " + name_tag)
+			check(int(receipt.handbooks) == int(c.hb) and int(receipt.xp) == int(c.xp), "settlement fields exact " + name_tag)
+			check(int(provider._last_snap.reward.get("handbooks", 0)) == int(c.hb) and int(provider._last_snap.reward.get("xp", 0)) == int(c.xp), "reward snapshot exact " + name_tag)
+			check(ReportPresenter.progression_reward_tags(receipt) == c.tags, "report tags match settlement " + name_tag)
+			if int(c.hb) > 0:
+				check(provider._result_text.contains(handbook_fmt % int(c.hb)), "result_text handbooks " + name_tag)
+			if int(c.xp) > 0:
+				check(provider._result_text.contains(xp_fmt % int(c.xp)), "result_text xp " + name_tag)
+			# Duplicate terminal frame must never trigger a second award.
+			provider._settle(snap.duplicate(true))
+			check(model.victory_calls == calls_before + 1, "duplicate settle ignored " + name_tag)
+		# Defeat clears reward progression fields.
+		provider._encounter_id += 1
+		provider._settle({"encounter_id": provider._encounter_id, "result": "defeat", "defeat_reason": "wipe", "elapsed": 30.0})
+		var loss: Dictionary = provider._last_snap.settlement
+		check(int(loss.xp) == 0 and int(loss.handbooks) == 0 and provider._last_snap.reward.is_empty(), "defeat zero progression " + name_tag)
+		model.victory_calls = 0
+
 
 func _teaching_maps() -> void:
 	const Training := preload("res://scripts/models/expedition/training_battle.gd")

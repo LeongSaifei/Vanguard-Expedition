@@ -160,6 +160,19 @@ func is_available() -> bool:
 	return true
 
 
+## 是否包含五职业养成奖励字段（兼容仅有手札或仅有个人经验）。
+static func has_five_reward_fields(payout: Dictionary) -> bool:
+	return payout.has("xp") or payout.has("handbooks")
+
+
+## 提取结算奖励中的个人经验与旅团手札，缺省或非正值归零（手札不按人数相乘）。
+static func reward_progression_fields(payout: Dictionary) -> Dictionary:
+	return {
+		"xp": maxi(0, int(payout.get("xp", 0))),
+		"handbooks": maxi(0, int(payout.get("handbooks", 0))),
+	}
+
+
 func _payout(first: bool) -> Dictionary:
 	if model.state.has("five_class"): return model.five_reward(Expedition.region_of(stage_index),Expedition.stage_of(stage_index),first,-1,team)
 	return Expedition.reward_for(stage_index,first)
@@ -181,7 +194,8 @@ func preparation() -> Dictionary:
 	if cleared:
 		# 已经通关过：首通那一档已经领走了，这里只说"再打能给多少"，免得和结算面板打架。
 		reward_text = GameText.battle_ui("expedition_provider.preparation.reward_text_2") % [int(payout.gold), int(payout.wood)]
-	if payout.has("xp"): reward_text = model.five_reward_text(payout)
+	if has_five_reward_fields(payout) and model.has_method("five_reward_text"):
+		reward_text = model.five_reward_text(payout)
 	var stage_text := GameText.battle_ui("expedition_provider.preparation.stage_text") % [
 		Expedition.stage_name_at(stage_index), String(Data.REGIONS[region].name),
 		Expedition.wave_count(stage_index), reward_text]
@@ -1102,7 +1116,7 @@ func _settle(snap: Dictionary) -> void:
 			loot += GameText.battle_ui("expedition_provider.settle") % int(payout.metals)
 		if int(payout.get("metals_overflow", 0)) > 0:
 			loot += GameText.battle_ui("expedition_provider.settle_2")
-		if payout.has("xp"):
+		if has_five_reward_fields(payout) and model.has_method("five_reward_text"):
 			loot = model.five_reward_text(payout)
 		if mutual:
 			_result_text = GameText.battle_ui("expedition_provider.settle.result_text") % [
@@ -1153,6 +1167,7 @@ func _settle(snap: Dictionary) -> void:
 			codex_updates.append({"id": visual, "name": Names.title(visual), "kind": "seen"})
 	var repeat_delay := REPEAT_DELAY if won and auto_repeat else 0.0
 	snap["stage_name"] = _stage_name()
+	var progression := reward_progression_fields(payout) if won else {"xp": 0, "handbooks": 0}
 	snap["reward"] = payout.duplicate(true) if won else {}
 	if won:
 		snap["reward"]["first_clear"] = first
@@ -1161,7 +1176,8 @@ func _settle(snap: Dictionary) -> void:
 		"waves": int(snap.get("waves", 0)), "wave": int(snap.get("wave", 0)) + 1,
 		"seconds": int(round(seconds)), "gold": int(payout.gold), "wood": int(payout.wood),
 		"metals": int(payout.metals), "metals_overflow": int(payout.get("metals_overflow", 0)),
-		"xp": int(payout.get("xp", 0)),
+		"xp": int(progression.xp),
+		"handbooks": int(progression.handbooks),
 		"materials": payout.get("materials", {}), "items": payout.get("items", {}),
 		"first_clear": first, "auto": repeat_delay > 0.0,
 		"unlock_notice": unlock_notice, "unit_stats": unit_stats,

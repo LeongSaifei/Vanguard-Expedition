@@ -15,12 +15,21 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 LAB = HERE.parent
 MODES = ('core', '2x', '1x', 'profile')
-SIBLING = ROOT.parent / 'Duelist-Idle-Expedition'
+
+
+def primary_checkout():
+    try:
+        path = subprocess.check_output(
+            ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+            cwd=ROOT, text=True, encoding='utf-8', stderr=subprocess.DEVNULL)
+        return Path(path.strip()).parent
+    except (OSError, subprocess.CalledProcessError):
+        return ROOT
 
 
 def engine():
     exe = Path('.tools/Godot-4.7.2/Godot_v4.7.2-stable_win64_console.exe')
-    for item in [os.getenv('GODOT_PATH'), ROOT / exe, SIBLING / exe, shutil.which('godot')]:
+    for item in [os.getenv('GODOT_PATH'), ROOT / exe, primary_checkout() / exe, shutil.which('godot')]:
         if item and Path(item).is_file():
             return str(Path(item).resolve())
     raise SystemExit('Set GODOT_PATH to Godot 4.7.2.')
@@ -131,8 +140,7 @@ def main():
             ap.error('Run benchmark.gd directly outside Windows. Use --read to summarize.')
         if not (ROOT/'.godot/global_script_class_cache.cfg').is_file():
             raise SystemExit('Import the project in Godot first.')
-        parent = SIBLING if (SIBLING/'.local/artifacts').exists() else ROOT
-        home=parent/'.local/artifacts/pve-v2-perf'/f'{time.time_ns()}'
+        home=ROOT/'.local/artifacts/pve-v2-perf'/f'{time.time_ns()}'
         home.mkdir(parents=True)
         env['APPDATA']=str(home)
         for mode in args.modes:

@@ -151,8 +151,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p_man = sub.add_parser("manifest", help="Generate latest.json and SHA256SUMS.txt.")
     p_man.add_argument("--tag", required=True)
-    p_man.add_argument("--repo", default="LeongSaifei/Duelist-Idle-Expedition")
-    p_man.add_argument("--download-page-url", default="https://leongsaifei.github.io/Duelist-Idle-Expedition/")
+    p_man.add_argument("--repo", default="LeongSaifei/Vanguard-Expedition")
+    p_man.add_argument("--download-page-url", help="Defaults to the repository GitHub Pages URL")
     p_man.add_argument("--windows", type=Path, default=None)
     p_man.add_argument("--macos", type=Path, default=None)
     p_man.add_argument("--notes", default="")
@@ -168,10 +168,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Synced release version: tag={tag} semver={semver} windows={win4}")
         return 0
     if args.cmd == "manifest":
+        owner, _, name = args.repo.partition("/")
+        if not owner or not name or "/" in name:
+            parser.error("--repo must be OWNER/REPOSITORY")
         manifest = build_manifest(
             tag_or_version=args.tag,
             repo=args.repo,
-            download_page_url=args.download_page_url,
+            download_page_url=args.download_page_url or f"https://{owner.lower()}.github.io/{name}/",
             windows_zip=args.windows,
             macos_zip=args.macos,
             notes=args.notes,

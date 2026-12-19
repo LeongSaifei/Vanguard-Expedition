@@ -1,11 +1,26 @@
 """Canonical runtime paths and byte-preserved authoring archives."""
 from pathlib import Path
+import subprocess
+
 ROOT = Path(__file__).resolve().parents[2]
 ARCHIVE = ROOT / 'archive/character_assets_20261026'
 SOURCE_SPRITES = ARCHIVE / 'source/sprites'
 SOURCE_ANIMATIONS = ARCHIVE / 'source/animations/characters'
 WORK = ROOT / '.tools/sprite_cleanup/work/versions'
 STAGED_ANIMATIONS = ROOT / '.tools/sprite_cleanup/work/source/animations/characters'
+
+
+def primary_checkout(root=ROOT):
+    """Find the checkout containing the shared Git directory, independent of its name."""
+    try:
+        path = subprocess.check_output(
+            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            cwd=root, text=True, encoding="utf-8", stderr=subprocess.DEVNULL,
+        )
+        return Path(path.strip()).parent
+    except (OSError, subprocess.CalledProcessError):
+        return root
+
 
 def version_dir(name):
     candidate = WORK / name

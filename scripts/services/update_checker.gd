@@ -4,9 +4,9 @@ extends Node
 ## Queries the static latest.json manifest hosted on GitHub Pages (with fallback to GitHub Releases)
 ## and compares semver against application/config/version.
 
-const PAGES_MANIFEST_URL := "https://leongsaifei.github.io/Duelist-Idle-Expedition/latest.json"
-const RELEASE_MANIFEST_URL := "https://github.com/LeongSaifei/Duelist-Idle-Expedition/releases/latest/download/latest.json"
-const DEFAULT_DOWNLOAD_PAGE := "https://leongsaifei.github.io/Duelist-Idle-Expedition/"
+const DEFAULT_DOWNLOAD_PAGE := "https://leongsaifei.github.io/Vanguard-Expedition/"
+const PAGES_MANIFEST_URL := DEFAULT_DOWNLOAD_PAGE + "latest.json"
+const RELEASE_MANIFEST_URL := "https://github.com/LeongSaifei/Vanguard-Expedition/releases/latest/download/latest.json"
 
 signal status_changed(info: Dictionary)
 signal update_available(info: Dictionary)

@@ -43,6 +43,15 @@ class BuildReleaseManifestTests(unittest.TestCase):
             self.assertIn('application/short_version="0.3.2"', presets)
             self.assertIn('application/version="0.3.2"', presets)
 
+    def test_download_links_follow_repository(self) -> None:
+        for args, repo in (([], "LeongSaifei/Vanguard-Expedition"), (["--repo", "Team/Copy"], "Team/Copy")):
+            with self.subTest(repo=repo), tempfile.TemporaryDirectory() as tmp:
+                brm.main(["manifest", "--tag", "v1.0.0", "--output-dir", tmp, *args])
+                data = json.loads((Path(tmp) / "latest.json").read_text(encoding="utf-8"))
+                owner, name = repo.split("/")
+                self.assertEqual(data["download_page_url"], f"https://{owner.lower()}.github.io/{name}/")
+                self.assertEqual(data["release_url"], f"https://github.com/{repo}/releases/tag/v1.0.0")
+
     def test_build_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -53,8 +62,8 @@ class BuildReleaseManifestTests(unittest.TestCase):
             out_dir = root / "out"
             manifest = brm.build_manifest(
                 tag_or_version="v0.2.0",
-                repo="LeongSaifei/Duelist-Idle-Expedition",
-                download_page_url="https://leongsaifei.github.io/Duelist-Idle-Expedition",
+                repo="LeongSaifei/Vanguard-Expedition",
+                download_page_url="https://leongsaifei.github.io/Vanguard-Expedition",
                 windows_zip=win,
                 macos_zip=mac,
                 notes="First release",
@@ -62,7 +71,7 @@ class BuildReleaseManifestTests(unittest.TestCase):
             )
             self.assertEqual(manifest["tag"], "v0.2.0")
             self.assertEqual(manifest["version"], "0.2.0")
-            self.assertEqual(manifest["download_page_url"], "https://leongsaifei.github.io/Duelist-Idle-Expedition/")
+            self.assertEqual(manifest["download_page_url"], "https://leongsaifei.github.io/Vanguard-Expedition/")
             self.assertIn("windows", manifest["platforms"])
             self.assertIn("macos", manifest["platforms"])
             self.assertEqual(manifest["platforms"]["windows"]["size_bytes"], len(b"win-binary"))

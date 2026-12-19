@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Pixelate & Downsampling Engine for Duelist-Idle-Expedition.
+Pixelate & Downsampling Engine for Vanguard-Expedition.
 Performs:
 1. Precision horizontal slicing of transparent PNG strips into N frames
    (Supports single strip OR multiple split-part strips, e.g. Part1 4-frames + Part2 4-frames)

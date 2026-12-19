@@ -4,8 +4,8 @@ const Bag = preload("res://scripts/models/workshop/bag_shop.gd")
 const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
 const Stock = preload("res://scripts/models/camp/camp_resources.gd")
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
-const ACTIONS: Array[String] = ["five_gather","five_exchange","five_cancel_exchange","five_first","five_buy","five_direct","five_refresh","five_break","five_path","five_guard","five_build","five_train","five_untrain","five_decor","five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
-const RETIRED := ["five_tech","five_ult","five_refund"]
+const ACTIONS: Array[String] = ["five_gather","five_exchange","five_cancel_exchange","five_first","five_buy","five_direct","five_refresh","five_study","five_break","five_path","five_guard","five_build","five_decor","five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
+const RETIRED := ["five_tech","five_ult","five_refund","five_train","five_untrain"]
 const GEAR := ["five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
 
 static func offer(model: RefCounted,action: String,id: String) -> Dictionary:
@@ -16,6 +16,40 @@ static func perform(model: RefCounted,action: String,id: String) -> Dictionary:
 
 static func fail(reason: String, code := "unavailable") -> Dictionary:
 	return {"ok":false,"reason":reason,"code":"five."+code,"args":[],"cost":0,"wood":0}
+
+static func _parse_study_target(arg: String) -> int:
+	if arg.is_empty(): return -1
+	for i in arg.length():
+		var code := arg.unicode_at(i)
+		if code < 48 or code > 57: return -1
+	var target := arg.to_int()
+	if target < 0 or target > 100 or str(target) != arg: return -1
+	return target
+
+static func _study_action(model: RefCounted, m: Dictionary, f: Dictionary, s: Dictionary, parts: PackedStringArray, apply: bool) -> Dictionary:
+	if parts.size() != 2: return fail(GameText.five_class("action.resolve.25"), "study")
+	var target := _parse_study_target(String(parts[1]))
+	if target < 0: return fail(GameText.five_class("action.resolve.25"), "study")
+	var fire := int(s.camp)
+	var quote := Rules.spend_handbooks(m, f, target, fire) if apply else Rules.handbook_quote(m, f, target, fire)
+	if not quote.get("ok", false):
+		var err_code := String(quote.get("code", "unavailable"))
+		match err_code:
+			"member": return fail(GameText.five_class("action.resolve.14"), "member")
+			"level":
+				var cap := int(quote.get("cap", 0))
+				if target > cap:
+					return fail(GameText.five_class("action.resolve.16") % target, "level")
+				return fail(GameText.five_class("nav.cap"), "level")
+			"stored": return fail(GameText.five_class("nav.level_bank"), "stored")
+			"balance": return fail(GameText.five_class("action.resolve.25"), "balance")
+			_: return fail(GameText.five_class("action.resolve.25"), err_code)
+	var result := price(s, 0, 0, false, {})
+	result.study = quote
+	if apply:
+		model.sync_profiles()
+		model.notify_changed()
+	return result
 
 static func fire_required(s: Dictionary, level: int) -> Dictionary:
 	if int(s.camp) >= level: return {}
@@ -144,6 +178,8 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 			if m.is_empty() or d.is_empty(): return fail(GameText.five_class("action.resolve.14"),"member")
 			if model.member_expedition_locked(id): return fail(GameText.five_class("action.resolve.3"),"busy")
 			match action:
+				"five_study":
+					return _study_action(model, m, f, s, parts, apply)
 				"five_break":
 					index=int(d.breaks)
 					if index>=Rules.book.breakthrough.levels.size(): return fail(GameText.five_class("action.resolve.15"),"max")
@@ -160,15 +196,16 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 						materials.metals = 1
 				"five_guard":
 					if arg!="" and (not f.members.has(arg) or id==arg): return fail(GameText.five_class("action.resolve.22"))
-				"five_train":
-					if choice not in [0,1] or id in s.party or id in s.party_b or f.training.has(id) or f.training.size()>=int(Rules.book.camp_progression.training_slots[int(f.buildings.training)]): return fail(GameText.five_class("action.resolve.23"))
-					if int(f.buildings.training) >= 3 and choice == 0 and f.training.values().count(0) >= int(Rules.book.camp_progression.training_slots[int(f.buildings.training)]) - 1:
-						return fail(GameText.five_class("camp.reserve_b"), "training")
-				"five_untrain":
-					if not f.training.has(id): return fail(GameText.five_class("action.resolve.24"))
 				_: return fail(GameText.five_class("action.resolve.25"))
 	var result:=price(s,gold,wood,apply,materials)
-	if not apply or not result.ok: return result
+	if not apply or not result.ok:
+		if not apply and result.ok and action == "five_break":
+			var sim_m := m.duplicate(true)
+			var sim_d := d.duplicate(true)
+			sim_d.breaks = int(sim_d.breaks) + 1
+			Rules.add_xp(sim_m, sim_d, 0, int(s.camp))
+			result.after_level = int(sim_m.level)
+		return result
 	match action:
 		"five_gather": f.gather = id
 		"five_exchange":
@@ -196,8 +233,6 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 			Rules.add_xp(m, d, 0, int(s.camp))
 		"five_path": d.paths[choice]=int(parts[2])
 		"five_guard": d.guard=arg
-		"five_train": f.training[id]=choice
-		"five_untrain": f.training.erase(id)
 	model.sync_profiles()
 	model.notify_changed()
 	return result

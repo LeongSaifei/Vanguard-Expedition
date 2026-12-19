@@ -2873,6 +2873,156 @@ func _test_progression_saves() -> void:
 	_test_talent_payment()
 	_test_exchange_queue()
 	_test_spoil_gifts()
+	_test_handbook_study_actions()
+
+func _test_handbook_study_actions() -> void:
+	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
+	const Rules = ClassModel.Rules
+	const Ops = ClassModel.Operations
+	var model := ClassModel.new()
+	check("five_study" in Ops.ACTIONS, "he02: five_study registered in ACTIONS")
+	for retired_action: String in ["five_train", "five_untrain"]:
+		check(retired_action not in Ops.ACTIONS, "he02: retired action removed from ACTIONS: " + retired_action)
+	# 同模板不同 UID，不要求上阵；拒绝模板回退与无效 UID。
+	model.state.gold = 20000
+	model.state.five_class.buildings.tavern = 2
+	var hired := model.execute("five_direct", "rogue")
+	check(hired.ok and String(hired.member_id) != "rogue", "he02: distinct rogue UID recruited")
+	var twin_id := String(hired.member_id)
+	check(twin_id not in model.state.party and twin_id not in model.state.party_b, "he02: twin starts off-party")
+	# 清空旧池后准备手札；报价无副作用，执行只通知一次且不扣金币。
+	var f: Dictionary = model.state.five_class
+	var twin_m := model.member_by_id(twin_id)
+	var twin_d: Dictionary = f.members[twin_id]
+	var base_m := model.member_by_id("rogue")
+	var base_d: Dictionary = f.members["rogue"]
+	var need_lv2 := int(Rules.book.xp[0])
+	var gold_before := int(model.state.gold)
+	Rules.credit_handbooks(f, need_lv2 - 1)
+	var short_offer := model.availability("five_study", twin_id + "@2")
+	var short_exec := model.execute("five_study", twin_id + "@2")
+	check(not short_offer.ok and not short_exec.ok and int(twin_m.level) == 1 and int(f.handbooks) == need_lv2 - 1 and int(twin_d.handbooks_spent) == 0,
+		"he02: insufficient balance for one level rejects without mutation")
+	# 刚好够升 1 级，报价无副作用且不扣金币。
+	Rules.credit_handbooks(f, 1)
+	var changed_hits := [0]
+	var on_change := func() -> void: changed_hits[0] += 1
+	model.changed.connect(on_change)
+	var q_ok := model.availability("five_study", twin_id + "@2")
+	check(q_ok.ok and q_ok.has("study") and int(q_ok.study.target) == 2 and int(q_ok.study.cost) == need_lv2
+		and int(q_ok.cost) == 0 and int(f.handbooks) == need_lv2 and int(twin_m.level) == 1 and int(changed_hits[0]) == 0,
+		"he02: study quote is pure and returns study sub-dictionary")
+	var r_ok := model.execute("five_study", twin_id + "@2")
+	check(r_ok.ok and r_ok.has("study") and int(r_ok.study.target) == 2 and int(r_ok.study.cost) == need_lv2
+		and int(twin_m.level) == 2 and int(base_m.level) == 1 and int(f.handbooks) == 0
+		and int(twin_d.handbooks_spent) == need_lv2 and int(base_d.handbooks_spent) == 0
+		and int(model.state.gold) == gold_before and int(changed_hits[0]) == 1,
+		"he02: study upgrades only target UID off-party, spends no gold, and notifies once")
+	model.changed.disconnect(on_change)
+	# 重复目标拒绝。
+	var repeat_res := model.execute("five_study", twin_id + "@2")
+	check(not repeat_res.ok and int(twin_m.level) == 2 and int(twin_d.handbooks_spent) == need_lv2,
+		"he02: repeated target level rejected without mutation")
+	# 无效格式、冒名与模板回退。
+	model.state.cleared.append(Data.stage_id(0, 1))
+	model.state.cleared.append(Data.stage_id(0, 2))
+	var mage_hire := model.execute("five_direct", "mage")
+	if mage_hire.ok:
+		var mage_uid := String(mage_hire.member_id)
+		check(not model.execute("five_study", "mage@2").ok and int(model.member_by_id(mage_uid).level) == 1,
+			"he02: template id never falls back to owned individual UID")
+	var bad_args: Array[String] = [
+		"rogue", "rogue@", "rogue@-1", "rogue@-0", "rogue@+2", "rogue@ 2", "rogue@2 ",
+		"rogue@2.0", "rogue@abc", "rogue@02", "rogue@00", "rogue@2@1", "rogue@101",
+		"rogue@999999", "invalid@2", "u999_rogue@2", "@2", "",
+	]
+	Rules.credit_handbooks(f, 5000)
+	var before_bad_pool := int(f.handbooks)
+	var all_bad_rejected := true
+	for raw_arg: String in bad_args:
+		if model.availability("five_study", raw_arg).ok or model.execute("five_study", raw_arg).ok:
+			all_bad_rejected = false
+			break
+	check(all_bad_rejected and int(f.handbooks) == before_bad_pool and int(base_m.level) == 1,
+		"he02: invalid study formats, spoofed UIDs, and out-of-range targets rejected")
+	# 部分可达与过期报价后余额变化。
+	var cost_2_to_4 := int(Rules.book.xp[1]) + int(Rules.book.xp[2])
+	var cost_2_to_5 := cost_2_to_4 + int(Rules.book.xp[3])
+	f.handbooks = cost_2_to_5
+	var stale_offer := model.availability("five_study", twin_id + "@10")
+	check(stale_offer.ok and int(stale_offer.study.requested) == 10 and int(stale_offer.study.target) == 5,
+		"he02: partial reach quote targets highest affordable level under requested goal")
+	# 模拟报价后余额减少，执行必须按实时余额重算。
+	f.handbooks = cost_2_to_4
+	var requoted := model.execute("five_study", twin_id + "@10")
+	check(requoted.ok and int(requoted.study.requested) == 10 and int(requoted.study.target) == 4
+		and int(requoted.study.cost) == cost_2_to_4 and int(twin_m.level) == 4 and int(f.handbooks) == 0,
+		"he02: stale quote recomputes against live balance on execute")
+	var drained_exec := model.execute("five_study", twin_id + "@10")
+	check(not drained_exec.ok and int(twin_m.level) == 4,
+		"he02: stale quote after pool drained fails cleanly")
+	# 双上限：营火上限与个人突破上限，target=0 不自动突破。
+	f.handbooks = Rules.total_xp(100)
+	model.state.camp = 1
+	f.buildings.fire = 1
+	var fire_cap := Rules.level_cap(1, 0)
+	check(not model.availability("five_study", "rogue@" + str(fire_cap + 1)).ok,
+		"he02: study rejects target above fire cap")
+	var max_fire := model.execute("five_study", "rogue@0")
+	check(max_fire.ok and int(base_m.level) == fire_cap and int(base_d.breaks) == 0,
+		"he02: target 0 stops at fire cap without auto-breakthrough")
+	model.state.camp = 5
+	f.buildings.fire = 5
+	var personal_cap := Rules.level_cap(5, 0)
+	check(not model.availability("five_study", "rogue@" + str(personal_cap + 1)).ok,
+		"he02: study rejects target above personal breakthrough cap")
+	if int(base_m.level) < personal_cap:
+		var max_personal := model.execute("five_study", "rogue@0")
+		check(max_personal.ok and int(base_m.level) == personal_cap and int(base_d.breaks) == 0,
+			"he02: target 0 stops at personal breakthrough cap without auto-breakthrough")
+	# 突破预览：副本模拟释放储存经验，不改状态，且与真实执行一致。
+	base_d.xp = Rules.total_xp(30) - Rules.total_xp(20)
+	model.state.gold = 50000
+	model.state.metals = 2
+	var bp_level := int(base_m.level)
+	var bp_xp := int(base_d.xp)
+	var bp_breaks := int(base_d.breaks)
+	var bp_gold := int(model.state.gold)
+	var bp_metals := int(model.state.metals)
+	var bp_offer := model.availability("five_break", "rogue")
+	check(bp_offer.ok and bp_offer.has("after_level") and int(bp_offer.after_level) == 30
+		and int(base_m.level) == bp_level and int(base_d.xp) == bp_xp and int(base_d.breaks) == bp_breaks
+		and int(model.state.gold) == bp_gold and int(model.state.metals) == bp_metals,
+		"he02: five_break preview simulates released XP as after_level without side effects")
+	var bp_exec := model.execute("five_break", "rogue")
+	check(bp_exec.ok and int(base_m.level) == int(bp_offer.after_level) and int(base_d.breaks) == bp_breaks + 1,
+		"he02: five_break execution matches previewed after_level")
+	# 存档重载保留手札池与成员 handbooks_spent 账本。
+	var saved_pool := int(f.handbooks)
+	var saved_spent := int(base_d.handbooks_spent)
+	var reloaded := SaveStore.validate(JSON.parse_string(JSON.stringify(model.export_state())))
+	check(not reloaded.is_empty(), "he02: save round-trip validates handbook ledger")
+	if not reloaded.is_empty():
+		var fresh_model := ClassModel.new()
+		fresh_model.restore_state(reloaded)
+		check(int(fresh_model.state.five_class.handbooks) == saved_pool
+			and int(fresh_model.state.five_class.members.rogue.handbooks_spent) == saved_spent,
+			"he02: reload preserves handbooks pool and member handbooks_spent")
+	# 退役动作：five_train / five_untrain 拒绝且不改状态，训练建筑仍可升级。
+	model.state.wood = 5000
+	model.state.five_class.training = {"rogue": 0}
+	var tr_before: Dictionary = model.state.five_class.training.duplicate(true)
+	for pair: Array in [["five_train", twin_id + "@0"], ["five_untrain", "rogue"]]:
+		var act := String(pair[0])
+		var arg := String(pair[1])
+		check(not model.availability(act, arg).ok and not model.execute(act, arg).ok
+			and not Ops.offer(model, act, arg).ok and not Ops.perform(model, act, arg).ok
+			and not Ops.resolve(model, act, arg, true).ok,
+			"he02: retired training action rejected everywhere: " + act)
+	check(model.state.five_class.training == tr_before, "he02: retired training actions leave state unchanged")
+	check(model.availability("five_build", "training").ok and model.execute("five_build", "training").ok
+		and int(model.state.five_class.buildings.training) == 1,
+		"he02: training building remains upgradable after retiring training actions")
 
 func _test_spoil_gifts() -> void:
 	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")

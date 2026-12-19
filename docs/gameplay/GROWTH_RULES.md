@@ -99,6 +99,7 @@ p.def = stats.def
 
 - 正式远征共 **20 区域 × 5 关 = 100 关**。每区前 4 关为常规挑战，第 5 关首通后解锁下一区。职业养成版的首通与重刷收益见[资源表](progression/design.md)。
 - 界面操作与编队交互见 [旅团整备](../UI/README.md#居所)、[锻造坊](../UI/README.md#锻造坊)、[行囊](../UI/README.md#行囊)、[商铺](../UI/README.md#商铺)、[本阵庭院](../UI/README.md#本阵) 与 [远征整备](../UI/README.md#远征整备)。
+- 9.5 起，远征准备、胜利/惨胜结算摘要与战报统一复用 `reward.handbooks`（全团共享手札，不按人数相乘）与 `reward.xp`（上阵者个人自然经验）文案和 `five_reward_text`；两者各自为 0 或缺失时不展示空奖励，旧字段与非五职业路径安全归零，具体产出与分配规则见[五职业养成设计](progression/design.md)。
 
 ## 8. 数值与经济回归验收
 

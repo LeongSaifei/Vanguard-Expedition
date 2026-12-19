@@ -340,10 +340,10 @@ func _act(parent: Control,title: String,action: String,id: String) -> void:
 	b.disabled=not result.ok
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if caption.length() > 28 else TextServer.AUTOWRAP_OFF
 	if caption.length() > 28: b.custom_minimum_size.x = 263
-	if result.ok and action in ["five_break","five_direct","five_tech","five_ult"]: UI.style_seal_button(b)
+	if result.ok and action in ["five_break","five_direct"]: UI.style_seal_button(b)
 
 func _use(action: String,id: String,title: String) -> void:
-	if action in ["five_refund","five_salvage"] and (action!=confirm_action or id!=confirm_id):
+	if action == "five_salvage" and (action!=confirm_action or id!=confirm_id):
 		confirm_action=action
 		confirm_id=id
 		status.show()
@@ -475,8 +475,6 @@ func _character(id: String, owned: bool) -> void:
 						hero.kit[key] = GameText.five_class(copy_key)
 						hero.skill_cues[key] = GameText.five_class(copy_key + "_title")
 			page.skills(hero, profile, skill, _skill)
-			if owned and skill in ["tech", "ult"]:
-				_skill_actions(page.actions(), id, profile)
 		"talents": _talents(page.right, id, profile, owned)
 		"squad": _squad(page.right, id)
 		"gear": _gear(page.right)
@@ -498,16 +496,47 @@ func _character(id: String, owned: bool) -> void:
 
 func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
 	var level := int(profile.level)
+	var max_level: int = int(catalog.xp.size()) + 1
 	var team := _experience_team(id)
+	var breaks := int(profile.get("breaks", 0))
+	var break_levels: Array = catalog.get("breakthrough", {}).get("levels", [20, 40, 60, 80])
+	var personal_cap: int = max_level if breaks >= break_levels.size() else int(break_levels[breaks])
+	var fire_caps: Array = catalog.get("camp_progression", {}).get("hero_level_cap", [])
+	var camp_level := clampi(int(state.get("camp", 1)), 1, maxi(1, fire_caps.size()))
+	var camp_cap: int = max_level if fire_caps.is_empty() else int(fire_caps[camp_level - 1])
+	var profile_cap := int(profile.get("level_cap", mini(personal_cap, camp_cap)))
+	var maxed: bool = level >= max_level
+	var camp_gated: bool = not maxed and level >= camp_cap
+	var needs_break: bool = not maxed and not camp_gated and (level >= personal_cap or level >= profile_cap)
 	var heading: String
 	var hint: String
-	var needs_break: bool = level <= catalog.xp.size() and level >= int(profile.level_cap)
-	if level > catalog.xp.size():
+	var growth_state := "gaining"
+	var break_fire_blocked := false
+	if maxed:
+		growth_state = "max"
 		heading = GameText.five_class("nav.cap")
 		hint = GameText.five_class("nav.cap_body")
+	elif camp_gated:
+		growth_state = "camp_gate"
+		var req_fire := camp_level + 1
+		for i in range(camp_level, fire_caps.size()):
+			if int(fire_caps[i]) > level:
+				req_fire = i + 1
+				break
+		heading = GameText.five_class("nav.level_camp") % CopyFormat.level(req_fire)
+		hint = GameText.five_class("nav.level_camp_body") % [CopyFormat.level(camp_cap), CopyFormat.level(req_fire)]
 	elif needs_break:
-		heading = GameText.five_class("nav.break_title") % CopyFormat.level(mini(level + 20, catalog.xp.size() + 1))
-		hint = GameText.five_class("nav.break_body")
+		var target_cap := mini(personal_cap + 20, max_level)
+		var break_offer: Dictionary = model.availability("five_break", id)
+		break_fire_blocked = String(break_offer.get("code", "")) == "five.fire"
+		if break_fire_blocked:
+			growth_state = "camp_gate"
+			heading = GameText.five_class("nav.break_camp_title") % CopyFormat.level(target_cap)
+			hint = GameText.five_class("nav.break_camp_body") % String(break_offer.reason)
+		else:
+			growth_state = "break"
+			heading = GameText.five_class("nav.break_title") % CopyFormat.level(target_cap)
+			hint = GameText.five_class("nav.break_body")
 	else:
 		var remaining := maxi(0, int(catalog.xp[level - 1]) - int(profile.xp))
 		heading = GameText.five_class("nav.next_xp") % [remaining, CopyFormat.level(level + 1)]
@@ -517,14 +546,32 @@ func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
 			hint = GameText.five_class(source) % Glossary.team_name(team)
 	var panel := Dossier.paper(page.right, UI.PAPER_RAISED, 18, 13)
 	var info := VBoxContainer.new()
+	UI.set_spacing(info, 4)
 	panel.add_child(info)
-	Dossier.label(info, heading, &"heading", 21, UI.INK).name = "LevelGoal"
-	Dossier.label(info, hint, &"body", 15, UI.MUTED, true)
+	var goal_label := Dossier.label(info, heading, &"heading", 21, UI.INK)
+	goal_label.name = "LevelGoal"
+	goal_label.set_meta("growth_state", growth_state)
+	var hint_label := Dossier.label(info, hint, &"body", 15, UI.MUTED, true)
+	hint_label.name = "LevelHint"
+	if not maxed and (needs_break or camp_gated) and int(profile.xp) > 0:
+		var stored_label := Dossier.label(info, GameText.five_class("nav.xp_stored") % int(profile.xp), &"caption", 13, UI.SEAL)
+		stored_label.name = "StoredXp"
 	var bar := page.actions()
-	if level > catalog.xp.size():
+	if maxed:
 		_button(bar, GameText.five_class("nav.skills"), _section.bind("skills"))
+	elif camp_gated:
+		var camp_btn := _button(bar, GameText.five_class("nav.open_camp"), _open_facility.bind("camp"))
+		camp_btn.name = "OpenCampButton"
+		if team >= 0:
+			var depart := _button(bar, GameText.five_class("nav.expedition") % Glossary.team_name(team), _view_team.bind(team))
+			depart.name = "ExperienceExpedition"
+		else:
+			_button(bar, GameText.five_class("nav.arrange"), _section.bind("squad"))
 	elif needs_break:
 		_act(bar, GameText.five_class("panel.member.9"), "five_break", id)
+		if break_fire_blocked:
+			var camp_btn := _button(bar, GameText.five_class("nav.open_camp"), _open_facility.bind("camp"))
+			camp_btn.name = "OpenCampButton"
 	elif team >= 0:
 		var depart := _button(bar, GameText.five_class("nav.expedition") % Glossary.team_name(team), _view_team.bind(team))
 		depart.name = "ExperienceExpedition"
@@ -564,20 +611,6 @@ func _squad(parent: Control, id: String) -> void:
 			for i in 2: _act(row, GameText.five_class("panel.camp.9" if i == 0 else "panel.camp.10"), "five_train", id + "@" + str(i))
 		else:
 			_text(parent, GameText.five_class("nav.no_training"))
-
-
-func _skill_actions(parent: Control, id: String, profile: Dictionary) -> void:
-	var caption := GameText.five_class("panel.skills.2" if skill == "tech" else "panel.skills.3")
-	var rank := int(profile[skill])
-	if rank == 0:
-		_text(parent, GameText.five_class("nav.auto_unlock") % CopyFormat.level(catalog.skill[skill].levels[0]))
-	elif rank < Dossier.TIERS.size():
-		_act(parent, GameText.five_class("panel.member.10") + caption + " " + Dossier.TIERS[rank], "five_" + skill, id)
-	else:
-		_text(parent, GameText.five_class("nav.max_skill"))
-	if rank > 1:
-		var refund := CopyFormat.resource_bundle({"gold":floori(int(profile.spent[skill]) * 0.8), "dust":profile.spent_dust[skill]})
-		_act(parent, GameText.five_class("panel.member.11") % [caption, refund], "five_refund", id + "@" + skill)
 
 
 func _talents(parent: Control, id: String, profile: Dictionary, editable: bool) -> void:

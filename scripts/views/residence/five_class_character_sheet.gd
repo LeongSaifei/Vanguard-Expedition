@@ -15,7 +15,6 @@ const APTITUDE_LABELS := {"hp":"aptitude.hp", "atk":"aptitude.atk", "def":"aptit
 const TIER_KEYS := ["aptitude.tier.0", "aptitude.tier.1", "aptitude.tier.2", "aptitude.tier.3", "aptitude.tier.4"]
 const TIER_INKS := [Color("#5c5346"), Color("#2f6b47"), Color("#255c8a"), Color("#6a3d85"), Color("#9a6514")]
 const TIER_BACKS := [Color("#f7f3e8"), Color("#dfeee3"), Color("#dde8f2"), Color("#ece2f2"), Color("#f5e8cc")]
-const TIERS := ["I", "II", "III", "IV", "V"]
 var right := VBoxContainer.new()
 var picker_row := HBoxContainer.new()
 
@@ -107,7 +106,9 @@ func stats(profile: Dictionary, next: Dictionary) -> void:
 	var title := label(line, GameText.five_class("sheet.stats"), &"section", 16, UI.INK)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if not next.is_empty():
-		var gated := int(profile.level) >= 10 * (1 + int(profile.breaks))
+		var personal_cap := 20 * (1 + int(profile.get("breaks", 0)))
+		var cap := mini(personal_cap, int(profile.get("level_cap", personal_cap)))
+		var gated := int(profile.level) >= cap
 		label(line, GameText.five_class("sheet.after_break" if gated else "sheet.next") % CopyFormat.level(next.level), &"caption", 14, UI.GREEN)
 	_stats(profile, next)
 
@@ -311,24 +312,21 @@ func skills(hero: Dictionary, profile: Dictionary, selected: String, callback: C
 	var lines := VBoxContainer.new()
 	detail.add_child(lines)
 	UI.set_spacing(lines, 3)
-	var rank := int(profile.get(selected, 0))
 	var unlock: int = {"basic":1, "tech":2, "ult":4, "passive":12}[selected]
 	var state := ""
 	if int(profile.level) < unlock: state = GameText.five_class("skill.unlock") % CopyFormat.level(unlock)
-	elif selected in ["tech", "ult"] and rank > 0: state = TIERS[rank - 1]
 	if selected == "ult": state = CopyFormat.meta(state, GameText.five_class("skill.energy")) if not state.is_empty() else GameText.five_class("skill.energy")
 	var title := String(hero.skill_cues[selected])
-	label(lines, title if state.is_empty() else CopyFormat.meta(title, state), &"section", 17, UI.SEAL)
-	label(lines, skill_value(hero.kit[selected], rank), &"body", 16, UI.INK, true).name = "SkillDescription"
+	label(lines, title if state.is_empty() else CopyFormat.meta(title, state), &"section", 17, UI.SEAL).name = "SkillHeader"
+	label(lines, skill_value(hero.kit[selected]), &"body", 16, UI.INK, true).name = "SkillDescription"
 
 
-static func skill_value(source: String, rank: int) -> String:
+static func skill_value(source: String, _rank := 0) -> String:
 	var rule := RegEx.new()
 	rule.compile("([0-9.]+)→([0-9.]+)%")
 	var result := source
 	for hit: RegExMatch in rule.search_all(source):
-		var amount := lerpf(float(hit.get_string(1)), float(hit.get_string(2)), (maxi(1, rank) - 1) / 4.0)
-		result = result.replace(hit.get_string(), str(snappedf(amount, 0.01)).trim_suffix(".0") + "%")
+		result = result.replace(hit.get_string(), hit.get_string(1) + "%")
 	return result.replace("%A", GameText.five_class("panel.skills.6")).replace("%H", GameText.five_class("panel.skills.7"))
 
 

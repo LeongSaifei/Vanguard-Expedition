@@ -142,6 +142,7 @@ func _initialize() -> void:
 	_save_compatibility()
 	_settlement()
 	_reward_preview_and_report()
+	_aptitude_trial_income()
 	_deployment()
 	_playback(party, roster, state.slots)
 	print("RESULT: %d checks, %d failures" % [checks, failures])
@@ -477,6 +478,8 @@ func _reward_preview_and_report() -> void:
 	const ReportPresenter := preload("res://scripts/views/expedition/formation/expedition_report_presenter.gd")
 	var handbook_fmt := GameText.five_class("reward.handbooks")
 	var xp_fmt := GameText.five_class("reward.xp")
+	var ticket_fmt := GameText.five_class("reward.aptitude_tickets")
+	var stone_fmt := GameText.five_class("reward.promotion_stones")
 	var model := RewardStubModel.new()
 	model.state = Setup.Five.fresh()
 	model.state.party = ["rogue", "cleric", "knight"]
@@ -488,11 +491,14 @@ func _reward_preview_and_report() -> void:
 		model.state.roster.append(m)
 	var before_state := model.export_state().duplicate(true)
 	var cases := [
-		{"name": "handbooks_only", "reward": {"gold": 0, "wood": 6, "metals": 0, "materials": {}, "handbooks": 200}, "has_five": true, "xp": 0, "hb": 200, "tags": [handbook_fmt % 200]},
-		{"name": "xp_only", "reward": {"gold": 0, "wood": 6, "metals": 0, "materials": {}, "xp": 35}, "has_five": true, "xp": 35, "hb": 0, "tags": [xp_fmt % 35]},
-		{"name": "both", "reward": {"gold": 300, "wood": 0, "metals": 0, "materials": {}, "handbooks": 200, "xp": 40}, "has_five": true, "xp": 40, "hb": 200, "tags": [handbook_fmt % 200, xp_fmt % 40]},
-		{"name": "all_zero", "reward": {"gold": 0, "wood": 0, "metals": 0, "materials": {}, "handbooks": 0, "xp": 0}, "has_five": true, "xp": 0, "hb": 0, "tags": []},
-		{"name": "legacy_missing", "reward": {"gold": 100, "wood": 50, "metals": 0, "materials": {}}, "has_five": false, "xp": 0, "hb": 0, "tags": []},
+		{"name": "handbooks_only", "reward": {"gold": 0, "wood": 6, "metals": 0, "materials": {}, "handbooks": 200}, "has_five": true, "xp": 0, "hb": 200, "tickets": 0, "stones": 0, "tags": [handbook_fmt % 200]},
+		{"name": "xp_only", "reward": {"gold": 0, "wood": 6, "metals": 0, "materials": {}, "xp": 35}, "has_five": true, "xp": 35, "hb": 0, "tickets": 0, "stones": 0, "tags": [xp_fmt % 35]},
+		{"name": "both", "reward": {"gold": 300, "wood": 0, "metals": 0, "materials": {}, "handbooks": 200, "xp": 40}, "has_five": true, "xp": 40, "hb": 200, "tickets": 0, "stones": 0, "tags": [handbook_fmt % 200, xp_fmt % 40]},
+		{"name": "tickets_only", "reward": {"gold": 0, "wood": 6, "metals": 0, "materials": {}, "aptitude_tickets": 12, "promotion_stones": 0}, "has_five": true, "xp": 0, "hb": 0, "tickets": 12, "stones": 0, "tags": [ticket_fmt % 12]},
+		{"name": "stones_only", "reward": {"gold": 0, "wood": 6, "metals": 0, "materials": {}, "aptitude_tickets": 0, "promotion_stones": 1}, "has_five": true, "xp": 0, "hb": 0, "tickets": 0, "stones": 1, "tags": [stone_fmt % 1]},
+		{"name": "all_four", "reward": {"gold": 300, "wood": 6, "metals": 0, "materials": {}, "handbooks": 200, "xp": 40, "aptitude_tickets": 4, "promotion_stones": 1}, "has_five": true, "xp": 40, "hb": 200, "tickets": 4, "stones": 1, "tags": [handbook_fmt % 200, xp_fmt % 40, ticket_fmt % 4, stone_fmt % 1]},
+		{"name": "all_zero", "reward": {"gold": 0, "wood": 0, "metals": 0, "materials": {}, "handbooks": 0, "xp": 0, "aptitude_tickets": 0, "promotion_stones": 0}, "has_five": true, "xp": 0, "hb": 0, "tickets": 0, "stones": 0, "tags": []},
+		{"name": "legacy_missing", "reward": {"gold": 100, "wood": 50, "metals": 0, "materials": {}}, "has_five": false, "xp": 0, "hb": 0, "tickets": 0, "stones": 0, "tags": []},
 	]
 	for idx in cases.size():
 		var c: Dictionary = cases[idx]
@@ -500,7 +506,7 @@ func _reward_preview_and_report() -> void:
 		var raw: Dictionary = c.reward
 		var raw_copy := raw.duplicate(true)
 		check(Provider.has_five_reward_fields(raw) == bool(c.has_five), "has_five_reward_fields " + name_tag)
-		check(Provider.reward_progression_fields(raw) == {"xp": int(c.xp), "handbooks": int(c.hb)}, "reward_progression_fields " + name_tag)
+		check(Provider.reward_progression_fields(raw) == {"xp": int(c.xp), "handbooks": int(c.hb), "aptitude_tickets": int(c.tickets), "promotion_stones": int(c.stones)}, "reward_progression_fields " + name_tag)
 		var tags_first := ReportPresenter.progression_reward_tags(raw)
 		var tags_second := ReportPresenter.progression_reward_tags(raw)
 		check(tags_first == c.tags and tags_second == c.tags, "progression_reward_tags stable " + name_tag)
@@ -508,13 +514,17 @@ func _reward_preview_and_report() -> void:
 		var text := model.five_reward_text(raw)
 		check(text.contains(handbook_fmt % int(c.hb)) == (int(c.hb) > 0), "five_reward_text handbooks " + name_tag)
 		check(text.contains(xp_fmt % int(c.xp)) == (int(c.xp) > 0), "five_reward_text xp " + name_tag)
+		check(text.contains(ticket_fmt % int(c.tickets)) == (int(c.tickets) > 0), "five_reward_text tickets " + name_tag)
+		check(text.contains(stone_fmt % int(c.stones)) == (int(c.stones) > 0), "five_reward_text stones " + name_tag)
 		model.scripted_reward = raw.duplicate(true)
 		var provider := Provider.new(model)
 		provider.stage_index = 0
 		provider.auto_repeat = false
 		var prep := provider.preparation()
 		var map_entry: Dictionary = provider.map_presentation().locations[0]
-		check(int(map_entry.reward.get("handbooks", 0)) == int(c.hb) and int(map_entry.reward.get("xp", 0)) == int(c.xp), "map_presentation forwards " + name_tag)
+		check(int(map_entry.reward.get("handbooks", 0)) == int(c.hb) and int(map_entry.reward.get("xp", 0)) == int(c.xp)
+			and int(map_entry.reward.get("aptitude_tickets", 0)) == int(c.tickets) and int(map_entry.reward.get("promotion_stones", 0)) == int(c.stones),
+			"map_presentation forwards " + name_tag)
 		if int(c.hb) > 0:
 			check(String(prep.stage).contains(handbook_fmt % int(c.hb)) and not String(prep.stage).contains(handbook_fmt % (int(c.hb) * 3)), "preparation handbooks not multiplied " + name_tag)
 		else:
@@ -523,6 +533,14 @@ func _reward_preview_and_report() -> void:
 			check(String(prep.stage).contains(xp_fmt % int(c.xp)), "preparation xp " + name_tag)
 		else:
 			check(not String(prep.stage).contains(xp_fmt.replace("%d", "")), "preparation omits zero xp " + name_tag)
+		if int(c.tickets) > 0:
+			check(String(prep.stage).contains(ticket_fmt % int(c.tickets)), "preparation tickets " + name_tag)
+		else:
+			check(not String(prep.stage).contains(ticket_fmt.replace("%d", "")), "preparation omits zero tickets " + name_tag)
+		if int(c.stones) > 0:
+			check(String(prep.stage).contains(stone_fmt % int(c.stones)), "preparation stones " + name_tag)
+		else:
+			check(not String(prep.stage).contains(stone_fmt.replace("%d", "")), "preparation omits zero stones " + name_tag)
 		check(model.victory_calls == 0 and model.export_state() == before_state, "preview never awards " + name_tag)
 		# Verify normal and mutual victory settlement carry exact values without multiplying handbooks.
 		for mutual: bool in [false, true]:
@@ -532,13 +550,21 @@ func _reward_preview_and_report() -> void:
 			provider._settle(snap)
 			var receipt: Dictionary = provider._last_snap.settlement
 			check(model.victory_calls == calls_before + 1, "settle credits once " + name_tag)
-			check(int(receipt.handbooks) == int(c.hb) and int(receipt.xp) == int(c.xp), "settlement fields exact " + name_tag)
-			check(int(provider._last_snap.reward.get("handbooks", 0)) == int(c.hb) and int(provider._last_snap.reward.get("xp", 0)) == int(c.xp), "reward snapshot exact " + name_tag)
+			check(int(receipt.handbooks) == int(c.hb) and int(receipt.xp) == int(c.xp)
+				and int(receipt.aptitude_tickets) == int(c.tickets) and int(receipt.promotion_stones) == int(c.stones),
+				"settlement fields exact " + name_tag)
+			check(int(provider._last_snap.reward.get("handbooks", 0)) == int(c.hb) and int(provider._last_snap.reward.get("xp", 0)) == int(c.xp)
+				and int(provider._last_snap.reward.get("aptitude_tickets", 0)) == int(c.tickets) and int(provider._last_snap.reward.get("promotion_stones", 0)) == int(c.stones),
+				"reward snapshot exact " + name_tag)
 			check(ReportPresenter.progression_reward_tags(receipt) == c.tags, "report tags match settlement " + name_tag)
 			if int(c.hb) > 0:
 				check(provider._result_text.contains(handbook_fmt % int(c.hb)), "result_text handbooks " + name_tag)
 			if int(c.xp) > 0:
 				check(provider._result_text.contains(xp_fmt % int(c.xp)), "result_text xp " + name_tag)
+			if int(c.tickets) > 0:
+				check(provider._result_text.contains(ticket_fmt % int(c.tickets)), "result_text tickets " + name_tag)
+			if int(c.stones) > 0:
+				check(provider._result_text.contains(stone_fmt % int(c.stones)), "result_text stones " + name_tag)
 			# Duplicate terminal frame must never trigger a second award.
 			provider._settle(snap.duplicate(true))
 			check(model.victory_calls == calls_before + 1, "duplicate settle ignored " + name_tag)
@@ -546,8 +572,102 @@ func _reward_preview_and_report() -> void:
 		provider._encounter_id += 1
 		provider._settle({"encounter_id": provider._encounter_id, "result": "defeat", "defeat_reason": "wipe", "elapsed": 30.0})
 		var loss: Dictionary = provider._last_snap.settlement
-		check(int(loss.xp) == 0 and int(loss.handbooks) == 0 and provider._last_snap.reward.is_empty(), "defeat zero progression " + name_tag)
+		check(int(loss.xp) == 0 and int(loss.handbooks) == 0 and int(loss.aptitude_tickets) == 0 and int(loss.promotion_stones) == 0 and provider._last_snap.reward.is_empty(), "defeat zero progression " + name_tag)
 		model.victory_calls = 0
+
+
+func _aptitude_trial_income() -> void:
+	const Storage := preload("res://scripts/services/save_store.gd")
+	const ReportPresenter := preload("res://scripts/views/expedition/formation/expedition_report_presenter.gd")
+	var ticket_fmt := GameText.five_class("reward.aptitude_tickets")
+	var stone_fmt := GameText.five_class("reward.promotion_stones")
+	var model := Model.new()
+	model.use_camp_clock = true
+	model.state.created_at = 20000 * 86400
+	model.state.game_seconds = Setup.Data.STARTING_DAY_SECONDS
+	var f: Dictionary = model.state.five_class
+	var total_tickets := 0
+	var total_stones := 0
+	# 1. All 100 first clears: global stage 1 and every 5th stage grant 4 tickets + 1 stone; return stage 51 grants 0.
+	for index in Expedition.total_stages():
+		var region := Expedition.region_of(index)
+		var slot := Expedition.stage_of(index)
+		var global_num := index + 1
+		var expected_t := 4 if (global_num == 1 or global_num % 5 == 0) else 0
+		var expected_s := 1 if (global_num == 1 or global_num % 5 == 0) else 0
+		var preview := model.five_reward(region, slot, true)
+		check(int(preview.aptitude_tickets) == expected_t and int(preview.promotion_stones) == expected_s, "aptitude first clear preview stage %d" % global_num)
+		var earned := model.five_victory(region, slot, 0, global_num == 1)
+		check(int(earned.aptitude_tickets) == expected_t and int(earned.promotion_stones) == expected_s, "aptitude first clear payout stage %d" % global_num)
+		total_tickets += expected_t
+		total_stones += expected_s
+	check(total_tickets == 84 and total_stones == 21, "100 first clears yield 84 tickets and 21 stones")
+	check(int(f.aptitude_tickets) == 84 and int(f.promotion_stones) == 21, "first clear aptitude credited to shared pool")
+	check(int(f.clock.wins[0]) == 0 and int(f.clock.wins[1]) == 0, "first clears do not consume daily repeat quota")
+	# 2. Same-day two-team race: both preview 12/1; team 0 claims first; team 1 gets 0 on live settle.
+	var team0 := Provider.new(model, 0)
+	var team1 := Provider.new(model, 1)
+	team0.stage_index = 0
+	team1.stage_index = 1
+	team0.auto_repeat = false
+	team1.auto_repeat = false
+	var prev0 := model.five_reward(0, 1, false, -1, 0)
+	var prev1 := model.five_reward(0, 2, false, -1, 1)
+	check(int(prev0.aptitude_tickets) == 12 and int(prev0.promotion_stones) == 1, "team 0 daily repeat preview before claim")
+	check(int(prev1.aptitude_tickets) == 12 and int(prev1.promotion_stones) == 1, "team 1 daily repeat preview before claim")
+	var snap_win := {"result": "victory", "mutual": false, "wave": 0, "waves": 1, "elapsed": 10.0}
+	team0._settle(snap_win.duplicate())
+	var r0: Dictionary = team0._last_snap.settlement
+	check(int(r0.aptitude_tickets) == 12 and int(r0.promotion_stones) == 1, "team 0 wins daily first repeat")
+	check(int(f.aptitude_tickets) == 96 and int(f.promotion_stones) == 22, "shared pool updated after team 0 daily repeat")
+	team1._settle(snap_win.duplicate())
+	var r1: Dictionary = team1._last_snap.settlement
+	check(int(r1.aptitude_tickets) == 0 and int(r1.promotion_stones) == 0, "team 1 live settle sees team 0 already claimed")
+	check(not ReportPresenter.progression_reward_tags(r1).any(func(t: String) -> bool: return t.contains(ticket_fmt.replace("%d", "")) or t.contains(stone_fmt.replace("%d", ""))), "zero aptitude rewards omitted from report")
+	# 3. Pure offline time never awards aptitude resources.
+	var t_before := int(f.aptitude_tickets)
+	var s_before := int(f.promotion_stones)
+	model.state.last_seen = int(model.progression_time())
+	model.apply_offline(int(model.state.last_seen) + 3600)
+	check(int(f.aptitude_tickets) == t_before and int(f.promotion_stones) == s_before, "offline pure time grants no aptitude resources")
+	# 4. Save & reload roundtrip preserves balances and daily quota.
+	var path := "user://aptitude_income_%d.json" % Time.get_ticks_usec()
+	var store := Storage.new(path)
+	var saved := model.export_state()
+	check(store.write(saved) == OK, "write aptitude income save")
+	var loaded := store.read()
+	check(not loaded.is_empty(), "read aptitude income save")
+	if not loaded.is_empty():
+		var restored := Model.new()
+		restored.use_camp_clock = true
+		restored.restore_state(loaded)
+		var rf: Dictionary = restored.state.five_class
+		check(int(rf.aptitude_tickets) == 96 and int(rf.promotion_stones) == 22, "aptitude balances survive reload")
+		var same_day_repeat := restored.five_victory(0, 1, 1, false)
+		check(int(same_day_repeat.aptitude_tickets) == 0 and int(same_day_repeat.promotion_stones) == 0, "same day after reload stays 0")
+		# 5. Next UTC day resets quota: 7 consecutive days yield 84 tickets (21 two-lock rerolls) and 7 stones.
+		var seven_t := 0
+		var seven_s := 0
+		for d in range(1, 8):
+			restored.state.game_seconds += 86400.0
+			var first_rep := restored.five_victory(0, 1, d % 2, d == 1)
+			var second_rep := restored.five_victory(0, 2, (d + 1) % 2, false)
+			check(int(first_rep.aptitude_tickets) == 12 and int(first_rep.promotion_stones) == 1, "day %d first repeat grants 12/1" % d)
+			check(int(second_rep.aptitude_tickets) == 0 and int(second_rep.promotion_stones) == 0, "day %d second repeat grants 0/0" % d)
+			seven_t += int(first_rep.aptitude_tickets)
+			seven_s += int(first_rep.promotion_stones)
+		check(seven_t == 84 and seven_s == 7 and int(seven_t / 4) == 21, "7 daily repeats grant 84 tickets (21 two-lock rerolls) and 7 stones")
+		# 6. BALANCE_CAP clamps actual payout and report text omits zeroed stones.
+		restored.state.game_seconds += 86400.0
+		rf.aptitude_tickets = Setup.Five.BALANCE_CAP - 2
+		rf.promotion_stones = Setup.Five.BALANCE_CAP
+		var capped := restored.five_victory(0, 1, 0, false)
+		check(int(capped.aptitude_tickets) == 2 and int(capped.promotion_stones) == 0, "BALANCE_CAP clamps aptitude payout")
+		check(int(rf.aptitude_tickets) == Setup.Five.BALANCE_CAP and int(rf.promotion_stones) == Setup.Five.BALANCE_CAP, "balances do not exceed BALANCE_CAP")
+		check(restored.recent_loot.contains(ticket_fmt % 2) and not restored.recent_loot.contains(stone_fmt.replace("%d", "")), "capped loot text shows actual 2 tickets and omits 0 stones")
+	for suffix in ["", ".bak"]:
+		if FileAccess.file_exists(path + suffix):
+			DirAccess.remove_absolute(path + suffix)
 
 
 func _teaching_maps() -> void:

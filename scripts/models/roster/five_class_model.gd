@@ -110,15 +110,44 @@ func five_reward(region: int, stage: int, first: bool, day := -1, team := 0) -> 
 	_advance_day(clock, _utc_day() if day < 0 else day)
 	return _settlement(region, stage, first, clock, team)
 
+static func _aptitude_reward(region: int, stage: int, first: bool, total_wins_before: int) -> Dictionary:
+	var cfg: Dictionary = Rules.book.income.get("aptitude", {})
+	if cfg.is_empty():
+		return {"aptitude_tickets": 0, "promotion_stones": 0}
+	if first:
+		var number := region * Data.STAGES_PER_REGION + stage
+		var interval := int(cfg.get("first_clear_interval", 5))
+		if number == 1 or (interval > 0 and number % interval == 0):
+			return {
+				"aptitude_tickets": maxi(0, int(cfg.get("first_clear_tickets", 0))),
+				"promotion_stones": maxi(0, int(cfg.get("first_clear_stones", 0))),
+			}
+		return {"aptitude_tickets": 0, "promotion_stones": 0}
+	if total_wins_before == 0:
+		return {
+			"aptitude_tickets": maxi(0, int(cfg.get("daily_first_repeat_tickets", 0))),
+			"promotion_stones": maxi(0, int(cfg.get("daily_first_repeat_stones", 0))),
+		}
+	return {"aptitude_tickets": 0, "promotion_stones": 0}
+
+static func _credit_capped_counter(f: Dictionary, key: String, amount: int) -> int:
+	var current := maxi(0, int(f.get(key, 0)))
+	var accepted := clampi(amount, 0, maxi(0, Rules.BALANCE_CAP - current))
+	f[key] = current + accepted
+	return accepted
+
 func _settlement(region: int, stage: int, first: bool, clock: Dictionary, team: int) -> Dictionary:
 	var band := Rules.band(region)
 	var wins := int(clock.wins[team])
 	var total := int(clock.wins[0]) + int(clock.wins[1])
+	var aptitude := _aptitude_reward(region, stage, first, total)
 	if not first: clock.wins[team] = wins + 1
 	return {
 		"gold": int(Rules.book.income["clear"][band]) if first else 0, "wood": 0 if first or total >= 72 else (2 + int(state.camp)) * (2 if total < 24 else 1), "metals": Data.DUEL_METALS if first and stage == Data.DUEL_STAGE else 0,
 		"xp": 0 if first else _repeat_xp(wins + 1) - _repeat_xp(wins),
 		"handbooks": Rules.first_clear_xp(region, stage) if first else 0,
+		"aptitude_tickets": int(aptitude.aptitude_tickets),
+		"promotion_stones": int(aptitude.promotion_stones),
 		"materials": Rules.stage_materials(region, stage, first, total, clock.drops),
 	}
 
@@ -132,6 +161,10 @@ func five_victory(region: int, stage: int, team: int, mutual: bool) -> Dictionar
 	payout.merge(credited, true)
 	if int(payout.handbooks) > 0:
 		payout.handbooks = Rules.credit_handbooks(state.five_class, int(payout.handbooks))
+	if int(payout.get("aptitude_tickets", 0)) > 0:
+		payout.aptitude_tickets = _credit_capped_counter(state.five_class, "aptitude_tickets", int(payout.aptitude_tickets))
+	if int(payout.get("promotion_stones", 0)) > 0:
+		payout.promotion_stones = _credit_capped_counter(state.five_class, "promotion_stones", int(payout.promotion_stones))
 	if int(payout.xp) > 0:
 		grant_team_xp(team, int(payout.xp))
 	sync_profiles()
@@ -151,6 +184,10 @@ func five_reward_text(payout: Dictionary) -> String:
 		text = CopyFormat.meta(GameText.five_class("reward.xp") % int(payout.xp), text)
 	if int(payout.get("handbooks", 0)) > 0:
 		text = CopyFormat.meta(GameText.five_class("reward.handbooks") % int(payout.handbooks), text)
+	if int(payout.get("aptitude_tickets", 0)) > 0:
+		text = CopyFormat.meta(GameText.five_class("reward.aptitude_tickets") % int(payout.aptitude_tickets), text)
+	if int(payout.get("promotion_stones", 0)) > 0:
+		text = CopyFormat.meta(GameText.five_class("reward.promotion_stones") % int(payout.promotion_stones), text)
 	return text
 
 ## 追赶机制已退场，保留兼容签名并返回 0。

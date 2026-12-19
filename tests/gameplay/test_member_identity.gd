@@ -102,6 +102,7 @@ func _run() -> void:
 	_test_aptitude_module_bounds()
 	_test_aptitude_preview_and_projection()
 	_test_aptitude_migration_and_corrupt_saves()
+	_test_xp_settlement_and_training_catchup()
 	_benchmark_scales()
 	print("RESULT: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
@@ -619,3 +620,182 @@ func _test_aptitude_migration_and_corrupt_saves() -> void:
 	_cleanup_save_files(v8_path)
 	_cleanup_save_files(v9_path)
 	_cleanup_save_files(v10_path)
+
+
+func _test_xp_settlement_and_training_catchup() -> void:
+	# 1. Pure calculation helpers: target ratios, remainder arithmetic, and catch-up bounds.
+	check(Model.catchup_target_xp([{"level": 40}], 9, 0) == 0, "xp target is 0 when training not built")
+	check(Model.catchup_target_xp([{"level": 40}, {"level": 12}], 9, 1) == Rules.total_xp(36), "xp target uses 90pct below camp 10")
+	check(Model.catchup_target_xp([{"level": 40}, {"level": 12}], 10, 1) == Rules.total_xp(38), "xp target uses 95pct at camp 10")
+	check(Model.catchup_target_xp([{"level": 1}], 9, 1) == Rules.total_xp(1), "xp target floors leader ratio to at least level 1")
+	check(Model.training_xp_share(0, 1, 50) == {"xp": 0, "remainder": 50}, "tiny training share keeps 0.50 xp as remainder 50")
+	check(Model.training_xp_share(50, 1, 50) == {"xp": 1, "remainder": 0}, "two 0.50 xp training shares form 1 whole xp")
+	check(Model.training_xp_share(40, 3, 65) == {"xp": 2, "remainder": 35}, "training share carries remainder accurately")
+	check(Model.training_xp_share(42, 0, 50) == {"xp": 0, "remainder": 42}, "zero amount preserves training remainder")
+	check(Model.training_xp_share(42, -5, 50) == {"xp": 0, "remainder": 42}, "negative amount preserves training remainder")
+	var target_10 := Rules.total_xp(10)
+	check(Model.resolve_xp_grant(1, 0, 100, target_10) == {"base": 100, "extra": 100, "total": 200}, "catchup extra capped at base amount")
+	check(Model.resolve_xp_grant(1, target_10 - 150, 100, target_10) == {"base": 100, "extra": 50, "total": 150}, "catchup extra fills exact remaining gap")
+	check(Model.resolve_xp_grant(1, target_10 - 100, 100, target_10) == {"base": 100, "extra": 0, "total": 100}, "exact boundary after base gives zero extra")
+	check(Model.resolve_xp_grant(1, target_10 + 50, 100, target_10) == {"base": 100, "extra": 0, "total": 100}, "above target still grants full base xp")
+	check(Model.resolve_xp_grant(1, 0, 0, target_10) == {"base": 0, "extra": 0, "total": 0}, "zero base grants zero extra")
+	check(Model.resolve_xp_grant(1, 0, -20, target_10) == {"base": 0, "extra": 0, "total": 0}, "negative base grants zero extra")
+	print("XP_EXAMPLE target_lv40_camp9=%d target_lv40_camp10=%d share_40_3_65=%s gap_fill=%s" % [
+		Model.catchup_target_xp([{"level": 40}], 9, 1),
+		Model.catchup_target_xp([{"level": 40}], 10, 1),
+		JSON.stringify(Model.training_xp_share(40, 3, 65)),
+		JSON.stringify(Model.resolve_xp_grant(1, target_10 - 150, 100, target_10)),
+	])
+
+	# 2. Same template split between active party and training bench, with team isolation & no double-credit.
+	var model := Model.new()
+	var s: Dictionary = model.state
+	var f: Dictionary = s.five_class
+	s.camp = 9
+	f.buildings.fire = 9
+	f.buildings.training = 3 # training_pct = 65%, training_slots = 3
+	var active_c := Rules.add_individual(s, "cleric")
+	var bench_a := Rules.add_individual(s, "cleric")
+	var bench_b := Rules.add_individual(s, "cleric")
+	var rogue_m := model.member_by_id("rogue")
+	f.members["rogue"].breaks = 2
+	Rules.add_xp(rogue_m, f.members["rogue"], Rules.total_xp(40), 9)
+	s.party = ["rogue", active_c]
+	s.party_b = []
+	f.training[bench_a] = 0
+	f.training[bench_b] = 1
+	# Save original aptitude/quality to verify XP grants never mutate them.
+	var apt_snapshot := {
+		"rogue": f.members["rogue"].aptitude.duplicate(true),
+		"active_c": f.members[active_c].aptitude.duplicate(true),
+		"bench_a": f.members[bench_a].aptitude.duplicate(true),
+	}
+	var qual_snapshot := {
+		"rogue": int(f.members["rogue"].quality),
+		"active_c": int(f.members[active_c].quality),
+		"bench_a": int(f.members[bench_a].quality),
+	}
+	var total_xp_of := func(m_ref: Model, uid: String) -> int:
+		var m_row := m_ref.member_by_id(uid)
+		return Rules.total_xp(int(m_row.level)) + int(m_ref.state.five_class.members[uid].xp)
+	var before_active: int = total_xp_of.call(model, active_c)
+	var before_bench_a: int = total_xp_of.call(model, bench_a)
+	var before_bench_b: int = total_xp_of.call(model, bench_b)
+	# Zero/negative grants are complete no-ops.
+	model.grant_team_xp(0, 0)
+	model.grant_team_xp(0, -10)
+	model.grant_team_xp(2, 100)
+	check(total_xp_of.call(model, active_c) == before_active and total_xp_of.call(model, bench_a) == before_bench_a and f.clock.bench.get(bench_a, 0) == 0, "zero/negative/invalid team grant is no-op")
+	# Small repeated grants: 3 rounds of 1 XP at 65% => 65, 130 (1 xp + 30), 195 (1 xp + 95).
+	# Active gets 1+1=2 per round (catchup extra capped at base=1).
+	# Bench A gets 0, 1+1=2, 0 xp and keeps remainder 95 across save/load.
+	model.grant_team_xp(0, 1)
+	check(total_xp_of.call(model, bench_a) == before_bench_a and int(f.clock.bench[bench_a]) == 65, "sub-unit training xp stays in bench remainder")
+	check(total_xp_of.call(model, active_c) == before_active + 2, "active same-template gets base plus catchup")
+	check(total_xp_of.call(model, bench_b) == before_bench_b and not f.clock.bench.has(bench_b), "team 1 training bench unaffected by team 0 grant")
+	# Save and reload mid-way through small training ticks via real isolated SaveStore.
+	var xp_path := "user://he01_xp_%d_%d.json" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var xp_store := Save.new(xp_path)
+	check(xp_store.write(model.export_state()) == OK, "save mid-way training remainder")
+	var loaded_xp := Save.new(xp_path).read()
+	check(not loaded_xp.is_empty(), "load mid-way training remainder")
+	if not loaded_xp.is_empty():
+		var resumed := Model.new()
+		resumed.restore_state(loaded_xp)
+		check(int(resumed.state.five_class.clock.bench.get(bench_a, 0)) == 65, "remainder 65 survives SaveStore round-trip")
+		resumed.grant_team_xp(0, 1)
+		check(total_xp_of.call(resumed, bench_a) == before_bench_a + 2 and int(resumed.state.five_class.clock.bench[bench_a]) == 30, "round 2 yields 1 base + 1 catchup and remainder 30")
+		resumed.grant_team_xp(0, 1)
+		check(total_xp_of.call(resumed, bench_a) == before_bench_a + 2 and int(resumed.state.five_class.clock.bench[bench_a]) == 95, "round 3 keeps remainder 95 without rounding up")
+		resumed.grant_team_xp(0, 1)
+		check(total_xp_of.call(resumed, bench_a) == before_bench_a + 4 and int(resumed.state.five_class.clock.bench[bench_a]) == 60, "round 4 carries 160 to 1 base + 1 catchup and remainder 60")
+		check(total_xp_of.call(resumed, bench_b) == before_bench_b, "team 1 bench still untouched after reload")
+		# Verify active+training stale entry never double-credits.
+		resumed.state.five_class.training[active_c] = 0
+		var pre_dup: int = total_xp_of.call(resumed, active_c)
+		resumed.grant_team_xp(0, 10)
+		check(total_xp_of.call(resumed, active_c) == pre_dup + 20 and not resumed.state.five_class.clock.bench.has(active_c), "active member never receives extra training share")
+		resumed.state.five_class.training.erase(active_c)
+		check(resumed.state.five_class.members["rogue"].aptitude == apt_snapshot.rogue and int(resumed.state.five_class.members["rogue"].quality) == qual_snapshot.rogue, "xp never mutates leader aptitude or quality")
+		check(resumed.state.five_class.members[active_c].aptitude == apt_snapshot.active_c and int(resumed.state.five_class.members[active_c].quality) == qual_snapshot.active_c, "xp never mutates active aptitude or quality")
+		check(resumed.state.five_class.members[bench_a].aptitude == apt_snapshot.bench_a and int(resumed.state.five_class.members[bench_a].quality) == qual_snapshot.bench_a, "xp never mutates bench aptitude or quality")
+		print("XP_EXAMPLE same_template_bench_4ticks active_gain=8 bench_a_gain=%d bench_a_rem=%d bench_b_gain=0" % [
+			total_xp_of.call(resumed, bench_a) - before_bench_a,
+			int(resumed.state.five_class.clock.bench[bench_a]),
+		])
+	_cleanup_save_files(xp_path)
+
+	# 3. Capped level stores excess XP; stored XP counts against catch-up gap; breakthrough releases it.
+	var cap_model := Model.new()
+	var cs: Dictionary = cap_model.state
+	var cf: Dictionary = cs.five_class
+	cs.camp = 10
+	cf.buildings.fire = 10
+	cf.buildings.training = 1 # training_pct = 50%
+	var leader_id := "rogue"
+	var capped_id := "cleric"
+	var lm := cap_model.member_by_id(leader_id)
+	var cm := cap_model.member_by_id(capped_id)
+	cf.members[leader_id].breaks = 4
+	Rules.add_xp(lm, cf.members[leader_id], Rules.total_xp(50), 10)
+	# Cap cleric at Lv 20 (breaks = 0) with stored XP near catch-up target (95% of 50 = 47).
+	var target_47 := Rules.total_xp(47)
+	var stored_before := target_47 - Rules.total_xp(20) - 120
+	Rules.add_xp(cm, cf.members[capped_id], target_47 - 120, 10)
+	check(int(cm.level) == 20 and int(cf.members[capped_id].xp) == stored_before, "capped member stays Lv 20 and stores excess xp")
+	cs.party = [capped_id]
+	cap_model.grant_team_xp(0, 100)
+	# Remaining gap after base 100 is 20, so extra = 20, total = 120 => reaches target_47 exactly.
+	check(int(cm.level) == 20 and Rules.total_xp(int(cm.level)) + int(cf.members[capped_id].xp) == target_47, "stored xp counts toward catch-up gap")
+	# Above target still grants full base XP.
+	cap_model.grant_team_xp(0, 100)
+	check(Rules.total_xp(int(cm.level)) + int(cf.members[capped_id].xp) == target_47 + 100, "above target capped member still gets base xp")
+	# Release via breakthrough (simulating breaks increment + add_xp(0)).
+	cf.members[capped_id].breaks = 2
+	Rules.add_xp(cm, cf.members[capped_id], 0, 10)
+	check(int(cm.level) == 47 and int(cf.members[capped_id].xp) == 100, "breakthrough releases stored xp to Lv 47 + 100")
+
+	# 4. Batch leader snapshot: earlier member leveling up in the batch must not raise target for later members.
+	var snap_model := Model.new()
+	var ss: Dictionary = snap_model.state
+	var sf: Dictionary = ss.five_class
+	ss.camp = 10
+	sf.buildings.fire = 10
+	sf.buildings.training = 1
+	var l_id := "rogue"
+	var w_id := "cleric"
+	var l_m := snap_model.member_by_id(l_id)
+	var w_m := snap_model.member_by_id(w_id)
+	sf.members[l_id].breaks = 2
+	# Put leader at Lv 20 with 1 XP left to Lv 21.
+	Rules.add_xp(l_m, sf.members[l_id], Rules.total_xp(21) - 1, 10)
+	# Put watcher right at the Lv 20 snapshot target (floor(20 * 0.95) = 19), below Lv 21 target?
+	# Use Lv 22 -> Lv 23: floor(22 * 0.95) = 20, floor(23 * 0.95) = 21.
+	Rules.add_xp(l_m, sf.members[l_id], Rules.total_xp(23) - 1 - (Rules.total_xp(21) - 1), 10)
+	check(int(l_m.level) == 22, "leader primed 1 xp below Lv 23")
+	var snap_target_22 := Rules.total_xp(20)
+	Rules.add_xp(w_m, sf.members[w_id], snap_target_22, 10)
+	ss.party = [l_id, w_id]
+	snap_model.grant_team_xp(0, 50)
+	check(int(l_m.level) == 23, "leader leveled up to 23 inside batch")
+	check(Rules.total_xp(int(w_m.level)) + int(sf.members[w_id].xp) == snap_target_22 + 50, "watcher uses pre-batch Lv 22 leader snapshot (no extra from mid-batch Lv 23)")
+
+	# 5. Lv 100 hard cap: excess XP is clamped to 0 remaining.
+	var max_model := Model.new()
+	var ms: Dictionary = max_model.state
+	var mf: Dictionary = ms.five_class
+	ms.camp = 10
+	mf.buildings.fire = 10
+	mf.buildings.training = 5
+	var max_m := max_model.member_by_id("rogue")
+	mf.members["rogue"].breaks = 4
+	Rules.add_xp(max_m, mf.members["rogue"], Rules.total_xp(100), 10)
+	ms.party = ["rogue"]
+	max_model.grant_team_xp(0, 5000)
+	check(int(max_m.level) == 100 and int(mf.members["rogue"].xp) == 0, "Lv 100 clamps stored xp to 0")
+
+	# 6. Read-only check of newcomer catch-up (recruit_level = 80%, does not mutate roster).
+	var rec_lvl := Rules.recruit_level(ms.roster)
+	check(rec_lvl == 80, "read-only recruit_level is 80pct of Lv 100 leader")
+	var draft := Rules.recruit_draft(ms, "knight")
+	check(int(draft.member.level) == 20 and int(draft.progress.xp) == Rules.total_xp(80) - Rules.total_xp(20), "read-only recruit draft caps displayed level at 20 and stores excess toward 80")

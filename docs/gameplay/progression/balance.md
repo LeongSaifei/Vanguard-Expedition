@@ -91,3 +91,35 @@
 | `aptitude_pending` | 平时 `{}`；待选态仅允许 `{kind, candidate, locks}`：`kind` 为 `"manual"` 或 `"promotion"`，`locks` 为普通数组（非 `PackedStringArray`）。`"manual"` 允许 `0..2` 个不重复合法键且锁值与当前相同；`"promotion"` 禁止上锁、要求 `quality >= 1` 且当前 `aptitude` 符合 `quality - 1` 上限 |
 
 静态模块 `scripts/models/roster/hero_aptitude.gd`（无 `class_name`）提供 `cap(quality)`、`roll(quality, rng)` 与 `valid(quality, values)`。仅在真实个体 UID 落地后初始化（`fresh`、`add_individual`、`upgrade_legacy` 与旧档迁移）；`recruit_draft`、商店预览与竞速模板不抽值、不扰动全局随机流。旧档迁移（v8/v9 → v10）保留既有 `clock`、`member_serial`、UID、队伍与装备，并用存档 `seed` 与个体 UID 确定性初始化资质并忽略旧版中混入的未校验资质字段（缺 `seed` 回退为 `0`）。`Rules.profile()` 仅投影 `quality`、`aptitude_cap` 与当前 `aptitude` 副本，剔除 `aptitude_pending`，通过 HeroAttributes.panel 将三项资质各计入一次基础百分比。V2 读取该面板，待选值不参与计算。
+
+## 9.4 经验结算与训练追赶
+
+`scripts/models/roster/five_class_model.gd` 将 `grant_team_xp(team, amount)` 与 `_grant_xp(id, amount, target)` 中的数值规则抽出为三个纯计算静态函数，不改变原有 90%/95% 追赶目标、训练分成比例与余数精度，也不在成员循环内刷新全局快照：
+
+| 纯函数 | 口径与约束 |
+|---|---|
+| `catchup_target_xp(roster, camp, training_level)` | 训练场未建（`training_level <= 0`）返回 `0`；否则以当前批结算前的全团最高等级 `leader` 快照计算目标总经验：`Rules.total_xp(maxi(1, floori(leader * ratio)))`，其中营火达到 `Lv 10` 取 `0.95`，否则取 `0.9` |
+| `training_xp_share(remainder_units, amount, training_pct)` | 以百分之一经验整数单位累计 `kept + amount * training_pct`，返回 `{xp: floori(units / 100.0), remainder: units % 100}`；`amount <= 0` 或 `training_pct <= 0` 时不产出整点且原样保留非负余数 |
+| `resolve_xp_grant(level, stored_xp, base_amount, target_xp)` | `current_xp = Rules.total_xp(level) + stored_xp`（已储经验计入差额），额外追赶经验 `extra = clampi(target_xp - current_xp - base_amount, 0, base_amount)`；超过目标仍领取完整 `base_amount`，`base_amount <= 0` 时返回全 `0` |
+
+### 批次顺序与隔离边界
+
+- `grant_team_xp(team, amount)` 仅接受 `team` 为 `0` 或 `1` 且 `amount > 0`；零/负经验或非法队伍编号直接返回，不改变经验与训练余数。
+- 每批结算在入口处快照一次领队等级与 `target`；同批内先结算的成员升级不会抬高同批后续成员的追赶目标。`_credit_production` 按甲队、乙队各自成批调用，并在两队结算完毕后统一执行一次 `sync_profiles()`。
+- 结算顺序为先本队出战成员（`party_of(team)`），再挂靠本队且不在 `state.party` 或 `state.party_b` 中的训练成员（`f.training`）；出战与训练严格互斥，禁止跨队领取。
+- 训练余数按个体 UID 存入 `five_class.clock.bench[id]`（`0..99` 整数百分之一单位），小额多次结算与中途存档读档均不把小数当整点。
+- 经验入账由 `Rules.add_xp()` 统一处理：达到当前上限（`mini(20 + 20 * breaks, hero_level_cap[fire - 1])`）时储存多余经验，达到 `Lv 100` 时剩余经验封顶为 `0`。结算过程不改动资质、品质与待选态。
+
+### 实测计算示例
+
+来自 `tests/gameplay/test_member_identity.gd`（545 项断言全部通过）：
+
+- **追赶目标**：最高 `Lv 40` 时，营火 `Lv 9` 目标为 `Lv 36`（总经验 `30345`），营火 `Lv 10` 目标为 `Lv 38`（总经验 `33781`）。
+- **训练分成**：余数 `40`、基础 `3`、比例 `65%` 时，`units = 40 + 3 × 65 = 235`，产出 `2` 整点、保留余数 `35`。
+- **差额补齐**：目标 `Lv 10` 总经验下，距目标差 `150` 且基础 `100` 时，`extra = 50`、总入账 `150`（恰好抵目标）。
+- **同模板分置与中途读档**：训练场 `Lv 3`（`65%`）、营火 `Lv 9`、领队 `Lv 40` 下，甲队出战个体连吃 4 次 `1` 经验各获 `1 + 1 = 2`（共 `+8`）；同模板挂靠甲队的训练个体经第 1 次后存余数 `65` 并经 `SaveStore` 往返，第 2 次产 `1`（含追赶 `+1`，余 `30`），第 3 次存余数 `95`（不进位），第 4 次产 `1`（含追赶 `+1`，余 `60`），4 次共 `+4`；随后追加一次 `10` 经验测试出战互斥时，该训练个体累计 `60 + 650 = 710`（再产 `7 + 7 = 14`，总计 `+18`、余 `10`），挂靠乙队的同模板个体始终 `+0`。
+
+### 只读核实与跨组交接
+
+- **营火与突破释放路径（动作层，未在本组改动）**：`scripts/models/actions/five_class_actions.gd` 中 `five_break` 在 `d.breaks += 1` 后调用 `Rules.add_xp(m, d, 0, int(s.camp))` 释放已储经验；`five_build` 升级 `"fire"` 时遍历 `s.roster`，仅对 `not model.member_expedition_locked(member.id)` 的成员调用 `Rules.add_xp(..., 0, int(s.camp))`，远征锁定中的成员不会在升级瞬间释放，需待下次结算或解锁动作。另当前 `data/five_class.json` 中 `camp_progression.hero_level_cap` 全为 `100`，营火等级暂不构成低于 `Lv 100` 的实际卡级上限。
+- **新人追赶（只读检查，未改动招募）**：`scripts/models/roster/five_class_rules.gd` 的 `recruit_level()` 按全团最高等级的 `80%` 向下取整；`recruit_draft()` 以 `breaks = 0` 调用 `add_xp()`，因此例如领队 `Lv 100` 时新兵显示 `Lv 20`，并将至 `Lv 80` 的差额经验储存在 `progress.xp` 中待突破释放。

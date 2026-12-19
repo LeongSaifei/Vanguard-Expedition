@@ -117,6 +117,7 @@
 - **持久化字段**：保留 `state.party` 为甲队（至少 1 名成员，不可为空），`state.party_b` 为乙队（默认 `[]`，允许为空）；战前排兵位置按地图 ID 存于 `state.formations`。
 - **白名单与互斥校验**（[名册域](../../../scripts/services/save_validation/roster.gd)与[阵型域](../../../scripts/services/save_validation/formations.gd)）：
   - `party` 与 `party_b` 长度均 ≤ `Data.PARTY_LIMIT`（5），成员必须已招募、队内无重复且**两队交集必须为空**；
+  - 五职业模式（`five_class.version = 9`，上限 `200` 人）按个体键 `member.id` 编队、锁队、跨队互换、存读档阵型及备战席滚动展示；`formation_for_map` / `set_formation_for_map` 保留 `five_class.members` 动态键，不按外观、职业或姓名去重。`v2_setup.gd` 将局内 `p0`/`p1` 与个体 `hero_id` 一一对应，`kit_profile.id` 与治疗基数取来源模板，`kit_profile.member_id` 指向个体，`guard_id` 按个体键解析；同个体重复上阵会被拒绝。
   - 历史进度经 [分段迁移链](../../../scripts/services/save_migrations/chain.gd) 转至 v16，适用的旧档会补齐 `party_b` 和缺少的槽位，按规则恢复立绘与双方编队。
 
 ---

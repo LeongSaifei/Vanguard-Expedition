@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Guide = preload("res://scripts/contracts/guide/beginner_guide.gd")
 const Occasions = preload("res://scripts/models/camp/occasion_catalog.gd")
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
 ## Pure Camp Hub rules & snapshot projector (zero scripts/views/ dependencies):
@@ -38,6 +39,10 @@ static func default_state() -> Dictionary:
 		"decree": DEFAULT_DECREE,
 		"feast_seq": 0,
 		"last_feast": {},
+		"guide_workshop_done": false,
+		"guide_dismissed": false,
+		"guide_reward_claimed": false,
+		"guide_social_visited": false,
 	}
 
 
@@ -60,6 +65,14 @@ static func ensure_state(state: Dictionary) -> Dictionary:
 		block["feast_seq"] = 0
 	if not (block.get("last_feast") is Dictionary):
 		block["last_feast"] = {}
+	if not block.has("guide_workshop_done"):
+		block["guide_workshop_done"] = false
+	if not block.has("guide_dismissed"):
+		block["guide_dismissed"] = false
+	if not block.has("guide_reward_claimed"):
+		block["guide_reward_claimed"] = false
+	if not block.has("guide_social_visited"):
+		block["guide_social_visited"] = false
 	return block
 
 
@@ -435,4 +448,8 @@ static func snapshot(model: RefCounted, override_ctx: Dictionary = {}, last_spoi
 		"last_spoils": last_spoils.duplicate(true) if last_spoils is Dictionary else {},
 		"last_feast_seq": int(hub.get("feast_seq", 0)),
 		"last_feast": (hub.get("last_feast", {}) as Dictionary).duplicate(true),
+		"guide_summary": Guide.evaluate_state(state),
+		"guide_dismissed": bool(hub.get("guide_dismissed", false)),
+		"guide_reward_claimed": bool(hub.get("guide_reward_claimed", false)),
+		"guide_social_visited": bool(hub.get("guide_social_visited", false)),
 	}

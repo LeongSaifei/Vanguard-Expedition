@@ -34,6 +34,9 @@ jobs:
         run: |
           mkdir -p _site
           cp site/index.html site/styles.css site/app.js _site/
+          if [ -d site/assets ]; then
+            cp -r site/assets _site/assets
+          fi
           touch _site/.nojekyll
           if curl --fail --location --silent --max-time 15 \
             "https://github.com/${REPO_NAME}/releases/latest/download/latest.json" \

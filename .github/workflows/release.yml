@@ -21,6 +21,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -233,3 +234,8 @@ jobs:
             fi
             gh release create "$RELEASE_TAG" "${ASSETS[@]}" "${FLAGS[@]}"
           fi
+      - name: Trigger GitHub Pages refresh
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml --ref main || true

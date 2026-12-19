@@ -96,6 +96,8 @@ static func build(model: RefCounted, cache: Cache, domains: Array = DOMAINS, sin
 				return {"camp_npcs": neighbors}))
 	if "hub" in domains:
 		snapshot.merge(cache.read("hub", _inputs(state, HUB, [day, actions, locks, model.camp_calendar_context,
+			state.get("cleared", []).size(), state.get("wins", 0), state.get("shop", {}).get("stats", {}).get("bought_total", 0),
+			state.get("forge", {}).get("stats", {}).get("smelts", 0), not state.get("forge", {}).get("smelt_job", {}).is_empty(),
 			model._last_expedition_spoils_seq, model._last_expedition_spoils]), func() -> Dictionary:
 				return {"camp_hub": CampHub.snapshot(model, model.camp_calendar_context,
 					model._last_expedition_spoils_seq, model._last_expedition_spoils)}))

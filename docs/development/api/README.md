@@ -16,8 +16,8 @@
 | API 参考手册 | 代码信源 | 当前规模 |
 | --- | --- | --- |
 | [核心服务层 API](services.md) | `scripts/services/*.gd` | **18** 份服务 / **177** 个公开方法 |
-| [跨层契约与只读门面 API](contracts.md) | `scripts/contracts/**/*.gd` | **26** 份契约 / **341** 个公开方法 |
-| [玩法动作命令表](actions.md) | `scripts/models/actions/*_actions.gd` | **7** 个业务域 / **78** 个动作 ID |
+| [跨层契约与只读门面 API](contracts.md) | `scripts/contracts/**/*.gd` | **27** 份契约 / **343** 个公开方法 |
+| [玩法动作命令表](actions.md) | `scripts/models/actions/*_actions.gd` | **7** 个业务域 / **81** 个动作 ID |
 | [共享 UI 原语 API](ui-primitives.md) | `UI` / `UIIcons` / `UIMotion` / `TweenSlots` / `Typography` | **5** 份门面 / **123** 个公开方法 |
 | [内容编辑器 HTTP API](content-editor-http.md) | `tools/content_editor/server.py` | **12** 条本地 HTTP 路由 |
 <!-- GENERATED:END:api_overview -->

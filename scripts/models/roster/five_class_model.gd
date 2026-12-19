@@ -237,6 +237,7 @@ func _advance_exchange(seconds: float) -> Dictionary:
 			work = 1.0
 			break
 		StockForExchange.add_material(state, key, amount)
+		state.camp_hub.guide_workshop_done = true
 		output[key] = int(output.get(key, 0)) + amount
 		queue.pop_front()
 		work -= 1.0

@@ -292,6 +292,7 @@ static func gear_action(model: RefCounted,action: String,parts: PackedStringArra
 	if not apply or not result.ok: return result
 	match action:
 		"five_craft","five_gift":
+			if action == "five_craft": s.camp_hub.guide_workshop_done = true
 			result.uid=Rules.new_item(f,slot,style,q,Rules.job(id))
 			if action=="five_gift":
 				f.claimed.append(stage)

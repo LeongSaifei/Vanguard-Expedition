@@ -2,6 +2,7 @@
   const REPO = "LeongSaifei/Duelist-Idle-Expedition";
   const GITHUB_API_LATEST = `https://api.github.com/repos/${REPO}/releases/latest`;
   const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
+  let detectedOs = "other";
 
   function detectPlatform() {
     const ua = (navigator.userAgent || "").toLowerCase();
@@ -17,8 +18,7 @@
 
   function formatBytes(bytes) {
     if (!Number.isFinite(bytes) || bytes <= 0) return "";
-    const mb = bytes / (1024 * 1024);
-    return `${mb.toFixed(1)} MB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
 
   function formatDate(iso) {
@@ -31,20 +31,86 @@
     return `发布于 ${y}-${m}-${day}`;
   }
 
+  function escapeHtml(text) {
+    return String(text)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function formatInline(line) {
+    let html = escapeHtml(line);
+    html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
+    html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    html = html.replace(/(https:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+    return html;
+  }
+
+  function renderNotesMarkdown(rawText) {
+    const lines = String(rawText || "").replace(/\r\n/g, "\n").split("\n");
+    const blocks = [];
+    let listItems = [];
+
+    function flushList() {
+      if (listItems.length > 0) {
+        blocks.push(`<ul>${listItems.join("")}</ul>`);
+        listItems = [];
+      }
+    }
+
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) {
+        flushList();
+        continue;
+      }
+      if (/^#{1,3}\s+/.test(line)) {
+        flushList();
+        blocks.push(`<h3>${formatInline(line.replace(/^#{1,3}\s+/, ""))}</h3>`);
+      } else if (/^[-*•]\s+/.test(line)) {
+        listItems.push(`<li>${formatInline(line.replace(/^[-*•]\s+/, ""))}</li>`);
+      } else {
+        flushList();
+        blocks.push(`<p>${formatInline(line)}</p>`);
+      }
+    }
+    flushList();
+    return blocks.join("");
+  }
+
+  function switchGuideTab(osKey) {
+    const target = osKey === "macos" ? "macos" : "windows";
+    for (const key of ["windows", "macos"]) {
+      const tab = document.getElementById(`tab-${key}`);
+      const pane = document.getElementById(`pane-${key}`);
+      const active = key === target;
+      if (tab) {
+        tab.classList.toggle("active", active);
+        tab.setAttribute("aria-selected", active ? "true" : "false");
+      }
+      if (pane) {
+        pane.classList.toggle("hidden", !active);
+      }
+    }
+  }
+
   function highlightPlatform(os) {
     const osLabel = document.getElementById("detected-os");
     if (os === "windows") {
-      osLabel.textContent = "已识别当前系统：Windows";
+      osLabel.textContent = "已自动识别你的系统：Windows（绿色免安装，解压即玩）";
     } else if (os === "macos") {
-      osLabel.textContent = "已识别当前系统：macOS";
+      osLabel.textContent = "已自动识别你的系统：macOS（Apple Silicon & Intel 通用）";
     } else {
-      osLabel.textContent = "请选择适合你电脑的系统版本";
+      osLabel.textContent = "选择适合你电脑的系统版本，绿色免安装、解压即玩";
     }
+
+    switchGuideTab(os);
 
     const card = document.getElementById(`card-${os}`);
     if (card) {
       card.classList.add("recommended");
-      const pill = card.querySelector(".rec-pill");
+      const pill = card.querySelector(".rec-badge");
       if (pill) pill.classList.remove("hidden");
       const grid = document.getElementById("platform-grid");
       if (grid && grid.firstElementChild !== card) {
@@ -72,20 +138,31 @@
 
   function renderManifest(manifest) {
     const badge = document.getElementById("version-badge");
+    const navVer = document.getElementById("nav-version");
     const dateEl = document.getElementById("release-date");
     const relLink = document.getElementById("releases-link");
     const notesEl = document.getElementById("release-notes");
+    const notesTag = document.getElementById("notes-version-tag");
     const emptyBanner = document.getElementById("empty-notice");
+    const heroBtn = document.getElementById("hero-download-btn");
+    const heroLabel = document.getElementById("hero-download-label");
 
     if (!manifest || !manifest.tag) {
       badge.textContent = "尚未发布正式版";
+      if (navVer) navVer.textContent = "即将发布";
+      dateEl.textContent = "敬请期待";
+      heroLabel.textContent = "前往发布页查看";
+      heroBtn.href = RELEASES_PAGE;
+      heroBtn.classList.remove("disabled");
       emptyBanner.classList.remove("hidden");
       return;
     }
 
     emptyBanner.classList.add("hidden");
     badge.textContent = `最新版本 ${manifest.tag}`;
-    dateEl.textContent = formatDate(manifest.published_at);
+    if (navVer) navVer.textContent = manifest.tag;
+    dateEl.textContent = formatDate(manifest.published_at) || "最新正式版";
+    if (notesTag) notesTag.textContent = manifest.tag;
     if (manifest.release_url) {
       relLink.href = manifest.release_url;
     }
@@ -109,10 +186,23 @@
       }
     }
 
-    if (manifest.notes && manifest.notes.trim()) {
-      notesEl.textContent = manifest.notes.trim();
+    const primaryKey = detectedOs === "macos" ? "macos" : "windows";
+    const primaryInfo = platforms[primaryKey] || platforms.windows || platforms.macos;
+    if (primaryInfo && primaryInfo.url) {
+      const osName = primaryKey === "macos" && platforms.macos ? "macOS" : "Windows";
+      heroBtn.href = primaryInfo.url;
+      heroBtn.classList.remove("disabled");
+      heroLabel.textContent = `免费下载 ${osName} 版 · ${manifest.tag}`;
     } else {
-      notesEl.innerHTML = `<p class="muted">请前往 <a href="${manifest.release_url || RELEASES_PAGE}" target="_blank" rel="noopener noreferrer">GitHub 发布页</a> 查看本次更新详情。</p>`;
+      heroBtn.href = "#download";
+      heroBtn.classList.remove("disabled");
+      heroLabel.textContent = "查看下载选项";
+    }
+
+    if (manifest.notes && manifest.notes.trim()) {
+      notesEl.innerHTML = renderNotesMarkdown(manifest.notes);
+    } else {
+      notesEl.innerHTML = `<p class="muted">请前往 <a href="${escapeHtml(manifest.release_url || RELEASES_PAGE)}" target="_blank" rel="noopener noreferrer">GitHub 发布页</a> 查看 ${escapeHtml(manifest.tag)} 完整更新详情。</p>`;
     }
   }
 
@@ -178,8 +268,20 @@
     renderManifest(null);
   }
 
+  function syncNavScroll() {
+    const nav = document.getElementById("top-nav");
+    if (!nav) return;
+    nav.classList.toggle("scrolled", window.scrollY > 36);
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
-    highlightPlatform(detectPlatform());
+    detectedOs = detectPlatform();
+    highlightPlatform(detectedOs);
+    syncNavScroll();
+    window.addEventListener("scroll", syncNavScroll, { passive: true });
+    for (const btn of document.querySelectorAll(".tab-btn")) {
+      btn.addEventListener("click", () => switchGuideTab(btn.dataset.guide));
+    }
     loadLatest();
   });
 })();

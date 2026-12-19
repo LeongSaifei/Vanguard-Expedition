@@ -140,20 +140,19 @@
     },
     "camp_30": {
       "content_rect": [
-        16,
         8,
-        64,
-        80
+        15,
+        80,
+        65
       ],
       "file": "camp_30.png",
-      "generator": "Godot pixel grid",
       "height": 96,
       "name": "长明不熄",
-      "original": "camp_30.png",
-      "original_height": 96,
-      "original_sha256": "9e28ac3db6f3447281d440f5e650742c4620b6e854a78ba113c7e1f764ee8b8b",
-      "original_width": 96,
-      "sha256": "9e28ac3db6f3447281d440f5e650742c4620b6e854a78ba113c7e1f764ee8b8b",
+      "original": "res://archive/sources/ui/icons/achievements/originals/camp_20.png",
+      "original_height": 1254,
+      "original_sha256": "07256e477db08454a8e1cc5062e735be251a0933e696f3f09447d5a2cc3c2a5e",
+      "original_width": 1254,
+      "sha256": "f31e72a545845adacb437458cb7399f6ee70e16c54d0e72de5d83c553e22141b",
       "width": 96
     },
     "camp_5": {

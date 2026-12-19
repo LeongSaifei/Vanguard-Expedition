@@ -8,6 +8,7 @@ const CampNpcs = preload("res://scripts/models/neighbors/camp_npcs.gd")
 const CampHub = preload("res://scripts/models/camp/camp_hub.gd")
 const BagShop = preload("res://scripts/models/workshop/bag_shop.gd")
 const Recruitment = preload("res://scripts/models/roster/recruitment.gd")
+const BeginnerGuide = preload("res://scripts/contracts/guide/beginner_guide.gd")
 
 const DOMAIN := &"camp"
 const ACTIONS: Array[String] = [
@@ -25,6 +26,9 @@ const ACTIONS: Array[String] = [
 	"forage_release_fish",
 	"forage_open_coffer",
 	"forage_gift_fish",
+	"beginner_guide_claim",
+	"beginner_guide_dismiss",
+	"beginner_guide_visit",
 ]
 
 
@@ -52,6 +56,12 @@ static func availability(model: RefCounted, action: String, raw_id: String) -> D
 		"camp_decree":
 			if not CampHub.is_valid_decree(raw_id):
 				code = &"action.state_changed"
+		"beginner_guide_claim":
+			var summary := BeginnerGuide.evaluate_state(state)
+			if bool(summary.get("reward_claimed", false)) or not bool(summary.get("all_done", false)):
+				code = &"action.state_changed"
+		"beginner_guide_dismiss", "beginner_guide_visit":
+			pass
 		"forage_chop":
 			return CampForage.chop_offer(state, model.journey_day())
 		"forage_fish", "forage_leaf", "forage_wish", "forage_sell_fish", "forage_sell_fish_all", "forage_toggle_lock_fish", "forage_release_fish", "forage_open_coffer":
@@ -94,6 +104,22 @@ static func execute(model: RefCounted, action: String, raw_id: String) -> Dictio
 		return expansion
 	if action == "camp_decree":
 		return CampHub.set_decree(model, raw_id)
+	if action == "beginner_guide_claim":
+		return _claim_beginner_guide(model)
+	if action == "beginner_guide_dismiss":
+		var hub := CampHub.ensure_state(model.state)
+		if bool(hub.get("guide_dismissed", false)):
+			return {"ok": true, "code": &"", "args": [], "cost": 0, "gold_cost": 0, "changed": false}
+		hub["guide_dismissed"] = true
+		model.notify_changed()
+		return {"ok": true, "code": &"", "args": [], "cost": 0, "gold_cost": 0, "changed": true}
+	if action == "beginner_guide_visit":
+		var hub := CampHub.ensure_state(model.state)
+		if bool(hub.get("guide_social_visited", false)):
+			return {"ok": true, "code": &"", "args": [], "cost": 0, "gold_cost": 0, "changed": false}
+		hub["guide_social_visited"] = true
+		model.notify_changed()
+		return {"ok": true, "code": &"", "args": [], "cost": 0, "gold_cost": 0, "changed": true}
 	var result := availability(model, action, raw_id)
 	if not result.ok:
 		return result
@@ -157,3 +183,17 @@ static func expand(model: RefCounted) -> Dictionary:
 		model.notify_message(GameText.camp_ui("camp_actions.expand_6") % [
 			int(Data.CAMP_PERIOD), after_gold_tick, after_wood_tick, tail])
 	return offer
+
+
+static func _claim_beginner_guide(model: RefCounted) -> Dictionary:
+	var summary := BeginnerGuide.evaluate_state(model.state)
+	if bool(summary.get("reward_claimed", false)) or not bool(summary.get("all_done", false)):
+		return {"ok": false, "code": &"action.state_changed", "args": [], "cost": 0, "gold_cost": 0}
+	var hub := CampHub.ensure_state(model.state)
+	hub["guide_reward_claimed"] = true
+	model.state.gold = int(model.state.gold) + BeginnerGuide.REWARD_GOLD
+	model.state.wood = int(model.state.wood) + BeginnerGuide.REWARD_WOOD
+	model._ledger("in", "guide", BeginnerGuide.REWARD_GOLD, BeginnerGuide.REWARD_WOOD, GameText.interface("beginner_guide.ledger_note"))
+	model.notify_message(GameText.interface("beginner_guide.reward_claimed") % [BeginnerGuide.REWARD_GOLD, BeginnerGuide.REWARD_WOOD])
+	model.notify_changed()
+	return {"ok": true, "code": &"", "args": [], "cost": 0, "gold_cost": 0, "changed": true}

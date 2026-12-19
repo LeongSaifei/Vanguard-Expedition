@@ -6,7 +6,7 @@
 本页由 `tools/api_doc_extractor.py` 从 `scripts/models/actions/*_actions.gd` 自动抽取生成，汇总 6 大业务域注册到 `ActionRegistry` 的全部动作 ID 与处理入口，严禁手工编辑生成区块。运行 `python3 tools/sync_docs_generated.py` 同步最新列表。
 
 <!-- GENERATED:BEGIN:api_actions -->
-> 以下动作清单由 `python3 tools/sync_docs_generated.py` 直接扫描 `scripts/models/actions/*_actions.gd` 生成（共 **7** 个业务域、**78** 个已注册动作）；严禁手工修改生成区。
+> 以下动作清单由 `python3 tools/sync_docs_generated.py` 直接扫描 `scripts/models/actions/*_actions.gd` 生成（共 **7** 个业务域、**81** 个已注册动作）；严禁手工修改生成区。
 
 所有玩家管理操作统一经控制器调用 `GameModel.availability(action, id)`（预检报价）与 `GameModel.execute(action, id)`（执行并向 `AppEventBus.action_executed` 发事件）。
 
@@ -14,7 +14,7 @@
 | --- | --- | --- | ---: | --- |
 | `archive` | `ArchiveActions` | `scripts/models/actions/archive_actions.gd` | 2 | Domain ActionRegistry handlers for achievements & codex archive actions. |
 | `bag_shop` | `BagShopActions` | `scripts/models/actions/bag_shop_actions.gd` | 14 | Domain ActionRegistry handlers for Bag inventory, Yorozuya Shop, and Caravan trading actions. |
-| `camp` | `CampActions` | `scripts/models/actions/camp_actions.gd` | 14 | Domain ActionRegistry handlers for camp headquarters expansion and visitor lobby refresh. |
+| `camp` | `CampActions` | `scripts/models/actions/camp_actions.gd` | 17 | Domain ActionRegistry handlers for camp headquarters expansion and visitor lobby refresh. |
 | `five_class` | `five_class_actions` | `scripts/models/actions/five_class_actions.gd` | 23 | 复核报价，执行职业养成、招募、装备与营地操作。 |
 | `forge` | `ForgeActions` | `scripts/models/actions/forge_actions.gd` | 11 | Domain ActionRegistry handlers for Forge Workshop actions (smelting, inscriptions, doctrines, oils). |
 | `npc` | `NpcActions` | `scripts/models/actions/npc_actions.gd` | 3 | Domain ActionRegistry handlers for camp neighbors & seasonal courtyard ritual actions. |
@@ -33,7 +33,7 @@
 ### 域 `camp` · `CampActions`
 
 - **源码**: `scripts/models/actions/camp_actions.gd` · **说明**: Domain ActionRegistry handlers for camp headquarters expansion and visitor lobby refresh.
-- **注册动作（14）**: `camp`, `lobby`, `camp_decree`, `forage_chop`, `forage_fish`, `forage_feed_cat`, `forage_leaf`, `forage_wish`, `forage_sell_fish`, `forage_sell_fish_all`, `forage_toggle_lock_fish`, `forage_release_fish`, `forage_open_coffer`, `forage_gift_fish`
+- **注册动作（17）**: `camp`, `lobby`, `camp_decree`, `forage_chop`, `forage_fish`, `forage_feed_cat`, `forage_leaf`, `forage_wish`, `forage_sell_fish`, `forage_sell_fish_all`, `forage_toggle_lock_fish`, `forage_release_fish`, `forage_open_coffer`, `forage_gift_fish`, `beginner_guide_claim`, `beginner_guide_dismiss`, `beginner_guide_visit`
 
 ### 域 `five_class` · `five_class_actions`
 

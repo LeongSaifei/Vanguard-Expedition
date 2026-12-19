@@ -4,6 +4,7 @@ const MacOSMenu = preload("res://scripts/views/shared/shell/macos_menu.gd")
 const Model = preload("res://scripts/models/game_model.gd")
 const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
 const ClassPanel = preload("res://scripts/views/residence/five_class_panel.gd")
+const BeginnerGuideCard = preload("res://scripts/views/shared/shell/beginner_guide_card.gd")
 const GameplayCatalog = preload("res://scripts/models/gameplay_catalog.gd")
 const BattleCoreSwitch = preload("res://scripts/models/expedition/core_switch.gd")
 const SaveStore = preload("res://scripts/services/save_store.gd")
@@ -102,6 +103,11 @@ func _ready() -> void:
 		progression.name = "FiveClassPanel"
 		view.management_window.add_child(progression)
 		progression.setup(controller, view)
+		if not release_smoke:
+			var guide := BeginnerGuideCard.new()
+			guide.name = "BeginnerGuideCard"
+			view.management_window.add_child(guide)
+			guide.setup(controller, view, services)
 	if not smoke and view.start_compact_enabled:
 		view._set_compact(true)
 	controller.exit_requested.connect(func(): get_tree().quit())

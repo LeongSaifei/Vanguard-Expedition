@@ -160,16 +160,18 @@ func is_available() -> bool:
 	return true
 
 
-## 是否包含五职业养成奖励字段（兼容仅有手札或仅有个人经验）。
+## 是否包含五职业养成奖励字段（兼容仅有手札、个人经验或资质资源）。
 static func has_five_reward_fields(payout: Dictionary) -> bool:
-	return payout.has("xp") or payout.has("handbooks")
+	return payout.has("xp") or payout.has("handbooks") or payout.has("aptitude_tickets") or payout.has("promotion_stones")
 
 
-## 提取结算奖励中的个人经验与旅团手札，缺省或非正值归零（手札不按人数相乘）。
+## 提取结算奖励中的个人经验、旅团手札与资质资源，缺省或非正值归零（手札不按人数相乘）。
 static func reward_progression_fields(payout: Dictionary) -> Dictionary:
 	return {
 		"xp": maxi(0, int(payout.get("xp", 0))),
 		"handbooks": maxi(0, int(payout.get("handbooks", 0))),
+		"aptitude_tickets": maxi(0, int(payout.get("aptitude_tickets", 0))),
+		"promotion_stones": maxi(0, int(payout.get("promotion_stones", 0))),
 	}
 
 
@@ -1167,7 +1169,7 @@ func _settle(snap: Dictionary) -> void:
 			codex_updates.append({"id": visual, "name": Names.title(visual), "kind": "seen"})
 	var repeat_delay := REPEAT_DELAY if won and auto_repeat else 0.0
 	snap["stage_name"] = _stage_name()
-	var progression := reward_progression_fields(payout) if won else {"xp": 0, "handbooks": 0}
+	var progression := reward_progression_fields(payout) if won else {"xp": 0, "handbooks": 0, "aptitude_tickets": 0, "promotion_stones": 0}
 	snap["reward"] = payout.duplicate(true) if won else {}
 	if won:
 		snap["reward"]["first_clear"] = first
@@ -1178,6 +1180,8 @@ func _settle(snap: Dictionary) -> void:
 		"metals": int(payout.metals), "metals_overflow": int(payout.get("metals_overflow", 0)),
 		"xp": int(progression.xp),
 		"handbooks": int(progression.handbooks),
+		"aptitude_tickets": int(progression.aptitude_tickets),
+		"promotion_stones": int(progression.promotion_stones),
 		"materials": payout.get("materials", {}), "items": payout.get("items", {}),
 		"first_clear": first, "auto": repeat_delay > 0.0,
 		"unlock_notice": unlock_notice, "unit_stats": unit_stats,

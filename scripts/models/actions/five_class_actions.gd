@@ -2,9 +2,10 @@ extends RefCounted
 ## 复核报价，执行职业养成、招募、装备与营地操作。
 const Bag = preload("res://scripts/models/workshop/bag_shop.gd")
 const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+const Reroll = preload("res://scripts/models/roster/aptitude_reroll.gd")
 const Stock = preload("res://scripts/models/camp/camp_resources.gd")
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
-const ACTIONS: Array[String] = ["five_gather","five_exchange","five_cancel_exchange","five_first","five_buy","five_direct","five_refresh","five_study","five_break","five_path","five_guard","five_build","five_decor","five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
+const ACTIONS: Array[String] = ["five_gather","five_exchange","five_cancel_exchange","five_first","five_buy","five_direct","five_refresh","five_study","five_aptitude","five_break","five_path","five_guard","five_build","five_decor","five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
 const RETIRED := ["five_tech","five_ult","five_refund","five_train","five_untrain"]
 const GEAR := ["five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
 
@@ -16,6 +17,64 @@ static func perform(model: RefCounted,action: String,id: String) -> Dictionary:
 
 static func fail(reason: String, code := "unavailable") -> Dictionary:
 	return {"ok":false,"reason":reason,"code":"five."+code,"args":[],"cost":0,"wood":0}
+
+static func _parse_decimal(arg: String, max_value: int) -> int:
+	if arg.is_empty() or max_value < 0: return -1
+	if arg.length() > 1 and arg.begins_with("0"): return -1
+	var max_text := str(max_value)
+	if arg.length() > max_text.length(): return -1
+	for i in arg.length():
+		var code := arg.unicode_at(i)
+		if code < 48 or code > 57: return -1
+	var value := arg.to_int()
+	if value < 0 or value > max_value or str(value) != arg: return -1
+	return value
+
+static func _aptitude_locks(mask: int) -> Array[String]:
+	var locks: Array[String] = []
+	if (mask & 1) != 0: locks.append("hp")
+	if (mask & 2) != 0: locks.append("atk")
+	if (mask & 4) != 0: locks.append("def")
+	return locks
+
+static func _aptitude_action(model: RefCounted, f: Dictionary, s: Dictionary, uid: String, parts: PackedStringArray, apply: bool) -> Dictionary:
+	if parts.size() != 4: return fail(GameText.five_class("aptitude.error.operation"), "operation")
+	var operation := String(parts[1])
+	if operation not in ["manual", "promotion", "keep", "accept"]:
+		return fail(GameText.five_class("aptitude.error.operation"), "operation")
+	var revision := _parse_decimal(String(parts[2]), Reroll.LIMIT)
+	if revision < 0: return fail(GameText.five_class("aptitude.error.operation"), "operation")
+	var mask := _parse_decimal(String(parts[3]), 6)
+	if mask < 0: return fail(GameText.five_class("aptitude.error.locks"), "locks")
+	var locks := _aptitude_locks(mask)
+	var quote := Reroll.transact(f, uid, operation, locks, revision) if apply else Reroll.quote(f, uid, operation, locks, revision)
+	if not bool(quote.get("ok", false)):
+		var err_code := String(quote.get("code", "operation"))
+		match err_code:
+			"member": return fail(GameText.five_class("aptitude.error.member"), err_code)
+			"stale": return fail(GameText.five_class("aptitude.error.stale"), err_code)
+			"locks": return fail(GameText.five_class("aptitude.error.locks"), err_code)
+			"no_pending": return fail(GameText.five_class("aptitude.error.no_pending"), err_code)
+			"pending_exists": return fail(GameText.five_class("aptitude.error.pending_exists"), err_code)
+			"limit": return fail(GameText.five_class("aptitude.error.limit"), err_code)
+			"max_quality": return fail(GameText.five_class("aptitude.error.max_quality"), err_code)
+			"operation": return fail(GameText.five_class("aptitude.error.operation"), err_code)
+			"tickets":
+				var failed := fail(GameText.five_class("aptitude.error.tickets"), err_code)
+				failed.aptitude = quote
+				return failed
+			"stones":
+				var failed := fail(GameText.five_class("aptitude.error.stones"), err_code)
+				failed.aptitude = quote
+				return failed
+			_:
+				return fail(GameText.five_class("aptitude.error.operation"), err_code)
+	var result := price(s, 0, 0, false, {})
+	result.aptitude = quote
+	if apply:
+		model.sync_profiles()
+		model.notify_changed()
+	return result
 
 static func _parse_study_target(arg: String) -> int:
 	if arg.is_empty(): return -1
@@ -180,6 +239,8 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 			match action:
 				"five_study":
 					return _study_action(model, m, f, s, parts, apply)
+				"five_aptitude":
+					return _aptitude_action(model, f, s, id, parts, apply)
 				"five_break":
 					index=int(d.breaks)
 					if index>=Rules.book.breakthrough.levels.size(): return fail(GameText.five_class("action.resolve.15"),"max")

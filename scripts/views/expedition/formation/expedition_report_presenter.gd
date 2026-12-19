@@ -603,15 +603,21 @@ static func _focus_settlement(host: Control) -> void:
 		host.settle_map_button.grab_focus()
 
 
-## 生成结算战报的养成奖励短签（旅团手札 / 上阵者经验）；各自为 0 或缺失时不产出空项。
+## 生成结算战报的养成奖励短签（旅团手札 / 上阵者经验 / 资质洗练符 / 升品石）；各自为 0 或缺失时不产出空项。
 static func progression_reward_tags(data: Dictionary) -> Array[String]:
 	var tags: Array[String] = []
 	var handbooks := int(data.get("handbooks", 0))
 	var xp := int(data.get("xp", 0))
+	var tickets := int(data.get("aptitude_tickets", 0))
+	var stones := int(data.get("promotion_stones", 0))
 	if handbooks > 0:
 		tags.append(GameText.five_class("reward.handbooks") % handbooks)
 	if xp > 0:
 		tags.append(GameText.five_class("reward.xp") % xp)
+	if tickets > 0:
+		tags.append(GameText.five_class("reward.aptitude_tickets") % tickets)
+	if stones > 0:
+		tags.append(GameText.five_class("reward.promotion_stones") % stones)
 	return tags
 
 

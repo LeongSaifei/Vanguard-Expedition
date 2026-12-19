@@ -2874,6 +2874,230 @@ func _test_progression_saves() -> void:
 	_test_exchange_queue()
 	_test_spoil_gifts()
 	_test_handbook_study_actions()
+	_test_aptitude_actions()
+
+func _test_aptitude_actions() -> void:
+	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
+	const Rules = ClassModel.Rules
+	const Ops = ClassModel.Operations
+	const Reroll = preload("res://scripts/models/roster/aptitude_reroll.gd")
+	const Aptitude = preload("res://scripts/models/roster/hero_aptitude.gd")
+	var model := ClassModel.new()
+	check("five_aptitude" in Ops.ACTIONS, "he01: five_aptitude registered in ACTIONS")
+	# 同模板双个体隔离：新招出的 rogue 分身使用独立 UID，且不会回退到模板。
+	model.state.gold = 20000
+	model.state.five_class.buildings.tavern = 2
+	model.state.cleared.append(Data.stage_id(0, 1))
+	model.state.cleared.append(Data.stage_id(0, 2))
+	var hired := model.execute("five_direct", "rogue")
+	check(hired.ok and String(hired.member_id) != "rogue", "he01: distinct rogue UID recruited")
+	var twin_id := String(hired.member_id)
+	var mage_hire := model.execute("five_direct", "mage")
+	var mage_uid := String(mage_hire.member_id)
+	check(mage_hire.ok and mage_uid != "mage", "he01: distinct mage UID recruited")
+	var f: Dictionary = model.state.five_class
+	var base_m := model.member_by_id("rogue")
+	var base_d: Dictionary = f.members["rogue"]
+	var twin_m := model.member_by_id(twin_id)
+	var twin_d: Dictionary = f.members[twin_id]
+	# 初始固定资质便于精确校验属性生效时点与锁定保留。
+	base_d.quality = 0
+	base_d.aptitude = {"hp": 2, "atk": 3, "def": 4}
+	base_d.aptitude_pending = {}
+	base_d.aptitude_revision = 0
+	base_d.promotion_spent = 0
+	twin_d.quality = 0
+	twin_d.aptitude = {"hp": 5, "atk": 6, "def": 7}
+	twin_d.aptitude_pending = {}
+	twin_d.aptitude_revision = 0
+	twin_d.promotion_spent = 0
+	f.aptitude_tickets = 10
+	f.promotion_stones = 20
+	model.sync_profiles()
+	var twin_panel_before: Dictionary = twin_m.five.duplicate(true)
+	var base_panel_before: Dictionary = base_m.five.duplicate(true)
+	var twin_snapshot_before: Dictionary = twin_d.duplicate(true)
+	# 非法参数、越界、前导零、模板回退与非法操作。
+	var bad_args: Array[String] = [
+		"", "rogue", "rogue@manual", "rogue@manual@0", "rogue@manual@0@0@extra",
+		"rogue@unknown@0@0", "rogue@manual@-1@0", "rogue@manual@-0@0", "rogue@manual@+0@0",
+		"rogue@manual@00@0", "rogue@manual@01@0", "rogue@manual@ 0@0", "rogue@manual@0 @0",
+		"rogue@manual@0.0@0", "rogue@manual@999999999999999999999@0",
+		"rogue@manual@0@-1", "rogue@manual@0@+1", "rogue@manual@0@00", "rogue@manual@0@01",
+		"rogue@manual@0@7", "rogue@manual@0@ 1", "rogue@manual@0@1 ", "rogue@manual@0@abc",
+		"rogue@promotion@0@1", "rogue@keep@0@1", "rogue@accept@0@2",
+		"mage@manual@0@0", "invalid@manual@0@0", "u999_rogue@manual@0@0", "@manual@0@0",
+	]
+	var changed_hits := [0]
+	var on_change := func() -> void: changed_hits[0] += 1
+	model.changed.connect(on_change)
+	var all_bad_ok := true
+	for raw_arg: String in bad_args:
+		if model.availability("five_aptitude", raw_arg).ok or model.execute("five_aptitude", raw_arg).ok:
+			all_bad_ok = false
+			push_error("he01: unexpectedly accepted bad arg: " + raw_arg)
+			break
+	check(all_bad_ok and int(f.aptitude_tickets) == 10 and int(f.promotion_stones) == 20
+		and int(base_d.aptitude_revision) == 0 and int(changed_hits[0]) == 0,
+		"he01: malformed args, mask 7, non-manual locks, and template fallback rejected cleanly")
+	# 出征保护：甲队锁定期间不可洗练/升品/确认，且不扣费不改状态。
+	model.set_expedition_party_locked(0, true)
+	changed_hits[0] = 0
+	var busy_offer := model.availability("five_aptitude", "rogue@manual@0@0")
+	var busy_exec := model.execute("five_aptitude", "rogue@manual@0@0")
+	check(not busy_offer.ok and busy_offer.code == "five.busy"
+		and not busy_exec.ok and busy_exec.code == "five.busy"
+		and int(f.aptitude_tickets) == 10 and int(base_d.aptitude_revision) == 0
+		and int(changed_hits[0]) == 0,
+		"he01: expedition lock blocks five_aptitude without mutating state")
+	model.set_expedition_party_locked(0, false)
+	# 报价纯净无副作用，且覆盖 0/1/2 锁价格 1/2/4 与顺序。
+	changed_hits[0] = 0
+	var expected_costs := {0: 1, 1: 2, 2: 2, 3: 4, 4: 2, 5: 4, 6: 4}
+	var quotes_ok := true
+	for mask: int in expected_costs:
+		var q := model.availability("five_aptitude", "rogue@manual@0@" + str(mask))
+		if not q.ok or not q.has("aptitude") or int(q.aptitude.tickets) != int(expected_costs[mask]) or int(q.aptitude.stones) != 0:
+			quotes_ok = false
+			break
+	check(quotes_ok and int(f.aptitude_tickets) == 10 and int(base_d.aptitude_revision) == 0
+		and base_d.aptitude_pending.is_empty() and int(changed_hits[0]) == 0,
+		"he01: availability quotes 0/1/2 locks purely with ticket costs 1/2/4")
+	# 余额不足：返回 ok=false、code=five.tickets 且附带价格，不扣费不改序号。
+	f.aptitude_tickets = 3
+	var short_t := model.execute("five_aptitude", "rogue@manual@0@3")
+	check(not short_t.ok and short_t.code == "five.tickets" and short_t.has("aptitude")
+		and int(short_t.aptitude.tickets) == 4 and int(f.aptitude_tickets) == 3
+		and int(base_d.aptitude_revision) == 0 and base_d.aptitude_pending.is_empty(),
+		"he01: insufficient tickets fails with price and preserves state")
+	f.aptitude_tickets = 10
+	# 执行 2 锁（mask=5 -> hp+def），扣 4 符，通知 1 次，待选不入战斗投影。
+	changed_hits[0] = 0
+	var roll_res := model.execute("five_aptitude", "rogue@manual@0@5")
+	check(roll_res.ok and roll_res.has("aptitude") and int(roll_res.aptitude.tickets) == 4
+		and int(roll_res.aptitude.revision) == 1 and int(f.aptitude_tickets) == 6
+		and int(base_d.aptitude_revision) == 1 and int(changed_hits[0]) == 1
+		and base_d.aptitude_pending.locks == ["hp", "def"]
+		and int(base_d.aptitude_pending.candidate.hp) == 2
+		and int(base_d.aptitude_pending.candidate.def) == 4,
+		"he01: manual reroll mask 5 locks hp and def in order, charges 4 tickets, and notifies once")
+	check(not base_m.five.has("aptitude_pending") and not base_m.five.has("aptitude_revision")
+		and not base_m.five.has("promotion_spent")
+		and base_m.five.aptitude == {"hp": 2, "atk": 3, "def": 4}
+		and int(base_m.five.hp) == int(base_panel_before.hp)
+		and int(base_m.five.atk) == int(base_panel_before.atk)
+		and int(base_m.five.def) == int(base_panel_before.def),
+		"he01: pending candidate does not affect combat projection until accepted")
+	check(twin_d == twin_snapshot_before and twin_m.five == twin_panel_before, "he01: same-template twin unaffected by rogue reroll")
+	# 待选互斥与旧序号重放拒绝。
+	var stale_res := model.execute("five_aptitude", "rogue@manual@0@0")
+	var dup_res := model.execute("five_aptitude", "rogue@manual@1@0")
+	var bad_keep := model.execute("five_aptitude", "rogue@keep@0@0")
+	check(not stale_res.ok and stale_res.code == "five.stale"
+		and not dup_res.ok and dup_res.code == "five.pending_exists"
+		and not bad_keep.ok and bad_keep.code == "five.stale"
+		and int(f.aptitude_tickets) == 6 and int(base_d.aptitude_revision) == 1,
+		"he01: stale revision replay and overlapping reroll rejected without charging")
+	# 跨读档：已付费待选保留，不可重复扣款，可继续选择。
+	var saved_pending: Dictionary = base_d.aptitude_pending.duplicate(true)
+	var reloaded := SaveStore.validate(JSON.parse_string(JSON.stringify(model.export_state())))
+	check(not reloaded.is_empty(), "he01: save with paid pending validates cleanly")
+	if not reloaded.is_empty():
+		var fresh_model := ClassModel.new()
+		fresh_model.restore_state(reloaded)
+		var rf: Dictionary = fresh_model.state.five_class
+		var rd: Dictionary = rf.members["rogue"]
+		check(int(rf.aptitude_tickets) == 6 and int(rd.aptitude_revision) == 1
+			and rd.aptitude_pending == saved_pending,
+			"he01: reload preserves tickets, revision, and paid pending")
+		check(not fresh_model.execute("five_aptitude", "rogue@manual@1@0").ok
+			and int(rf.aptitude_tickets) == 6,
+			"he01: reload cannot double-charge while pending exists")
+		var kept := fresh_model.execute("five_aptitude", "rogue@keep@1@0")
+		check(kept.ok and rd.aptitude_pending.is_empty() and int(rd.aptitude_revision) == 1
+			and rd.aptitude == {"hp": 2, "atk": 3, "def": 4} and int(rf.aptitude_tickets) == 6,
+			"he01: keep after reload clears pending without refunding or changing revision")
+	# 当前模型手动采用新候选（验证属性生效时点）。
+	base_d.aptitude_pending.candidate = {"hp": 2, "atk": 8, "def": 4}
+	changed_hits[0] = 0
+	var acc := model.execute("five_aptitude", "rogue@accept@1@0")
+	check(acc.ok and base_d.aptitude_pending.is_empty() and int(base_d.aptitude_revision) == 1
+		and base_d.aptitude == {"hp": 2, "atk": 8, "def": 4}
+		and int(base_m.five.atk) > int(base_panel_before.atk) and int(changed_hits[0]) == 1,
+		"he01: accept applies candidate to combat projection immediately and notifies once")
+	# 升品逐档 1/2/4/8 石，零符亦可升品；保留旧资质不降品质不退款。
+	f.aptitude_tickets = 0
+	f.promotion_stones = 0
+	var short_s := model.execute("five_aptitude", "rogue@promotion@1@0")
+	check(not short_s.ok and short_s.code == "five.stones" and short_s.has("aptitude")
+		and int(short_s.aptitude.stones) == 1 and int(base_d.quality) == 0
+		and int(base_d.promotion_spent) == 0,
+		"he01: insufficient stones fails with price and preserves quality")
+	f.promotion_stones = 15
+	var spent_total := 0
+	var rev := 1
+	var stone_costs: Array[int] = [1, 2, 4, 8]
+	for q_step in stone_costs.size():
+		var price_s := stone_costs[q_step]
+		var prev_apt: Dictionary = base_d.aptitude.duplicate(true)
+		var p_res := model.execute("five_aptitude", "rogue@promotion@%d@0" % rev)
+		rev += 1
+		spent_total += price_s
+		check(p_res.ok and int(p_res.aptitude.stones) == price_s and int(p_res.aptitude.tickets) == 0
+			and int(base_d.quality) == q_step + 1 and int(base_m.five.quality) == q_step + 1
+			and int(base_m.five.aptitude_cap) == Aptitude.cap(q_step + 1)
+			and int(base_d.promotion_spent) == spent_total
+			and base_d.aptitude == prev_apt
+			and String(base_d.aptitude_pending.kind) == "promotion"
+			and base_d.aptitude_pending.locks.is_empty(),
+			"he01: promotion step %d costs %d stones, 0 tickets, raises quality immediately" % [q_step + 1, price_s])
+		var k_res := model.execute("five_aptitude", "rogue@keep@%d@0" % rev)
+		check(k_res.ok and int(base_d.quality) == q_step + 1 and int(base_d.promotion_spent) == spent_total
+			and base_d.aptitude == prev_apt and base_d.aptitude_pending.is_empty(),
+			"he01: keep after promotion keeps new quality and spent stones")
+	check(int(f.promotion_stones) == 0 and int(base_d.promotion_spent) == 15 and int(base_d.quality) == 4,
+		"he01: total promotion stones 1+2+4+8 recorded in promotion_spent")
+	var max_q := model.execute("five_aptitude", "rogue@promotion@%d@0" % rev)
+	check(not max_q.ok and max_q.code == "five.max_quality",
+		"he01: gold quality rejects further promotion")
+	# 突破与手札升级不改候选、品质、序号和投入账本。
+	f.aptitude_tickets = 5
+	var pend_res := model.execute("five_aptitude", "rogue@manual@%d@0" % rev)
+	rev += 1
+	check(pend_res.ok and not base_d.aptitude_pending.is_empty(), "he01: pending created before study/break")
+	var before_pend: Dictionary = base_d.aptitude_pending.duplicate(true)
+	var before_apt: Dictionary = base_d.aptitude.duplicate(true)
+	f.handbooks = Rules.total_xp(25)
+	model.state.camp = 5
+	f.buildings.fire = 5
+	model.state.gold = 50000
+	model.state.metals = 2
+	check(model.execute("five_study", "rogue@0").ok and model.execute("five_break", "rogue").ok,
+		"he01: study and breakthrough succeed with pending aptitude")
+	check(base_d.aptitude_pending == before_pend and base_d.aptitude == before_apt
+		and int(base_d.quality) == 4 and int(base_d.aptitude_revision) == rev
+		and int(base_d.promotion_spent) == 15,
+		"he01: study and breakthrough never mutate aptitude, quality, pending, or spent")
+	# 旧档兼容：revision=0 且已有 pending 仍可保留或采用。
+	twin_d.quality = 1
+	twin_d.aptitude = {"hp": 4, "atk": 4, "def": 4}
+	twin_d.aptitude_pending = {"kind": "manual", "candidate": {"hp": 7, "atk": 4, "def": 4}, "locks": ["atk", "def"]}
+	twin_d.aptitude_revision = 0
+	var legacy_acc := model.execute("five_aptitude", twin_id + "@accept@0@0")
+	check(legacy_acc.ok and twin_d.aptitude_pending.is_empty()
+		and twin_d.aptitude == {"hp": 7, "atk": 4, "def": 4} and int(twin_d.aptitude_revision) == 0,
+		"he01: legacy pending at revision 0 can still be accepted")
+	model.changed.disconnect(on_change)
+	# 旧版无 five_class 存档拒绝 five_aptitude。
+	var legacy_save := SaveStore.validate(JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/saves/v16.json")))
+	var legacy_model := ClassModel.new()
+	legacy_model.restore_state(legacy_save)
+	check(not legacy_model.availability("five_aptitude", "rogue@manual@0@0").ok
+		and not legacy_model.execute("five_aptitude", "rogue@manual@0@0").ok,
+		"he01: legacy save without five_class rejects five_aptitude")
+	# 确认 Reroll 常量与文档契约一致。
+	check(Reroll.TICKET_COSTS == [1, 2, 4] and Reroll.STONE_COSTS == [1, 2, 4, 8],
+		"he01: reroll cost tables match spec")
 
 func _test_handbook_study_actions() -> void:
 	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")

@@ -1807,6 +1807,13 @@
         45,
         220
       ]
+    },
+    "aptitude": {
+      "first_clear_tickets": 4,
+      "first_clear_stones": 1,
+      "first_clear_interval": 5,
+      "daily_first_repeat_tickets": 12,
+      "daily_first_repeat_stones": 1
     }
   },
   "materials": {

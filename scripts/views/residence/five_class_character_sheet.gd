@@ -17,6 +17,8 @@ const TIER_INKS := [Color("#5c5346"), Color("#2f6b47"), Color("#255c8a"), Color(
 const TIER_BACKS := [Color("#f7f3e8"), Color("#dfeee3"), Color("#dde8f2"), Color("#ece2f2"), Color("#f5e8cc")]
 var right := VBoxContainer.new()
 var picker_row := HBoxContainer.new()
+var aptitude_block: VBoxContainer
+var aptitude_header: HBoxContainer
 
 
 
@@ -132,9 +134,11 @@ func aptitude(profile: Dictionary) -> void:
 		values[key] = parsed
 	var card := VBoxContainer.new()
 	card.name = "AptitudeBlock"
+	aptitude_block = card
 	right.add_child(card)
 	UI.set_spacing(card, 5)
 	var header := HBoxContainer.new()
+	aptitude_header = header
 	card.add_child(header)
 	UI.set_spacing(header, 8)
 	var heading := label(header, GameText.five_class("aptitude.title"), &"section", 16, UI.INK)
@@ -192,6 +196,104 @@ static func _whole_int(raw: Variant) -> int:
 	if raw is float and not is_nan(raw) and not is_inf(raw) and raw == floorf(raw):
 		return int(raw)
 	return -1
+
+
+static func aptitude_pending_card(
+	parent: Control,
+	kind: String,
+	old_cap: int,
+	new_cap: int,
+	current_apt: Dictionary,
+	candidate_apt: Dictionary,
+	locks: Array,
+	on_keep: Callable,
+	on_accept: Callable,
+	keep_ok: bool,
+	accept_ok: bool,
+	reason_text: String
+) -> PanelContainer:
+	var panel := paper(parent, UI.PAPER_RAISED, 14, 10)
+	panel.name = "AptitudePendingPanel"
+	var stack := VBoxContainer.new()
+	UI.set_spacing(stack, 6)
+	panel.add_child(stack)
+	var is_promo := kind == "promotion"
+	var title_key := "aptitude.pending_promotion" if is_promo else "aptitude.pending_manual"
+	var title := label(stack, GameText.five_class(title_key), &"section", 16, UI.SEAL if is_promo else UI.INK)
+	title.name = "AptitudePendingTitle"
+	var hint_key := "aptitude.pending_promotion_hint" if is_promo else "aptitude.pending_hint"
+	var hint := label(stack, GameText.five_class(hint_key), &"caption", 13, UI.MUTED, true)
+	hint.name = "AptitudePendingHint"
+	var col_head := HBoxContainer.new()
+	stack.add_child(col_head)
+	UI.set_spacing(col_head, 8)
+	var head_stat := label(col_head, "", &"caption", 12, UI.MUTED)
+	head_stat.custom_minimum_size.x = 92
+	var head_old := label(col_head, GameText.five_class("aptitude.pending_col_old"), &"caption", 12, UI.MUTED)
+	head_old.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var head_new := label(col_head, GameText.five_class("aptitude.pending_col_new"), &"caption", 12, UI.MUTED)
+	head_new.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var head_delta := label(col_head, "", &"caption", 12, UI.MUTED)
+	head_delta.custom_minimum_size.x = 96
+	for key: String in APTITUDE_KEYS:
+		var old_val := _whole_int(current_apt.get(key, -1))
+		var new_val := _whole_int(candidate_apt.get(key, -1))
+		var row := HBoxContainer.new()
+		row.name = "AptitudePendingRow_" + key
+		stack.add_child(row)
+		UI.set_spacing(row, 8)
+		var name_box := HBoxContainer.new()
+		name_box.custom_minimum_size.x = 92
+		UI.set_spacing(name_box, 4)
+		row.add_child(name_box)
+		label(name_box, GameText.five_class(APTITUDE_LABELS[key]), &"section", 14, UI.INK)
+		if key in locks:
+			var lock_lbl := label(name_box, GameText.five_class("aptitude.lock_tag"), &"caption", 11, UI.SEAL)
+			lock_lbl.name = "AptitudePendingLock_" + key
+		var old_text := "%d/%d (%s)" % [old_val, old_cap, GameText.five_class("aptitude.bonus") % (float(old_val) * 0.5)]
+		var old_lbl := label(row, old_text, &"body", 14, UI.MUTED)
+		old_lbl.name = "AptitudePendingOld_" + key
+		old_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var new_tier := _aptitude_tier(new_val)
+		var new_text := "%d/%d (%s)" % [new_val, new_cap, GameText.five_class("aptitude.bonus") % (float(new_val) * 0.5)]
+		var new_lbl := label(row, new_text, &"body", 14, TIER_INKS[new_tier])
+		new_lbl.name = "AptitudePendingNew_" + key
+		new_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var delta := new_val - old_val
+		var delta_text := ""
+		var delta_ink := UI.MUTED
+		if delta > 0:
+			delta_text = "+%d (+%.1f%%)" % [delta, float(delta) * 0.5]
+			delta_ink = UI.GREEN
+		elif delta < 0:
+			delta_text = "%d (%.1f%%)" % [delta, float(delta) * 0.5]
+			delta_ink = UI.SEAL
+		else:
+			delta_text = GameText.five_class("aptitude.pending_delta_same")
+		var delta_lbl := label(row, delta_text, &"caption", 13, delta_ink)
+		delta_lbl.name = "AptitudePendingDelta_" + key
+		delta_lbl.custom_minimum_size.x = 96
+	if not reason_text.is_empty():
+		var reason_lbl := label(stack, reason_text, &"caption", 13, UI.SEAL, true)
+		reason_lbl.name = "AptitudePendingReason"
+	var btn_row := HFlowContainer.new()
+	UI.set_spacing(btn_row, 8, 5)
+	stack.add_child(btn_row)
+	var keep_btn := Button.new()
+	keep_btn.name = "AptitudeKeepButton"
+	btn_row.add_child(keep_btn)
+	UI.set_copy(keep_btn, GameText.five_class("aptitude.keep_btn"))
+	keep_btn.disabled = not keep_ok
+	keep_btn.pressed.connect(on_keep)
+	var accept_btn := Button.new()
+	accept_btn.name = "AptitudeAcceptButton"
+	btn_row.add_child(accept_btn)
+	UI.set_copy(accept_btn, GameText.five_class("aptitude.accept_btn"))
+	accept_btn.disabled = not accept_ok
+	if accept_ok:
+		UI.style_seal_button(accept_btn)
+	accept_btn.pressed.connect(on_accept)
+	return panel
 
 
 func _portrait(parent: Control, library: RefCounted, visual: String) -> void:

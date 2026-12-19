@@ -856,6 +856,7 @@ func check_management_sheet(tree: SceneTree, game: Control, check: Callable) -> 
 	await check_aptitude_projection_ui(tree, game, check)
 	await check_growth_guidance_and_skill_cleanup(tree, game, check)
 	await check_handbook_study_and_training_ui(tree, game, check)
+	await check_aptitude_reroll_and_promotion_ui(tree, game, check)
 
 
 class AptitudeFixtureModel extends "res://scripts/models/roster/five_class_model.gd":
@@ -1642,6 +1643,256 @@ func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check:
 	check.call(study_panel != null and (vbar.max_value > vbar.page or panel.sheet.get_global_rect().encloses(study_panel.get_global_rect())),
 		"he04: narrow window keeps StudyPanel accessible via vertical scroll")
 	game.management_window.size = Vector2i(1120, 700)
+
+	panel.close()
+	panel.queue_free()
+	await tree.process_frame
+
+
+class AptitudeReceiverController extends "res://scripts/controllers/game_controller.gd":
+	var captured: Array = []
+
+	func perform(action: String, id := "") -> Dictionary:
+		if action == "five_aptitude":
+			captured.append([action, id])
+			var op := id.get_slice("@", 1)
+			return {"ok": true, "aptitude": {"ok": true, "code": "ok", "operation": op}}
+		return super.perform(action, id)
+
+
+func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, check: Callable) -> void:
+	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
+	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+	const Reroll = preload("res://scripts/models/roster/aptitude_reroll.gd")
+	const PanelScript = preload("res://scripts/views/residence/five_class_panel.gd")
+	var classes := ClassModel.new()
+	var s: Dictionary = classes.state
+	var uid_a := "cleric"
+	var uid_b := Rules.add_individual(s, "cleric")
+	var uid_gold := Rules.add_individual(s, "rogue")
+	var uid_break := Rules.add_individual(s, "mage")
+	classes.member_by_id(uid_a).level = 5
+	classes.member_by_id(uid_b).level = 8
+	classes.member_by_id(uid_gold).level = 10
+	classes.member_by_id(uid_break).level = 20
+	var f: Dictionary = s.five_class
+	f.aptitude_tickets = 10
+	f.promotion_stones = 10
+	f.handbooks = 500
+	s.gold = 50000
+	s.metals = 5
+	f.members[uid_a].quality = 0
+	f.members[uid_a].aptitude = {"hp": 4, "atk": 6, "def": 2}
+	f.members[uid_a].aptitude_revision = 0
+	f.members[uid_a].aptitude_pending = {}
+	f.members[uid_b].quality = 2
+	f.members[uid_b].aptitude = {"hp": 10, "atk": 12, "def": 7}
+	f.members[uid_b].aptitude_revision = 3
+	f.members[uid_b].aptitude_pending = {}
+	f.members[uid_gold].quality = 4
+	f.members[uid_gold].aptitude = {"hp": 18, "atk": 15, "def": 20}
+	f.members[uid_gold].aptitude_revision = 1
+	f.members[uid_gold].aptitude_pending = {}
+	f.members[uid_break].breaks = 0
+	f.members[uid_break].xp = 200
+	classes.sync_profiles()
+
+	# 1) Cross-check UI quote helper against Reroll.quote across operations, locks & qualities
+	var parity_ok := true
+	for case_item: Array in [
+		[uid_a, "manual", [], 0],
+		[uid_a, "manual", ["hp"], 0],
+		[uid_a, "manual", ["hp", "def"], 0],
+		[uid_a, "promotion", [], 0],
+		[uid_gold, "promotion", [], 1],
+		[uid_a, "keep", [], 0],
+		[uid_a, "manual", [], 99],
+		[uid_b, "manual", ["atk", "def"], 3],
+	]:
+		var rq: Dictionary = Reroll.quote(f, String(case_item[0]), String(case_item[1]), case_item[2], int(case_item[3]))
+		var uq: Dictionary = PanelScript._apt_quote(f, String(case_item[0]), String(case_item[1]), case_item[2], int(case_item[3]))
+		if rq != uq:
+			parity_ok = false
+	check.call(parity_ok, "he02: UI aptitude quote matches Reroll.quote across manual, locks, promotion, gold and stale cases")
+
+	var controller := AptitudeReceiverController.new(classes, preload("res://scripts/services/save_store.gd").new("user://he02-aptitude-ui.json"), null)
+	controller.view = game
+	game.bind_snapshot_source(Callable(classes, "project_domains"))
+	var panel := PanelScript.new()
+	game.management_window.size = Vector2i(1120, 700)
+	game.management_window.add_child(panel)
+	panel.setup(controller, game)
+	game.render(classes.snapshot())
+	game._navigate("roster")
+	await tree.process_frame
+
+	# 2) Toggle entry visible alongside 9.5 StudyPanel
+	panel._open_member(uid_a)
+	await tree.process_frame
+	var toggle := panel.content.find_child("AptitudeManageToggle", true, false) as Button
+	var study_panel := panel.content.find_child("StudyPanel", true, false) as Control
+	check.call(toggle != null and toggle.visible and study_panel != null and study_panel.visible,
+		"he02: aptitude manage entry is visible alongside 9.5 StudyPanel on character dossier")
+	toggle.pressed.emit()
+	await tree.process_frame
+	var manage := panel.content.find_child("AptitudeManagePanel", true, false) as Control
+	var balance_lbl := panel.content.find_child("AptitudeBalance", true, false) as Label
+	var cost_lbl := panel.content.find_child("AptitudeManualCost", true, false) as Label
+	check.call(manage != null and manage.visible and balance_lbl != null and balance_lbl.text.contains("10")
+		and cost_lbl != null and cost_lbl.text.contains("1"),
+		"he02: manage panel shows shared balances and 0-lock ticket cost 1")
+
+	# 3) Lock up to 2 stats (disabling the 3rd), costs 1 -> 2 -> 4, mask hp=1, def=4 -> 5
+	var lock_hp := panel.content.find_child("AptitudeLock_hp", true, false) as Button
+	var lock_atk := panel.content.find_child("AptitudeLock_atk", true, false) as Button
+	var lock_def := panel.content.find_child("AptitudeLock_def", true, false) as Button
+	lock_hp.pressed.emit()
+	await tree.process_frame
+	cost_lbl = panel.content.find_child("AptitudeManualCost", true, false) as Label
+	check.call(cost_lbl != null and cost_lbl.text.contains("2") and panel._apt_locks == ["hp"],
+		"he02: locking 1 stat updates manual reroll cost to 2 tickets")
+	lock_def = panel.content.find_child("AptitudeLock_def", true, false) as Button
+	lock_def.pressed.emit()
+	await tree.process_frame
+	lock_atk = panel.content.find_child("AptitudeLock_atk", true, false) as Button
+	cost_lbl = panel.content.find_child("AptitudeManualCost", true, false) as Label
+	check.call(cost_lbl != null and cost_lbl.text.contains("4") and lock_atk != null and lock_atk.disabled,
+		"he02: locking 2 stats updates cost to 4 tickets and disables the 3rd lock button")
+
+	# 4) Manual confirmation & cancel never calls perform
+	var manual_btn := panel.content.find_child("AptitudeManualButton", true, false) as Button
+	manual_btn.pressed.emit()
+	await tree.process_frame
+	var confirm_panel := panel.content.find_child("AptitudeConfirmPanel", true, false) as Control
+	var confirm_body := panel.content.find_child("AptitudeConfirmBody", true, false) as Label
+	check.call(confirm_panel != null and confirm_body != null and confirm_body.text.contains("4")
+		and controller.captured.is_empty(),
+		"he02: manual reroll requires confirmation before calling perform")
+	var cancel_btn := panel.content.find_child("AptitudeConfirmCancel", true, false) as Button
+	cancel_btn.pressed.emit()
+	await tree.process_frame
+	check.call(panel.content.find_child("AptitudeConfirmPanel", true, false) == null and controller.captured.is_empty(),
+		"he02: cancelling manual confirmation never invokes five_aptitude")
+
+	# 5) Unrelated balance increase does NOT block confirmed manual reroll; sends exact uid@manual@rev@mask
+	manual_btn = panel.content.find_child("AptitudeManualButton", true, false) as Button
+	manual_btn.pressed.emit()
+	await tree.process_frame
+	f.aptitude_tickets = 15
+	var yes_btn := panel.content.find_child("AptitudeConfirmYes", true, false) as Button
+	yes_btn.pressed.emit()
+	await tree.process_frame
+	check.call(controller.captured.size() == 1 and controller.captured[0] == ["five_aptitude", uid_a + "@manual@0@5"],
+		"he02: manual confirm survives unrelated balance increase and sends uid@manual@0@5")
+
+	# 6) Promotion confirmation explains new cap, free reroll, no refund & keep doesn't downgrade; cancel safe
+	controller.captured.clear()
+	var promo_btn := panel.content.find_child("AptitudePromoteButton", true, false) as Button
+	promo_btn.pressed.emit()
+	await tree.process_frame
+	var promo_body := panel.content.find_child("AptitudeConfirmBody", true, false) as Label
+	check.call(promo_body != null and promo_body.text.contains("11") and promo_body.text.contains("免费")
+		and promo_body.text.contains("不退费") and promo_body.text.contains("不会降回"),
+		"he02: promotion confirmation states new cap, free reroll, no refund and no downgrade")
+	(panel.content.find_child("AptitudeConfirmCancel", true, false) as Button).pressed.emit()
+	await tree.process_frame
+	check.call(controller.captured.is_empty(), "he02: cancelling promotion never invokes five_aptitude")
+	(panel.content.find_child("AptitudePromoteButton", true, false) as Button).pressed.emit()
+	await tree.process_frame
+	(panel.content.find_child("AptitudeConfirmYes", true, false) as Button).pressed.emit()
+	await tree.process_frame
+	check.call(controller.captured.size() == 1 and controller.captured[0] == ["five_aptitude", uid_a + "@promotion@0@0"],
+		"he02: promotion confirm sends uid@promotion@0@0")
+
+	# 7) Same-template switch isolates locks & confirmation; stale submit blocked
+	controller.captured.clear()
+	panel._open_member(uid_a)
+	await tree.process_frame
+	(panel.content.find_child("AptitudeLock_atk", true, false) as Button).pressed.emit()
+	await tree.process_frame
+	(panel.content.find_child("AptitudeManualButton", true, false) as Button).pressed.emit()
+	await tree.process_frame
+	panel._open_member(uid_b)
+	await tree.process_frame
+	check.call(panel.selected == uid_b and panel._apt_locks.is_empty() and panel._apt_confirm.is_empty(),
+		"he02: switching same-template UID resets locks and confirmation without cross-leak")
+	panel._submit_aptitude(uid_a, "manual", 0, 2, {"ok": true, "tickets": 2, "stones": 0, "quality": 0, "cap": 8, "revision": 0})
+	check.call(controller.captured.is_empty() and panel.status.text.contains("刷新"),
+		"he02: stale cross-UID submission is blocked before calling perform")
+
+	# 8) Gold quality disables promotion button and shows max quality reason
+	panel._open_member(uid_gold)
+	await tree.process_frame
+	var gold_promo := panel.content.find_child("AptitudePromoteButton", true, false) as Button
+	var gold_cost := panel.content.find_child("AptitudePromoteCost", true, false) as Label
+	check.call(gold_promo != null and gold_promo.disabled and gold_cost != null and gold_cost.text.contains("最高品质"),
+		"he02: gold hero disables promotion button with max quality explanation")
+
+	# 9) Insufficient balances disable manual & promotion with reasons
+	f.aptitude_tickets = 0
+	f.promotion_stones = 0
+	panel._open_member(uid_b)
+	await tree.process_frame
+	var m_off := panel.content.find_child("AptitudeManualButton", true, false) as Button
+	var p_off := panel.content.find_child("AptitudePromoteButton", true, false) as Button
+	var m_rsn := panel.content.find_child("AptitudeManualReason", true, false) as Label
+	var p_rsn := panel.content.find_child("AptitudePromoteReason", true, false) as Label
+	check.call(m_off != null and m_off.disabled and p_off != null and p_off.disabled
+		and m_rsn != null and m_rsn.text.contains("不足") and p_rsn != null and p_rsn.text.contains("不足"),
+		"he02: zero ticket/stone balances disable manual and promotion with clear reasons")
+
+	# 10) Pending comparison recovery across close, switch and reopen; never defaults on close
+	controller.captured.clear()
+	f.aptitude_tickets = 5
+	f.promotion_stones = 5
+	f.members[uid_a].aptitude_pending = {"kind": "manual", "candidate": {"hp": 4, "atk": 8, "def": 1}, "locks": ["hp"]}
+	f.members[uid_a].aptitude_revision = 1
+	panel._open_member(uid_a)
+	await tree.process_frame
+	var pend_panel := panel.content.find_child("AptitudePendingPanel", true, false) as Control
+	var lock_tag := panel.content.find_child("AptitudePendingLock_hp", true, false) as Label
+	var delta_atk := panel.content.find_child("AptitudePendingDelta_atk", true, false) as Label
+	var delta_def := panel.content.find_child("AptitudePendingDelta_def", true, false) as Label
+	check.call(pend_panel != null and lock_tag != null and delta_atk != null and delta_atk.text.contains("+2")
+		and delta_def != null and delta_def.text.contains("-1")
+		and panel.content.find_child("AptitudeManagePanel", true, false) == null,
+		"he02: pending manual choice displays old/new/lock/delta and hides generation controls")
+	panel.close()
+	panel._open_member(uid_b)
+	await tree.process_frame
+	check.call(panel.content.find_child("AptitudePendingPanel", true, false) == null,
+		"he02: switching to hero without pending hides pending panel")
+	panel._open_member(uid_a)
+	await tree.process_frame
+	check.call(panel.content.find_child("AptitudePendingPanel", true, false) != null and controller.captured.is_empty(),
+		"he02: closing and reopening restores pending choice without defaulting")
+	(panel.content.find_child("AptitudeKeepButton", true, false) as Button).pressed.emit()
+	await tree.process_frame
+	(panel.content.find_child("AptitudeAcceptButton", true, false) as Button).pressed.emit()
+	await tree.process_frame
+	check.call(controller.captured.size() == 2
+		and controller.captured[0] == ["five_aptitude", uid_a + "@keep@1@0"]
+		and controller.captured[1] == ["five_aptitude", uid_a + "@accept@1@0"],
+		"he02: keep and accept emit exact uid@keep/accept@revision@0 commands")
+
+	# 11) Narrow window scrollability (900x560) & 9.5 breakthrough still reachable
+	game.management_window.size = Vector2i(900, 560)
+	panel._open_member(uid_a)
+	await tree.process_frame
+	await tree.process_frame
+	var vbar := panel.scroll.get_v_scroll_bar()
+	var pending_ctrl := panel.content.find_child("AptitudePendingPanel", true, false) as Control
+	check.call(pending_ctrl != null and (vbar.max_value > vbar.page or panel.sheet.get_global_rect().encloses(pending_ctrl.get_global_rect())),
+		"he02: narrow 900x560 window keeps AptitudePendingPanel reachable via vertical scroll")
+	game.management_window.size = Vector2i(1120, 700)
+	panel._open_member(uid_break)
+	await tree.process_frame
+	var break_reachable := false
+	for btn: Button in panel.content.find_children("*", "Button", true, false):
+		if String(btn.get_meta("growth_action", "")) == "five_break" and not btn.disabled:
+			break_reachable = true
+	check.call(break_reachable and panel.content.find_child("AptitudeManageToggle", true, false) != null,
+		"he02: 9.5 breakthrough button remains reachable alongside aptitude entry")
 
 	panel.close()
 	panel.queue_free()

@@ -1853,6 +1853,16 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	var lock_tag := panel.content.find_child("AptitudePendingLock_hp", true, false) as Label
 	var delta_atk := panel.content.find_child("AptitudePendingDelta_atk", true, false) as Label
 	var delta_def := panel.content.find_child("AptitudePendingDelta_def", true, false) as Label
+	var old_hp := panel.content.find_child("AptitudePendingOld_hp", true, false) as Label
+	var new_hp := panel.content.find_child("AptitudePendingNew_hp", true, false) as Label
+	var old_atk := panel.content.find_child("AptitudePendingOld_atk", true, false) as Label
+	var new_atk := panel.content.find_child("AptitudePendingNew_atk", true, false) as Label
+	const Ink = preload("res://scripts/views/shared/widgets/ui_theme.gd")
+	check.call(Ink.copy_ink(old_hp) == Ink.copy_ink(new_hp)
+		and Ink.copy_ink(old_atk) == Ink.copy_ink(old_hp)
+		and Ink.copy_ink(new_atk) != Ink.copy_ink(old_atk),
+		"current and candidate use the same tier colors, including locked stats")
+	check.call(panel.content.find_child("AptitudeManageToggle", true, false) == null, "no ineffective toggle during pending choice")
 	check.call(pend_panel != null and lock_tag != null and delta_atk != null and delta_atk.text.contains("+2")
 		and delta_def != null and delta_def.text.contains("-1")
 		and panel.content.find_child("AptitudeManagePanel", true, false) == null,
@@ -1938,13 +1948,15 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	check.call(button.call("KeepButton").disabled and button.call("AcceptButton").disabled, "pending choices blocked on expedition")
 	live.set_expedition_party_locked(0, false)
 	await tree.process_frame
+	detail.close()
+	detail._open_member("rogue")
+	await tree.process_frame
+	check.call(button.call("ManageToggle") == null and not button.call("AcceptButton").disabled, "reopened pending choice needs no toggle")
 	var next: Dictionary = hero.aptitude_pending.candidate.duplicate()
 	button.call("AcceptButton").pressed.emit()
 	await tree.process_frame
 	check.call(hero.aptitude_pending.is_empty() and hero.aptitude == next and wallet.aptitude_tickets == 0, "returned party accepts pending without new cost")
-	if not detail._apt_open:
-		button.call("ManageToggle").pressed.emit()
-		await tree.process_frame
+	check.call(detail._apt_open and button.call("PromoteButton") != null, "promotion visible immediately after choice")
 	for key in ["PromoteButton", "ConfirmYes", "KeepButton"]:
 		button.call(key).pressed.emit()
 		await tree.process_frame

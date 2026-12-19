@@ -1188,13 +1188,6 @@ func _aptitude_controls(page: Dossier, id: String) -> void:
 	var stones := int(f.get("promotion_stones", 0))
 	var pending_raw: Variant = d.get("aptitude_pending", {})
 	var has_pending := pending_raw is Dictionary and not (pending_raw as Dictionary).is_empty()
-	var toggle_key := "aptitude.manage_hide" if _apt_open else "aptitude.manage"
-	var toggle_btn := _button(page.aptitude_header, GameText.five_class(toggle_key), func() -> void:
-		_apt_open = not _apt_open
-		if not _apt_open:
-			_apt_confirm = ""
-		_render())
-	toggle_btn.name = "AptitudeManageToggle"
 	if has_pending:
 		_apt_confirm = ""
 		var pend: Dictionary = pending_raw
@@ -1218,6 +1211,13 @@ func _aptitude_controls(page: Dossier, id: String) -> void:
 			_submit_aptitude.bind(id, "accept", revision, 0, accept_q),
 			keep_ok, accept_ok, p_reason)
 		return
+	var toggle_key := "aptitude.manage_hide" if _apt_open else "aptitude.manage"
+	var toggle_btn := _button(page.aptitude_header, GameText.five_class(toggle_key), func() -> void:
+		_apt_open = not _apt_open
+		if not _apt_open:
+			_apt_confirm = ""
+		_render())
+	toggle_btn.name = "AptitudeManageToggle"
 	if not _apt_open:
 		return
 	var panel := Dossier.paper(page.aptitude_block, UI.PAPER_RAISED, 14, 10)
@@ -1364,6 +1364,8 @@ func _submit_aptitude(preview_uid: String, operation: String, preview_revision: 
 	if bool(result.get("ok", false)):
 		if operation == "manual" or operation == "promotion":
 			_apt_locks.clear()
+		else:
+			_apt_open = true
 		status.show()
 		UI.set_copy(status, GameText.five_class(String(APT_DONE_KEYS.get(operation, "aptitude.stale"))))
 	else:

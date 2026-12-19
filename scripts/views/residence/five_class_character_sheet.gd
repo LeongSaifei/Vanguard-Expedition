@@ -251,7 +251,7 @@ static func aptitude_pending_card(
 			var lock_lbl := label(name_box, GameText.five_class("aptitude.lock_tag"), &"caption", 11, UI.SEAL)
 			lock_lbl.name = "AptitudePendingLock_" + key
 		var old_text := "%d/%d (%s)" % [old_val, old_cap, GameText.five_class("aptitude.bonus") % (float(old_val) * 0.5)]
-		var old_lbl := label(row, old_text, &"body", 14, UI.MUTED)
+		var old_lbl := label(row, old_text, &"body", 14, TIER_INKS[_aptitude_tier(old_val)])
 		old_lbl.name = "AptitudePendingOld_" + key
 		old_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var new_tier := _aptitude_tier(new_val)

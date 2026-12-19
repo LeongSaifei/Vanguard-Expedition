@@ -50,14 +50,24 @@ static func next_member_id(s: Dictionary, origin: String) -> String:
 	return uid
 
 
+## Project a fresh recruit without reading an existing member's equipment or XP.
+static func recruit_draft(s: Dictionary, origin: String) -> Dictionary:
+	if not book.heroes.has(origin): return {}
+	var recruit := member(origin, 1)
+	var progress := development(1)
+	add_xp(recruit, progress, total_xp(recruit_level(s.roster)), int(s.camp))
+	return {"member":recruit, "progress":progress}
+
+
 ## Called by a validated action. No price, event, shop or RNG side effects.
 static func add_individual(s: Dictionary, origin: String) -> String:
 	var uid := next_member_id(s, origin)
 	if uid.is_empty(): return ""
 	var f: Dictionary = s.five_class
-	var recruit := member(uid, 1)
-	var progress := development(1)
-	add_xp(recruit, progress, total_xp(recruit_level(s.roster)), int(s.camp))
+	var draft := recruit_draft(s, origin)
+	var recruit: Dictionary = draft.member
+	recruit.id = uid
+	var progress: Dictionary = draft.progress
 	s.slots[uid] = s.slots[origin].duplicate(true)
 	f.members[uid] = progress
 	s.roster.append(recruit)

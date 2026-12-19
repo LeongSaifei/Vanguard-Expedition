@@ -1311,7 +1311,16 @@ func _buffer_equivalence(setup: Dictionary) -> void:
 	control.compact_playback = true
 	check(control.begin(gear_only).is_empty(), "gear control starts")
 	var control_frames := []
-	control.pump(1201, control_frames)
+	control.pump(1, control_frames)
+	# Force a nonlethal threshold crossing before the first exchange. Give the
+	# wearer enough reserve to survive until the delayed heal, independent of DPS.
+	var wearer: Dictionary = control._sim._units_by_id.p1
+	wearer.max_hp = 100000.0
+	wearer.hp = wearer.max_hp
+	wearer.armor = 0
+	wearer.hp -= control._sim._damage_amount({"source_id":"e00", "amount":60000.0, "kind":"melee"}, wearer)
+	check(wearer.hp > 0 and wearer.hp < wearer.max_hp * 0.5 and not wearer.low_hp_regen, "armor threshold crossed alive")
+	control.pump(1200, control_frames)
 	var recovery := {}
 	for frame in control_frames:
 		for event in frame.get("events", []):

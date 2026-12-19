@@ -3019,7 +3019,13 @@ func _test_class_camp_progression() -> void:
 		if i == 4:
 			check(buildings.forge == 3 and model.availability("five_enhance","rogue@weapon").code == "five.level", "level gate")
 			development.copies = 2
-			check(not model.execute("five_direct","rogue").ok, "second star requires level 25")
+			model.sync_profiles()
+			var old_profile: Dictionary = member.five.duplicate(true)
+			var before_buy := int(model.state.gold)
+			var quoted := model.availability("five_direct","rogue")
+			var hired := model.execute("five_direct","rogue")
+			check(hired.ok and hired.member_id != member.id and before_buy - model.state.gold == quoted.cost, "repeat hire below level 25 spends the quoted amount")
+			check(member.five == old_profile and development.copies == 2, "legacy copies no longer upgrade the owner")
 			model.state.metals = 0
 			var dust_before := int(model.state.materials.dust)
 			var gold_before := int(model.state.gold)
@@ -3032,10 +3038,14 @@ func _test_class_camp_progression() -> void:
 				check(offer.ok and offer.materials.get("metals") == 1 and not offer.materials.has("dust") and model.state.metals == metal_before, "breakthrough: quote requires one mithril and gold")
 				check(model.execute("five_break","rogue").ok and member.level == next_level and model.state.metals == metal_before - 1 and model.state.gold == price_before - int(offer.cost) and model.state.materials.dust == dust_before, "breakthrough: pay one mithril and release earned XP")
 				if next_level == 40:
-					check(model.execute("five_direct","rogue").ok, "second star")
 					development.copies = 8
-					check(not model.execute("five_direct","rogue").ok, "third star requires level 65")
-			check(model.execute("five_direct","rogue").ok and member.five.copies == 9, "third star")
+					var prior := development.duplicate(true)
+					var expected := model.class_candidate_profile("rogue")
+					var extra := model.execute("five_direct","rogue")
+					check(extra.ok and model.member_by_id(extra.member_id).level == expected.level and expected.weapon == -1, "repeat below 65 gets fresh gear and catch-up level")
+					check(development == prior and model.member_by_id(extra.member_id).five.weapon == -1, "hire leaves equipment and old copies intact")
+			var last := model.execute("five_direct","rogue")
+			check(last.ok and member.five.copies == 8 and model.state.five_class.members[last.member_id].copies == 1, "further recruits remain separate")
 			for skill in ["five_tech","five_ult"]:
 				for rank in 4: check(model.execute(skill,"rogue").ok, "paid skill rank")
 				check(not model.execute(skill,"rogue").ok, "skill capped")

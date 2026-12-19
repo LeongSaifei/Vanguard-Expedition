@@ -355,10 +355,17 @@ func class_hall_entry(id: String) -> Dictionary:
 	return {"job":Data.Names.group_title(class_visual(id)), "role":hero.role, "duty":hero.duty, "gate":{"ok":unlocked, "text":hint, "hint":hint}}
 
 
+func class_candidate_profile(origin: String) -> Dictionary:
+	var draft := Rules.recruit_draft(state, origin)
+	if draft.is_empty(): return {}
+	var projected: Dictionary = state.five_class.duplicate()
+	projected.members = {origin: draft.progress}
+	return Rules.profile(draft.member, projected)
+
+
 func class_recruit_profile(id: String, next_level := false) -> Dictionary:
 	var member := member_by_id(id)
-	if member.is_empty():
-		member = Rules.member(id, mini(20, Rules.recruit_level(state.roster)))
+	if member.is_empty(): return class_candidate_profile(id)
 	if next_level:
 		if int(member.level) >= Rules.book.xp.size() + 1: return {}
 		member = member.duplicate()

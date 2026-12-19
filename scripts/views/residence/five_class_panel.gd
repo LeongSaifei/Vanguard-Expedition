@@ -449,7 +449,7 @@ func _skill(value: String) -> void:
 
 func _character(id: String, owned: bool) -> void:
 	var page := Dossier.new()
-	var profile: Dictionary = model.class_recruit_profile(id)
+	var profile: Dictionary = model.class_recruit_profile(id) if owned else model.class_candidate_profile(id)
 	var template_key := _template_id(id, profile)
 	page.build(content, id, profile, catalog, model, host.character_library, owned, section == "gear", _member_tag(id) if owned else "")
 	page.sections(section, owned, _section)
@@ -792,7 +792,7 @@ func _market(parent: Control) -> void:
 	if not f.first_used:
 		var first := _market_column(columns, GameText.five_class("nav.first"))
 		for id: String in catalog.roles:
-			if int(_template_counts.get(id, 0)) == 0: _candidate(first, id, "five_first")
+			if not state.roster.values().any(func(row: Dictionary) -> bool: return row.archetype == id): _candidate(first, id, "five_first")
 	var offers := _market_column(columns, GameText.five_class("nav.offers"))
 	var count := 0
 	for id: String in f.shop:

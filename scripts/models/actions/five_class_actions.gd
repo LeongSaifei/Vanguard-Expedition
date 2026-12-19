@@ -82,7 +82,9 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 		"five_first","five_buy","five_direct":
 			var key:=Rules.job(id)
 			var owned: bool = s.roster.any(func(row: Dictionary) -> bool: return Rules.template_id(String(row.id)) == id)
-			if not Rules.book.heroes.has(id) or Rules.next_member_id(s, id).is_empty(): return fail(GameText.five_class("action.resolve.1"),"pool")
+			if not Rules.book.heroes.has(id): return fail(GameText.five_class("action.resolve.1"),"pool")
+			if s.roster.size() >= Rules.MEMBER_LIMIT: return fail(GameText.five_class("market.roster_full"),"roster_full")
+			if Rules.next_member_id(s, id).is_empty(): return fail(GameText.five_class("market.identity_limit"),"identity_limit")
 			if not owned and not Rules.unlocked(s, id) and not (action == "five_buy" and id in f.shop):
 				return fail(GameText.five_class("action.resolve.2") % Rules.gate(id), "stage")
 			if action == "five_first" and not Rules.cleared_stage(s, 2):
@@ -99,7 +101,7 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 			var quote := price(s, gold, wood, false, materials)
 			if not apply or not quote.ok: return quote
 			var member_id := Rules.add_individual(s, id)
-			if member_id.is_empty(): return fail(GameText.five_class("action.resolve.1"), "pool")
+			if member_id.is_empty(): return fail(GameText.five_class("market.identity_limit"), "identity_limit")
 			var charged := price(s, gold, wood, true, materials)
 			charged.member_id = member_id
 			charged.template_id = id

@@ -867,7 +867,7 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 	s.five_class.buildings.tavern = 2
 	s.five_class.buildings.training = 1
 	classes.sync_profiles()
-	var controller := preload("res://scripts/controllers/game_controller.gd").new(classes, null, null)
+	var controller := preload("res://scripts/controllers/game_controller.gd").new(classes, preload("res://scripts/services/save_store.gd").new("user://identity-ui.json"), null)
 	var panel := preload("res://scripts/views/residence/five_class_panel.gd").new()
 	game.management_window.add_child(panel)
 	panel.setup(controller, game)
@@ -980,17 +980,20 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 			market_owned_text = true
 	check.call(market_owned_text, "he03: owned count is aggregated by origin template")
 
-	# 3) Test simulated He01 recruit response (result.member_id) locates new member
-	var uid_c := Rules.add_individual(s, "cleric")
-	classes.sync_profiles()
-	var orig_game: RefCounted = panel.game
-	var mock_game := _MockRecruitController.new(uid_c, "cleric")
-	panel.game = mock_game
+	# Exercise the controller transaction against a template also held as a legacy key.
+	s.gold = 50000
+	var before := classes.export_state()
+	var draft := classes.class_candidate_profile("cleric")
+	var quote := classes.availability("five_direct", "cleric")
+	check.call(before == classes.export_state() and draft.level == 14, "recruit preview uses catch-up, not the existing cleric")
 	panel.tab = 4
 	panel._use("five_direct", "cleric", "ok")
-	check.call(panel.selected == uid_c and panel.tab == 0 and panel.from_market,
-		"he03: recruit action uses returned result.member_id to focus new individual")
-	panel.game = orig_game
+	var uid_c := String(s.roster.back().id)
+	check.call(uid_c != uid_b and panel.selected == uid_c and panel.tab == 0 and panel.from_market,
+		"real recruit action focuses new individual")
+	var actual: Dictionary = classes.member_by_id(uid_c).five
+	check.call(s.gold == 50000 - quote.cost and actual.level == draft.level and actual.atk == draft.atk and actual.hp == draft.hp and actual.xp == draft.xp,
+		"recruit preview and price match the issued individual")
 
 	# 4) Test 200-member cap: single dossier build, scrollable training tail, full-roster market hint
 	var last_uid := uid_c
@@ -1030,15 +1033,6 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 	panel.queue_free()
 	await tree.process_frame
 
-
-class _MockRecruitController extends RefCounted:
-	var member_id: String
-	var template_id: String
-	func _init(p_member_id: String, p_template_id: String) -> void:
-		member_id = p_member_id
-		template_id = p_template_id
-	func perform(_action: String, _id: String) -> Dictionary:
-		return {"ok": true, "reason": "", "member_id": member_id, "template_id": template_id}
 
 func check_class_growth(check: Callable) -> void:
 	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")

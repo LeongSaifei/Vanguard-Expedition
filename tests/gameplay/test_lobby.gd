@@ -321,6 +321,7 @@ func _five_class_independent_recruit(check: Callable) -> void:
 	var before_rogue: Dictionary = model.member_by_id("rogue").duplicate(true)
 	var before_cleric: Dictionary = model.member_by_id("cleric").duplicate(true)
 	var before_serial := int(f.member_serial)
+	var projected := model.class_candidate_profile("knight")
 	var quote1 := model.availability("five_first", "knight")
 	check.call(bool(quote1.ok) and int(quote1.cost) == int(Rules.book.market.first) and int(f.member_serial) == before_serial,
 		"five_recruit: first quote is pure and uses first price")
@@ -331,7 +332,7 @@ func _five_class_independent_recruit(check: Callable) -> void:
 	check.call(int(s.gold) == gold - int(Rules.book.market.first) and bool(f.first_used) and f.shop == ["knight", "mage"],
 		"five_recruit: first recruit deducts first price without consuming shop slot")
 	var m1 := model.member_by_id(String(r1.member_id))
-	check.call(int(m1.level) == 8 and int(f.members[r1.member_id].copies) == 1,
+	check.call(int(m1.level) == 8 and m1.level == projected.level and int(f.members[r1.member_id].copies) == 1,
 		"five_recruit: first recruit applies catch-up level without extra copies")
 	# 模拟同模板成员在远征锁定中：购买新个体不应被拦截，也不得改动原出战者。
 	s.party = ["rogue", "cleric", String(r1.member_id)]
@@ -375,7 +376,7 @@ func _five_class_independent_recruit(check: Callable) -> void:
 	var saved_serial := int(f.member_serial)
 	f.member_serial = Rules.MAX_MEMBER_SERIAL
 	var exhausted := model.execute("five_direct", "knight")
-	check.call(not bool(exhausted.ok) and String(exhausted.code) == "five.pool" and int(s.gold) == 50000 and s.roster.size() == 5 and f.shop == ["knight", "mage"],
+	check.call(not bool(exhausted.ok) and String(exhausted.code) == "five.identity_limit" and int(s.gold) == 50000 and s.roster.size() == 5 and f.shop == ["knight", "mage"],
 		"five_recruit: exhausted serial is rejected atomically")
 	f.member_serial = saved_serial
 	# 199 -> 200 -> 拒绝。
@@ -389,7 +390,7 @@ func _five_class_independent_recruit(check: Callable) -> void:
 		"five_recruit: 200th member can be recruited")
 	var at_cap := JSON.stringify(model.export_state())
 	var r201 := model.execute("five_direct", "knight")
-	check.call(not bool(r201.ok) and String(r201.code) == "five.pool" and JSON.stringify(model.export_state()) == at_cap,
+	check.call(not bool(r201.ok) and String(r201.code) == "five.roster_full" and r201.reason == GameText.five_class("market.roster_full") and JSON.stringify(model.export_state()) == at_cap,
 		"five_recruit: 201st member is rejected atomically")
 	# 存读档往返。
 	var round_trip := SaveStore.validate(JSON.parse_string(JSON.stringify(model.export_state())))

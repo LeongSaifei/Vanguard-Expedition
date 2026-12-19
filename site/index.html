@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>远征旅团 · Vanguard Expedition — 官方网站</title>
-  <meta name="description" content="栖于桌案一隅的和风放置远征游戏《远征旅团 · Vanguard Expedition》官方网站，支持 Windows 与 macOS 免费下载。" />
+  <meta name="description" content="《远征旅团》是一款桌面放置游戏。招募伙伴，打造装备，布阵远征，也可以邀请好友同图竞速。支持 Windows 和 macOS。" />
   <link rel="icon" type="image/png" href="./assets/app-icon.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -16,20 +16,15 @@
         <span>远征旅团</span>
       </a>
       <div class="nav-links">
-        <a href="#world">世界画卷</a>
-        <a href="#download">客户端下载</a>
+        <a href="#download">游戏下载</a>
+        <a href="#guide">启动指南</a>
         <a href="#changelog">更新日志</a>
-        <a href="#guide">首次运行</a>
-      </div>
-      <div class="nav-right">
-        <span class="nav-ver" id="nav-version">读取版本…</span>
-        <a class="nav-cta" href="#download">立即下载</a>
       </div>
     </div>
   </nav>
 
-  <!-- ACT I: Full-Bleed Cinematic Key Visual Hero -->
   <header class="hero" id="hero">
+    <div id="world" aria-hidden="true"></div>
     <div class="hero-backdrop" aria-hidden="true">
       <img class="hero-img" src="./assets/hero-key-visual.jpg" alt="" />
       <div class="hero-vignette"></div>
@@ -47,111 +42,40 @@
       </div>
     </div>
 
-    <div class="hero-content">
-      <h1 class="hero-title">
-        <span class="title-cn">远征旅团</span>
-        <span class="title-en"><span class="en-rule" aria-hidden="true"></span><span>Vanguard Expedition</span><span class="en-rule" aria-hidden="true"></span></span>
-      </h1>
+    <h1 class="hero-title">
+      <span class="title-cn">远征旅团</span>
+      <span class="title-en">Vanguard Expedition</span>
+    </h1>
 
-      <div class="hero-actions">
-        <a class="cta-primary disabled" id="hero-download-btn" href="#download">
-          <span class="cta-icon" aria-hidden="true">↓</span>
-          <span id="hero-download-label">读取最新版本…</span>
-        </a>
-        <a class="cta-ghost" href="#download">全部平台与校验</a>
-      </div>
-
-      <div class="hero-meta" id="version-strip">
-        <span class="hero-badge" id="version-badge">正在读取最新版本…</span>
-        <span class="meta-dot" aria-hidden="true">·</span>
-        <span id="release-date">检测发布时间</span>
-        <span class="meta-dot" aria-hidden="true">·</span>
-        <a class="meta-link" id="releases-link" href="https://github.com/LeongSaifei/Vanguard-Expedition/releases" target="_blank" rel="noopener noreferrer">全部历史版本 ↗</a>
-      </div>
+    <div class="hero-invite">
+      <p><span>培养伙伴，布阵出征。</span><span>旅团在桌面一角自动战斗。</span></p>
+      <a id="hero-download-btn" href="#download">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+        </svg>
+        <span id="hero-download-label">下载游戏</span>
+      </a>
+      <a class="platform-link" href="#download">Windows <span>·</span> macOS</a>
     </div>
-
-    <a class="scroll-cue" href="#world" aria-label="向下探索世界">
-      <span>探索营地</span>
-      <span class="scroll-arrow" aria-hidden="true">⌄</span>
-    </a>
   </header>
 
   <main>
-    <!-- ACT II: Alternating Cinematic World Chapters -->
-    <section class="world-section" id="world" aria-labelledby="world-heading">
-      <div class="section-wrap">
-        <div class="section-intro">
-          <span class="chapter-kicker">THE WORLD</span>
-          <h2 id="world-heading">桌案一隅，四季长明</h2>
-          <p>无需全屏独占，化作桌面边缘一处安静生长的和风小营地——工作间隙抬头一看，小队正在远征，茶亭炉火正暖。</p>
-        </div>
-
-        <article class="story-row">
-          <div class="story-visual">
-            <div class="cinema-frame">
-              <img src="./assets/main-hall.png" alt="本阵主殿像素实景" loading="lazy" />
-            </div>
-          </div>
-          <div class="story-copy">
-            <span class="story-num">零一 · 本阵营火</span>
-            <h3>随现实流转的晴雨昼夜</h3>
-            <p>支持 20 分钟营历轮转或同步现实日夜，春夏秋冬四时风雪、落叶、雷雨与节气烟火尽收眼底。可自由切为桌面迷你小窗，安静陪伴每一天。</p>
-            <ul class="story-points">
-              <li>扩建本阵营火，逐步解锁双队远征与更高战备上限</li>
-              <li>微互动小院：摸街猫柴犬、拨旺石灯、节庆放天灯</li>
-            </ul>
-          </div>
-        </article>
-
-        <article class="story-row story-row-reverse">
-          <div class="story-visual">
-            <div class="cinema-frame">
-              <img src="./assets/teahouse.png" alt="茶亭招贤与邻里像素实景" loading="lazy" />
-            </div>
-          </div>
-          <div class="story-copy">
-            <span class="story-num">零二 · 茶亭烟火</span>
-            <h3>三十六位邻里与江湖来客</h3>
-            <p>推开暖帘步入茶亭，结识三十六位各有作息与性情的街坊邻里。聊家常、赠手作、庆生辰，在细水长流的情谊里收获独一无二的挚友信物。</p>
-            <ul class="story-points">
-              <li>五职业旅团小队：重卫、弓侍、祈师、术师、暗忍</li>
-              <li>随季节与节日触发专属对白、茶宴与行商特惠</li>
-            </ul>
-          </div>
-        </article>
-
-        <article class="story-row">
-          <div class="story-visual">
-            <div class="cinema-frame">
-              <img src="./assets/smithy.png" alt="锻造工坊像素实景" loading="lazy" />
-            </div>
-          </div>
-          <div class="story-copy">
-            <span class="story-num">零三 · 锻造与道场</span>
-            <h3>百关推图，亦能与友同场竞速</h3>
-            <p>在锻造坊熔炉转料、镌刻刀铭、调制战前药油，打磨你的专属配装。不仅能挂机征服百关风物，还能在「道场」邀请好友开房禁选、同图竞速对决。</p>
-            <ul class="story-points">
-              <li>支持云端账号同步，换电脑无缝续战</li>
-              <li>客户端内置自动检查更新，新版发布即时提醒</li>
-            </ul>
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <!-- ACT III: Download Altar -->
     <section class="download-section" id="download" aria-labelledby="download-heading">
       <div class="section-wrap">
         <div class="section-intro">
           <span class="chapter-kicker">DOWNLOAD</span>
-          <h2 id="download-heading">即刻启程</h2>
-          <p class="detected-os" id="detected-os">正在识别当前系统…</p>
+          <h2 id="download-heading">下载游戏</h2>
+          <div class="release-meta" id="version-strip">
+            <span id="version-badge">正在读取版本…</span>
+            <span id="release-date"></span>
+            <a id="releases-link" href="https://github.com/LeongSaifei/Vanguard-Expedition/releases" target="_blank" rel="noopener noreferrer">发布记录 ↗</a>
+          </div>
         </div>
 
         <div class="notice-banner hidden" id="empty-notice" role="status">
-          首个正式安装包正在准备中。你可以先前往
+          暂时无法读取版本信息，请前往
           <a href="https://github.com/LeongSaifei/Vanguard-Expedition/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>
-          查看发布动态。
+          下载安装包。
         </div>
 
         <div class="platform-grid" id="platform-grid">
@@ -165,10 +89,10 @@
                 </span>
                 <div>
                   <h3>Windows</h3>
-                  <p class="slab-sub">Windows 10 / 11 · 64 位免安装绿色包</p>
+                  <p class="slab-sub">Windows 10 / 11 · 64 位，解压即可运行</p>
                 </div>
               </div>
-              <span class="rec-badge hidden">推荐当前系统</span>
+              <span class="rec-badge hidden">推荐</span>
             </div>
             <p class="slab-meta" id="meta-windows">等待版本信息…</p>
             <div class="slab-actions">
@@ -190,7 +114,7 @@
                   <p class="slab-sub">macOS 11+ · Apple Silicon &amp; Intel 通用</p>
                 </div>
               </div>
-              <span class="rec-badge hidden">推荐当前系统</span>
+              <span class="rec-badge hidden">推荐</span>
             </div>
             <p class="slab-meta" id="meta-macos">等待版本信息…</p>
             <div class="slab-actions">
@@ -204,8 +128,8 @@
         <div class="guide-box" id="guide">
           <div class="guide-head">
             <div>
-              <h3>首次运行放行指引</h3>
-              <p>独立开发构建暂未购买商业数字签名证书，首次启动如遇系统拦截，按以下三步放行即可（升级新版不会丢失已有存档）。</p>
+              <h3>首次运行</h3>
+              <p>安装包未签名。首次启动时，若系统提示无法验证开发者，请先确认文件来自本页或官方发布页。</p>
             </div>
             <div class="tab-group" role="tablist" aria-label="选择系统指引">
               <button class="tab-btn active" id="tab-windows" type="button" role="tab" aria-selected="true" data-guide="windows">Windows</button>
@@ -232,18 +156,17 @@
       </div>
     </section>
 
-    <!-- ACT IV: Release Chronicle -->
     <section class="changelog-section" id="changelog" aria-labelledby="notes-heading">
       <div class="section-wrap narrow">
         <div class="changelog-head">
           <div>
             <span class="chapter-kicker">PATCH NOTES</span>
-            <h2 id="notes-heading">版本更新日志</h2>
+            <h2 id="notes-heading">更新日志</h2>
           </div>
           <span class="notes-tag" id="notes-version-tag"></span>
         </div>
         <div class="notes-body" id="release-notes">
-          <p class="muted">正在加载最新更新说明…</p>
+          <p class="muted">正在读取更新说明…</p>
         </div>
       </div>
     </section>
@@ -255,7 +178,7 @@
         <img src="./assets/app-icon.png" alt="" width="34" height="34" />
         <div>
           <strong>远征旅团 · Vanguard Expedition</strong>
-          <span>和风桌面放置远征游戏 · 免费独立构建</span>
+          <span>桌面放置游戏 · Windows / macOS</span>
         </div>
       </div>
       <div class="footer-links">

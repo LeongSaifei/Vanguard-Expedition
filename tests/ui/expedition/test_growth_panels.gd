@@ -852,6 +852,193 @@ func check_management_sheet(tree: SceneTree, game: Control, check: Callable) -> 
 			"growth: full title, wallet and return tab fit the window mask for " + area)
 		game.refs.home.pressed.emit()
 		check.call(not panel.sheet.visible and game.management_window.visible, "growth: one tab click closes only " + area)
+	await check_individual_roster_ui(tree, game, check)
+
+func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable) -> void:
+	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
+	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+	var classes := ClassModel.new()
+	var s: Dictionary = classes.state
+	var uid_a := "cleric"
+	var uid_b := Rules.add_individual(s, "cleric")
+	check.call(not uid_b.is_empty(), "he03: created second cleric individual")
+	classes.member_by_id(uid_a).level = 5
+	classes.member_by_id(uid_b).level = 18
+	s.five_class.buildings.tavern = 2
+	s.five_class.buildings.training = 1
+	classes.sync_profiles()
+	var controller := preload("res://scripts/controllers/game_controller.gd").new(classes, null, null)
+	var panel := preload("res://scripts/views/residence/five_class_panel.gd").new()
+	game.management_window.add_child(panel)
+	panel.setup(controller, game)
+	game.render(classes.snapshot())
+	game._navigate("roster")
+	await tree.process_frame
+
+	# 1) Verify stable disambiguation across roster reordering and no internal key leak
+	panel._open_member(uid_a)
+	await tree.process_frame
+	var name_a_before: String = panel._member_name(uid_a)
+	var name_b_before: String = panel._member_name(uid_b)
+	var tag_a_node := panel.content.find_child("MemberIndexTag", true, false) as Label
+	check.call(panel.selected == uid_a and tag_a_node != null and tag_a_node.text == "#1",
+		"he03: first same-template member opens with #1 index tag")
+	check.call(name_a_before != name_b_before and not name_a_before.contains(uid_b) and not name_b_before.contains(uid_b),
+		"he03: same-template labels are distinct without exposing internal keys")
+	var gear_section := panel.content.find_child("Section_gear", true, false) as Button
+	if gear_section:
+		gear_section.pressed.emit()
+		await tree.process_frame
+	var craft_a_btn: Button = null
+	for btn: Button in panel.content.find_children("*", "Button", true, false):
+		if String(btn.get_meta("growth_action", "")) == "five_craft":
+			craft_a_btn = btn
+			break
+	check.call(craft_a_btn != null and String(craft_a_btn.get_meta("growth_target", "")).begins_with(uid_a + "@"),
+		"he03: gear craft action targets first individual uid")
+	var squad_section := panel.content.find_child("Section_squad", true, false) as Button
+	if squad_section:
+		squad_section.pressed.emit()
+		await tree.process_frame
+	var party_a_ok := false
+	for btn: Button in panel.content.find_children("*", "Button", true, false):
+		if String(btn.get_meta("growth_action", "")) == "party" and String(btn.get_meta("growth_target", "")).begins_with(uid_a + "@"):
+			party_a_ok = true
+			break
+	check.call(party_a_ok, "he03: squad action targets first individual uid")
+
+	# Reorder roster and open second member via picker
+	s.roster.reverse()
+	panel._open_member(uid_b)
+	await tree.process_frame
+	var tag_b_node := panel.content.find_child("MemberIndexTag", true, false) as Label
+	check.call(panel.selected == uid_b and tag_b_node != null and tag_b_node.text == "#2"
+		and panel._member_name(uid_a) == name_a_before and panel._member_name(uid_b) == name_b_before,
+		"he03: index tags stay stable after roster reorder")
+	var skills_section := panel.content.find_child("Section_skills", true, false) as Button
+	if skills_section:
+		skills_section.pressed.emit()
+		await tree.process_frame
+	var skill_desc := panel.content.find_child("SkillDescription", true, false) as Label
+	check.call(skill_desc != null and not skill_desc.text.is_empty(),
+		"he03: individual dossier resolves skill description from template")
+	# Check picker switches back to uid_a
+	var pickers := panel.content.find_children("*", "OptionButton", true, false)
+	check.call(pickers.size() >= 1, "he03: character sheet has member picker")
+	if pickers.size() >= 1:
+		var picker := pickers[0] as OptionButton
+		var idx_a := -1
+		for i in picker.item_count:
+			if picker.get_item_text(i).contains("#1"):
+				idx_a = i
+				break
+		check.call(idx_a >= 0, "he03: picker lists #1 same-template member")
+		if idx_a >= 0:
+			picker.item_selected.emit(idx_a)
+			await tree.process_frame
+			check.call(panel.selected == uid_a, "he03: picker switches back to first individual uid")
+	# Check no star/copies text anywhere in character dossier
+	var has_star_copy := false
+	for lbl: Label in panel.content.find_children("*", "Label", true, false):
+		var t := lbl.text
+		if t.contains("星　") or t.contains("/9 份") or t.contains("升星"):
+			has_star_copy = true
+			break
+	check.call(not has_star_copy, "he03: character dossier hides star progress, copies and star gates")
+	# Verify return closes sheet
+	check.call(panel._back() and not panel.sheet.visible, "he03: back closes character sheet cleanly")
+
+	# 2) Test market: 25 non-duplicate templates, owned count by origin, no star text, clicking owned template opens acquire
+	panel._open_facility("market")
+	await tree.process_frame
+	var market_has_star := false
+	var market_owned_text := false
+	for lbl: Label in panel.content.find_children("*", "Label", true, false):
+		if lbl.text.contains("升二星") or lbl.text.contains("升三星") or lbl.text.contains("/9 份"):
+			market_has_star = true
+	for btn: Button in panel.content.find_children("*", "Button", true, false):
+		if btn.text.contains("已有 2 人"):
+			market_owned_text = true
+	var market_pickers := panel.content.find_children("*", "OptionButton", true, false)
+	var template_count_ok := false
+	if market_pickers.size() >= 1:
+		var mp := market_pickers[0] as OptionButton
+		var seen := {}
+		var dupes := 0
+		for i in range(1, mp.item_count):
+			var txt := mp.get_item_text(i)
+			if seen.has(txt): dupes += 1
+			seen[txt] = true
+		template_count_ok = (mp.item_count == 26 and dupes == 0)
+	check.call(not market_has_star and template_count_ok, "he03: market has 25 unique templates and no star wording")
+	panel._open_candidate("cleric")
+	await tree.process_frame
+	check.call(panel.tab == 2 and panel.section == "acquire" and panel.recruit_id == "cleric",
+		"he03: opening an already-owned template in market opens acquire preview")
+	for lbl: Label in panel.content.find_children("*", "Label", true, false):
+		if lbl.text.contains("已有 2 人"):
+			market_owned_text = true
+	check.call(market_owned_text, "he03: owned count is aggregated by origin template")
+
+	# 3) Test simulated He01 recruit response (result.member_id) locates new member
+	var uid_c := Rules.add_individual(s, "cleric")
+	classes.sync_profiles()
+	var orig_game: RefCounted = panel.game
+	var mock_game := _MockRecruitController.new(uid_c, "cleric")
+	panel.game = mock_game
+	panel.tab = 4
+	panel._use("five_direct", "cleric", "ok")
+	check.call(panel.selected == uid_c and panel.tab == 0 and panel.from_market,
+		"he03: recruit action uses returned result.member_id to focus new individual")
+	panel.game = orig_game
+
+	# 4) Test 200-member cap: single dossier build, scrollable training tail, full-roster market hint
+	var last_uid := uid_c
+	while s.roster.size() < Rules.MEMBER_LIMIT:
+		var added := Rules.add_individual(s, "rogue")
+		if added.is_empty(): break
+		last_uid = added
+	classes.sync_profiles()
+	panel._open_member(last_uid)
+	await tree.process_frame
+	var portraits := panel.content.find_children("CharacterPortrait", "TextureRect", true, false)
+	check.call(panel.selected == last_uid and portraits.size() == 1,
+		"he03: 200-member roster builds only a single dossier for the last member")
+	panel._open_facility("market")
+	await tree.process_frame
+	var full_hint := false
+	var direct_disabled := false
+	for lbl: Label in panel.content.find_children("*", "Label", true, false):
+		if lbl.text.contains("200 / 200") or lbl.text.contains("名册已满"):
+			full_hint = true
+	panel._open_candidate("rogue")
+	await tree.process_frame
+	for btn: Button in panel.content.find_children("*", "Button", true, false):
+		if String(btn.get_meta("growth_action", "")) == "five_direct" and btn.disabled:
+			direct_disabled = true
+	check.call(full_hint and direct_disabled, "he03: full 200-member roster shows count/full hint and disables recruit")
+	panel.tab = 3
+	panel.camp_area = "training"
+	panel._render()
+	await tree.process_frame
+	var vbar := panel.scroll.get_v_scroll_bar()
+	panel.scroll.scroll_vertical = int(vbar.max_value)
+	await tree.process_frame
+	check.call(vbar.max_value > 0 and panel.scroll.scroll_vertical > 0,
+		"he03: 200-member reserve training list scrolls to tail")
+	panel.close()
+	panel.queue_free()
+	await tree.process_frame
+
+
+class _MockRecruitController extends RefCounted:
+	var member_id: String
+	var template_id: String
+	func _init(p_member_id: String, p_template_id: String) -> void:
+		member_id = p_member_id
+		template_id = p_template_id
+	func perform(_action: String, _id: String) -> Dictionary:
+		return {"ok": true, "reason": "", "member_id": member_id, "template_id": template_id}
 
 func check_class_growth(check: Callable) -> void:
 	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")

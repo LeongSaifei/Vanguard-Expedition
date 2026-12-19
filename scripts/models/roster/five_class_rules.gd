@@ -111,7 +111,10 @@ static func star(copies: int) -> int:
 static func talent_count(level: int) -> int:
 	return int(level>=book.talent_levels[0])+int(level>=book.talent_levels[1])
 
-static func profile(m: Dictionary, f: Dictionary) -> Dictionary:
+static func projected_skill_tier(level: int, unlock_level: int) -> int:
+	return 1 if level >= unlock_level else 0
+
+static func profile(m: Dictionary, f: Dictionary, fixed_skills := true) -> Dictionary:
 	var id: String = m.id
 	var origin := template_id(id)
 	var h: Dictionary = book.heroes[origin]
@@ -121,6 +124,10 @@ static func profile(m: Dictionary, f: Dictionary) -> Dictionary:
 	var n := int(m.level)-1
 	var growth: Dictionary = book.growth
 	var p := d.duplicate(true)
+	if fixed_skills:
+		var level := int(m.level)
+		p.tech = projected_skill_tier(level, 2)
+		p.ult = projected_skill_tier(level, 4)
 	p.merge({"id":origin,"member_id":id,"template_id":origin,"job":key,"variant":book.roles[key].ids.find(origin),"level":m.level,"interval":h.interval,"range":h.reach,"ti":0,"wl":0,"al":0})
 	var attack_pct := 0.0
 	var hp_pct := 0.0

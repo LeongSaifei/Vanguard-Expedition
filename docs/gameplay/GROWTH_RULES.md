@@ -25,6 +25,12 @@ p.atk = stats.atk
 p.def = stats.def
 ```
 
+9.4 起，正式五职业角色的战技与大招在 `five_class_rules.gd` 的 `profile(m, f, fixed_skills := true)` 投影层统一固定为首个免费档：
+
+- 纯辅助函数 `projected_skill_tier(level, unlock_level)` 按解锁等级投影 `0` 或 `1`；现有战技 Lv 2、大招 Lv 4 解锁，未解锁投影 `0`，已解锁固定投影 `1`。
+- 原始存档中的 `tech`、`ult`（含旧付费等级 `2..5`）、`spent` 与 `spent_dust` 均原样保留，读取与升级时不破坏旧账、不自动退款、不改存档版本。
+- `profile()` 显式提供 `fixed_skills` 上下文参数区分正式角色与合成模板（如竞速模式 `Race.make_team` 需显式传 `false` 保留 `data/expedition/race.json` 的固定档位配置）。
+
 首次载入、导入或恢复旧旅团时，游戏先生成 `expedition_v1.json.before-progression-*.json`，再启用五职业养成。只读或写入失败时保留原档。迁移备份独立于重置备份。
 
 按原立绘优先分配角色，保留等级、两队、站位、铭文归属及资源。没有对应立绘时优先匹配原职业，旧第六职业优先归入坦克。新职业不兼容的专精留在备份。旧装备进度按原上限的比例折入武器强化，向上取整，最高 +6。营火按现有上限折算，至少容纳原有队伍。

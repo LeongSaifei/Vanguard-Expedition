@@ -132,6 +132,7 @@ func _initialize() -> void:
 		var trial := effect_trial(sample)
 		check(trial.ok, "effect %d %s" % [sample, trial.result])
 	_progression()
+	_star_exit_and_pool()
 
 	_trinket_costs()
 	_progression_skills()
@@ -152,9 +153,33 @@ func _race() -> void:
 	var room := {"heroes": ids, "seed": 31, "stage": 17}
 	var plan := Race.default_plan(room)
 	var team := Race.formation(room, plan)
-	for hero: Dictionary in team.roster:
+	var r: Dictionary = Race.RULES.data
+	var growth: Dictionary = Setup.Five.book.growth
+	var star_bonus := 1.0 + float(growth.star[Setup.Five.star(int(r.copies)) - 1])
+	var pct := float(growth.main[int(r.quality)]) + float(growth.enhance) * mini(int(r.enhance), 2 + 2 * int(r.quality))
+	var n := int(r.level) - 1
+	var hp_growth := 1.0 + float(growth.hp[0]) * n + float(growth.hp[1]) * n * n
+	var atk_growth := 1.0 + float(growth.atk[0]) * n + float(growth.atk[1]) * n * n
+	var race_f := {"members": {}, "inventory": {}, "buildings": {"fire": 10}}
+	for i in ids.size():
+		var hero: Dictionary = team.roster[i]
+		var h: Dictionary = Setup.Five.book.heroes[ids[i]]
+		var expected_hp := roundi(float(h.hp) * hp_growth * star_bonus * (1.0 + pct))
+		var expected_atk := roundi(float(h.atk) * atk_growth * star_bonus * (1.0 + pct))
 		check(hero.level == 55 and hero.five.copies == 3 and not hero.five.has("tent") and hero.five.tech == 4
 			and hero.five.ult == 3 and hero.five.wl == 4 and hero.five.al == 4, "race fixes growth and excludes camp")
+		check(hero.five.hp == expected_hp and hero.five.atk == expected_atk, "race preserves exact pre-9.2 star-scaled panel")
+		var d := Setup.Five.development(int(r.level))
+		d.copies = int(r.copies)
+		d.items.weapon = "rw"
+		d.items.armor = "ra"
+		d.enhance.weapon = int(r.enhance)
+		d.enhance.armor = int(r.enhance)
+		race_f.inventory = {"rw": {"q": int(r.quality), "style": 0}, "ra": {"q": int(r.quality), "style": 0}}
+		race_f.members = {ids[i]: d}
+		var plain := Setup.Five.profile(Setup.Five.member(ids[i], int(r.level)), race_f)
+		check(hero.five.hp > plain.hp and hero.five.atk > plain.atk, "race star bonus isolated from normal profile")
+	check(Race.make_team(["u1_rogue", "knight", "mage", "ranger", "cleric"], plan.gear).is_empty(), "race rejects individual member keys")
 	var invalid := plan.duplicate(true)
 	invalid.gear.weapon[0] = invalid.gear.weapon[1]
 	check(Race.formation(room, invalid).is_empty(), "race rejects duplicate gear")
@@ -741,6 +766,70 @@ func _timed_fast_forward() -> void:
 func _wallet(model: Model) -> Array:
 	var state := model.state
 	return [state.gold, state.wood, state.metals, state.materials.duplicate(true)]
+
+
+func _star_exit_and_pool() -> void:
+	var state := Setup.Five.fresh()
+	var f: Dictionary = state.five_class
+	var base_dev := Setup.Five.development(22)
+	base_dev.enhance = {"weapon": 4, "armor": 3, "trinket": 2}
+	base_dev.items = {
+		"weapon": Setup.Five.new_item(f, "weapon", 0, 1, "rogue"),
+		"armor": Setup.Five.new_item(f, "armor", 0, 2, "rogue"),
+		"trinket": Setup.Five.new_item(f, "trinket", 0, 1, "rogue"),
+	}
+	var uid := Setup.Five.add_individual(state, "rogue")
+	check(not uid.is_empty(), "create individual for star exit check")
+	var stat_keys := ["hp", "atk", "def", "interval", "range", "wl", "al", "ti", "level_cap"]
+	for target_id: String in ["rogue", uid]:
+		var m := Setup.Five.member(target_id, 22)
+		var baseline := {}
+		for copies: int in [1, 3, 9]:
+			var d := base_dev.duplicate(true)
+			d.copies = copies
+			f.members[target_id] = d
+			var p := Setup.Five.profile(m, f)
+			if copies == 1:
+				for k: String in stat_keys:
+					baseline[k] = p[k]
+				var h: Dictionary = Setup.Five.book.heroes["rogue"]
+				var growth: Dictionary = Setup.Five.book.growth
+				var n := 21
+				var hp_pct := float(growth.main[2]) + float(growth.enhance) * 3
+				var atk_pct := float(growth.main[1]) + float(growth.enhance) * 4
+				var exp_hp := roundi(float(h.hp) * (1.0 + float(growth.hp[0]) * n + float(growth.hp[1]) * n * n) * (1.0 + hp_pct))
+				var exp_atk := roundi(float(h.atk) * (1.0 + float(growth.atk[0]) * n + float(growth.atk[1]) * n * n) * (1.0 + atk_pct))
+				check(p.hp == exp_hp and p.atk == exp_atk, "no star bonus in formal profile " + target_id)
+			else:
+				for k: String in stat_keys:
+					check(p[k] == baseline[k], "copies=%d matches copies=1 for %s.%s" % [copies, target_id, k])
+	var legacy_count: int = state.roster.size()
+	f.members.rogue.copies = 9
+	var uid2 := Setup.Five.add_individual(state, "rogue")
+	var uid3 := Setup.Five.add_individual(state, "rogue")
+	check(not uid2.is_empty() and not uid3.is_empty() and state.roster.size() == legacy_count + 2, "only explicit adds grow roster")
+	state.camp = 1
+	var pool := Setup.Five.candidates(state)
+	var seen := {}
+	for candidate: String in pool:
+		check(Setup.Five.book.heroes.has(candidate), "candidate pool contains only template keys")
+		seen[candidate] = int(seen.get(candidate, 0)) + 1
+	check(pool.size() == 25 and seen.size() == 25 and int(seen.get("rogue", 0)) == 1, "max copies and duplicates never exit or duplicate pool")
+	for tavern: int in [1, 3]:
+		f.buildings.tavern = tavern
+		Setup.Five.roll_shop(state)
+		check(f.shop.size() == 2 + tavern, "roll_shop keeps tavern capacity %d" % tavern)
+	# Verify ownership recognition via individual key only and stage-gate preservation.
+	var original_clear: Array = Setup.Five.book.camp_progression.recruit_clear.duplicate()
+	Setup.Five.book.camp_progression.recruit_clear[4] = 99
+	var locked_state := Setup.Five.fresh()
+	check(not Setup.Five.unlocked(locked_state, "rogue5") and not ("rogue5" in Setup.Five.candidates(locked_state)), "uncleared unowned template stays gated")
+	var ind_only := Setup.Five.add_individual(locked_state, "rogue5")
+	check(not ind_only.is_empty() and not locked_state.five_class.members.has("rogue5"), "only individual key stored")
+	check(Setup.Five.unlocked(locked_state, "rogue5") and ("rogue5" in Setup.Five.candidates(locked_state)), "individual-only key counts as owned template")
+	locked_state.cleared.append(Setup.Data.stage_id(19, 4))
+	check(Setup.Five.unlocked(locked_state, "mage5") and ("mage5" in Setup.Five.candidates(locked_state)), "cleared stage unlocks template")
+	Setup.Five.book.camp_progression.recruit_clear = original_clear
 
 
 func _trinket_costs() -> void:

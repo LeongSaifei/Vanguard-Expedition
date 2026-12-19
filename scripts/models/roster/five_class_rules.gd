@@ -2,8 +2,10 @@ extends RefCounted
 ## 计算职业养成面板、招募池与旧档迁移。
 
 const Data = preload("res://scripts/models/game_data.gd")
+const Attributes = preload("res://scripts/models/roster/hero_attributes.gd")
+const Aptitude = preload("res://scripts/models/roster/hero_aptitude.gd")
 const FIRE_REBALANCE_VERSION := 7
-const VERSION := 9
+const VERSION := 10
 const MEMBER_LIMIT := 200
 const MAX_MEMBER_SERIAL := 2000000000
 const BALANCE_CAP := preload("res://scripts/models/camp/camp_resources.gd").MAX_SAVED_BALANCE
@@ -68,6 +70,7 @@ static func add_individual(s: Dictionary, origin: String) -> String:
 	var recruit: Dictionary = draft.member
 	recruit.id = uid
 	var progress: Dictionary = draft.progress
+	_init_aptitude(progress)
 	s.slots[uid] = s.slots[origin].duplicate(true)
 	f.members[uid] = progress
 	s.roster.append(recruit)
@@ -137,11 +140,16 @@ static func profile(m: Dictionary, f: Dictionary) -> Dictionary:
 				armor_add = 2+2*q+floori(e/2.0)
 				p.al = e
 			"trinket": p.ti = 5.0 + 2*q + 0.5*e
-	p.hp = roundi(float(h.hp) * _growth(n, growth.hp) * (1.0 + hp_pct))
-	p.atk = roundi(float(h.atk) * _growth(n, growth.atk) * (1.0 + attack_pct))
-	p.def = int(h.armor)+floori(n/10.0)*int(book.roles[key].armor_step)+armor_add
+	var stats := Attributes.panel(float(h.hp) * _growth(n, growth.hp), float(h.atk) * _growth(n, growth.atk),
+		int(h.armor) + floori(n / 10.0) * int(book.roles[key].armor_step),
+		hp_pct, attack_pct, armor_add, d.get("aptitude", {}))
+	p.merge(stats, true)
 	if p.trinket == 1 and (key != "cleric" or not preload("res://scripts/models/expedition/core_switch.gd").enabled()): p.interval /= 1.0 + float(p.ti)/100.0
 	p.level_cap = level_cap(int(f.buildings.fire), int(d.breaks))
+	var quality := int(d.get("quality", 0))
+	p.quality = quality
+	p.aptitude_cap = Aptitude.cap(quality)
+	p.erase("aptitude_pending")
 	return p
 
 static func _growth(n: int, coefficients: Array) -> float:
@@ -203,7 +211,9 @@ static func fresh() -> Dictionary:
 	fill_slots(s)
 	for id in s.party:
 		s.roster.append(member(id,1))
-		f.members[id]=development(1)
+		var progress := development(1)
+		_init_aptitude(progress)
+		f.members[id]=progress
 		s.codex.humans[s.slots[id].visual]={"recruited":true}
 	roll_shop(s)
 	return s
@@ -280,6 +290,7 @@ static func upgrade_legacy(value: Dictionary) -> Dictionary:
 			var rank := ceili(6.0 * m.gear / Data.MAX_GEAR)
 			d.enhance.weapon = rank
 			d.items.weapon = new_item(f, "weapon", 0, ceili(rank / 2.0) - 1, m.archetype)
+		_init_aptitude(d, 0, _migration_rng(s, m.id))
 		f.members[m.id] = d
 	roll_shop(s)
 	return s
@@ -417,9 +428,36 @@ static func migrate(s: Dictionary) -> void:
 	if int(f.version) < FIRE_REBALANCE_VERSION:
 		f.buildings.fire = [1, 3, 5][int(f.buildings.fire) - 1]
 		s.camp = f.buildings.fire
-	if int(f.version) < 8: f.clock = clocks()
-	f.member_serial = 0
+	if int(f.version) < 8:
+		f.clock = clocks()
+	if int(f.version) < 9:
+		f.member_serial = 0
+	if int(f.version) < 10:
+		_migrate_aptitude(s)
 	f.version = VERSION
+
+static func _init_aptitude(progress: Dictionary, quality := 0, rng: RandomNumberGenerator = null) -> void:
+	var roller := rng
+	if roller == null:
+		roller = RandomNumberGenerator.new()
+		roller.randomize()
+	progress.quality = quality
+	progress.aptitude = Aptitude.roll(quality, roller)
+	progress.aptitude_pending = {}
+
+static func _migration_rng(s: Dictionary, uid: String) -> RandomNumberGenerator:
+	var raw_seed: Variant = s.get("seed", 0)
+	var base := int(raw_seed) if (raw_seed is int or raw_seed is float) and is_finite(float(raw_seed)) else 0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(("aptitude:%d:%s" % [base, uid]).hash())
+	return rng
+
+static func _migrate_aptitude(s: Dictionary) -> void:
+	var f: Dictionary = s.five_class
+	for uid: String in f.members:
+		var d: Dictionary = f.members[uid]
+		# Pre-v10 saves have no authoritative aptitude or pending choice.
+		_init_aptitude(d, 0, _migration_rng(s, uid))
 
 static func _migrate_first_clear_wood(s: Dictionary) -> void:
 	var f: Dictionary = s.five_class

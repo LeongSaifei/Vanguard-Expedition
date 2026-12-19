@@ -251,3 +251,12 @@ Lv 20 与 Lv 55 依次开放两层，每层二选一，首次激活消耗 1 枚�
 邮箱注册与登录走 `/api/v2/auth/register` 和 `/api/v2/auth/login`。服务端使用 HMAC 将邮箱映射到旧账号服务可识别的内部标识，房间只展示玩家代号。部署时由 systemd 从 `/etc/duel-race/email-key` 加载 32 字节随机密钥。迁移时必须保留原密钥，备份在 `/var/backups/duel-race/email-key`。
 
 服务器每天 04:15 在本机备份新版存档库，校验后保留最近七份。定时器为 `duel-race-backup.timer`，备份目录为 `/var/backups/duel-race`。服务端自测用 `python -m tools.online.verify_service`，需要 FastAPI。
+
+## 资质洗练与升品二选一（9.3）
+
+`scripts/models/roster/aptitude_reroll.gd` 提供无 `class_name` 的纯静态二选一规则模块，当前尚未接入商铺、行囊、动作分发或界面，通过 begin_with_rng 复用正式资质生成器：
+
+- `begin(member, kind, locks, balance, costs, roller)`：深拷贝输入，先校验 `kind`（`manual` / `promotion`）、待选互斥、品质、现有资质、锁项与费用，再调用一次 `roller.call(target_quality)` 并校验候选整组在目标品质上限内。失败返回原内容副本与零消耗。
+- `manual`：允许 0～2 个不重复合法锁键（`hp` / `atk` / `def`），按锁数取 `costs[lock_count]`（须为三个正且严格递增的整数），余额充足才抽，候选锁项覆盖为旧值，返回应扣额由外层原子扣款与保存。
+- `promotion`：禁锁免费，满品质（`4`）拒绝；立即提升一档品质并按新上限抽取候选，旧资质保持生效直至二选一结算。
+- `resolve(member, use_new)`：校验 `aptitude_pending`（兼容 JSON 整数浮点往返），`use_new=true` 整组采用候选，`use_new=false` 保留旧资质（升品亦保留新品质且不退符），随后清空 `aptitude_pending`。

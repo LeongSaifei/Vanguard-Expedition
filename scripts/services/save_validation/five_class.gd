@@ -1,6 +1,7 @@
 extends RefCounted
 ## 校验职业存档的装备归属、名册及经济状态。
 const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+const Aptitude = preload("res://scripts/models/roster/hero_aptitude.gd")
 const Format = preload("res://scripts/services/save_format.gd")
 
 static func register(domains: Dictionary) -> void:
@@ -125,6 +126,33 @@ static func _valid_member(d: Dictionary,f: Dictionary,level: int,id: String) -> 
 		if uid=="": continue
 		var item: Variant=f.inventory.get(uid)
 		if not item is Dictionary or item.get("slot")!=slot or (slot=="weapon" and item.get("job")!=Rules.job(id)): return false
+	if int(f.version) >= 10:
+		if not Format.whole(d.get("quality"), 0, Aptitude.MAX_QUALITY): return false
+		var quality := int(d.quality)
+		var aptitude: Variant = d.get("aptitude")
+		if not aptitude is Dictionary or not Aptitude.valid(quality, aptitude): return false
+		if not _valid_aptitude_pending(quality, aptitude, d.get("aptitude_pending")): return false
+	return true
+
+static func _valid_aptitude_pending(quality: int, current: Dictionary, pending: Variant) -> bool:
+	if not pending is Dictionary: return false
+	if pending.is_empty(): return true
+	if pending.size() != 3: return false
+	var kind: Variant = pending.get("kind")
+	if not kind is String or (kind != "manual" and kind != "promotion"): return false
+	var candidate: Variant = pending.get("candidate")
+	if not candidate is Dictionary or not Aptitude.valid(quality, candidate): return false
+	var locks: Variant = pending.get("locks")
+	if typeof(locks) != TYPE_ARRAY: return false
+	if kind == "promotion":
+		if not locks.is_empty(): return false
+		return quality >= 1 and Aptitude.valid(quality - 1, current)
+	if locks.size() > 2: return false
+	var seen := {}
+	for key: Variant in locks:
+		if not key is String or key not in Aptitude.KEYS or seen.has(key): return false
+		seen[key] = true
+		if int(candidate[key]) != int(current[key]): return false
 	return true
 
 static func _valid_items(f: Dictionary) -> bool:
@@ -164,3 +192,9 @@ static func _integer_fields(f: Dictionary) -> void:
 		for key in ["spent","spent_dust","enhance"]:
 			for field in d[key]: d[key][field]=int(d[key][field])
 		d.paths=[int(d.paths[0]),int(d.paths[1])]
+		d.quality = int(d.quality)
+		for stat: String in Aptitude.KEYS:
+			d.aptitude[stat] = int(d.aptitude[stat])
+		if not d.aptitude_pending.is_empty():
+			for stat: String in Aptitude.KEYS:
+				d.aptitude_pending.candidate[stat] = int(d.aptitude_pending.candidate[stat])

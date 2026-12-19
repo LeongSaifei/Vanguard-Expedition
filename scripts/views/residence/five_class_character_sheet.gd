@@ -10,6 +10,11 @@ const OCHRE := Color("#efe2c6")
 const AREA_LABELS := {"level":"nav.level", "skills":"nav.skills", "talents":"sheet.talents", "gear":"panel.setup.5", "squad":"nav.squad", "acquire":"nav.acquire"}
 const STAT_LABELS := {"hp":"sheet.hp", "atk":"sheet.atk", "def":"sheet.def", "interval":"sheet.interval", "range":"sheet.range"}
 const SKILL_LABELS := {"basic":"panel.skills.1", "tech":"panel.skills.2", "ult":"panel.skills.3", "passive":"panel.skills.4"}
+const APTITUDE_KEYS := ["hp", "atk", "def"]
+const APTITUDE_LABELS := {"hp":"aptitude.hp", "atk":"aptitude.atk", "def":"aptitude.def"}
+const TIER_KEYS := ["aptitude.tier.0", "aptitude.tier.1", "aptitude.tier.2", "aptitude.tier.3", "aptitude.tier.4"]
+const TIER_INKS := [Color("#5c5346"), Color("#2f6b47"), Color("#255c8a"), Color("#6a3d85"), Color("#9a6514")]
+const TIER_BACKS := [Color("#f7f3e8"), Color("#dfeee3"), Color("#dde8f2"), Color("#ece2f2"), Color("#f5e8cc")]
 const TIERS := ["I", "II", "III", "IV", "V"]
 var right := VBoxContainer.new()
 var picker_row := HBoxContainer.new()
@@ -105,6 +110,87 @@ func stats(profile: Dictionary, next: Dictionary) -> void:
 		var gated := int(profile.level) >= 10 * (1 + int(profile.breaks))
 		label(line, GameText.five_class("sheet.after_break" if gated else "sheet.next") % CopyFormat.level(next.level), &"caption", 14, UI.GREEN)
 	_stats(profile, next)
+
+
+func aptitude(profile: Dictionary) -> void:
+	var quality_value: int = _whole_int(profile.get("quality", null))
+	var cap_value: int = _whole_int(profile.get("aptitude_cap", null))
+	var raw_apt: Variant = profile.get("aptitude", null)
+	if quality_value < 0 or quality_value > 4 or cap_value <= 0 or not (raw_apt is Dictionary):
+		return
+	var apt: Dictionary = raw_apt
+	if apt.size() != APTITUDE_KEYS.size():
+		return
+	var values := {}
+	for key: String in APTITUDE_KEYS:
+		if not apt.has(key):
+			return
+		var parsed := _whole_int(apt.get(key, null))
+		if parsed < 1 or parsed > 20:
+			return
+		values[key] = parsed
+	var card := VBoxContainer.new()
+	card.name = "AptitudeBlock"
+	right.add_child(card)
+	UI.set_spacing(card, 5)
+	var header := HBoxContainer.new()
+	card.add_child(header)
+	UI.set_spacing(header, 8)
+	var heading := label(header, GameText.five_class("aptitude.title"), &"section", 16, UI.INK)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var q_wrap := HBoxContainer.new()
+	header.add_child(q_wrap)
+	UI.set_spacing(q_wrap, 5)
+	label(q_wrap, GameText.five_class("aptitude.quality"), &"caption", 13, UI.MUTED)
+	var q_badge := paper(q_wrap, TIER_BACKS[quality_value], 8, 2)
+	q_badge.name = "QualityBadge"
+	var q_lbl := label(q_badge, GameText.five_class(TIER_KEYS[quality_value]), &"caption", 13, TIER_INKS[quality_value])
+	q_lbl.name = "QualityValue"
+	var row := HBoxContainer.new()
+	card.add_child(row)
+	UI.set_spacing(row, 8)
+	for key: String in APTITUDE_KEYS:
+		var value: int = int(values[key])
+		var tier := _aptitude_tier(value)
+		var tile := paper(row, UI.PAPER_WARM, 12, 7)
+		tile.name = "AptitudeTile_" + key
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var lines := VBoxContainer.new()
+		tile.add_child(lines)
+		UI.set_spacing(lines, 2)
+		var top := HBoxContainer.new()
+		lines.add_child(top)
+		UI.set_spacing(top, 6)
+		var stat_lbl := label(top, GameText.five_class(APTITUDE_LABELS[key]), &"section", 14, UI.INK)
+		stat_lbl.name = "AptitudeLabel_" + key
+		stat_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var chip := paper(top, TIER_BACKS[tier], 6, 1)
+		var tier_lbl := label(chip, GameText.five_class(TIER_KEYS[tier]), &"caption", 12, TIER_INKS[tier])
+		tier_lbl.name = "AptitudeTier_" + key
+		var bottom := HBoxContainer.new()
+		lines.add_child(bottom)
+		UI.set_spacing(bottom, 8)
+		var val_lbl := label(bottom, GameText.five_class("aptitude.value") % [value, cap_value], &"heading", 18, UI.INK)
+		val_lbl.name = "AptitudeValue_" + key
+		val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var bonus_lbl := label(bottom, GameText.five_class("aptitude.bonus") % (float(value) * 0.5), &"caption", 13, TIER_INKS[tier])
+		bonus_lbl.name = "AptitudeBonus_" + key
+
+
+static func _aptitude_tier(value: int) -> int:
+	if value <= 3: return 0
+	if value <= 7: return 1
+	if value <= 11: return 2
+	if value <= 15: return 3
+	return 4
+
+
+static func _whole_int(raw: Variant) -> int:
+	if raw is int:
+		return raw
+	if raw is float and not is_nan(raw) and not is_inf(raw) and raw == floorf(raw):
+		return int(raw)
+	return -1
 
 
 func _portrait(parent: Control, library: RefCounted, visual: String) -> void:

@@ -853,6 +853,167 @@ func check_management_sheet(tree: SceneTree, game: Control, check: Callable) -> 
 		game.refs.home.pressed.emit()
 		check.call(not panel.sheet.visible and game.management_window.visible, "growth: one tab click closes only " + area)
 	await check_individual_roster_ui(tree, game, check)
+	await check_aptitude_projection_ui(tree, game, check)
+
+
+class AptitudeFixtureModel extends "res://scripts/models/roster/five_class_model.gd":
+	var injected_profiles := {}
+	var injected_candidates := {}
+
+	func class_recruit_profile(id: String, next := false) -> Dictionary:
+		var base := super.class_recruit_profile(id, next)
+		if not next and injected_profiles.has(id):
+			var extra: Dictionary = injected_profiles[id]
+			for k: Variant in extra:
+				base[k] = extra[k]
+		return base
+
+	func class_candidate_profile(id: String) -> Dictionary:
+		var base := super.class_candidate_profile(id)
+		if injected_candidates.has(id):
+			var extra: Dictionary = injected_candidates[id]
+			for k: Variant in extra:
+				base[k] = extra[k]
+		return base
+
+
+func check_aptitude_projection_ui(tree: SceneTree, game: Control, check: Callable) -> void:
+	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+	const Sheet = preload("res://scripts/views/residence/five_class_character_sheet.gd")
+	# 1) All global tier boundaries (1-3 白, 4-7 绿, 8-11 蓝, 12-15 紫, 16-20 金)
+	var expected_tiers := {
+		1: 0, 3: 0,
+		4: 1, 7: 1,
+		8: 2, 11: 2,
+		12: 3, 15: 3,
+		16: 4, 20: 4,
+	}
+	var all_boundaries_ok := true
+	for val: int in expected_tiers:
+		if Sheet._aptitude_tier(val) != int(expected_tiers[val]):
+			all_boundaries_ok = false
+	check.call(all_boundaries_ok, "he04: aptitude tier boundaries match 白1-3 绿4-7 蓝8-11 紫12-15 金16-20")
+
+	var classes := AptitudeFixtureModel.new()
+	var s: Dictionary = classes.state
+	var uid_a := "cleric"
+	var uid_b := Rules.add_individual(s, "cleric")
+	classes.sync_profiles()
+	# White quality (0, cap 8) with hp=8 (蓝), atk=1 (白, +0.5%), def=3 (白, +1.5%), plus pending candidate that must NOT render
+	classes.injected_profiles[uid_a] = {
+		"quality": 0,
+		"aptitude_cap": 8,
+		"aptitude": {"hp": 8, "atk": 1, "def": 3},
+		"aptitude_pending": {"kind": "manual", "candidate": {"hp": 19, "atk": 18, "def": 17}, "locks": []},
+	}
+	# Gold quality (4, cap 20) with hp=4 (绿, +2.0%), atk=12 (紫, +6.0%), def=20 (金, +10.0%)
+	classes.injected_profiles[uid_b] = {
+		"quality": 4,
+		"aptitude_cap": 20,
+		"aptitude": {"hp": 4, "atk": 12, "def": 20},
+	}
+	# Recruit candidate with injected keys — must NEVER display aptitude
+	classes.injected_candidates["cleric"] = {
+		"quality": 3,
+		"aptitude_cap": 17,
+		"aptitude": {"hp": 15, "atk": 14, "def": 13},
+	}
+
+	var controller := preload("res://scripts/controllers/game_controller.gd").new(classes, preload("res://scripts/services/save_store.gd").new("user://aptitude-ui.json"), null)
+	var panel := preload("res://scripts/views/residence/five_class_panel.gd").new()
+	game.management_window.size = Vector2i(1120, 700)
+	game.management_window.add_child(panel)
+	panel.setup(controller, game)
+	game.render(classes.snapshot())
+	game._navigate("roster")
+	await tree.process_frame
+
+	# 2) Open uid_a: white quality 8 displays blue tier, decimals, no pending candidate values
+	panel._open_member(uid_a)
+	await tree.process_frame
+	await tree.process_frame
+	var block := panel.content.find_child("AptitudeBlock", true, false) as Control
+	check.call(block != null, "he04: owned hero with full projection mounts AptitudeBlock")
+	var q_lbl := panel.content.find_child("QualityValue", true, false) as Label
+	var hp_lbl := panel.content.find_child("AptitudeLabel_hp", true, false) as Label
+	var atk_lbl := panel.content.find_child("AptitudeLabel_atk", true, false) as Label
+	var def_lbl := panel.content.find_child("AptitudeLabel_def", true, false) as Label
+	var hp_val := panel.content.find_child("AptitudeValue_hp", true, false) as Label
+	var atk_val := panel.content.find_child("AptitudeValue_atk", true, false) as Label
+	var def_val := panel.content.find_child("AptitudeValue_def", true, false) as Label
+	var hp_bonus := panel.content.find_child("AptitudeBonus_hp", true, false) as Label
+	var atk_bonus := panel.content.find_child("AptitudeBonus_atk", true, false) as Label
+	var def_bonus := panel.content.find_child("AptitudeBonus_def", true, false) as Label
+	var hp_tier := panel.content.find_child("AptitudeTier_hp", true, false) as Label
+	var atk_tier := panel.content.find_child("AptitudeTier_atk", true, false) as Label
+	var def_tier := panel.content.find_child("AptitudeTier_def", true, false) as Label
+	check.call(q_lbl != null and q_lbl.text == "白", "he04: white quality label displays 白")
+	check.call(hp_lbl != null and hp_lbl.text == "体质" and atk_lbl != null and atk_lbl.text == "力量" and def_lbl != null and def_lbl.text == "坚韧",
+		"he04: three aptitude stat labels display 体质 / 力量 / 坚韧")
+	check.call(hp_val != null and hp_val.text == "8/8" and atk_val != null and atk_val.text == "1/8" and def_val != null and def_val.text == "3/8",
+		"he04: aptitude values display value/cap")
+	check.call(hp_bonus != null and hp_bonus.text == "+4.0%" and atk_bonus != null and atk_bonus.text == "+0.5%" and def_bonus != null and def_bonus.text == "+1.5%",
+		"he04: aptitude bonus percentages include .5 decimals")
+	check.call(hp_tier != null and hp_tier.text == "蓝" and atk_tier != null and atk_tier.text == "白" and def_tier != null and def_tier.text == "白",
+		"he04: white quality value 8 displays 蓝 tier while 1 and 3 display 白")
+	check.call(hp_tier != null and atk_tier != null and hp_tier.get_theme_color("font_color") != atk_tier.get_theme_color("font_color"),
+		"he04: blue and white tiers use distinct ink colors as well as distinct text")
+	var leaks_candidate := false
+	for lbl: Label in panel.content.find_children("*", "Label", true, false):
+		if lbl.text.contains("19/8") or lbl.text.contains("18/8") or lbl.text.contains("17/8"):
+			leaks_candidate = true
+	check.call(not leaks_candidate, "he04: aptitude_pending candidate values never render in dossier")
+
+	# Measure 1120x700 geometry: no clipping, existing controls intact
+	var sheet_rect := panel.sheet.get_global_rect()
+	var block_rect := block.get_global_rect() if block != null else Rect2()
+	var goal_node := panel.content.find_child("LevelGoal", true, false) as Control
+	var goal_rect := goal_node.get_global_rect() if goal_node != null else Rect2()
+	var vbar := panel.scroll.get_v_scroll_bar()
+	var scroll_max := float(vbar.max_value - vbar.page)
+	check.call(sheet_rect.encloses(block_rect) and block_rect.size.y > 0 and goal_node != null and sheet_rect.encloses(goal_rect),
+		"he04: AptitudeBlock and LevelGoal fit inside management sheet at 1120x700 (sheet=%s, block=%s, goal=%s, vscroll=%.1f)" % [sheet_rect, block_rect, goal_rect, scroll_max])
+
+	# 3) Switch to same-template uid_b: updates to gold quality 4 / 12 / 20 with no residual state
+	panel._open_member(uid_b)
+	await tree.process_frame
+	var q_b := panel.content.find_child("QualityValue", true, false) as Label
+	var hp_b_val := panel.content.find_child("AptitudeValue_hp", true, false) as Label
+	var atk_b_tier := panel.content.find_child("AptitudeTier_atk", true, false) as Label
+	var def_b_bonus := panel.content.find_child("AptitudeBonus_def", true, false) as Label
+	var def_b_tier := panel.content.find_child("AptitudeTier_def", true, false) as Label
+	check.call(q_b != null and q_b.text == "金" and hp_b_val != null and hp_b_val.text == "4/20"
+		and atk_b_tier != null and atk_b_tier.text == "紫"
+		and def_b_bonus != null and def_b_bonus.text == "+10.0%"
+		and def_b_tier != null and def_b_tier.text == "金",
+		"he04: switching same-template member updates quality, cap, bonus and tier without stale values")
+
+	# 4) Missing / partial projection leaves legacy view with no residual AptitudeBlock
+	var legacy_cases := [
+		{},
+		{"quality": 0, "aptitude": {"hp": 4, "atk": 5, "def": 6}}, # missing aptitude_cap
+		{"quality": 0, "aptitude_cap": 8}, # missing aptitude
+		{"aptitude_cap": 8, "aptitude": {"hp": 4, "atk": 5, "def": 6}}, # missing quality
+		{"quality": 0, "aptitude_cap": 8, "aptitude": {"hp": 4, "atk": 5}}, # missing def
+	]
+	var missing_clean := true
+	for idx in legacy_cases.size():
+		classes.injected_profiles[uid_b] = legacy_cases[idx]
+		panel._open_member(uid_b)
+		await tree.process_frame
+		if panel.content.find_child("AptitudeBlock", true, false) != null:
+			missing_clean = false
+	check.call(missing_clean, "he04: missing or partial aptitude projection hides AptitudeBlock with no stale nodes")
+
+	# 5) Recruit preview must NEVER display AptitudeBlock
+	panel._open_candidate("cleric")
+	await tree.process_frame
+	check.call(panel.tab == 2 and panel.content.find_child("AptitudeBlock", true, false) == null,
+		"he04: recruit preview never renders AptitudeBlock even when candidate has injected fields")
+
+	panel.close()
+	panel.queue_free()
+	await tree.process_frame
 
 func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable) -> void:
 	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")

@@ -458,6 +458,8 @@ func _character(id: String, owned: bool) -> void:
 	match section:
 		"level":
 			page.stats(profile, model.class_recruit_profile(id, true))
+			if owned:
+				page.aptitude(profile)
 			_growth(page, id, profile)
 		"skills":
 			if state.core_enabled: _text(page.right, GameText.five_class("pending.skills"))

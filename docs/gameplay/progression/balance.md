@@ -67,7 +67,7 @@
 
 ## 9.2 个体身份及存档契约
 
-五职业存档使用外层 v17、内层 `five_class.version = 9`。通用 v17 夹具仍覆盖没有五职业块的旧档，带职业块的 v8 迁移与 v9 往返由 [身份专项](../../../tests/gameplay/test_member_identity.gd) 构造并验证。已有成员键、阵型和装备归属不重排，v8 的结算时钟不重置。旧份数不展开成新人。原始通用名册和竞速模板保持各自规则。
+五职业存档外层保持 v17，内层现已升至 `five_class.version = 10`（9.2 阶段为 `five_class.version = 9`）。通用 v17 夹具仍覆盖没有五职业块的旧档，带职业块的 v8/v9 迁移与 v10 往返由 [身份专项](../../../tests/gameplay/test_member_identity.gd) 构造并验证。已有成员键、阵型和装备归属不重排，v8 的结算时钟与 v9 的 `member_serial` 不重置。旧份数不展开成新人。原始通用名册和竞速模板保持各自规则。
 
 | 数据 | 使用的键 | 约束 |
 |---|---|---|
@@ -79,3 +79,15 @@
 现有模板键作为历史个体键继续有效。新个体使用单调序号和不可变来源模板组成的键，调用方只经 FiveClassRules 解析。转职或改名不能重写此键。模板槽保留给招募预览，新增成员有独立槽位和培养字典。class_roster_ids() 返回模板，class_snapshot_ids() 另含新个体，snapshot().members 按个体键查询，catalog 只列模板。
 
 报价调用 Rules.next_member_id(state, template_id)，空字符串表示不能分配。通过全部交易校验后才可调用 Rules.add_individual(state, template_id)。该方法沿用新人追赶规则并返回新键，不扣款、不消耗货位、不发信号。动作层负责一次性完成交易、sync_profiles() 和变更通知。名册上限 200，不改变两队出战上限。9.2.1 的三个招募动作已统一返回 member_id 和 template_id。商店预览使用 class_candidate_profile，档案仍按成员键读取。满员、无效模板、编号耗尽分别返回 five.roster_full、five.pool、five.identity_limit。
+
+## 9.3 个体资质生成与存档
+
+`five_class.version = 10` 为每位真实个体在 `five_class.members[uid]` 保存三项资质字段，外层 `SaveStore.CURRENT_VERSION` 维持 17：
+
+| 字段 | 结构与约束 |
+|---|---|
+| `quality` | 整数 `0..4`（白／绿／蓝／紫／金），对应单条上限 `8 / 11 / 14 / 17 / 20`，未指定品质暂用白（`0`） |
+| `aptitude` | 恰含 `hp`（体质）、`atk`（力量）、`def`（坚韧）三键；各自独立等概率整数 `1..cap(quality)`，无总和限制 |
+| `aptitude_pending` | 平时 `{}`；待选态仅允许 `{kind, candidate, locks}`：`kind` 为 `"manual"` 或 `"promotion"`，`locks` 为普通数组（非 `PackedStringArray`）。`"manual"` 允许 `0..2` 个不重复合法键且锁值与当前相同；`"promotion"` 禁止上锁、要求 `quality >= 1` 且当前 `aptitude` 符合 `quality - 1` 上限 |
+
+静态模块 `scripts/models/roster/hero_aptitude.gd`（无 `class_name`）提供 `cap(quality)`、`roll(quality, rng)` 与 `valid(quality, values)`。仅在真实个体 UID 落地后初始化（`fresh`、`add_individual`、`upgrade_legacy` 与旧档迁移）；`recruit_draft`、商店预览与竞速模板不抽值、不扰动全局随机流。旧档迁移（v8/v9 → v10）保留既有 `clock`、`member_serial`、UID、队伍与装备，并用存档 `seed` 与个体 UID 确定性初始化资质并忽略旧版中混入的未校验资质字段（缺 `seed` 回退为 `0`）。`Rules.profile()` 仅投影 `quality`、`aptitude_cap` 与当前 `aptitude` 副本，剔除 `aptitude_pending`，通过 HeroAttributes.panel 将三项资质各计入一次基础百分比。V2 读取该面板，待选值不参与计算。

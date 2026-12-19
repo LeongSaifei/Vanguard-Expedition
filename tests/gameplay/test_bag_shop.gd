@@ -7,9 +7,11 @@ const Data = preload("res://scripts/models/game_data.gd")
 const BagShop = preload("res://scripts/models/workshop/bag_shop.gd")
 const CampNpcs = preload("res://scripts/models/neighbors/camp_npcs.gd")
 const SaveStore = preload("res://scripts/services/save_store.gd")
+const AptitudeReroll = preload("res://scripts/models/roster/aptitude_reroll.gd")
 
 
 func run(check: Callable) -> void:
+	_test_aptitude_reroll(check)
 	_test_purchase_quotes(check)
 	_test_trade_value_bounds(check)
 	_test_harvest_factor_parity(check)
@@ -695,3 +697,144 @@ func _test_harvest_factor_parity(check: Callable) -> void:
 			boosted.execute("shop_sell_material", "%s@%d" % [mat, gained])
 	check.call(bool(bought_sg.ok) and bool(used_sg.ok) and int(boosted.state.gold) < start_gold,
 		"bag_shop #86: buying, using and liquidating sandglass under stacked bonuses never turns a gold profit")
+
+
+func _test_aptitude_reroll(check: Callable) -> void:
+	var calls := [0]
+	var last_quality := [-1]
+	var next_roll := [{"hp": 7, "atk": 6, "def": 5}]
+	var roller := func(target_q: int) -> Dictionary:
+		calls[0] = int(calls[0]) + 1
+		last_quality[0] = target_q
+		return (next_roll[0] as Dictionary).duplicate(true)
+
+	var costs := [10, 25, 60]
+	var base_member := {
+		"uid": "knight_001",
+		"template_id": "knight",
+		"level": 12,
+		"quality": 0,
+		"aptitude": {"hp": 2, "atk": 4, "def": 3},
+		"aptitude_pending": {},
+	}
+	var sibling_member := base_member.duplicate(true)
+	sibling_member["uid"] = "knight_002"
+
+	# 1. 手洗 0 锁：扣除 costs[0]，旧值保持生效，调用一次 roller，选择新值/旧值均清空待选
+	var r0 := AptitudeReroll.begin(base_member, "manual", [], 100, costs, roller)
+	check.call(bool(r0.ok) and int(r0.spent) == 10 and String(r0.error).is_empty(),
+		"aptitude_reroll: manual 0-lock succeeds and reports costs[0]")
+	check.call(int(calls[0]) == 1 and int(last_quality[0]) == 0,
+		"aptitude_reroll: manual 0-lock invokes roller once with current quality")
+	check.call(int(base_member.aptitude.hp) == 2 and (base_member.aptitude_pending as Dictionary).is_empty(),
+		"aptitude_reroll: begin does not mutate input member")
+	var m0: Dictionary = r0.member
+	check.call(int(m0.aptitude.hp) == 2 and int(m0.aptitude_pending.candidate.hp) == 7
+		and String(m0.aptitude_pending.kind) == "manual" and (m0.aptitude_pending.locks as Array).is_empty(),
+		"aptitude_reroll: pending stores candidate while keeping old aptitude active")
+
+	# 2. 待选期间禁止再洗和再升，不触发 roller
+	var blocked_manual := AptitudeReroll.begin(m0, "manual", [], 100, costs, roller)
+	var blocked_promo := AptitudeReroll.begin(m0, "promotion", [], 100, costs, roller)
+	check.call(not bool(blocked_manual.ok) and int(blocked_manual.spent) == 0 and not bool(blocked_promo.ok) and int(blocked_promo.spent) == 0,
+		"aptitude_reroll: rejects manual reroll and promotion while pending exists")
+	check.call(int(calls[0]) == 1,
+		"aptitude_reroll: blocked begin during pending never invokes roller")
+
+	# 3. 采用新值 vs 保留旧值，及重复确认被拒
+	var res_new := AptitudeReroll.resolve(m0, true)
+	check.call(bool(res_new.ok) and int(res_new.spent) == 0
+		and int(res_new.member.aptitude.hp) == 7 and int(res_new.member.aptitude.atk) == 6 and int(res_new.member.aptitude.def) == 5
+		and (res_new.member.aptitude_pending as Dictionary).is_empty(),
+		"aptitude_reroll: resolve(true) adopts entire candidate group and clears pending")
+	var res_old := AptitudeReroll.resolve(m0, false)
+	check.call(bool(res_old.ok) and int(res_old.member.aptitude.hp) == 2 and int(res_old.member.aptitude.atk) == 4 and int(res_old.member.aptitude.def) == 3
+		and (res_old.member.aptitude_pending as Dictionary).is_empty(),
+		"aptitude_reroll: resolve(false) keeps old aptitude group and clears pending")
+	var res_dup := AptitudeReroll.resolve(res_new.member, true)
+	check.call(not bool(res_dup.ok) and int(res_dup.spent) == 0 and String(res_dup.error) == "no_pending",
+		"aptitude_reroll: duplicate resolve is rejected cleanly")
+
+	# 4. 手洗 1 锁与 2 锁：价格按锁数递增，锁项覆盖为旧值
+	next_roll[0] = {"hp": 8, "atk": 8, "def": 8}
+	var r1 := AptitudeReroll.begin(base_member, "manual", ["hp"], 100, costs, roller)
+	check.call(bool(r1.ok) and int(r1.spent) == 25 and int(r1.member.aptitude_pending.candidate.hp) == 2
+		and int(r1.member.aptitude_pending.candidate.atk) == 8 and (r1.member.aptitude_pending.locks as Array) == ["hp"],
+		"aptitude_reroll: manual 1-lock charges costs[1] and preserves locked stat value")
+	var r2 := AptitudeReroll.begin(base_member, "manual", ["hp", "def"], 100, costs, roller)
+	check.call(bool(r2.ok) and int(r2.spent) == 60
+		and int(r2.member.aptitude_pending.candidate.hp) == 2 and int(r2.member.aptitude_pending.candidate.def) == 3
+		and int(r2.member.aptitude_pending.candidate.atk) == 8 and (r2.member.aptitude_pending.locks as Array) == ["hp", "def"],
+		"aptitude_reroll: manual 2-lock charges costs[2] and preserves both locked stat values")
+
+	# 5. 非法锁（重复 / 非法键 / 全锁）与余额不足 / 非法 costs：不调用 roller，零消耗
+	var calls_before_invalid := int(calls[0])
+	var r_dup_lock := AptitudeReroll.begin(base_member, "manual", ["hp", "hp"], 100, costs, roller)
+	var r_bad_key := AptitudeReroll.begin(base_member, "manual", ["spd"], 100, costs, roller)
+	var r_all_lock := AptitudeReroll.begin(base_member, "manual", ["hp", "atk", "def"], 100, costs, roller)
+	var r_no_funds := AptitudeReroll.begin(base_member, "manual", ["hp"], 24, costs, roller)
+	var r_bad_costs := AptitudeReroll.begin(base_member, "manual", [], 100, [10, 10, 30], roller)
+	check.call(not bool(r_dup_lock.ok) and not bool(r_bad_key.ok) and not bool(r_all_lock.ok)
+		and not bool(r_no_funds.ok) and not bool(r_bad_costs.ok),
+		"aptitude_reroll: rejects duplicate lock, invalid key, all-locked, insufficient balance, and non-strict costs")
+	check.call(int(calls[0]) == calls_before_invalid and int(r_no_funds.spent) == 0 and int(r_all_lock.spent) == 0,
+		"aptitude_reroll: failed validations return zero spent without invoking roller")
+
+	# 6. 非法 roller 返回值（超出品质上限或含非整数）拒收
+	var bad_roller := func(_q: int) -> Dictionary:
+		return {"hp": 9, "atk": 1, "def": 1}
+	var r_bad_cand := AptitudeReroll.begin(base_member, "manual", [], 100, costs, bad_roller)
+	check.call(not bool(r_bad_cand.ok) and int(r_bad_cand.spent) == 0 and String(r_bad_cand.error) == "invalid_candidate",
+		"aptitude_reroll: rejects candidate exceeding quality cap")
+
+	# 7. 待选 JSON 序列化与恢复
+	var json_text := JSON.stringify(r1.member)
+	var restored: Dictionary = JSON.parse_string(json_text)
+	var res_restored := AptitudeReroll.resolve(restored, true)
+	check.call(bool(res_restored.ok) and int(res_restored.member.aptitude.hp) == 2
+		and int(res_restored.member.aptitude.atk) == 8 and typeof(res_restored.member.aptitude.atk) == TYPE_INT
+		and (res_restored.member.aptitude_pending as Dictionary).is_empty(),
+		"aptitude_reroll: pending state round-trips through JSON stringify/parse and resolves to ints")
+
+	# 8. 升品：禁锁免费，立即升一档，按新上限抽；保留旧值也保留新品质；满品质拒绝
+	var r_promo_lock := AptitudeReroll.begin(base_member, "promotion", ["hp"], 0, [], roller)
+	check.call(not bool(r_promo_lock.ok) and String(r_promo_lock.error) == "promotion_forbids_locks",
+		"aptitude_reroll: promotion forbids locks")
+	next_roll[0] = {"hp": 11, "atk": 9, "def": 10}
+	var r_promo := AptitudeReroll.begin(base_member, "promotion", [], 0, [], roller)
+	check.call(bool(r_promo.ok) and int(r_promo.spent) == 0 and int(r_promo.member.quality) == 1
+		and int(last_quality[0]) == 1 and int(r_promo.member.aptitude.hp) == 2
+		and int(r_promo.member.aptitude_pending.candidate.hp) == 11
+		and String(r_promo.member.aptitude_pending.kind) == "promotion",
+		"aptitude_reroll: promotion is free, immediately raises quality, and rolls against new cap")
+	var promo_keep_old := AptitudeReroll.resolve(r_promo.member, false)
+	var promo_use_new := AptitudeReroll.resolve(r_promo.member, true)
+	check.call(bool(promo_keep_old.ok) and int(promo_keep_old.member.quality) == 1
+		and int(promo_keep_old.member.aptitude.hp) == 2 and (promo_keep_old.member.aptitude_pending as Dictionary).is_empty(),
+		"aptitude_reroll: promotion resolve(false) keeps old aptitude and preserves promoted quality")
+	check.call(bool(promo_use_new.ok) and int(promo_use_new.member.quality) == 1
+		and int(promo_use_new.member.aptitude.hp) == 11 and (promo_use_new.member.aptitude_pending as Dictionary).is_empty(),
+		"aptitude_reroll: promotion resolve(true) adopts new aptitude and preserves promoted quality")
+
+	var max_member := {
+		"uid": "knight_max",
+		"quality": 4,
+		"aptitude": {"hp": 20, "atk": 18, "def": 17},
+		"aptitude_pending": {},
+	}
+	var calls_before_max := int(calls[0])
+	var r_max := AptitudeReroll.begin(max_member, "promotion", [], 0, [], roller)
+	check.call(not bool(r_max.ok) and String(r_max.error) == "max_quality" and int(calls[0]) == calls_before_max,
+		"aptitude_reroll: promotion rejects max quality without invoking roller")
+
+	# 9. 未指定品质暂按白品 (0)，同模板成员隔离与深拷贝
+	var no_q_member := {"uid": "knight_noq", "aptitude": {"hp": 1, "atk": 2, "def": 3}}
+	next_roll[0] = {"hp": 9, "atk": 5, "def": 4}
+	var r_no_q := AptitudeReroll.begin(no_q_member, "promotion", [], 0, [], roller)
+	check.call(bool(r_no_q.ok) and int(r_no_q.member.quality) == 1 and int(last_quality[0]) == 1,
+		"aptitude_reroll: missing quality defaults to white (0) and promotes to green (1)")
+
+	(r_promo.member.aptitude as Dictionary)["hp"] = 5
+	check.call(int(base_member.aptitude.hp) == 2 and int(sibling_member.aptitude.hp) == 2
+		and int(sibling_member.quality) == 0 and (sibling_member.aptitude_pending as Dictionary).is_empty(),
+		"aptitude_reroll: deep copy isolates original member and same-template sibling")

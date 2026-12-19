@@ -278,5 +278,17 @@
   "market.owned_summary": "同源成员已有 %d 人",
   "market.roster_count": "名册 %d / %d",
   "market.identity_limit": "无法分配新的成员编号",
-  "market.roster_full": "名册已满，无法继续招募"
+  "market.roster_full": "名册已满，无法继续招募",
+  "aptitude.title": "资质",
+  "aptitude.quality": "品质",
+  "aptitude.hp": "体质",
+  "aptitude.atk": "力量",
+  "aptitude.def": "坚韧",
+  "aptitude.value": "%d/%d",
+  "aptitude.bonus": "+%.1f%%",
+  "aptitude.tier.0": "白",
+  "aptitude.tier.1": "绿",
+  "aptitude.tier.2": "蓝",
+  "aptitude.tier.3": "紫",
+  "aptitude.tier.4": "金"
 }

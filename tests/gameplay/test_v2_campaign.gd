@@ -133,6 +133,7 @@ func _initialize() -> void:
 		check(trial.ok, "effect %d %s" % [sample, trial.result])
 	_progression()
 	_star_exit_and_pool()
+	_hero_attributes()
 
 	_trinket_costs()
 	_progression_skills()
@@ -830,6 +831,89 @@ func _star_exit_and_pool() -> void:
 	locked_state.cleared.append(Setup.Data.stage_id(19, 4))
 	check(Setup.Five.unlocked(locked_state, "mage5") and ("mage5" in Setup.Five.candidates(locked_state)), "cleared stage unlocks template")
 	Setup.Five.book.camp_progression.recruit_clear = original_clear
+
+
+func _hero_attributes() -> void:
+	const Attrs := preload("res://scripts/models/roster/hero_attributes.gd")
+	# Exact formula check: (100 * (1 + 0.1) + 20) * (1 + 0.25) + 5 = 167.5
+	check(is_equal_approx(Attrs.value(100.0, 0.1, 20.0, 0.25, 5.0), 167.5), "hero_attributes value formula exact")
+	# Single rounding at the end: 100 * 1.095 * 1.25 = 136.875 -> 137 (premature roundi(109.5)=110 -> 138)
+	check(is_equal_approx(Attrs.value(100.0, 0.095, 0.0, 0.25, 0.0), 136.875), "hero_attributes no intermediate rounding float")
+	var no_round := Attrs.panel(100.0, 100.0, 15.0, 0.25, 0.0, 4, {"hp": 19, "atk": 0, "def": 10})
+	check(no_round.hp == 137 and no_round.atk == 100 and no_round.def == 20, "hero_attributes rounds only at panel end")
+	# Boundaries: 1 (+0.5%) and 20 (+10%)
+	var half := Attrs.panel(100, 100, 100, 0, 0, 0, {"hp":1,"atk":1,"def":1})
+	check(half == {"hp":101,"atk":101,"def":101}, "exact aptitude halves round up")
+	var adjacent := Attrs.panel(100.499999, 100.500001, 0, 0, 0, 0, {})
+	check(adjacent.hp == 100 and adjacent.atk == 101, "values beside half retain direction")
+	var low := Attrs.panel(1000.0, 1000.0, 200.0, 0.0, 0.0, 0, {"hp": 1, "atk": 1, "def": 1})
+	check(low == {"hp": 1005, "atk": 1005, "def": 201}, "hero_attributes aptitude 1 boundary")
+	var high := Attrs.panel(1000.0, 1000.0, 200.0, 0.0, 0.0, 0, {"hp": 20, "atk": 20, "def": 20})
+	check(high == {"hp": 1100, "atk": 1100, "def": 220}, "hero_attributes aptitude 20 boundary")
+	# Three stats are independent
+	var only_hp := Attrs.panel(1000.0, 1000.0, 200.0, 0.0, 0.0, 0, {"hp": 10, "atk": 0, "def": 0})
+	var only_atk := Attrs.panel(1000.0, 1000.0, 200.0, 0.0, 0.0, 0, {"hp": 0, "atk": 10, "def": 0})
+	var only_def := Attrs.panel(1000.0, 1000.0, 200.0, 0.0, 0.0, 0, {"hp": 0, "atk": 0, "def": 10})
+	check(only_hp == {"hp": 1050, "atk": 1000, "def": 200}, "hero_attributes hp independent")
+	check(only_atk == {"hp": 1000, "atk": 1050, "def": 200}, "hero_attributes atk independent")
+	check(only_def == {"hp": 1000, "atk": 1000, "def": 210}, "hero_attributes def independent")
+	# Input immutability and same-template individuals do not cross-contaminate
+	var state := Setup.Five.fresh()
+	var uid_a := Setup.Five.add_individual(state, "rogue")
+	var uid_b := Setup.Five.add_individual(state, "rogue")
+	check(not uid_a.is_empty() and not uid_b.is_empty() and uid_a != uid_b, "two rogue individuals created")
+	var apt_a := {"hp": 1, "atk": 20, "def": 1}
+	var apt_b := {"hp": 20, "atk": 1, "def": 20}
+	var snap_a := apt_a.duplicate(true)
+	var snap_b := apt_b.duplicate(true)
+	var panel_a := Attrs.panel(1000.0, 1000.0, 200.0, 0.1, 0.2, 5, apt_a)
+	var panel_b := Attrs.panel(1000.0, 1000.0, 200.0, 0.1, 0.2, 5, apt_b)
+	check(panel_a.hp < panel_b.hp and panel_a.atk > panel_b.atk and panel_a.def < panel_b.def, "same template individuals stay isolated")
+	panel_a.hp = -1
+	check(panel_b.hp > 0 and apt_a == snap_a and apt_b == snap_b, "panel return and aptitude input remain isolated")
+	# Neutral regression against existing Setup.Five.profile() across classes, gear, and level armor steps
+	var growth: Dictionary = Setup.Five.book.growth
+	var cases := [
+		{"id": "rogue", "level": 1, "wq": -1, "we": 0, "aq": -1, "ae": 0},
+		{"id": "knight", "level": 10, "wq": 0, "we": 2, "aq": 1, "ae": 3},
+		{"id": "cleric", "level": 11, "wq": 1, "we": 4, "aq": 2, "ae": 5},
+		{"id": "ranger", "level": 21, "wq": 2, "we": 6, "aq": 0, "ae": 2},
+		{"id": "mage", "level": 55, "wq": 2, "we": 6, "aq": 2, "ae": 6},
+	]
+	for c: Dictionary in cases:
+		var reg_state := Setup.Five.fresh()
+		var f: Dictionary = reg_state.five_class
+		var id: String = c.id
+		var level: int = c.level
+		var m := Setup.Five.member(id, level)
+		var d := Setup.Five.development(level)
+		var attack_pct := 0.0
+		var hp_pct := 0.0
+		var armor_add := 0
+		if int(c.wq) >= 0:
+			d.items.weapon = Setup.Five.new_item(f, "weapon", 0, int(c.wq), Setup.Five.job(id))
+			d.enhance.weapon = int(c.we)
+			var ew := mini(int(c.we), 2 + 2 * int(c.wq))
+			attack_pct = float(growth.main[int(c.wq)]) + float(growth.enhance) * ew
+		if int(c.aq) >= 0:
+			d.items.armor = Setup.Five.new_item(f, "armor", 0, int(c.aq), Setup.Five.job(id))
+			d.enhance.armor = int(c.ae)
+			var ea := mini(int(c.ae), 2 + 2 * int(c.aq))
+			hp_pct = float(growth.main[int(c.aq)]) + float(growth.enhance) * ea
+			armor_add = 2 + 2 * int(c.aq) + floori(ea / 2.0)
+		f.members[id] = d
+		var old_p := Setup.Five.profile(m, f)
+		var h: Dictionary = Setup.Five.book.heroes[id]
+		var job_key := Setup.Five.job(id)
+		var n := level - 1
+		var base_hp := float(h.hp) * Setup.Five._growth(n, growth.hp)
+		var base_atk := float(h.atk) * Setup.Five._growth(n, growth.atk)
+		var base_def := float(int(h.armor) + floori(n / 10.0) * int(Setup.Five.book.roles[job_key].armor_step))
+		var empty_apt := {}
+		var new_p := Attrs.panel(base_hp, base_atk, base_def, hp_pct, attack_pct, armor_add, empty_apt)
+		check(new_p == {"hp": old_p.hp, "atk": old_p.atk, "def": old_p.def},
+			"neutral regression %s Lv%d matches old profile" % [id, level])
+		check(empty_apt.is_empty(), "empty aptitude input unchanged")
 
 
 func _trinket_costs() -> void:

@@ -855,6 +855,7 @@ func check_management_sheet(tree: SceneTree, game: Control, check: Callable) -> 
 	await check_individual_roster_ui(tree, game, check)
 	await check_aptitude_projection_ui(tree, game, check)
 	await check_growth_guidance_and_skill_cleanup(tree, game, check)
+	await check_handbook_study_and_training_ui(tree, game, check)
 
 
 class AptitudeFixtureModel extends "res://scripts/models/roster/five_class_model.gd":
@@ -1192,11 +1193,8 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 	panel.camp_area = "training"
 	panel._render()
 	await tree.process_frame
-	var vbar := panel.scroll.get_v_scroll_bar()
-	panel.scroll.scroll_vertical = int(vbar.max_value)
-	await tree.process_frame
-	check.call(vbar.max_value > 0 and panel.scroll.scroll_vertical > 0,
-		"he03: 200-member reserve training list scrolls to tail")
+	check.call(panel.camp_area == "build" and panel.content.find_child("Activity_training", true, false) == null,
+		"he04: retired reserve training tab is removed and falls back to build")
 	panel.close()
 	panel.queue_free()
 	await tree.process_frame
@@ -1322,7 +1320,7 @@ func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, che
 		and depart_a != null and not depart_a.disabled,
 		"he04: in-party hero shows gaining XP state, auto level-up hint, and expedition jump")
 
-	# 2) Gaining XP while in reserve training
+	# 2) Legacy training map entry no longer grants follow-team wording
 	s.party = []
 	s.five_class.training = {uid_a: 1}
 	classes.sync_profiles()
@@ -1330,19 +1328,19 @@ func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, che
 	await tree.process_frame
 	var hint_train := panel.content.find_child("LevelHint", true, false) as Label
 	var depart_train := panel.content.find_child("ExperienceExpedition", true, false) as Button
-	check.call(hint_train != null and hint_train.text.contains("乙队") and hint_train.text.contains("训练")
-		and hint_train.text.contains("自动升级") and depart_train != null,
-		"he04: training reserve hero shows team training hint and auto level-up wording")
+	check.call(hint_train != null and not hint_train.text.contains("跟随") and hint_train.text.contains("不获出战自然经验")
+		and hint_train.text.contains("手札") and depart_train == null,
+		"he04: legacy training entry is ignored in favor of reserve + handbook wording")
 
-	# 3) Reserve hero NOT in training: must NOT imply automatic XP
+	# 3) Reserve hero: states no expedition XP while allowing handbook study
 	s.five_class.training = {}
 	classes.sync_profiles()
 	panel._open_member(uid_a)
 	await tree.process_frame
 	var hint_res := panel.content.find_child("LevelHint", true, false) as Label
-	check.call(hint_res != null and hint_res.text.contains("暂不获得经验")
+	check.call(hint_res != null and hint_res.text.contains("不获出战自然经验")
 		and panel.content.find_child("ExperienceExpedition", true, false) == null,
-		"he04: idle reserve hero explicitly states it does not gain XP without party or training")
+		"he04: idle reserve hero explicitly states it does not gain expedition XP")
 
 	# 4) Pending personal breakthrough: unavailable (short resources) vs available (enough resources)
 	s.gold = 0
@@ -1454,6 +1452,183 @@ func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, che
 			if String(btn.get_meta("growth_action", "")) in ["five_tech", "five_ult", "five_refund"]:
 				unlocked_checks_ok = false
 	check.call(unlocked_checks_ok, "he04: unlocked skill projection hides tier numerals and removes all paid/refund buttons")
+
+	panel.close()
+	panel.queue_free()
+	await tree.process_frame
+
+
+class BreakPreviewFixtureModel extends "res://scripts/models/roster/five_class_model.gd":
+	var injected_after_level := -1
+
+	func availability(action: String, id := "") -> Dictionary:
+		var base := super.availability(action, id)
+		if action == "five_break" and injected_after_level > 0:
+			base["after_level"] = injected_after_level
+		return base
+
+
+func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check: Callable) -> void:
+	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+	var classes := BreakPreviewFixtureModel.new()
+	var s: Dictionary = classes.state
+	var uid_a := "cleric"
+	var uid_b := Rules.add_individual(s, "cleric")
+	var uid_break := Rules.add_individual(s, "rogue")
+	var uid_max := Rules.add_individual(s, "mage")
+	classes.member_by_id(uid_a).level = 1
+	s.five_class.members[uid_a].xp = 10
+	s.five_class.members[uid_a].handbooks_spent = 120
+	classes.member_by_id(uid_b).level = 3
+	s.five_class.members[uid_b].xp = 0
+	s.five_class.members[uid_b].handbooks_spent = 450
+	classes.member_by_id(uid_break).level = 20
+	s.five_class.members[uid_break].breaks = 0
+	s.five_class.members[uid_break].xp = 350
+	classes.member_by_id(uid_max).level = 100
+	s.five_class.members[uid_max].breaks = 4
+	s.camp = 3
+	s.five_class.buildings.fire = 3
+	s.five_class.buildings.training = 4
+	# Lv1 -> Lv2 needs 51 - 10 = 41, Lv2 -> Lv3 needs 54 (total 95), Lv3 -> Lv4 needs 57 (total 152)
+	s.five_class.handbooks = 100
+	classes.sync_profiles()
+
+	var controller := preload("res://scripts/controllers/game_controller.gd").new(classes, preload("res://scripts/services/save_store.gd").new("user://he04-study-ui.json"), null)
+	controller.view = game
+	var panel := preload("res://scripts/views/residence/five_class_panel.gd").new()
+	game.management_window.size = Vector2i(1120, 700)
+	game.management_window.add_child(panel)
+	panel.setup(controller, game)
+	game.render(classes.snapshot())
+	game._navigate("roster")
+	await tree.process_frame
+
+	# 1) Study controls visible, invested/refundable, caps, partial quote & target input
+	panel._open_member(uid_a)
+	await tree.process_frame
+	var handbooks_lbl := panel.content.find_child("StudyHandbooks", true, false) as Label
+	var invested_lbl := panel.content.find_child("StudyInvested", true, false) as Label
+	var caps_lbl := panel.content.find_child("StudyCaps", true, false) as Label
+	var quote_lbl := panel.content.find_child("StudyQuote", true, false) as Label
+	var one_btn := panel.content.find_child("StudyOneButton", true, false) as Button
+	var target_input := panel.content.find_child("StudyTargetInput", true, false) as SpinBox
+	var target_btn := panel.content.find_child("StudyTargetButton", true, false) as Button
+	var max_btn := panel.content.find_child("StudyMaxButton", true, false) as Button
+	check.call(handbooks_lbl != null and handbooks_lbl.text.contains("100")
+		and invested_lbl != null and invested_lbl.text.contains("120")
+		and caps_lbl != null and caps_lbl.text.contains("20")
+		and one_btn != null and not one_btn.disabled
+		and target_input != null and target_btn != null and max_btn != null,
+		"he04: study panel shows handbooks, invested/refundable, caps and all 3 study controls")
+	check.call(quote_lbl != null and quote_lbl.text.contains("41") and String(one_btn.get_meta("growth_target", "")) == uid_a + "@2",
+		"he04: Lv1 quote deducts stored XP (51-10=41) and targets individual uid")
+
+	# Raise target to 5 -> only Lv3 affordable with 100 handbooks (cost 95), partial notice + reachable target
+	target_input.value = 5
+	await tree.process_frame
+	quote_lbl = panel.content.find_child("StudyQuote", true, false) as Label
+	target_btn = panel.content.find_child("StudyTargetButton", true, false) as Button
+	check.call(quote_lbl != null and quote_lbl.text.contains("部分升级") and quote_lbl.text.contains("95")
+		and target_btn != null and String(target_btn.get_meta("growth_target", "")) == uid_a + "@3",
+		"he04: partial reachability warns player and sends actual reachable target @3")
+
+	# 2) Same-template switch resets target and updates invested amount without leakage
+	panel._open_member(uid_b)
+	await tree.process_frame
+	invested_lbl = panel.content.find_child("StudyInvested", true, false) as Label
+	target_input = panel.content.find_child("StudyTargetInput", true, false) as SpinBox
+	check.call(panel.selected == uid_b and invested_lbl != null and invested_lbl.text.contains("450")
+		and target_input != null and int(target_input.value) == 4,
+		"he04: switching same-template UID resets study target and displays member's own invested handbooks")
+
+	# 3) Stale preview guard: balance change or wrong UID never mutates model
+	var handbooks_before := int(s.five_class.handbooks)
+	var level_before := int(classes.member_by_id(uid_b).level)
+	panel._perform_study(uid_a, 2, 2, "stale", {"uid": uid_a, "handbooks": 100, "level": 1, "xp": 10, "breaks": 0, "fire": 3})
+	check.call(int(s.five_class.handbooks) == handbooks_before and int(classes.member_by_id(uid_b).level) == level_before
+		and panel.status.text.contains("刷新报价"),
+		"he04: stale preview guard blocks study after switching same-template member")
+
+	s.five_class.handbooks = 0
+	panel._perform_study(uid_b, 4, 4, "stale_bal", {"uid": uid_b, "handbooks": 100, "level": 3, "xp": 0, "breaks": 0, "fire": 3})
+	await tree.process_frame
+	one_btn = panel.content.find_child("StudyOneButton", true, false) as Button
+	quote_lbl = panel.content.find_child("StudyQuote", true, false) as Label
+	check.call(int(classes.member_by_id(uid_b).level) == level_before
+		and one_btn != null and one_btn.disabled
+		and quote_lbl != null and quote_lbl.text.contains("手札不足"),
+		"he04: zero balance disables study buttons and explains insufficient handbooks")
+
+	# 4) Independent branch without five_study handler never bypasses model
+	s.five_class.handbooks = 500
+	panel._open_member(uid_a)
+	await tree.process_frame
+	one_btn = panel.content.find_child("StudyOneButton", true, false) as Button
+	one_btn.pressed.emit()
+	await tree.process_frame
+	check.call(int(classes.member_by_id(uid_a).level) == 1 and int(s.five_class.handbooks) == 500,
+		"he04: study button routes through formal action without direct model mutation")
+
+	# 5) Breakthrough shows default safe after_level and injected after_level
+	classes.injected_after_level = -1
+	panel._open_member(uid_break)
+	await tree.process_frame
+	var after_default := panel.content.find_child("BreakAfterLevel", true, false) as Label
+	check.call(after_default != null and after_default.text.contains("21"),
+		"he04: breakthrough shows safe preview after_level from stored XP")
+	classes.injected_after_level = 23
+	panel._open_member(uid_break)
+	await tree.process_frame
+	var after_injected := panel.content.find_child("BreakAfterLevel", true, false) as Label
+	check.call(after_injected != null and after_injected.text.contains("23"),
+		"he04: breakthrough reads authoritative after_level when provided")
+
+	# 6) Max level hides interactive study buttons
+	panel._open_member(uid_max)
+	await tree.process_frame
+	check.call(panel.content.find_child("StudyOneButton", true, false) == null
+		and panel.content.find_child("StudyTargetInput", true, false) == null
+		and (panel.content.find_child("StudyQuote", true, false) as Label).text.contains("最高等级"),
+		"he04: max-level hero hides study controls and displays max reason")
+
+	# 7) Squad has no reserve training actions
+	panel._open_member(uid_a)
+	panel._section("squad")
+	await tree.process_frame
+	var has_train_btn := false
+	for btn: Button in panel.content.find_children("*", "Button", true, false):
+		if String(btn.get_meta("growth_action", "")) in ["five_train", "five_untrain"]:
+			has_train_btn = true
+	check.call(not has_train_btn, "he04: squad section removes reserve train and untrain buttons")
+
+	# 8) Camp build & stock show permanent training production (+5% per level), no training tab
+	panel._open_facility("camp")
+	await tree.process_frame
+	var has_20_pct := false
+	for lbl: Label in panel.content.find_children("*", "Label", true, false):
+		if lbl.text.contains("常驻手札") and lbl.text.contains("+20%"):
+			has_20_pct = true
+	check.call(panel.content.find_child("Activity_training", true, false) == null and has_20_pct,
+		"he04: camp build removes training tab and displays permanent +5% per level bonus")
+	panel._camp_area("stock")
+	await tree.process_frame
+	var stock_has_20_pct := false
+	for lbl: Label in panel.content.find_children("*", "Label", true, false):
+		if lbl.text.contains("常驻手札") and lbl.text.contains("+20%"):
+			stock_has_20_pct = true
+	check.call(stock_has_20_pct, "he04: camp stock displays training ground permanent production bonus")
+
+	# 9) Narrow window scrollability check (900x560)
+	game.management_window.size = Vector2i(900, 560)
+	panel._open_member(uid_a)
+	await tree.process_frame
+	await tree.process_frame
+	var vbar := panel.scroll.get_v_scroll_bar()
+	var study_panel := panel.content.find_child("StudyPanel", true, false) as Control
+	check.call(study_panel != null and (vbar.max_value > vbar.page or panel.sheet.get_global_rect().encloses(study_panel.get_global_rect())),
+		"he04: narrow window keeps StudyPanel accessible via vertical scroll")
+	game.management_window.size = Vector2i(1120, 700)
 
 	panel.close()
 	panel.queue_free()

@@ -4,7 +4,7 @@ const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
 const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
 const StockForExchange = preload("res://scripts/models/camp/camp_resources.gd")
 const Operations = preload("res://scripts/models/actions/five_class_actions.gd")
-const Ledger = preload("res://scripts/models/roster/equipment_ledger.gd")
+const EquipmentRules = preload("res://scripts/models/roster/equipment_rules.gd")
 var use_camp_clock := false
 var _builtin_registry_id: int
 var _builtin_revision: int
@@ -449,7 +449,11 @@ func class_snapshot() -> Dictionary:
 				if not payments.has(slot): payments[slot] = []
 				payments[slot].append({"id":id, "name":Operations.Bag.item_def(id).name, "qty":qty})
 	var gear_refunds := {}
-	for uid: String in state.five_class.inventory: gear_refunds[uid] = Ledger.refund(state.five_class.inventory[uid])
+	for uid: String in state.five_class.inventory:
+		var item: Dictionary = state.five_class.inventory[uid]
+		var refund := EquipmentRules.refund(String(item.get("slot", "")), int(item.get("q", -1)), int(item.get("enhance", -1)))
+		if not refund.is_empty():
+			gear_refunds[uid] = refund.duplicate()
 	return {"core_enabled":preload("res://scripts/models/expedition/core_switch.gd").enabled(), "payments":payments, "gear_refunds":gear_refunds,
 		"gold":state.gold,"wood":state.wood,"metals":state.metals,"materials":state.materials.duplicate(),"unlocked":state.unlocked,"band":Rules.band(state.unlocked),"roster":rows,
 		"party":state.party.duplicate(),"party_b":state.party_b.duplicate(),"cleared":state.cleared.duplicate(),

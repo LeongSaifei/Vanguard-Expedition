@@ -881,8 +881,24 @@ func _deployment() -> void:
 	check(_wallet(model) == wallet, "duplicate leaves wallet unchanged")
 	check(model.state.five_class == balances, "duplicate terminal frame cannot pay twice")
 	check(provider._repeat_clock > 0.0, "auto countdown")
-	provider.tick(5.1)
-	check(provider.run.active() and provider.stage_index == 1, "first clear advances")
+	var saved := provider.checkpoint()
+	var resumed_model := Model.new()
+	resumed_model.state = model.state.duplicate(true)
+	var resumed := Provider.new(resumed_model)
+	check(resumed.resume_checkpoint(saved), "restore a first-clear countdown")
+	resumed.tick(Provider.REPEAT_DELAY + 1.0)
+	check(resumed.stage_index == 1 and resumed._deploying and not resumed.run.active(),
+		"restored countdown waits for next-stage deployment")
+	resumed.cancel_deployment()
+	provider.settle_next()
+	provider.tick(Provider.REPEAT_DELAY + 1.0)
+	check(provider.stage_index == 1 and provider._deploying and not provider.run.active()
+		and not model.expedition_party_locked(0) and model.state.five_class.assignments[0] == -1,
+		"manual next releases the previous assignment and waits for deployment")
+	check(provider.recall_deployed_hero("mage").ok and provider.quick_deploy_bench_hero("mage").ok,
+		"the next formation can be edited before combat")
+	check(provider.confirm_deployment().ok and provider.run.active() and model.state.five_class.assignments[0] == 1,
+		"confirmation starts the next stage with the edited party")
 	wallet = _wallet(model)
 	provider.run._play._status = "error"
 	provider.run._play._append_error("injected playback fault")

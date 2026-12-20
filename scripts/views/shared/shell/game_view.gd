@@ -1891,4 +1891,5 @@ func handle_desktop_action(action: String) -> void:
 		"reset_windows": window_mode.reset_layout()
 		"about":
 			_set_concealed(false)
-			show_modal(GameText.interface("game_view.handle_desktop_action"), GameText.interface("game_view.handle_desktop_action_2") % ProjectSettings.get_setting("application/config/version", "0.1"))
+			var version := GameText.settings_ui("settings_page.update.development") if OS.has_feature("editor") else str(ProjectSettings.get_setting("application/config/version", "0.1"))
+			show_modal(GameText.interface("game_view.handle_desktop_action"), GameText.interface("game_view.handle_desktop_action_2") % version)

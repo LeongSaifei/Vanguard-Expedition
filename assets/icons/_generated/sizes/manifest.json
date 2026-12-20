@@ -44,8 +44,8 @@
     },
     "achievements": {
       "atlases": {
-        "50": "64d3d9820a98433baf7daaaded77b626a2a7a2f406fc6f7a134776ac4fe0b739",
-        "64": "c85ba6eb55f60af0a02b2bc1be7bc263d197e878eb6f80ef3c25eac6e40d5b70"
+        "50": "fcfd29b1333bf5fa9303d23dd3cfdf0cb2a973bae95d262140289481d71cd11d",
+        "64": "2856d1be06fdc9d5f8f4a590b987acf4900317287ac00b2c01780132c1820752"
       },
       "cells": {
         "achievements/all_clear": [
@@ -1751,7 +1751,7 @@
     "achievements/break_first.png": "bc1c9e1f8573e1b78c769da1278cce65f96de45dd0af6b34d949601e2464936e",
     "achievements/camp_10.png": "bf1223a3c96e637791e4ec7664c7739aa860c34249669895500a87a6722d28a4",
     "achievements/camp_20.png": "f31e72a545845adacb437458cb7399f6ee70e16c54d0e72de5d83c553e22141b",
-    "achievements/camp_30.png": "f31e72a545845adacb437458cb7399f6ee70e16c54d0e72de5d83c553e22141b",
+    "achievements/camp_30.png": "9c0e94dae112d353c4d1aa64e560e7db44d3c13d17023d27360dacc25f47e18b",
     "achievements/camp_5.png": "1e4ac20f34329dd6b3ef20baf7876f1326b40382d342120453f9a120580fd0ec",
     "achievements/carry.png": "9a248aa8c30041f38341b18933b8ef7dbdfa7df693dd076d8be0847cf479153e",
     "achievements/categories/achievement_all.png": "5f18cbdf51a6bfac7291ac3a82342a320c58343a9542e07d6efbf42fa76a02ed",
@@ -1795,7 +1795,7 @@
     "achievements/level_20.png": "fc124a2d8ee7b24d2654574662ae4a74c831109b8e6c549ae7f1bdd23bae8381",
     "achievements/level_5.png": "6b58fe40b54a922a5494937424f90764ebc06c82e3bad765ffe068252d4a3f42",
     "achievements/lone_wolf.png": "02f1c0ad32a9055243e2dd5786490fd96c4a58b30fa2a54c48cce1b8333bf844",
-    "achievements/manifest.json": "b961b318c257f1485b028e323aa772d4c450d9c698b1c5a92013eeb0420c77e2",
+    "achievements/manifest.json": "bd26ec7547ad3b68518c9e421b84bb3b1d4ec1a9088b4b47d6fb211bcf8bb7c4",
     "achievements/minimalist.png": "8e06033139219db2f4b44c12454ddc03890206b753d85fd2a61e0c1293150be6",
     "achievements/moonlit_battle.png": "c76dc49bca937a6e64bc165b77d06cca333287ceeb3c518fb11548b13dd350b9",
     "achievements/mutual.png": "8220ae643c0ad8e12841d8fe228590a4bf7eadd9c64a8709d94f5bcf82bec6df",

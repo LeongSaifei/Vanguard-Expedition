@@ -23,7 +23,7 @@ static func evaluate_state(state: Dictionary) -> Dictionary:
 	var wins := int(state.get("wins", 0))
 	var camp_lv := maxi(1, int(state.get("camp", 1)))
 
-	var roster_done := _roster_progressed_state(state) or cleared_count >= 2
+	var roster_done := _roster_progressed_state(state) or (not state.has("five_class") and cleared_count >= 2)
 	var workshop_done := _workshop_progressed_state(state)
 	var social_done := bool(hub.get("guide_social_visited", false)) or _neighbors_progressed_state(state)
 
@@ -47,8 +47,8 @@ static func evaluate_snapshot(snapshot: Dictionary) -> Dictionary:
 	var wins := int(snapshot.get("wins", 0))
 	var camp_lv := maxi(1, int(snapshot.get("camp", {}).get("level", snapshot.get("camp_level", 1))) if snapshot.get("camp") is Dictionary else int(snapshot.get("camp", 1)))
 
-	var roster_done := _roster_progressed_snapshot(snapshot) or cleared_count >= 2
-	var workshop_done := _workshop_progressed_snapshot(snapshot)
+	var roster_done := _roster_progressed_state(snapshot) or (not snapshot.has("five_class") and cleared_count >= 2)
+	var workshop_done := _workshop_progressed_state(snapshot)
 	var social_done := bool(hub.get("guide_social_visited", false)) or _neighbors_progressed_snapshot(snapshot)
 
 	return _build_summary(
@@ -83,7 +83,8 @@ static func _build_summary(hub: Dictionary, cleared_count: int, flags: Array[boo
 			"done": done,
 		})
 	var all_done := completed >= steps.size()
-	var veteran_skip := (not claimed) and (not all_done) and cleared_count >= VETERAN_CLEARED_THRESHOLD
+	var veteran_skip := (not claimed) and (not all_done) and cleared_count >= VETERAN_CLEARED_THRESHOLD \
+		and not bool(hub.get("guide_skills_seen", false))
 	var visible := (not dismissed) and (not claimed) and (not veteran_skip)
 	var current_step: Dictionary = steps[current_index] if current_index >= 0 and current_index < steps.size() else {}
 	return {
@@ -102,46 +103,32 @@ static func _build_summary(hub: Dictionary, cleared_count: int, flags: Array[boo
 
 
 static func _roster_progressed_state(state: Dictionary) -> bool:
+	# First-clear XP automatically raises both starters. It does not teach the skill controls.
+	if state.get("camp_hub", {}).get("guide_skills_seen", false):
+		return true
+	if state.has("five_class"):
+		for member: Dictionary in state.five_class.get("members", {}).values():
+			if int(member.get("tech", 0)) > 1 or int(member.get("ult", 0)) > 1:
+				return true
+			for rank: int in member.get("enhance", {}).values():
+				if rank > 0:
+					return true
+		return false
 	var roster: Variant = state.get("roster", [])
 	if roster is Array:
 		for member in roster:
 			if member is Dictionary and (int(member.get("level", 1)) >= 2 or int(member.get("gear", 0)) >= 1):
 				return true
-	var fc: Variant = state.get("five_class", {})
-	if fc is Dictionary:
-		var units: Variant = (fc as Dictionary).get("units", {})
-		if units is Dictionary:
-			for uid in units:
-				var u: Variant = (units as Dictionary)[uid]
-				if u is Dictionary and int((u as Dictionary).get("level", 1)) >= 2:
-					return true
-		var gear: Variant = (fc as Dictionary).get("gear", {})
-		if gear is Dictionary:
-			for gid in gear:
-				var g: Variant = (gear as Dictionary)[gid]
-				if g is Dictionary and (int((g as Dictionary).get("level", 0)) >= 1 or int((g as Dictionary).get("tier", 0)) >= 1):
-					return true
 	return false
-
-
-static func _roster_progressed_snapshot(snapshot: Dictionary) -> bool:
-	var roster: Variant = snapshot.get("roster", [])
-	if roster is Array:
-		for member in roster:
-			if member is Dictionary and (int(member.get("level", 1)) >= 2 or int(member.get("gear", 0)) >= 1):
-				return true
-	return _roster_progressed_state(snapshot)
 
 
 static func _workshop_progressed_state(state: Dictionary) -> bool:
 	var forge: Variant = state.get("forge", {})
 	if forge is Dictionary:
 		var fdict: Dictionary = forge
-		if not fdict.get("smelt_job", {}).is_empty():
+		if fdict.get("smelt_job") is Dictionary and not fdict.smelt_job.is_empty():
 			return true
 		var stats: Variant = fdict.get("stats", {})
-		if state.has("five_class") or fdict.get("instant", false):
-			return stats is Dictionary and int(stats.get("smelts", 0)) > 0
 		if stats is Dictionary:
 			for key in ["smelts", "inscriptions_forged", "oils_brewed"]:
 				if int((stats as Dictionary).get(key, 0)) > 0:
@@ -149,38 +136,22 @@ static func _workshop_progressed_state(state: Dictionary) -> bool:
 		var ins: Variant = fdict.get("inscriptions", [])
 		if ins is Array and not (ins as Array).is_empty():
 			return true
-	var hub: Variant = state.get("camp_hub", {})
-	if hub is Dictionary:
-		var bought: Variant = (hub as Dictionary).get("caravan_bought", [])
-		if bought is Array and not (bought as Array).is_empty():
-			return true
-	var inv: Variant = state.get("inventory", {})
-	if inv is Dictionary:
-		var items: Variant = (inv as Dictionary).get("items", {})
-		if items is Dictionary and not (items as Dictionary).is_empty():
-			return true
-	return false
-
-
-static func _workshop_progressed_snapshot(snapshot: Dictionary) -> bool:
-	if _workshop_progressed_state(snapshot):
+	# Ordinary loot also enters the bag. Only the equipment workshop increments the serial.
+	if int(state.get("five_class", {}).get("serial", 0)) > 0:
 		return true
-	var forge: Variant = snapshot.get("forge", {})
-	if forge is Dictionary:
-		var fdict: Dictionary = forge
-		if not (fdict.get("smelt_job", {}) as Dictionary).is_empty() if fdict.get("smelt_job") is Dictionary else false:
-			return true
-	return false
+	var bought: Variant = state.get("camp_hub", {}).get("caravan_bought", [])
+	return bought is Array and not bought.is_empty()
 
 
 static func _neighbors_progressed_state(state: Dictionary) -> bool:
 	var bonds: Variant = state.get("npc_bonds", {})
 	if bonds is Dictionary:
-		var entries: Variant = (bonds as Dictionary).get("bonds", bonds)
+		var entries: Variant = bonds.get("entries", bonds.get("bonds", bonds))
 		if entries is Dictionary:
 			for nid in entries:
 				var entry: Variant = (entries as Dictionary)[nid]
-				if entry is Dictionary and (int((entry as Dictionary).get("points", 0)) > 0 or int((entry as Dictionary).get("chats", 0)) > 0 or int((entry as Dictionary).get("gifts", 0)) > 0):
+				if entry is Dictionary and (int(entry.get("talks", entry.get("chats", 0))) > 0 \
+						or int(entry.get("gifts", 0)) > 0 or int(entry.get("points", 0)) > 0):
 					return true
 	return false
 

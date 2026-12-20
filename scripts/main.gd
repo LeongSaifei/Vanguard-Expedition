@@ -93,7 +93,7 @@ func _ready() -> void:
 		controller.load_progress()
 		normal_session = not release_smoke and save_path == SaveStore.DEFAULT_PATH \
 			and storage.writable and storage.warning.is_empty() and not controller._is_economy_test_active()
-		controller.awaiting_account = normal_session and not preferences.account_initialized()
+		controller.awaiting_account = normal_session and not OS.has_feature("editor") and not preferences.account_initialized()
 	# Restore the game clock before preferences restore weather and leaf piles.
 	view.bind_snapshot_source(Callable(model, "project_domains"))
 	view.refresh_model_projection()
@@ -107,7 +107,8 @@ func _ready() -> void:
 			var guide := BeginnerGuideCard.new()
 			guide.name = "BeginnerGuideCard"
 			view.management_window.add_child(guide)
-			guide.setup(controller, view, services)
+			guide.setup(controller, view, services, progression)
+			controller.beginner_guide_requested.connect(guide.open_after_login, CONNECT_DEFERRED)
 	if not smoke and view.start_compact_enabled:
 		view._set_compact(true)
 	controller.exit_requested.connect(func(): get_tree().quit())
@@ -127,7 +128,8 @@ func _ready() -> void:
 	desktop_menu.name = "MacOSMenu"
 	desktop_menu.action_requested.connect(view.handle_desktop_action)
 	add_child(desktop_menu)
-	_setup_update_checker(not smoke and not release_smoke and DisplayServer.get_name() != "headless")
+	if not OS.has_feature("editor"):
+		_setup_update_checker(not smoke and not release_smoke and DisplayServer.get_name() != "headless")
 	get_tree().auto_accept_quit = false
 	if release_smoke:
 		_run_release_smoke.call_deferred()

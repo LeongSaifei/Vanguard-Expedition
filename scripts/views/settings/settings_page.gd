@@ -287,9 +287,12 @@ func _setup_ledger_chrome() -> void:
 				rule.draw_rect(Rect2(4.0, 0.0, w - 8.0, 1.0), Color(0.35, 0.25, 0.16, 0.20))
 				rule.draw_rect(Rect2(w * 0.5 - 12.0, 0.0, 24.0, 1.5), Color(0.62, 0.26, 0.20, 0.45)))
 	var ver_lbl: Label = nav_body.get_node("Version")
-	UI.set_copy(ver_lbl, GameText.settings_ui("settings_page.setup_ledger_chrome.version_text") + str(ProjectSettings.get_setting("application/config/version", "0.1.0")))
 	UI.set_ink(ver_lbl, UI.MUTED)
-	_mount_update_controls(ver_lbl)
+	if OS.has_feature("editor"):
+		UI.set_copy(ver_lbl, GameText.settings_ui("settings_page.update.development"))
+	else:
+		UI.set_copy(ver_lbl, GameText.settings_ui("settings_page.setup_ledger_chrome.version_text") + str(ProjectSettings.get_setting("application/config/version", "0.1.0")))
+		_mount_update_controls(ver_lbl)
 	for i in SECTIONS.size():
 		var button: Button = nav_list.get_child(i)
 		nav_buttons.append(button)

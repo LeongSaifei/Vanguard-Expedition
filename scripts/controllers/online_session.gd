@@ -10,9 +10,12 @@ const FINAL := ["done", "closed", "error"]
 
 signal presented(data: Dictionary)
 signal frame_updated(snapshot: Dictionary)
+## A manual sign-in has a playable new profile. A remembered session never starts onboarding.
+signal fresh_login(local_only: bool)
 
 var host: WeakRef
 var workers: WorkerService
+var _local_only: bool
 var _store := LoginStore.new()
 var _reading := false
 var _cached_name := ""
@@ -54,6 +57,10 @@ var _sent_generation := 0
 var _fresh_account := false
 var _switched_auth := ""
 var _logout_after_upload := false
+
+func _init(local_only: bool = OS.has_feature("editor")) -> void:
+	_local_only = local_only
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -99,7 +106,7 @@ func _clear_user() -> void:
 	_queued = {}
 
 func _restore_login() -> void:
-	if workers == null or _reading or _welcome or not _cloud_allowed() or not _token.is_empty() \
+	if workers == null or _reading or _welcome or not _login_allowed() or not _token.is_empty() \
 			or not _pending.is_empty() or not _store.exists():
 		return
 	_reading = true
@@ -113,7 +120,7 @@ func _login_read(result: Dictionary, session: int) -> void:
 		result.clear()
 		return
 	_reading = false
-	if not _cloud_allowed() or result.is_empty():
+	if not _login_allowed() or result.is_empty():
 		result.clear()
 		_feedback("login_unavailable")
 		return
@@ -121,7 +128,7 @@ func _login_read(result: Dictionary, session: int) -> void:
 	_token = result.token
 	result.clear()
 	# Only a successful server check may expose an active player or enable the race lobby.
-	_send("info", {})
+	_request_session()
 	_publish()
 
 func _forget_login() -> void:
@@ -135,7 +142,7 @@ func _forget_login() -> void:
 		workers.submit(LoginStore.erase_key.bind(handle), Callable(), "remove game login")
 
 func _save_login() -> void:
-	if not _cloud_allowed():
+	if not _login_allowed():
 		return
 	_owns_login = true
 	_forget_login()
@@ -172,9 +179,10 @@ func _sync_clock() -> void:
 	set_process(_visible and not _welcome and (_battle != null or _should_poll()))
 
 func signed_in() -> bool:
-	return not _token.is_empty() and _revision >= 0 and _pending.is_empty()
+	return not _token.is_empty() and not _username.is_empty() and (_local_only or _revision >= 0) and _pending.is_empty()
 
 func finish_welcome() -> void:
+	var new_profile := _welcome and _revision == 0
 	_welcome = false
 	_visible = false
 	_http.cancel_request()
@@ -182,6 +190,8 @@ func finish_welcome() -> void:
 	_queued = {}
 	_message = ""
 	_sync_clock()
+	if new_profile:
+		fresh_login.emit(false)
 
 func _process(delta: float) -> void:
 	if _battle != null:
@@ -218,7 +228,7 @@ func command(action: String, args: Dictionary) -> void:
 				_message = ""
 			_publish()
 			if not _token.is_empty() and _pending.is_empty():
-				_send("info", {})
+				_request_session()
 			return
 		"account_hide":
 			_account_open = false
@@ -249,7 +259,7 @@ func command(action: String, args: Dictionary) -> void:
 			else:
 				_publish()
 			if not _token.is_empty() and _pending.is_empty():
-				_send("info", {})
+				_request_session()
 			return
 		"hide":
 			_visible = false
@@ -305,7 +315,8 @@ func command(action: String, args: Dictionary) -> void:
 			else:
 				body.username = identifier
 		"info":
-			body = {}
+			_request_session()
+			return
 		"create":
 			body.stage = int(args.stage)
 		"join":
@@ -325,7 +336,7 @@ func command(action: String, args: Dictionary) -> void:
 			body.plan = _plan
 		"upload", "download":
 			if not _cloud_allowed() or _revision < 0:
-				_feedback("disabled")
+				_feedback("local_only" if _local_only else "disabled")
 				return
 			var client: RefCounted = host.get_ref()
 			var text := GameText.battle_ui("race.confirm_upload") if action == "upload" else GameText.battle_ui("race.confirm_download")
@@ -353,10 +364,17 @@ func _leave_if_current(code: String, phase: String) -> void:
 	if _room.get("code", "") == code and _room.get("phase", "") == phase:
 		command("leave", {})
 
-func _cloud_allowed() -> bool:
+func _request_session() -> void:
+	# The info endpoint also reads the account's cloud progress. Room status only validates the session.
+	_send("status" if _local_only else "info", {})
+
+func _login_allowed() -> bool:
 	var owner_ref: RefCounted = host.get_ref() if host != null else null
 	return owner_ref != null and owner_ref.saves.path == Store.DEFAULT_PATH and owner_ref.saves.writable \
 		and not owner_ref._is_economy_test_active() and OS.get_environment("DUELIST_BATTLE_TEST") != "1"
+
+func _cloud_allowed() -> bool:
+	return not _local_only and _login_allowed()
 
 func detach_progress() -> void:
 	_generation += 1
@@ -432,6 +450,9 @@ func _confirm(action: String, user: String, revision: int) -> void:
 		_send(action, {"revision": revision})
 
 func _send(action: String, body: Dictionary) -> void:
+	if _local_only and action in ["info", "upload", "download"]:
+		_feedback("local_only")
+		return
 	var headers := PackedStringArray(["Content-Type: application/json"])
 	if not _token.is_empty():
 		headers.append("Authorization: Bearer " + _token)
@@ -453,7 +474,7 @@ func _send(action: String, body: Dictionary) -> void:
 			_perform_logout()
 	elif action not in ["status", "info"] and not _silent:
 		_feedback("busy_wait")
-	elif action == "info" and not _cached_name.is_empty():
+	elif action in ["info", "status"] and not _cached_name.is_empty():
 		_feedback("")
 
 func _completed(result: int, code: int, _headers: PackedStringArray, bytes: PackedByteArray) -> void:
@@ -504,17 +525,19 @@ func _completed(result: int, code: int, _headers: PackedStringArray, bytes: Pack
 			_perform_logout()
 		return
 	if action in ["register", "login"]:
-		_fresh_account = action == "register"
+		_fresh_account = not _local_only and action == "register"
 		_switched_auth = "" if _welcome else action
 		_token = data.access_token
 		_username = data.user.username
 		_save_login()
 		_message = ""
-		_send("info", {})
+		_request_session()
 		_publish()
 		return
-	if action == "info" and not _cached_name.is_empty():
-		if not data.has("revision") or not data.has("stamp"):
+	var restoring := not _cached_name.is_empty() and action == ("status" if _local_only else "info")
+	if restoring:
+		var valid_reply := data.get("room") is Dictionary if _local_only else data.has_all(["revision", "stamp"])
+		if not valid_reply:
 			_feedback("network")
 			return
 		_username = _cached_name
@@ -535,9 +558,9 @@ func _completed(result: int, code: int, _headers: PackedStringArray, bytes: Pack
 		if not client.save(false):
 			_feedback("save")
 			return
-	var changed: bool = action != "status" or data.get("room", {}) != _room or _message == "network"
+	var changed: bool = restoring or action != "status" or data.get("room", {}) != _room or _message == "network"
 	var conflict := action == "info" and _linked and int(data.revision) != _revision
-	if data.has("revision"):
+	if not _local_only and data.has("revision"):
 		_revision = int(data.revision)
 		_stamp = int(data.stamp)
 		_away = data.get("away", false)
@@ -561,6 +584,7 @@ func _completed(result: int, code: int, _headers: PackedStringArray, bytes: Pack
 					_linked = true
 					_timer = 0.0
 					_dirty = true
+					fresh_login.emit(false)
 		elif action == "info" and _revision == 0 and (_welcome or _fresh_account) and _cloud_allowed():
 			_linked = true
 			_timer = 0.0
@@ -577,6 +601,9 @@ func _completed(result: int, code: int, _headers: PackedStringArray, bytes: Pack
 		return
 	if data.has("room"):
 		_accept_room(data.room)
+		if _local_only and action == "status" and not _switched_auth.is_empty():
+			_switched_auth = ""
+			fresh_login.emit(true)
 	if changed and (not silent or _account_open):
 		_message = "saved" if action == "upload" else ("loaded" if action == "download" else "")
 		if conflict:
@@ -664,8 +691,8 @@ func _publish() -> void:
 	if not _visible and not _account_open and not _welcome:
 		return
 	var data := {"user": _username, "revision": _revision, "stamp": _stamp, "message": _message,
-		"linked": _linked, "away": _away, "cloud": _cloud_allowed()}
-	data.restoring = _reading or (not _cached_name.is_empty() and _pending == "info")
+		"linked": _linked, "away": _away, "cloud": _cloud_allowed(), "local_only": _local_only}
+	data.restoring = _reading or (not _cached_name.is_empty() and _pending in ["info", "status"])
 	if data.restoring:
 		data.message = "auto_login"
 	if _welcome or _account_open:

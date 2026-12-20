@@ -72,6 +72,7 @@
   "settings_page.diagnostic_export.ok": "已导出诊断包至 %s",
   "settings_page.diagnostic_export.fail": "诊断包导出失败（错误码 %d）。",
   "settings_page.open_log_dir.button": "日志目录",
+  "settings_page.update.development": "本地开发版",
   "settings_page.update.check_button": "检查更新",
   "settings_page.update.checking": "正在检查更新…",
   "settings_page.update.up_to_date": "已是最新版本",

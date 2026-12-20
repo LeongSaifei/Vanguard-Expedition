@@ -115,9 +115,10 @@ static func execute(model: RefCounted, action: String, raw_id: String) -> Dictio
 		return {"ok": true, "code": &"", "args": [], "cost": 0, "gold_cost": 0, "changed": true}
 	if action == "beginner_guide_visit":
 		var hub := CampHub.ensure_state(model.state)
-		if bool(hub.get("guide_social_visited", false)):
+		var flag := "guide_skills_seen" if raw_id == "roster" else "guide_social_visited"
+		if bool(hub.get(flag, false)):
 			return {"ok": true, "code": &"", "args": [], "cost": 0, "gold_cost": 0, "changed": false}
-		hub["guide_social_visited"] = true
+		hub[flag] = true
 		model.notify_changed()
 		return {"ok": true, "code": &"", "args": [], "cost": 0, "gold_cost": 0, "changed": true}
 	var result := availability(model, action, raw_id)

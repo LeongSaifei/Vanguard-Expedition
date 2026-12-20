@@ -2501,9 +2501,7 @@ func _test_expedition_abort() -> void:
 		"abort: after retreating, another stage can be picked")
 
 
-## 挂机循环的节拍：结算面板停 REPEAT_DELAY 秒自己往下走 —— 首通进下一关、刷关原地重开，败北等待手动操作。
-## 曾经这里被关成 auto_repeat = false，打过的关会永远卡在结算面板上，
-## 而挂机游戏的卖点正好是"不用管它也会继续打"，所以这几条断言盯的是"有没有自己动"。
+## 首通等待下一关布阵，刷关原地重开，败北等待手动操作。
 func _test_expedition_auto_continue() -> void:
 	var delay: float = Provider.REPEAT_DELAY
 	var model := Model.new()
@@ -2520,7 +2518,6 @@ func _test_expedition_auto_continue() -> void:
 	while provider.run.active() and guard < 60 * 400:
 		provider.tick(1.0 / 60.0)
 		guard += 1
-	# 打完一场不点任何按钮，循环也得自己转起来。
 	check(provider.auto_repeat, "auto: the idle loop continues on its own without any button")
 	var settlement: Dictionary = pushed[-1].get("settlement", {}) if not pushed.is_empty() else {}
 	check(is_equal_approx(provider._repeat_clock, delay) and is_equal_approx(float(settlement.get("delay", 0.0)), delay),
@@ -2540,10 +2537,16 @@ func _test_expedition_auto_continue() -> void:
 		"auto: nothing restarts before the countdown runs out")
 	for i in range(60 * int(delay)):
 		provider.tick(1.0 / 60.0)
-	check(provider.stage_index == 1 and provider.run.active(),
-		"auto: a first clear moves on to the next stage once the countdown ends")
+	check(provider.stage_index == 1 and provider._deploying and not provider.run.active()
+		and pushed[-1].get("phase") == "deploy" and not model.expedition_party_locked(0),
+		"auto: a first clear opens editable deployment on the next stage")
 	check(provider._repeat_clock == 0.0 and provider._last_snap.is_empty(),
 		"auto: moving on clears the leftover countdown and the old settlement")
+	provider.tick(60.0)
+	check(provider._deploying and not provider.run.active() and provider.checkpoint().is_empty(),
+		"auto: waiting on the next stage never starts combat")
+	check(provider.confirm_deployment().ok and provider.run.active(),
+		"auto: confirming starts the next stage")
 	provider.abort_run()
 
 	# 重复通关（刷关）：倒计时结束后留在这一关重开，不能把玩家往前推。
@@ -2606,6 +2609,15 @@ func _test_expedition_auto_continue() -> void:
 	cancel.stage_index = 0
 	cancel._settle({"result": "victory", "elapsed": 12.0, "wave": 2, "waves": 3})
 	check(cancel._repeat_clock > 0.0, "auto: the countdown is armed before the buttons get their turn")
+	cancel.settle_next()
+	cancel.settle_next()
+	cancel.settle_retry()
+	cancel.tick(delay + 1.0)
+	check(cancel.stage_index == 1 and cancel._deploying and not cancel.run.active() and cancel._repeat_clock == 0.0,
+		"auto: manual next goes straight to deployment and ignores stale report actions")
+	cancel.cancel_deployment()
+	cancel.request_stage(Expedition.stage_id_at(0))
+	cancel._settle({"result": "victory", "elapsed": 12.0, "wave": 2, "waves": 3})
 	cancel.settle_map()
 	check(cancel._repeat_clock == 0.0 and not cancel.run.active(),
 		"auto: leaving to the map cancels the countdown instead of starting a hidden run")

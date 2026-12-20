@@ -166,6 +166,7 @@ func present_account(data: Dictionary) -> void:
 	var logged := not _user.is_empty()
 	var cached := str(data.get("cached_user", ""))
 	var restoring := bool(data.get("restoring", false))
+	var local_only := bool(data.get("local_only", false))
 	if restoring:
 		UI.set_copy(_hint, _t("auto_login"))
 	elif not cached.is_empty():
@@ -173,11 +174,11 @@ func present_account(data: Dictionary) -> void:
 	elif logged:
 		UI.set_copy(_hint, _t("remembered" if data.get("remembered", false) else "identity") % _user)
 	else:
-		UI.set_copy(_hint, _t("session"))
+		UI.set_copy(_hint, _t("local_only" if local_only else "session"))
 	_detail.visible = logged
 	_sync_hint.visible = logged and data.cloud and _revision >= 0
 	_logout.visible = logged or restoring or not cached.is_empty()
-	_refresh.visible = not restoring and (logged or not cached.is_empty()) and data.cloud
+	_refresh.visible = not restoring and (not cached.is_empty() or (logged and data.cloud))
 	_upload.visible = _sync_hint.visible
 	_download.visible = _sync_hint.visible and _revision > 0
 	for control: Button in [_download, _upload, _refresh, _logout]:
@@ -187,7 +188,7 @@ func present_account(data: Dictionary) -> void:
 	if not logged:
 		return
 	if not _sync_hint.visible:
-		UI.set_copy(_detail, _t("refresh_cloud" if data.cloud else "disabled"))
+		UI.set_copy(_detail, _t("local_only" if local_only else ("refresh_cloud" if data.cloud else "disabled")))
 		return
 	var stamp := Time.get_datetime_string_from_unix_time(int(data.stamp), true)
 	UI.set_copy(_detail, _t("cloud_version") % [_revision, stamp] if _revision > 0 else _t("empty"))

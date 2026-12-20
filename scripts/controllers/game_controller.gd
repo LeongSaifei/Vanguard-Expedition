@@ -12,6 +12,7 @@ var awaiting_account := false
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
 signal exit_requested
 signal session_reset
+signal beginner_guide_requested
 var model: RefCounted
 var saves: RefCounted
 var preferences: RefCounted
@@ -159,7 +160,6 @@ func _online_command(action: String, args: Dictionary) -> void:
 	if action == "finish_welcome":
 		if not awaiting_account or not is_instance_valid(online) or not online.signed_in():
 			return
-		online.finish_welcome()
 		awaiting_account = false
 		if preferences.mark_account_initialized() != OK:
 			view.show_message(GameText.interface("game_controller.save_preferences"))
@@ -167,6 +167,7 @@ func _online_command(action: String, args: Dictionary) -> void:
 			save(false)
 		if int(offline_reward.get("seconds", 0)) >= 60:
 			view.show_offline.call_deferred()
+		online.finish_welcome()
 		return
 	if not is_instance_valid(online):
 		online = OnlineSession.new()
@@ -175,7 +176,18 @@ func _online_command(action: String, args: Dictionary) -> void:
 		view.add_child(online)
 		online.presented.connect(view.online_updated.emit)
 		online.frame_updated.connect(view.race_frame.emit)
+		online.fresh_login.connect(_on_fresh_login)
 	online.command(action, args)
+
+
+func _on_fresh_login(local_only: bool) -> void:
+	# Source builds share one local campaign across PvP accounts.
+	if local_only:
+		if preferences.account_initialized():
+			return
+		if preferences.mark_account_initialized() != OK:
+			view.show_message(GameText.interface("game_controller.save_preferences"))
+	beginner_guide_requested.emit()
 
 
 func _on_model_changed() -> void:

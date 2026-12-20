@@ -5,6 +5,8 @@ const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
 const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
 const Dossier = preload("res://scripts/views/residence/five_class_character_sheet.gd")
 const THEME = preload("res://assets/ui/game_theme.tres")
+signal content_rebuilt
+
 var section := "level"
 var skill := "tech"
 var camp_area := "build"
@@ -243,6 +245,7 @@ func _act(parent: Control,title: String,action: String,id: String) -> void:
 	var b:=_button(parent,caption,_use.bind(action,id,title))
 	b.set_meta("growth_action", action)
 	b.set_meta("growth_target", id)
+	b.set_meta("growth_offer", result)
 	b.disabled=not result.ok
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if caption.length() > 28 else TextServer.AUTOWRAP_OFF
 	if caption.length() > 28: b.custom_minimum_size.x = 263
@@ -324,6 +327,7 @@ func _render() -> void:
 		2: _character(recruit_id, false)
 		3: _camp()
 		4: _market(content)
+	content_rebuilt.emit()
 
 
 func _reset_detail() -> void:

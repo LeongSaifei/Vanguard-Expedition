@@ -171,7 +171,7 @@ def build(size, width, cap):
     fb.setupGlyf(glyphs);fb.setupHorizontalMetrics(metrics)
     fb.setupHorizontalHeader(ascent=round(upm*.86),descent=-round(upm*.14),lineGap=0)
     fb.setupOS2(sTypoAscender=round(upm*.86),sTypoDescender=-round(upm*.14),sTypoLineGap=0,usWinAscent=round(upm*.86),usWinDescent=round(upm*.14),sxHeight=round(cap*7/9)*100,sCapHeight=cap*100,usWeightClass=400,fsType=0)
-    fb.setupNameTable({'familyName':f'Ronin UI {size}', 'styleName':'Regular', 'uniqueFontIdentifier':f'Duelist Ronin UI {size} 1.0', 'fullName':f'Ronin UI {size} Regular', 'psName':f'RoninUI-{size}-Regular','version':'Version 1.000','copyright':'Original glyph design for Duelist Idle Expedition. See LICENSE.txt.'})
+    fb.setupNameTable({'familyName':f'Ronin UI {size}', 'styleName':'Regular', 'uniqueFontIdentifier':f'Duelist Ronin UI {size} 1.0', 'fullName':f'Ronin UI {size} Regular', 'psName':f'RoninUI-{size}-Regular','version':'Version 1.000','copyright':'Original glyph design for Vanguard Expedition. See LICENSE.txt.'})
     fb.setupPost();fb.setupMaxp()
     fb.font['head'].created=fb.font['head'].modified=3865401600
     fb.save(OUT/f'RoninUI-{size}.ttf')

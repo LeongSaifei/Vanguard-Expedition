@@ -43,8 +43,8 @@ func set_board_observer(observer: Callable) -> void:
 
 var startup_us := 0
 var stage_index := -1
-## 结算之后自动继续 —— 挂机游戏的默认行为，不等玩家点按钮：
-## - 第一次打通某一关：自动进入下一关；
+## 结算倒计时结束后的去向：
+## - 首通且下一关已解锁：进入下一关布阵，等待确认开战；
 ## - 重复通关（刷关）：自动重开这一关。打输后等玩家操作。
 ## 面板上的「返回地图 / 整备旅团 / 重玩 / 下一关」依然有效，点任何一个都会立刻取消倒计时。
 var auto_repeat := true
@@ -941,7 +941,7 @@ func _publish_countdown() -> void:
 	battle_changed.emit(_last_snap)
 
 
-## 倒计时结束：首通就往下走，其余（刷关、已经到最后一关）都重开这一关。
+## 首通进入下一关布阵，刷关和末关仍自动重开本关。
 ##
 ## "首通但下一关打不开" 也走重开：决斗没解锁时往下走会撞门，
 ## 与其把玩家踢回地图，不如让挂机继续在能打的那一关转。
@@ -1019,37 +1019,29 @@ func settle_map() -> void:
 
 ## 重玩当前关。已经通关的关卡照样能打（就是"刷关"），奖励按重复挑战的折扣结算。
 func settle_retry() -> void:
-	if run.active():
+	if run.active() or _deploying:
 		return
 	_clear_countdown()
 	if stage_index < 0:
 		return_to_map()
 		return
-	_restart_after_settlement()
-
-
-## 下一关：按顺序取"下一关"，打不了（没解锁 / 已经到底）就退回地图，
-## 免得按钮点下去什么都不发生 —— 那正是玩家嘴里说的"虚假按钮"。
-func settle_next() -> void:
-	if run.active():
-		return
-	_clear_countdown()
-	var next := stage_index + 1
-	if next < 0 or next >= Expedition.total_stages() or not bool(_stage_gate(next).get("ok", false)):
-		return_to_map()
-		return
-	Supplies.bind_stage(model.state, team, Expedition.stage_id_at(next))
-	stage_index = next
-	_result_text = ""
-	_emit_map()
-	_emit_preparation()
-	_restart_after_settlement()
-
-
-func _restart_after_settlement() -> void:
 	request_start()
 	if not run.active():
 		return_to_map()
+
+
+## 手动和倒计时换关都先解除上一关的派遣与锁队，再按新地图恢复阵型。
+func settle_next() -> void:
+	if run.active() or _deploying:
+		return
+	var next := stage_index + 1
+	if stage_index < 0 or not _stage_gate(next).ok:
+		return_to_map()
+		return
+	_stop()
+	Supplies.bind_stage(model.state, team, Expedition.stage_id_at(next))
+	stage_index = next
+	request_deploy()
 
 
 func reset_session() -> void:
@@ -1087,6 +1079,8 @@ func _settle(snap: Dictionary) -> void:
 	var unlock_notice := ""
 	var oil_used := {}
 	var feast_used := {}
+	var next_index := stage_index + 1
+	var has_next := false
 	if won:
 		var credited: Dictionary
 		if model.state.has("five_class"):
@@ -1097,12 +1091,13 @@ func _settle(snap: Dictionary) -> void:
 		if model.has_method("consume_team_oil"):
 			oil_used = model.consume_team_oil(team)
 		feast_used = Feast.settle(model, team, stage_id)
+		has_next = bool(_stage_gate(next_index).ok)
 		if int(model.state.unlocked) > unlocked_before and int(model.state.unlocked) < Data.REGIONS.size():
 			unlock_notice = GameText.battle_ui("expedition_provider.settle.unlock_notice") % String(Data.REGIONS[int(model.state.unlocked)].name)
 		elif int(model.followers()) > followers_before:
 			unlock_notice = GameText.battle_ui("expedition_provider.settle.unlock_notice_2") % (int(model.followers()) - followers_before)
-		elif first and stage_index + 1 < Expedition.total_stages() and bool(_stage_gate(stage_index + 1).get("ok", false)):
-			unlock_notice = GameText.battle_ui("expedition_provider.settle.unlock_notice_3") % Expedition.stage_name_at(stage_index + 1)
+		elif first and has_next:
+			unlock_notice = GameText.battle_ui("expedition_provider.settle.unlock_notice_3") % Expedition.stage_name_at(next_index)
 		var loot := GameText.battle_ui("expedition_provider.settle.loot") % [int(payout.gold), int(payout.wood)]
 		if int(payout.metals) > 0:
 			loot += GameText.battle_ui("expedition_provider.settle") % int(payout.metals)
@@ -1111,14 +1106,17 @@ func _settle(snap: Dictionary) -> void:
 		if payout.has("xp"):
 			loot = model.five_reward_text(payout)
 			if payout.get("oil_drop",false): loot += GameText.five_class("battle.oil")
+		var hint := GameText.battle_ui("expedition_provider.settle_3") if auto_repeat else GameText.battle_ui("expedition_provider.settle_4")
+		if first and has_next:
+			hint = GameText.battle_ui("expedition_provider.settle.deploy_next")
 		if mutual:
 			_result_text = GameText.battle_ui("expedition_provider.settle.result_text") % [
 				loot, int(round(seconds)),
-				"  " + (GameText.battle_ui("expedition_provider.settle_3") if auto_repeat else GameText.battle_ui("expedition_provider.settle_4"))]
+				"  " + hint]
 		else:
 			_result_text = GameText.battle_ui("expedition_provider.settle.result_text_2") % [
 				_stage_name(), int(round(seconds)), loot,
-				"  " + (GameText.battle_ui("expedition_provider.settle_3") if auto_repeat else GameText.battle_ui("expedition_provider.settle_4"))]
+				"  " + hint]
 	else:
 		# 输要输得明白：超时（人还在、血没打完）和全灭（被打光）该补的东西不一样。
 		# 以前两种情况都写"先去居所提升等级"，玩家照着点进去也不知道点哪一栏。
@@ -1150,8 +1148,6 @@ func _settle(snap: Dictionary) -> void:
 		var hero_id := String(entry.get("hero_id", ""))
 		entry["name"] = String(model.hero_of(hero_id).get("name", hero_id))
 		unit_stats.append(entry)
-	var next_index := stage_index + 1
-	var has_next := next_index < Expedition.total_stages() and bool(_stage_gate(next_index).get("ok", false))
 	var codex_updates: Array = []
 	for visual in _run_codex_defeated:
 		codex_updates.append({"id": visual, "name": Names.title(visual), "kind": "defeated"})
@@ -1192,7 +1188,7 @@ func _settle(snap: Dictionary) -> void:
 		"bonus_mat": String(payout.get("bonus_mat", "")),
 		"fortune_used": bool(payout.get("fortune_used", false)),
 		"edict_used": bool(payout.get("edict_used", false)),
-		# 倒计时结束后的去向：首通进下一关，其余重开这一关。界面据此写清"自动去哪"。
+		# 首通进下一关布阵，其余重开本关。
 		"auto_next": won and first and has_next,
 		"delay": repeat_delay, "countdown": int(ceilf(repeat_delay)),
 		"reason": _result_text}

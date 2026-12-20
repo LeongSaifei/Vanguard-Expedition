@@ -40,6 +40,7 @@ static func default_state() -> Dictionary:
 		"last_feast": {},
 		"guide_dismissed": false,
 		"guide_reward_claimed": false,
+		"guide_skills_seen": false,
 		"guide_social_visited": false,
 	}
 
@@ -67,6 +68,8 @@ static func ensure_state(state: Dictionary) -> Dictionary:
 		block["guide_dismissed"] = false
 	if not block.has("guide_reward_claimed"):
 		block["guide_reward_claimed"] = false
+	if not block.has("guide_skills_seen"):
+		block["guide_skills_seen"] = false
 	if not block.has("guide_social_visited"):
 		block["guide_social_visited"] = false
 	return block
@@ -457,5 +460,6 @@ static func snapshot(model: RefCounted, override_ctx: Dictionary = {}, last_spoi
 		"last_feast": (hub.get("last_feast", {}) as Dictionary).duplicate(true),
 		"guide_dismissed": bool(hub.get("guide_dismissed", false)),
 		"guide_reward_claimed": bool(hub.get("guide_reward_claimed", false)),
+		"guide_skills_seen": bool(hub.get("guide_skills_seen", false)),
 		"guide_social_visited": bool(hub.get("guide_social_visited", false)),
 	}

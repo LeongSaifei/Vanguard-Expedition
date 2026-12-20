@@ -29,6 +29,7 @@ class FakeHost extends RefCounted:
 
 class TestSession extends OnlineSession:
 	var sent: Array[Dictionary] = []
+	var fresh_profiles: Array[bool] = []
 
 	func _send(action: String, body: Dictionary) -> void:
 		sent.append({"action": action, "body": body.duplicate(true)})
@@ -50,8 +51,9 @@ func _json_bytes(payload: Dictionary) -> PackedByteArray:
 	return JSON.stringify(payload).to_utf8_buffer()
 
 
-func _make_session(host_obj: FakeHost) -> TestSession:
-	var session := TestSession.new()
+func _make_session(host_obj: FakeHost, local_only := false) -> TestSession:
+	var session := TestSession.new(local_only)
+	session.fresh_login.connect(session.fresh_profiles.append)
 	session.host = weakref(host_obj)
 	root.add_child(session)
 	return session
@@ -62,8 +64,45 @@ func _run() -> void:
 	_test_settings_login_auto_downloads_cloud()
 	_test_auto_login_does_not_reset_or_force_download()
 	_test_welcome_register_keeps_welcome_contract()
+	_test_source_login()
 	print("ACCOUNT_SWITCH_TEST_COMPLETE checks=%d failures=%d" % [checks, failures])
 	quit(1 if failures > 0 else 0)
+
+
+func _test_source_login() -> void:
+	var host_obj := FakeHost.new()
+	var session := _make_session(host_obj, true)
+	session.command("account_open", {})
+	session._pending = "login"
+	session._completed(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), _json_bytes({
+		"access_token": "test-only", "user": {"username": "test-player"},
+	}))
+	_check(session.sent.size() == 1 and session._pending == "status", "source login requests room status only")
+	_check(session.fresh_profiles.is_empty(), "guide waits for the room status reply")
+	session._completed(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), _json_bytes({"room": {}}))
+	_check(session.signed_in() and session._login_allowed() and not session._cloud_allowed(), "local login is independent of cloud sync")
+	session.command("upload", {})
+	session.command("download", {})
+	session.local_saved()
+	session.sync_tick(65.0)
+	_check(not session.upload_on_exit() and session.sent.size() == 1 and host_obj.reset_calls == 0, "no cloud transfer or reset on source builds")
+	session.command("open", {})
+	_check(session._pending == "status", "race lobby uses room status without cloud metadata")
+	session._completed(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), _json_bytes({"room": {}}))
+	session.command("create", {"stage": 17})
+	_check(session._pending == "create", "source login permits PvP")
+	_check(session.fresh_profiles == [true], "source sign-in emits once, later room refreshes do not reopen the guide")
+	session.queue_free()
+
+	var cached := _make_session(host_obj, true)
+	cached._cached_name = "test-player"
+	cached._token = "test-only"
+	cached.command("info", {})
+	_check(cached._pending == "status", "remembered source login never requests cloud info")
+	cached._completed(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), _json_bytes({"room": {}}))
+	_check(cached.signed_in() and cached._username == "test-player" and not cached._linked, "remembered source login validates via room status")
+	_check(cached.fresh_profiles.is_empty(), "restored source login leaves the guide closed")
+	cached.queue_free()
 
 
 func _test_settings_register_resets_local_progress() -> void:
@@ -84,6 +123,7 @@ func _test_settings_register_resets_local_progress() -> void:
 	_check(host_obj.reset_calls == 1, "registering new account in settings resets local progress instead of leaking old save")
 	_check(session._linked and session._dirty, "new account links and queues initial clean upload")
 	_check(session._switched_auth.is_empty(), "switched_auth cleared after info")
+	_check(session.fresh_profiles == [false], "fresh registration from settings starts onboarding after reset")
 	session.queue_free()
 
 
@@ -105,6 +145,7 @@ func _test_settings_login_auto_downloads_cloud() -> void:
 	_check(host_obj.reset_calls == 0, "logging into existing account does not wipe before download")
 	_check(session.sent.size() == 2 and String(session.sent[1].action) == "download", "logging into existing account in settings auto-downloads cloud save")
 	_check(int(session.sent[1].body.get("revision", -1)) == 5, "auto-download requests exact server revision")
+	_check(session.fresh_profiles.is_empty(), "cloud download never starts onboarding over old local progress")
 	session.queue_free()
 
 
@@ -123,6 +164,7 @@ func _test_auto_login_does_not_reset_or_force_download() -> void:
 	_check(host_obj.reset_calls == 0, "normal startup auto_login never resets local progress")
 	_check(session.sent.is_empty(), "normal startup auto_login does not force cloud download")
 	_check(session._username == "returning_player", "normal startup auto_login restores username")
+	_check(session.fresh_profiles.is_empty(), "automatic login does not start onboarding")
 	session.queue_free()
 
 
@@ -142,4 +184,8 @@ func _test_welcome_register_keeps_welcome_contract() -> void:
 	}))
 	_check(host_obj.reset_calls == 0, "welcome screen registration preserves first-launch contract")
 	_check(session._linked and session._dirty, "welcome screen registration links cloud sync")
+	_check(session.fresh_profiles.is_empty(), "welcome must finish before the map opens")
+	session.finish_welcome()
+	session.finish_welcome()
+	_check(session.fresh_profiles == [false], "one welcome registration starts onboarding only once")
 	session.queue_free()

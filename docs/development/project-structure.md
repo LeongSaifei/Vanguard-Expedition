@@ -15,7 +15,7 @@
 | 着色器 / 全局参数 | **46** 份 `.gdshader` / **20** 个 `[shader_globals]` | `assets/` · `project.godot` |
 | 角色 / 邻里 / 节庆 | **100** 角色 / **36** 邻里 / **12** 节庆事件 | `data/characters.json` · `camp_npcs.json` · `occasions.json` |
 | 远征关卡 / 文案表 | **100** 关 / **48** 份 JSON 文案表 | `data/expedition/stages/` · `data/copy/` |
-| 活跃与历史文档 | **41** 份 Markdown 文档 | `docs/` |
+| 活跃与历史文档 | **39** 份 Markdown 文档 | `docs/` |
 <!-- GENERATED:END:repo_facts -->
 
 ## 代码
@@ -82,8 +82,8 @@
 | `assets/ui/`、`assets/fonts/` | 主题、无描边样式、室内像素图集（`samurai/{camp,residence,textures}/`）与双轨混排字体（`numerals/` Crimson Pro & IBM Plex Sans + `mincho/` 方正筑紫明朝 + `wenkai/` 霞鹜文楷 + `plaque/` 匡山楷书）；细分规则见素材规范 |
 | `tools/` | 启动、安装与检查；制作工具按用途放入子目录 |
 | `tests/` | 测试入口与界面、战斗核心、战斗美术、角色、背景专项检查 |
-| `docs/` | 当前维护指南、设计资料和历史记录 |
-| `archive/` | 历史素材、停用灵宠与参考工程，不参与当前游戏运行 |
+| `docs/` | 玩法资料、接口和维护指南 |
+| `archive/` | 制作和校验使用的素材源文件，不参与游戏运行 |
 | `.local/artifacts/` | 本地截图、日志、数值工作簿和验证输出 |
 | `.local/build/` | 应用导出结果 |
 | `.local/archive/` | 本地旧安装包与检查记录 |

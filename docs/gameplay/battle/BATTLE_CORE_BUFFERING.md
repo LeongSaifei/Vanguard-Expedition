@@ -1,7 +1,7 @@
 <!-- doc-meta: kind=spec status=active -->
 # v28 后台预计算与有界播放缓冲
 
-[战斗导航](README.md) · [当前战斗接入](integration.md) · [历史验收归档](../../../archive/docs/legacy_docs_20261128/docs/battle/BATTLE_CORE_BUFFERING_ACCEPTANCE.md)
+[战斗导航](README.md) · [当前战斗接入](integration.md)
 
 当前 v28 核心已接入正式远征（同步模式）及独立战斗测试台（缓冲模式），现行调用链见 [当前战斗接入](integration.md)。同步核心与寻路缓存保持不变；“无缓冲版本”指没有提前计算的播放队列，并非关闭导航缓存。
 
@@ -91,5 +91,3 @@ godot --headless --path . --script tests/battle_core/test_v28_digest.gd
 godot --headless --path . --script tests/battle_core/test_buffered_core.gd -- --stress=1 --out=buffered_checks.json
 godot --headless --path . --script tests/battle_core/bench_buffered_core.gd -- --mode=buffered --steps=600 --speed=1 --out=buffered_bench.json
 ```
-
-历史验收采样见归档 [验收报告](../../../archive/docs/legacy_docs_20261128/docs/battle/BATTLE_CORE_BUFFERING_ACCEPTANCE.md)。这些是无画面模拟/消费测试，尚不代表完整游戏 FPS 或所有机器上的性能保证。

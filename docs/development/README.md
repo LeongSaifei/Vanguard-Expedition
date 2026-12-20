@@ -97,14 +97,6 @@ Copy-Item -LiteralPath $dir -Destination "$dir.rescue-$stamp" -Recurse
 - 在 [存档样本](../../tests/fixtures/saves/README.md) 中维护具有历史结构的样本；使用真实读盘入口验证迁移、关键数值、再次写盘和重新载入。现有 v5–v16 样本由核心服务回归覆盖。
 - 对未来版本保护、主档损坏回退及写入失败分别回归。所有验证使用隔离目录，操作方法见[检查与验收](testing.md)。
 
-## 历史事故
-
-| 日期 | 现象 | 根因 | 修复 |
-| --- | --- | --- | --- |
-| 2026-11-25 | 玩家打开游戏变成新旅团（营火 Lv 9 / 51115 金币 / 14 关全没），目录里多出 `expedition_v1.json.damaged` | `Data.SLOTS` 从 6 扩到 12，`_slots_block()` 要求十二个槽位一个不少，而 v6 档只有六个 → 整份判坏 → `read()` 留下 `.damaged` 副本 并起新旅团 → 自动保存覆盖主存档。`_migrate_v6()` 当时只补了 `party_b`，没补槽位 | `_migrate_v6()` 用 `identity_slots()` 补齐 s7–s12 再走 `normalize_slots`；顺带把校验里的 `Data.HEROES.size()` 换成 `Data.ROSTER_LIMIT`（否则招到第 7 个人写盘也会失败） |
-
-五职业新旅团在 v17 存档中保存技能、天赋、招募和装备。早期旅团沿用原有角色、队伍和成长规则；创建新旅团前会自动备份当前进度。
-
 ## 文档维护
 
 页面开头用 `doc-meta` 标明类型和状态。玩法规则归玩法文档，模块签名与清单由源码生成。新增规则的代码路径登记在 [doc_map.json](../doc_map.json)。在根目录运行：

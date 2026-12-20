@@ -1,6 +1,6 @@
 # 当前游戏素材
 
-每个角色在 `Humans/<角色>/` 或 `Monsters/<魔物>/` 有一个目录，包含图片、动作帧、sprite_frames.tres、animated_sprite.tscn 和附属特效。灵宠类别（`Familiars`）已于 2026-11-11 停用并完整迁移至 `archive/retired_familiars_20261111/`，不再保留在运行目录中。
+每个角色在 `Humans/<角色>/` 或 `Monsters/<魔物>/` 有一个目录，包含图片、动作帧、sprite_frames.tres、animated_sprite.tscn 和附属特效。
 
 - 早期多帧横向图集：保留已有色彩与原始显示精度。
 - 后期独立姿势帧：使用 C 方案二倍精度，直接使用未加滤镜的原色版本。源 PNG 保持完整画布，编辑器插件 `addons/trimmed_pose/` 在导入时裁切透明留白并记录原画布与裁切偏移以降低运行显存占用。

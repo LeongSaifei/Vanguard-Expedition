@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## PvE 数据层：关卡 / 阵容文档的校验、规范化与安全 JSON 读写。
-## 契约见 archive/docs/pve-legacy/PVE_CONTRACT.md（JSON schema v1 与 static API）。
+## 关卡和阵容格式见 data/pve/level.schema.json 与 data/pve/roster.schema.json。
 ## 本脚本只做纯数据处理：不依赖场景树、时钟或随机数，validate() 永不修改入参。
 ## 仅使用 0/1 部署字符：1 = 允许红方玩家部署，0 = 不可部署；敌兵可在任意格生成。
 

@@ -1,9 +1,0 @@
-[gd_resource type="SpriteFrames" load_steps=2 format=3]
-
-[ext_resource type="Texture2D" path="res://.tools/sprite_cleanup/work/versions/samurai_tone_v3/sprites/Familiars/Spirits/JadeMoth/Pollen/Pollen/000.png" id="tex_0"]
-
-[resource]
-animations = [
-{"frames": [{"duration": 2, "texture": ExtResource("tex_0")}],
-"loop": false, "name": &"pollen", "speed": 7}
-]

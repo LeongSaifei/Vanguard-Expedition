@@ -1,5 +1,5 @@
 extends RefCounted
-## 单件装备的投入与返还。只处理已验证的装备和实际支付额，不操作钱包或推断历史付款。
+## 冻结的 v13 装备投入与返还辅助模块。保留给旧档迁移与单树兼容依赖，v14 新路径改用 EquipmentRules。
 const LIMIT := preload("res://scripts/models/camp/camp_resources.gd").MAX_SAVED_BALANCE
 # 冻结 v12 槽位配方。历史折扣未记录，按无折扣标价补偿，禁止随新版定价变化。
 const OLD_GOLD := [0, 300, 900, 2100, 4500, 8700, 21300]

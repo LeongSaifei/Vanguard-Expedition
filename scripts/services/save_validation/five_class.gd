@@ -1,6 +1,7 @@
 extends RefCounted
 ## 校验职业存档的装备归属、名册及经济状态。
 const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+const EquipmentRules = preload("res://scripts/models/roster/equipment_rules.gd")
 const Aptitude = preload("res://scripts/models/roster/hero_aptitude.gd")
 const Format = preload("res://scripts/services/save_format.gd")
 
@@ -79,6 +80,7 @@ static func validate_slice(source: Dictionary, result: Dictionary) -> bool:
 		if not Format.whole(f.uses[i],0,3) or not Format.whole(f.assignments[i], -1, Rules.Data.REGIONS.size() * Rules.Data.STAGES_PER_REGION - 1): return false
 		if not (f.fraction[i] is float or f.fraction[i] is int) or not is_finite(f.fraction[i]) or f.fraction[i]<0 or f.fraction[i]>=1: return false
 	if not old and not _valid_items(f): return false
+	if int(f.version) >= 14 and not _valid_equipment(f): return false
 	if int(f.version) >= 6 and (not Format.whole(f.get("repeat_wood_day"), 0, 10000000)
 			or not Format.whole(f.get("repeat_wood_wins"), 0, 10000000)): return false
 	if int(f.version) >= 8 and not _valid_clock(f): return false
@@ -187,11 +189,16 @@ static func _valid_items(f: Dictionary) -> bool:
 	for uid in f.inventory:
 		if not uid is String or not uid.is_valid_int() or int(uid)<1 or int(uid)>f.serial: return false
 		var item: Variant=f.inventory[uid]
-		if not item is Dictionary or item.get("slot") not in Rules.SLOTS or not Format.whole(item.get("q"),0,2): return false
+		var is_v14: bool = int(f.version) >= 14
+		var max_q := 4 if is_v14 else 2
+		if not item is Dictionary or item.get("slot") not in Rules.SLOTS or not Format.whole(item.get("q"),0,max_q): return false
 		if not item.get("gift",false) is bool or not item.get("locked",false) is bool: return false
 		if not Format.whole(item.get("style"),0,1 if item.slot=="weapon" else 2): return false
 		if item.slot=="weapon" and not Rules.book.roles.has(item.get("job")): return false
-		if int(f.version) >= 13:
+		if is_v14:
+			if item.has("paid_gold") or item.has("paid_material"): return false
+			if not item.has("enhance") or not Format.whole(item.get("enhance"), 0, EquipmentRules.MAX_RANK): return false
+		elif int(f.version) >= 13:
 			if not item.has("enhance") or not item.has("paid_gold") or not item.has("paid_material"): return false
 			if not Format.whole(item.get("enhance"), 0, 2 + 2 * int(item.q)): return false
 			var cap := Rules.item_cost_cap(item)
@@ -199,6 +206,29 @@ static func _valid_items(f: Dictionary) -> bool:
 			if not Format.whole(item.get("paid_material"), 0, int(cap.material)): return false
 	for n in f.claimed:
 		if not Format.whole(n,5,45) or int(n) not in [5,15,25,35,45] or f.claimed.count(n)!=1: return false
+	return true
+
+static func _valid_equipment(f: Dictionary) -> bool:
+	var eq: Variant = f.get("equipment")
+	if not eq is Dictionary or eq.size() != 2 or not eq.has("wallet") or not eq.has("legacy_paid"): return false
+	var wallet: Variant = eq.get("wallet")
+	if not wallet is Dictionary or wallet.size() != 3: return false
+	for key: String in ["purple", "gold_mat", "stone"]:
+		if not wallet.has(key) or not Format.whole(wallet.get(key), 0, Rules.BALANCE_CAP): return false
+	var legacy_paid: Variant = eq.get("legacy_paid")
+	if not legacy_paid is Dictionary: return false
+	for uid_raw: Variant in legacy_paid:
+		if not uid_raw is String: return false
+		var uid := String(uid_raw)
+		if not uid.is_valid_int() or int(uid) < 1 or int(uid) > int(f.serial) or str(int(uid)) != uid: return false
+		var entry: Variant = legacy_paid[uid_raw]
+		if not entry is Dictionary or entry.size() != 3: return false
+		if not entry.has("gold") or not entry.has("material") or not entry.has("slot"): return false
+		var slot: Variant = entry.get("slot")
+		if not slot is String or slot not in Rules.SLOTS: return false
+		if not Format.whole(entry.get("gold"), 0, Rules.BALANCE_CAP): return false
+		if not Format.whole(entry.get("material"), 0, Rules.BALANCE_CAP): return false
+		if int(entry.gold) == 0 and int(entry.material) == 0: return false
 	return true
 
 ## JSON numbers decode as floats. Keep identifiers and rank counters integral after loading.
@@ -211,8 +241,12 @@ static func _integer_fields(f: Dictionary) -> void:
 		item.q=int(item.q)
 		item.style=int(item.style)
 		item.enhance=int(item.enhance)
-		item.paid_gold=int(item.paid_gold)
-		item.paid_material=int(item.paid_material)
+	var wallet: Dictionary = f.equipment.wallet
+	for key: String in ["purple", "gold_mat", "stone"]:
+		wallet[key] = int(wallet[key])
+	for entry: Dictionary in f.equipment.legacy_paid.values():
+		entry.gold = int(entry.gold)
+		entry.material = int(entry.material)
 	for d in f.members.values():
 		for key in ["promotion_spent","aptitude_revision","handbooks_spent","tech","ult","xp","breaks","copies"]: d[key]=int(d[key])
 		for key in ["spent","spent_dust"]:

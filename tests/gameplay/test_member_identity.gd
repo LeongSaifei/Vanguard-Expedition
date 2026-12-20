@@ -197,6 +197,7 @@ func _run() -> void:
 	_test_xp_settlement_and_training_catchup()
 	_test_equipment_ledger_contract()
 	_test_v12_to_v13_migration_and_validation()
+	_test_v13_to_v14_migration_and_validation()
 	_benchmark_scales()
 	print("RESULT: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
@@ -953,20 +954,20 @@ func _test_v12_to_v13_migration_and_validation() -> void:
 	var v12_path := "user://he01_v12_%s.json" % tag
 	var ovf_path := "user://he01_ovf_%s.json" % tag
 
-	# 1. Fresh v13 members have no enhance slot; new_item initializes ledger fields to 0.
+	# 1. Fresh v14 members have no enhance slot; new_item initializes enhance=0 without paid_*.
 	var model := Model.new()
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
-	check(int(f.version) == 13 and Rules.VERSION == 13, "five_class VERSION is 13")
+	check(int(f.version) == 14 and Rules.VERSION == 14, "five_class VERSION is 14")
 	for uid: String in f.members:
-		check(not f.members[uid].has("enhance"), "fresh v13 member has no enhance slot " + uid)
+		check(not f.members[uid].has("enhance"), "fresh v14 member has no enhance slot " + uid)
 	var a := Rules.add_individual(s, "rogue")
 	var b := Rules.add_individual(s, "rogue")
 	var wa := Rules.new_item(f, "weapon", 0, 1, "rogue")
 	var gift_w := Rules.new_item(f, "weapon", 1, 0, "rogue")
 	f.inventory[gift_w].gift = true
 	f.inventory[gift_w].locked = true
-	check(int(f.inventory[wa].enhance) == 0 and int(f.inventory[wa].paid_gold) == 0 and int(f.inventory[wa].paid_material) == 0, "new_item initializes v13 fields")
+	check(int(f.inventory[wa].enhance) == 0 and not f.inventory[wa].has("paid_gold") and not f.inventory[wa].has("paid_material"), "new_item initializes v14 fields without paid_*")
 	f.inventory[wa].enhance = 4
 	f.members[a].items.weapon = wa
 	model.sync_profiles()
@@ -988,6 +989,7 @@ func _test_v12_to_v13_migration_and_validation() -> void:
 	v12.materials.hide = 50
 	v12.materials.dust = 20
 	v12.five_class.version = 12
+	v12.five_class.erase("equipment")
 	v12.five_class.aptitude_tickets = 13
 	v12.five_class.promotion_stones = 7
 	v12.five_class.handbooks = 420
@@ -1032,9 +1034,9 @@ func _test_v12_to_v13_migration_and_validation() -> void:
 		v12_out.store_string(JSON.stringify(v12))
 		v12_out.close()
 		var loaded := Save.new(v12_path).read()
-		check(not loaded.is_empty(), "SaveStore reads and migrates v12 to v13")
+		check(not loaded.is_empty(), "SaveStore reads and migrates v12 to v14")
 		if not loaded.is_empty():
-			check(int(loaded.five_class.version) == 13, "v12 migrated to version 13")
+			check(int(loaded.five_class.version) == 14, "v12 migrated to version 14")
 			check(int(loaded.gold) == 5000 + expected_gold_add, "v12 one-time gold compensation exact")
 			check(int(loaded.materials.iron) == 100 + int(expected_mat_add.iron) and int(loaded.materials.hide) == 50 + int(expected_mat_add.hide) and int(loaded.materials.dust) == 20 + int(expected_mat_add.dust), "v12 one-time material compensation exact including empty slots")
 			# Preserve all v12 resources (regression guard for <12 reset bug).
@@ -1044,16 +1046,17 @@ func _test_v12_to_v13_migration_and_validation() -> void:
 			check(not loaded.five_class.members[a].aptitude_pending.is_empty(), "v12 preserves aptitude_pending")
 			# No legacy enhance slot left on any member.
 			for uid: String in loaded.five_class.members:
-				check(not loaded.five_class.members[uid].has("enhance"), "migrated v13 member has no enhance slot " + uid)
-			# All items initialized to +0 / 0 / 0, injected fields discarded, metadata preserved.
+				check(not loaded.five_class.members[uid].has("enhance"), "migrated v14 member has no enhance slot " + uid)
+			# All items initialized to +0 without paid_*, injected fields discarded, quality mapped once (1->2, 0->0), metadata preserved.
 			var rwa: Dictionary = loaded.five_class.inventory[wa]
 			var rgw: Dictionary = loaded.five_class.inventory[gift_w]
-			check(int(rwa.enhance) == 0 and int(rwa.paid_gold) == 0 and int(rwa.paid_material) == 0 and int(rwa.q) == 1, "v12 injected fields reset on wa while preserving q")
-			check(int(rgw.enhance) == 0 and int(rgw.paid_gold) == 0 and int(rgw.paid_material) == 0 and bool(rgw.gift) and bool(rgw.locked) and int(rgw.style) == 1, "v12 gift metadata preserved and injected fields reset")
+			check(int(rwa.enhance) == 0 and not rwa.has("paid_gold") and not rwa.has("paid_material") and int(rwa.q) == 2, "v12 injected fields reset on wa and q mapped 1->2")
+			check(int(rgw.enhance) == 0 and not rgw.has("paid_gold") and not rgw.has("paid_material") and bool(rgw.gift) and bool(rgw.locked) and int(rgw.style) == 1 and int(rgw.q) == 0, "v12 gift metadata preserved and injected fields reset")
+			check(loaded.five_class.equipment == Rules.empty_equipment(), "v12 initializes empty v14 equipment wallet and legacy_paid")
 			check(String(loaded.five_class.members[a].items.weapon) == wa, "v12 preserves equipped weapon ref")
-			# Repeated read/validate never refunds twice.
+			# Repeated read/validate never refunds twice or re-maps quality.
 			var second := Save.validate(JSON.parse_string(JSON.stringify(loaded)))
-			check(not second.is_empty() and int(second.gold) == int(loaded.gold) and int(second.materials.iron) == int(loaded.materials.iron) and int(second.materials.hide) == int(loaded.materials.hide) and int(second.materials.dust) == int(loaded.materials.dust), "v13 second load is idempotent")
+			check(not second.is_empty() and int(second.five_class.inventory[wa].q) == 2 and int(second.gold) == int(loaded.gold) and int(second.materials.iron) == int(loaded.materials.iron) and int(second.materials.hide) == int(loaded.materials.hide) and int(second.materials.dust) == int(loaded.materials.dust), "v12->v14 second load is idempotent")
 
 	# 3. Balance cap overflow rejects v12 migration and leaves disk file untouched.
 	var ovf_gold := v12.duplicate(true)
@@ -1072,14 +1075,21 @@ func _test_v12_to_v13_migration_and_validation() -> void:
 		check(rejected.is_empty(), "SaveStore rejects overflowing v12 save")
 		check(FileAccess.get_file_as_string(ovf_path) == raw_text, "overflowing v12 source file untouched")
 
-	# 4. Corrupt v13 validation rejection + JSON whole-float normalization.
+	# 4. v13 saves are strictly validated under old rules before migrating to v14.
 	var valid_v13 := model.export_state()
+	valid_v13.five_class.version = 13
+	valid_v13.five_class.erase("equipment")
 	var t_item := Rules.new_item(valid_v13.five_class, "trinket", 0, 0, "")
+	valid_v13.five_class.inventory[wa].paid_gold = 300
+	valid_v13.five_class.inventory[wa].paid_material = 48
+	valid_v13.five_class.inventory[gift_w].enhance = 0
+	valid_v13.five_class.inventory[gift_w].paid_gold = 0
+	valid_v13.five_class.inventory[gift_w].paid_material = 0
 	valid_v13.five_class.inventory[t_item].enhance = 2.0
 	valid_v13.five_class.inventory[t_item].paid_gold = 300.0
 	valid_v13.five_class.inventory[t_item].paid_material = 8.0
 	var norm := Save.validate(JSON.parse_string(JSON.stringify(valid_v13)))
-	check(not norm.is_empty() and typeof(norm.five_class.inventory[t_item].enhance) == TYPE_INT and typeof(norm.five_class.inventory[t_item].paid_gold) == TYPE_INT and typeof(norm.five_class.inventory[t_item].paid_material) == TYPE_INT, "v13 accepts and normalizes whole JSON floats")
+	check(not norm.is_empty() and int(norm.five_class.version) == 14 and typeof(norm.five_class.inventory[t_item].enhance) == TYPE_INT and not norm.five_class.inventory[t_item].has("paid_gold") and int(norm.five_class.equipment.legacy_paid[t_item].gold) == 300 and int(norm.five_class.equipment.legacy_paid[t_item].material) == 8, "v13 accepts whole JSON floats and archives legacy_paid")
 
 	var bad_cases := [
 		["missing_enhance", func(d: Dictionary) -> void: d.five_class.inventory[wa].erase("enhance")],
@@ -1095,6 +1105,7 @@ func _test_v12_to_v13_migration_and_validation() -> void:
 		["enhance_fraction", func(d: Dictionary) -> void: d.five_class.inventory[wa].enhance = 1.5],
 		["paid_gold_fraction", func(d: Dictionary) -> void: d.five_class.inventory[wa].paid_gold = 10.5],
 		["paid_material_fraction", func(d: Dictionary) -> void: d.five_class.inventory[wa].paid_material = 2.5],
+		["q_over_v13_cap", func(d: Dictionary) -> void: d.five_class.inventory[wa].q = 3],
 		["enhance_over_quality_cap", func(d: Dictionary) -> void: d.five_class.inventory[wa].enhance = 5],
 		["paid_gold_over_cap", func(d: Dictionary) -> void:
 			var it: Dictionary = d.five_class.inventory[wa]
@@ -1118,7 +1129,7 @@ func _test_v12_to_v13_migration_and_validation() -> void:
 		(entry[1] as Callable).call(dirty)
 		check(Save.validate(dirty).is_empty(), "reject invalid v13 " + String(entry[0]))
 
-	# 5. Cross-version v11 save still migrates cleanly to v13.
+	# 5. Cross-version v11 save still migrates cleanly to v14.
 	var v11 := v12.duplicate(true)
 	v11.five_class.version = 11
 	v11.five_class.erase("aptitude_tickets")
@@ -1127,7 +1138,168 @@ func _test_v12_to_v13_migration_and_validation() -> void:
 		row.erase("aptitude_revision")
 		row.erase("promotion_spent")
 	var migrated_v11 := Save.validate(v11)
-	check(not migrated_v11.is_empty() and int(migrated_v11.five_class.version) == 13 and int(migrated_v11.five_class.aptitude_tickets) == 0 and int(migrated_v11.five_class.handbooks) == 420, "v11 migrates cleanly to v13")
+	check(not migrated_v11.is_empty() and int(migrated_v11.five_class.version) == 14 and int(migrated_v11.five_class.aptitude_tickets) == 0 and int(migrated_v11.five_class.handbooks) == 420, "v11 migrates cleanly to v14")
 
 	_cleanup_save_files(v12_path)
 	_cleanup_save_files(ovf_path)
+
+
+func _test_v13_to_v14_migration_and_validation() -> void:
+	const EquipmentRules = preload("res://scripts/models/roster/equipment_rules.gd")
+	const Ledger = preload("res://scripts/models/roster/equipment_ledger.gd")
+	var tag := "%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var v13_path := "user://he01_v13_%s.json" % tag
+	var bad_v13_path := "user://he01_bad_v13_%s.json" % tag
+
+	# 1. Pre-five_class upgrade_legacy converts quality once and keeps +4 rank progress.
+	var pre_fc := Rules.Data.starting_state()
+	pre_fc.roster = [Rules.member("rogue", 10)]
+	pre_fc.roster[0].gear = 6
+	pre_fc.party = ["rogue"]
+	var upgraded := Rules.upgrade_legacy(pre_fc)
+	var u_uid: String = upgraded.five_class.members[upgraded.roster[0].id].items.weapon
+	var u_item: Dictionary = upgraded.five_class.inventory[u_uid]
+	check(int(upgraded.five_class.version) == 14 and int(u_item.q) == 2 and int(u_item.enhance) == 4 and not u_item.has("paid_gold") and not u_item.has("paid_material"), "upgrade_legacy maps old q=1->2 once and keeps +4")
+	var u_reloaded := Save.validate(JSON.parse_string(JSON.stringify(upgraded)))
+	check(not u_reloaded.is_empty() and int(u_reloaded.five_class.inventory[u_uid].q) == 2 and int(u_reloaded.five_class.inventory[u_uid].enhance) == 4, "upgrade_legacy reload does not re-map quality")
+
+	# 2. Rules.profile reads EquipmentRules.stats across q=0..4, rank=0..10 without consuming RNG.
+	var model := Model.new()
+	var s: Dictionary = model.state
+	var f: Dictionary = s.five_class
+	var m_id := Rules.add_individual(s, "rogue")
+	var w_gold := Rules.new_item(f, "weapon", 0, 4, "rogue")
+	var a_purple := Rules.new_item(f, "armor", 0, 3, "")
+	var t_green := Rules.new_item(f, "trinket", 1, 1, "")
+	f.inventory[w_gold].enhance = 10
+	f.inventory[a_purple].enhance = 7
+	f.inventory[t_green].enhance = 5
+	f.members[m_id].items = {"weapon": w_gold, "armor": a_purple, "trinket": t_green}
+	seed(970101)
+	var expected_rand := randi()
+	seed(970101)
+	var prof := Rules.profile(model.member_by_id(m_id), f)
+	check(randi() == expected_rand, "v14 profile does not perturb RNG")
+	var t_stats := EquipmentRules.stats("trinket", 1, 5)
+	check(int(prof.wl) == 10 and int(prof.al) == 7 and is_equal_approx(float(prof.ti), float(t_stats.ti)), "v14 profile applies EquipmentRules stats for q=0..4 and +10")
+	# Cleric trinket style 1 interval rule stays guarded by core_switch.
+	var c_prof_base := Rules.profile(model.member_by_id("cleric"), f)
+	check(int(c_prof_base.wl) == 0 and int(c_prof_base.al) == 0 and float(c_prof_base.ti) == 0.0, "empty slots yield zero stats")
+
+	# 3. v13 -> v14 realistic SaveStore migration preserving legacy_paid and mapping q 0/1/2 -> 0/2/3.
+	var m13 := Model.new()
+	var s13: Dictionary = m13.state
+	var f13: Dictionary = s13.five_class
+	var w_white := Rules.new_item(f13, "weapon", 0, 0, "rogue")
+	var w_blue := Rules.new_item(f13, "weapon", 1, 1, "rogue")
+	var a_purp := Rules.new_item(f13, "armor", 2, 2, "")
+	var t_gift := Rules.new_item(f13, "trinket", 0, 0, "")
+	var v13 := m13.export_state()
+	v13.five_class.version = 13
+	v13.five_class.erase("equipment")
+	v13.five_class.inventory[w_white].merge({"enhance": 2, "paid_gold": 900, "paid_material": 156, "locked": true}, true)
+	v13.five_class.inventory[w_blue].merge({"enhance": 4, "paid_gold": 3600, "paid_material": 384}, true)
+	v13.five_class.inventory[a_purp].merge({"enhance": 6, "paid_gold": 12000, "paid_material": 864}, true)
+	v13.five_class.inventory[t_gift].merge({"enhance": 0, "paid_gold": 0, "paid_material": 0, "gift": true, "locked": true}, true)
+	v13.five_class.members["rogue"].items.weapon = w_blue
+	v13.five_class.members["cleric"].items.armor = a_purp
+	var v13_source_copy := v13.duplicate(true)
+
+	# Output three-basis comparison evidence for migrated v13 items (no online payout).
+	for item_uid: String in [w_white, w_blue, a_purp]:
+		var old_it: Dictionary = v13.five_class.inventory[item_uid]
+		var old_q := int(old_it.q)
+		var new_q := EquipmentRules.legacy_q(old_q)
+		var rank := int(old_it.enhance)
+		var slot := String(old_it.slot)
+		var e_ref := EquipmentRules.refund(slot, new_q, rank)
+		var l_slot := Ledger.legacy_slot(slot, rank)
+		print("LEGACY_COMPARE uid=%s slot=%s old_q=%d new_q=%d rank=%d recorded=%d/%d e_refund=%d/%d/p%d/g%d old_slot=%d/%d" % [
+			item_uid, slot, old_q, new_q, rank,
+			int(old_it.paid_gold), int(old_it.paid_material),
+			int(e_ref.gold), int(e_ref.material), int(e_ref.purple), int(e_ref.gold_mat),
+			int(l_slot.gold), int(l_slot.material),
+		])
+
+	var v13_out := FileAccess.open(v13_path, FileAccess.WRITE)
+	check(v13_out != null, "open isolated v13 save")
+	if v13_out != null:
+		v13_out.store_string(JSON.stringify(v13))
+		v13_out.close()
+		var loaded := Save.new(v13_path).read()
+		check(not loaded.is_empty() and int(loaded.five_class.version) == 14, "SaveStore migrates v13 to v14")
+		check(v13 == v13_source_copy, "migration never mutates source dict")
+		if not loaded.is_empty():
+			var lf: Dictionary = loaded.five_class
+			check(int(lf.inventory[w_white].q) == 0 and int(lf.inventory[w_white].enhance) == 2 and bool(lf.inventory[w_white].locked), "v13 white stays 0 with enhance and lock")
+			check(int(lf.inventory[w_blue].q) == 2 and int(lf.inventory[w_blue].enhance) == 4, "v13 blue maps 1->2 keeping +4")
+			check(int(lf.inventory[a_purp].q) == 3 and int(lf.inventory[a_purp].enhance) == 6, "v13 purple maps 2->3 keeping +6")
+			check(int(lf.inventory[t_gift].q) == 0 and bool(lf.inventory[t_gift].gift), "v13 gift stays q=0")
+			check(lf.equipment.wallet == {"purple": 0, "gold_mat": 0, "stone": 0}, "v13->v14 initializes zero wallet")
+			check(lf.equipment.legacy_paid.size() == 3 and not lf.equipment.legacy_paid.has(t_gift), "only nonzero paid items enter legacy_paid")
+			check(lf.equipment.legacy_paid[w_blue] == {"gold": 3600, "material": 384, "slot": "weapon"}, "legacy_paid entry preserves gold/material/slot")
+			check(not lf.inventory[w_blue].has("paid_gold") and not lf.inventory[w_blue].has("paid_material"), "v14 items drop paid_* fields")
+			# Repeated validate is idempotent and does not consume RNG.
+			seed(970102)
+			var val_rand := randi()
+			seed(970102)
+			var reloaded := Save.validate(JSON.parse_string(JSON.stringify(loaded)))
+			check(randi() == val_rand, "v14 validate does not perturb RNG")
+			check(not reloaded.is_empty() and int(reloaded.five_class.inventory[w_blue].q) == 2 and int(reloaded.five_class.inventory[a_purp].q) == 3, "v14 reload never double-maps quality")
+			# Removing an item keeps legacy_paid receipt intact and UID is never reused.
+			var kept_copy := loaded.duplicate(true)
+			kept_copy.five_class.members["rogue"].items.weapon = ""
+			kept_copy.five_class.inventory.erase(w_blue)
+			var kept_ok := Save.validate(JSON.parse_string(JSON.stringify(kept_copy)))
+			check(not kept_ok.is_empty() and kept_ok.five_class.equipment.legacy_paid.has(w_blue), "legacy_paid survives item removal")
+			var next_uid := Rules.new_item(kept_ok.five_class, "weapon", 0, 0, "rogue")
+			check(next_uid != w_blue and int(next_uid) > int(a_purp), "removed item UID is never reused")
+
+	# 4. Corrupt v13 disk file is rejected atomically and left untouched.
+	var bad_v13 := v13.duplicate(true)
+	bad_v13.five_class.inventory[w_blue].paid_gold = 999999
+	var bad_text := JSON.stringify(bad_v13)
+	var bad_out := FileAccess.open(bad_v13_path, FileAccess.WRITE)
+	if bad_out != null:
+		bad_out.store_string(bad_text)
+		bad_out.close()
+		check(Save.new(bad_v13_path).read().is_empty(), "SaveStore rejects invalid v13")
+		check(FileAccess.get_file_as_string(bad_v13_path) == bad_text, "invalid v13 file untouched")
+
+	# 5. v14 validation bounds and whole-float normalization.
+	var base_v14 := model.export_state()
+	var valid_lp := base_v14.duplicate(true)
+	valid_lp.five_class.equipment.wallet = {"purple": 10.0, "gold_mat": 1.0, "stone": float(Rules.BALANCE_CAP)}
+	valid_lp.five_class.equipment.legacy_paid[w_gold] = {"gold": 150.0, "material": 24.0, "slot": "weapon"}
+	var lp_norm := Save.validate(JSON.parse_string(JSON.stringify(valid_lp)))
+	check(not lp_norm.is_empty() and typeof(lp_norm.five_class.equipment.wallet.purple) == TYPE_INT and int(lp_norm.five_class.equipment.wallet.stone) == Rules.BALANCE_CAP and typeof(lp_norm.five_class.equipment.legacy_paid[w_gold].gold) == TYPE_INT, "v14 normalizes wallet and legacy_paid whole floats up to 1e12")
+
+	var v14_bad_cases := [
+		["item_paid_gold_present", func(d: Dictionary) -> void: d.five_class.inventory[w_gold].paid_gold = 0],
+		["item_paid_material_present", func(d: Dictionary) -> void: d.five_class.inventory[w_gold].paid_material = 0],
+		["item_q_negative", func(d: Dictionary) -> void: d.five_class.inventory[w_gold].q = -1],
+		["item_q_5", func(d: Dictionary) -> void: d.five_class.inventory[w_gold].q = 5],
+		["item_enhance_11", func(d: Dictionary) -> void: d.five_class.inventory[w_gold].enhance = 11],
+		["equipment_missing", func(d: Dictionary) -> void: d.five_class.erase("equipment")],
+		["equipment_extra_key", func(d: Dictionary) -> void: d.five_class.equipment.series = {}],
+		["wallet_missing_key", func(d: Dictionary) -> void: d.five_class.equipment.wallet.erase("stone")],
+		["wallet_extra_key", func(d: Dictionary) -> void: d.five_class.equipment.wallet.gold = 0],
+		["wallet_negative", func(d: Dictionary) -> void: d.five_class.equipment.wallet.purple = -1],
+		["wallet_fraction", func(d: Dictionary) -> void: d.five_class.equipment.wallet.purple = 1.5],
+		["wallet_over_cap", func(d: Dictionary) -> void: d.five_class.equipment.wallet.gold_mat = Rules.BALANCE_CAP + 1],
+		["wallet_bool", func(d: Dictionary) -> void: d.five_class.equipment.wallet.stone = true],
+		["legacy_paid_leading_zero", func(d: Dictionary) -> void: d.five_class.equipment.legacy_paid["01"] = {"gold": 1, "material": 0, "slot": "weapon"}],
+		["legacy_paid_future_uid", func(d: Dictionary) -> void: d.five_class.equipment.legacy_paid["999"] = {"gold": 1, "material": 0, "slot": "weapon"}],
+		["legacy_paid_bad_slot", func(d: Dictionary) -> void: d.five_class.equipment.legacy_paid[w_gold] = {"gold": 1, "material": 0, "slot": "ring"}],
+		["legacy_paid_zero_both", func(d: Dictionary) -> void: d.five_class.equipment.legacy_paid[w_gold] = {"gold": 0, "material": 0, "slot": "weapon"}],
+		["legacy_paid_extra_key", func(d: Dictionary) -> void: d.five_class.equipment.legacy_paid[w_gold] = {"gold": 1, "material": 0, "slot": "weapon", "q": 1}],
+		["legacy_paid_negative", func(d: Dictionary) -> void: d.five_class.equipment.legacy_paid[w_gold] = {"gold": -1, "material": 0, "slot": "weapon"}],
+		["legacy_paid_over_cap", func(d: Dictionary) -> void: d.five_class.equipment.legacy_paid[w_gold] = {"gold": Rules.BALANCE_CAP + 1, "material": 0, "slot": "weapon"}],
+	]
+	for entry: Array in v14_bad_cases:
+		var dirty := base_v14.duplicate(true)
+		(entry[1] as Callable).call(dirty)
+		check(Save.validate(dirty).is_empty(), "reject invalid v14 " + String(entry[0]))
+
+	_cleanup_save_files(v13_path)
+	_cleanup_save_files(bad_v13_path)

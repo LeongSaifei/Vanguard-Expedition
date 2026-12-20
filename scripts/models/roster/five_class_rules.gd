@@ -5,8 +5,9 @@ const Data = preload("res://scripts/models/game_data.gd")
 const Attributes = preload("res://scripts/models/roster/hero_attributes.gd")
 const Aptitude = preload("res://scripts/models/roster/hero_aptitude.gd")
 const Ledger = preload("res://scripts/models/roster/equipment_ledger.gd")
+const EquipmentRules = preload("res://scripts/models/roster/equipment_rules.gd")
 const FIRE_REBALANCE_VERSION := 7
-const VERSION := 13
+const VERSION := 14
 const MEMBER_LIMIT := 200
 const MAX_MEMBER_SERIAL := 2000000000
 const BALANCE_CAP := preload("res://scripts/models/camp/camp_resources.gd").MAX_SAVED_BALANCE
@@ -134,16 +135,19 @@ static func profile(m: Dictionary, f: Dictionary, fixed_skills := true) -> Dicti
 		p[slot] = item.get("style",-1)
 		if item.is_empty(): continue
 		var q := int(item.q)
-		var e := mini(Ledger.level(item), 2 + 2 * q)
+		var e := int(item.get("enhance", 0))
+		var stats_part := EquipmentRules.stats(slot, q, e)
+		if stats_part.is_empty(): continue
 		match slot:
 			"weapon":
-				attack_pct = float(growth.main[q]) + float(growth.enhance) * e
+				attack_pct = float(stats_part.attack_pct)
 				p.wl = e
 			"armor":
-				hp_pct = float(growth.main[q]) + float(growth.enhance) * e
-				armor_add = 2+2*q+floori(e/2.0)
+				hp_pct = float(stats_part.hp_pct)
+				armor_add = int(stats_part.armor_add)
 				p.al = e
-			"trinket": p.ti = 5.0 + 2*q + 0.5*e
+			"trinket":
+				p.ti = float(stats_part.ti)
 	var stats := Attributes.panel(float(h.hp) * _growth(n, growth.hp), float(h.atk) * _growth(n, growth.atk),
 		int(h.armor) + floori(n / 10.0) * int(book.roles[key].armor_step),
 		hp_pct, attack_pct, armor_add, d.get("aptitude", {}))
@@ -186,11 +190,14 @@ static func fill_slots(s: Dictionary) -> void:
 		if String(slot.get("name", "")) in ["", old_label, String(book.heroes[id].label)]:
 			slot.name = Data.visual_name(slot.visual)
 
+static func empty_equipment() -> Dictionary:
+	return {"wallet": {"purple": 0, "gold_mat": 0, "stone": 0}, "legacy_paid": {}}
+
 static func _progression() -> Dictionary:
 	var f := {"version":VERSION,"aptitude_tickets":0,"promotion_stones":0,"handbooks":0,"handbook_fraction":0.0,"handbook_half":0,"member_serial":0,"gather":"dust","gather_fraction":{"iron":0.0,"hide":0.0,"dust":0.0},"members":{},"buildings":{"fire":1,"tavern":1,"forge":1,"training":0},
 		"shop":[],"refresh_at":0,"first_used":false,"oil":0,"uses":[0,0],"training":{},
 		"assignments":[-1,-1],"fraction":[0.0,0.0],"repeats":0,"inventory":{},"serial":0,"claimed":[],
-		"repeat_wood_day":0,"repeat_wood_wins":0}
+		"repeat_wood_day":0,"repeat_wood_wins":0,"equipment":empty_equipment()}
 	f.clock = clocks()
 	return f
 
@@ -294,9 +301,10 @@ static func upgrade_legacy(value: Dictionary) -> Dictionary:
 		var d := development(m.level)
 		if m.gear > 0:
 			var rank := ceili(6.0 * m.gear / Data.MAX_GEAR)
-			var q := ceili(rank / 2.0) - 1
+			var old_q := ceili(rank / 2.0) - 1
+			var q := EquipmentRules.legacy_q(old_q)
 			var weapon_uid := new_item(f, "weapon", 0, q, m.archetype)
-			f.inventory[weapon_uid].enhance = mini(rank, 2 + 2 * q)
+			f.inventory[weapon_uid].enhance = mini(rank, 2 + 2 * old_q)
 			d.items.weapon = weapon_uid
 		_init_aptitude(d, 0, _migration_rng(s, m.id))
 		f.members[m.id] = d
@@ -465,8 +473,7 @@ static func item_cost_cap(item: Dictionary) -> Dictionary:
 static func new_item(f: Dictionary,slot: String,style: int,q: int,key: String) -> String:
 	f.serial+=1
 	var uid := str(int(f.serial))
-	var item := {"slot":slot,"style":style,"q":q,"job":key if slot=="weapon" else ""}
-	Ledger.initialize(item)
+	var item := {"slot":slot,"style":style,"q":q,"job":key if slot=="weapon" else "","enhance":0}
 	f.inventory[uid]=item
 	return uid
 
@@ -532,7 +539,40 @@ static func migrate_checked(s: Dictionary) -> bool:
 			d.aptitude_revision = 0
 	if int(f.version) < 13 and not _migrate_equipment_ledger(s):
 		return false
+	if int(f.version) < 14 and not _migrate_equipment_v14(s):
+		return false
 	f.version = VERSION
+	return true
+
+
+static func _migrate_equipment_v14(s: Dictionary) -> bool:
+	var f: Dictionary = s.five_class
+	var equipment := empty_equipment()
+	var legacy_paid: Dictionary = equipment.legacy_paid
+	var converted := {}
+	for uid_raw: Variant in f.inventory:
+		var uid := String(uid_raw)
+		var item: Dictionary = f.inventory[uid_raw]
+		var new_q := EquipmentRules.legacy_q(int(item.get("q", -1)))
+		var rank := int(item.get("enhance", 0))
+		var slot := String(item.get("slot", ""))
+		if new_q < 0 or not EquipmentRules.valid(slot, new_q, rank):
+			return false
+		var pg := int(item.get("paid_gold", 0))
+		var pm := int(item.get("paid_material", 0))
+		if pg < 0 or pm < 0 or pg > BALANCE_CAP or pm > BALANCE_CAP:
+			return false
+		converted[uid] = {"q": new_q, "enhance": rank, "pg": pg, "pm": pm, "slot": slot}
+	for uid: String in converted:
+		var entry: Dictionary = converted[uid]
+		var item: Dictionary = f.inventory[uid]
+		item.q = int(entry.q)
+		item.enhance = int(entry.enhance)
+		item.erase("paid_gold")
+		item.erase("paid_material")
+		if int(entry.pg) > 0 or int(entry.pm) > 0:
+			legacy_paid[uid] = {"gold": int(entry.pg), "material": int(entry.pm), "slot": String(entry.slot)}
+	f.equipment = equipment
 	return true
 
 

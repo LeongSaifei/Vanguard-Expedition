@@ -22,6 +22,7 @@ func check(condition: bool, message: String) -> void:
 func _initialize() -> void:
 	_journey()
 	_race()
+	_equipment_b1_projection()
 	_teaching_maps()
 	_legacy_progression()
 	_campaign_saves()
@@ -159,44 +160,52 @@ func _race() -> void:
 	var plan := Race.default_plan(room)
 	var team := Race.formation(room, plan)
 	var r: Dictionary = Race.RULES.data
+	check(int(r.quality) == 3, "race config uses B1 q=3 for purple gear")
 	check(r.has("enhance") and int(r.enhance) == 4, "race config retains r.enhance")
 	var growth: Dictionary = Setup.Five.book.growth
 	var star_bonus := 1.0 + float(growth.star[Setup.Five.star(int(r.copies)) - 1])
-	var pct := float(growth.main[int(r.quality)]) + float(growth.enhance) * mini(int(r.enhance), 2 + 2 * int(r.quality))
+	# Independent B1 expectation for purple (q=3) at +4:
+	# main = (4 + 2*3 + 0.8*4) / 100 = 0.132; armor_add = 2 + 2*3 + floor(4/2) = 10; ti = 5 + 1.5*3 + 0.5*4 = 11.5
+	var pct := (4.0 + 2.0 * 3.0 + 0.8 * 4.0) / 100.0
+	var expected_armor_add := 2 + 2 * 3 + floori(4.0 / 2.0)
+	var expected_ti := 5.0 + 1.5 * 3.0 + 0.5 * 4.0
 	var n := int(r.level) - 1
 	var hp_growth := 1.0 + float(growth.hp[0]) * n + float(growth.hp[1]) * n * n
 	var atk_growth := 1.0 + float(growth.atk[0]) * n + float(growth.atk[1]) * n * n
-	var race_f := {"members": {}, "inventory": {}, "buildings": {"fire": 10}}
 	for i in ids.size():
 		var hero: Dictionary = team.roster[i]
 		var h: Dictionary = Setup.Five.book.heroes[ids[i]]
+		var role := Setup.Five.job(ids[i])
+		var base_def := int(h.armor) + floori(n / 10.0) * int(Setup.Five.book.roles[role].armor_step)
 		var expected_hp := roundi(float(h.hp) * hp_growth * star_bonus * (1.0 + pct))
 		var expected_atk := roundi(float(h.atk) * atk_growth * star_bonus * (1.0 + pct))
 		check(hero.level == 55 and hero.five.copies == 3 and not hero.five.has("tent") and hero.five.tech == 4
 			and hero.five.ult == 3 and hero.five.wl == 4 and hero.five.al == 4, "race fixes growth and excludes camp")
-		check(hero.five.hp == expected_hp and hero.five.atk == expected_atk, "race preserves exact pre-9.2 star-scaled panel")
+		check(hero.five.hp == expected_hp and hero.five.atk == expected_atk, "race matches independent B1 star-scaled HP/ATK")
+		check(int(hero.five.def) == base_def + expected_armor_add and is_equal_approx(float(hero.five.ti), expected_ti),
+			"race matches independent B1 armor_add and trinket ti")
 		var d := Setup.Five.development(int(r.level))
 		d.copies = int(r.copies)
-		d.items.weapon = "rw"
-		d.items.armor = "ra"
-		var rw := {"q": int(r.quality), "style": 0}
-		var ra := {"q": int(r.quality), "style": 0}
-		EquipmentLedger.initialize(rw)
-		EquipmentLedger.initialize(ra)
-		rw.enhance = int(r.enhance)
-		ra.enhance = int(r.enhance)
-		race_f.inventory = {"rw": rw, "ra": ra}
-		race_f.members = {ids[i]: d}
-		var plain := Setup.Five.profile(Setup.Five.member(ids[i], int(r.level)), race_f)
-		check(hero.five.hp > plain.hp and hero.five.atk > plain.atk, "race star bonus isolated from normal profile")
-		# Verify both Race._apply_race_star and empty-equipment paths read item.enhance (0 when unequipped).
+		var base_f := {"members": {ids[i]: d}, "inventory": {}, "buildings": {"fire": 10}}
+		var plain := Setup.Five.profile(Setup.Five.member(ids[i], int(r.level)), base_f)
+		check(hero.five.hp > plain.hp and hero.five.atk > plain.atk and hero.five.def > plain.def,
+			"race star+gear bonus strictly exceeds bare normal profile")
+		# Verify Race._apply_race_star ignores legacy slot enhance and gives zero bonus without gear.
 		var bare_d := Setup.Five.development(int(r.level))
 		bare_d.copies = int(r.copies)
 		bare_d.enhance = {"weapon": 6, "armor": 6, "trinket": 6}
 		var bare_f := {"members": {ids[i]: bare_d}, "inventory": {}, "buildings": {"fire": 10}}
 		var bare_p := Race._apply_race_star(Setup.Five.member(ids[i], int(r.level)), bare_f, {})
-		check(bare_p.hp == roundi(float(h.hp) * hp_growth * star_bonus) and bare_p.atk == roundi(float(h.atk) * atk_growth * star_bonus),
+		check(bare_p.hp == roundi(float(h.hp) * hp_growth * star_bonus)
+			and bare_p.atk == roundi(float(h.atk) * atk_growth * star_bonus)
+			and int(bare_p.def) == base_def and is_equal_approx(float(bare_p.ti), 0.0),
 			"race ignores legacy slot enhance and gives zero bonus without gear")
+		if int(hero.five.trinket) == 1 and role != "cleric":
+			check(is_equal_approx(float(hero.five.interval), float(h.interval) / (1.0 + expected_ti / 100.0)),
+				"race applies trinket attack-speed interval reduction for non-cleric")
+		if role == "cleric":
+			check(int(hero.five.trinket) != 1 and is_equal_approx(float(hero.five.interval), float(h.interval)),
+				"race preserves cleric interval and forbids attack-speed trinket")
 	check(Race.make_team(["u1_rogue", "knight", "mage", "ranger", "cleric"], plan.gear).is_empty(), "race rejects individual member keys")
 	var invalid := plan.duplicate(true)
 	invalid.gear.weapon[0] = invalid.gear.weapon[1]
@@ -218,6 +227,128 @@ func _race() -> void:
 		boards[preview.map.id] = true
 		check(preview.placements.size() == 5 and preview.waves == Expedition.wave_count(int(number)-1), "race deploys on production maps")
 	check(boards.size() == 6, "race has six distinct boards")
+
+
+func _equipment_b1_projection() -> void:
+	const E = preload("res://scripts/models/roster/equipment_rules.gd")
+	const Race = preload("res://scripts/models/expedition/race.gd")
+	# 1. Legacy q mapping and gift_q contract (single mapping, invalid -> -1)
+	check(E.legacy_q(0) == 0 and E.legacy_q(1) == 2 and E.legacy_q(2) == 3, "B1 legacy_q maps 0/1/2 -> 0/2/3")
+	check(E.legacy_q(-1) == -1 and E.legacy_q(3) == -1 and E.legacy_q(4) == -1, "B1 legacy_q rejects out-of-range")
+	check(E.gift_q(5) == 0 and E.gift_q(15) == 0 and E.gift_q(25) == 2 and E.gift_q(35) == 2 and E.gift_q(45) == 3,
+		"B1 gift_q maps milestone stages 5/15/25/35/45 -> 0/0/2/2/3")
+	check(E.gift_q(1) == -1 and E.gift_q(10) == -1 and E.gift_q(50) == -1, "B1 gift_q rejects non-gift stages")
+	# 2. Cost & refund independent arithmetic checks (no free fallbacks on invalid inputs)
+	check(E.craft_cost("weapon", 4).is_empty(), "B1 gold gear cannot be crafted")
+	check(E.enhance_cost("weapon", 2, 10).is_empty(), "B1 +10 has no further enhance cost")
+	check(E.refund("invalid", 0, 0).is_empty() and E.refund("weapon", 5, 0).is_empty() and E.refund("weapon", 0, 11).is_empty(),
+		"B1 invalid refund inputs return empty dict")
+	var blue_w_cum := E.cumulative("weapon", 2, 10)
+	check(int(blue_w_cum.gold) == 6000 and int(blue_w_cum.material) == 600,
+		"B1 blue weapon +10 cumulative invest is 6000 gold / 600 iron")
+	var blue_w_ref := E.refund("weapon", 2, 10)
+	check(int(blue_w_ref.gold) == 5490 and int(blue_w_ref.material) == 557
+		and int(blue_w_ref.purple) == 0 and int(blue_w_ref.gold_mat) == 0,
+		"B1 blue weapon +10 refund is 5490 gold / 557 iron")
+	var purple_ref := E.refund("armor", 3, 0)
+	var gold_ref := E.refund("trinket", 4, 0)
+	check(int(purple_ref.purple) == 9 and int(gold_ref.gold_mat) == 1,
+		"B1 purple mat 10 refunds 9 and gold mat 1 refunds 1")
+	# 3. Same-template equipment transfer, +0/+10, no-weapon, focus energy, cleric aid, and combat invariance
+	var state := Setup.Five.fresh()
+	var f := {"members": {}, "inventory": {}, "buildings": {"fire": 10}}
+	var uid_a := Setup.Five.add_individual(state, "rogue")
+	var uid_b := Setup.Five.add_individual(state, "rogue")
+	var d_a := Setup.Five.development(55)
+	var d_b := Setup.Five.development(55)
+	d_a.copies = 3
+	d_b.copies = 3
+	f.inventory["w_plus10"] = {"slot": "weapon", "q": 3, "style": 0, "job": "rogue", "gift": false, "locked": false, "enhance": 10}
+	f.inventory["a_plus0"] = {"slot": "armor", "q": 0, "style": 0, "job": "", "gift": false, "locked": false, "enhance": 0}
+	f.inventory["t_focus"] = {"slot": "trinket", "q": 4, "style": 0, "job": "", "gift": false, "locked": false, "enhance": 10}
+	d_a.items = {"weapon": "w_plus10", "armor": "a_plus0", "trinket": "t_focus"}
+	d_b.items = {"weapon": "", "armor": "", "trinket": ""}
+	f.members[uid_a] = d_a
+	f.members[uid_b] = d_b
+	var m_a := Setup.Five.member(uid_a, 55)
+	var m_b := Setup.Five.member(uid_b, 55)
+	var h: Dictionary = Setup.Five.book.heroes.rogue
+	var growth: Dictionary = Setup.Five.book.growth
+	var n := 54
+	var star_bonus := 1.0 + float(growth.star[Setup.Five.star(3) - 1])
+	var hp_growth := 1.0 + float(growth.hp[0]) * n + float(growth.hp[1]) * n * n
+	var atk_growth := 1.0 + float(growth.atk[0]) * n + float(growth.atk[1]) * n * n
+	var base_def := int(h.armor) + floori(n / 10.0) * int(Setup.Five.book.roles.rogue.armor_step)
+	var p_a := Race._apply_race_star(m_a, f, {})
+	var p_b := Race._apply_race_star(m_b, f, {})
+	check(p_a.atk == roundi(float(h.atk) * atk_growth * star_bonus * (1.0 + 0.18))
+		and p_a.hp == roundi(float(h.hp) * hp_growth * star_bonus * (1.0 + 0.04))
+		and int(p_a.def) == base_def + 2
+		and is_equal_approx(float(p_a.ti), 16.0),
+		"B1 +10 purple weapon, +0 white armor, +10 gold focus trinket match independent math")
+	check(p_b.atk == roundi(float(h.atk) * atk_growth * star_bonus)
+		and p_b.hp == roundi(float(h.hp) * hp_growth * star_bonus)
+		and int(p_b.def) == base_def and p_b.weapon == -1 and p_b.armor == -1 and p_b.trinket == -1,
+		"B1 bare same-template individual stays unequipped without weapon")
+	# Transfer weapon & trinket from A to B
+	d_a.items.weapon = ""
+	d_a.items.trinket = ""
+	d_b.items.weapon = "w_plus10"
+	d_b.items.trinket = "t_focus"
+	var p_a2 := Race._apply_race_star(m_a, f, {})
+	var p_b2 := Race._apply_race_star(m_b, f, {})
+	check(p_a2.atk == p_b.atk and p_b2.atk == p_a.atk and is_equal_approx(float(p_b2.ti), 16.0)
+		and is_equal_approx(float(p_a2.ti), 0.0),
+		"B1 transferring weapon and trinket swaps stats cleanly between same-template individuals")
+	# Focus trinket opening energy and cleric outgoing aid in V2Setup.build + Sim
+	var base_db := d_b.duplicate(true)
+	base_db.items = {"weapon": "", "armor": "", "trinket": ""}
+	m_b.five = Race._apply_race_star(m_b, f, Setup.Five.profile(m_b, {"members": {uid_b: base_db}, "inventory": {}, "buildings": {"fire": 10}}, false))
+	var m_cleric := Setup.Five.member("cleric", 55)
+	var d_c := Setup.Five.development(55)
+	d_c.copies = 3
+	f.inventory["t_aid"] = {"slot": "trinket", "q": 3, "style": 2, "job": "", "gift": false, "locked": false, "enhance": 4}
+	d_c.items = {"weapon": "", "armor": "", "trinket": "t_aid"}
+	f.members["cleric"] = d_c
+	var base_dc := d_c.duplicate(true)
+	base_dc.items = {"weapon": "", "armor": "", "trinket": ""}
+	m_cleric.five = Race._apply_race_star(m_cleric, f, Setup.Five.profile(m_cleric, {"members": {"cleric": base_dc}, "inventory": {}, "buildings": {"fire": 10}}, false))
+	var cells := Expedition.resolve_placements(Expedition.map_of(19), [uid_b, "cleric"], [m_b, m_cleric], state.slots)
+	var setup := Setup.build(19, [uid_b, "cleric"], [m_b, m_cleric], 7, cells, state.slots, {})
+	check(setup.ok, "B1 v14 projection enters V2Setup cleanly")
+	if setup.ok:
+		var sim := Sim.new()
+		check(sim.start_wave(setup, 0).is_empty(), "B1 sim starts wave cleanly")
+		var u_rogue: Dictionary = sim._units_by_id.p0
+		var u_cleric: Dictionary = sim._units_by_id.p1
+		var expected_energy := int(Setup.Five.book.roles.rogue.energy[0]) + 16.0
+		check(is_equal_approx(float(sim.class_combat.actors.p0.energy), expected_energy),
+			"B1 focus trinket opening energy equals base + independent ti")
+		check(is_equal_approx(float(u_cleric.aid_given_pct), 11.5)
+			and is_equal_approx(float(u_cleric.attack_interval), 1.5),
+			"B1 cleric purple +4 aid trinket yields 11.5% outgoing aid and keeps fixed 1.5s interval")
+		# Armor mitigation formula stays unchanged regardless of equipment quality/rank
+		u_rogue.armor = 100.0
+		var test_hit := {"source_id": "e00", "amount": 100.0, "kind": "melee"}
+		check(is_equal_approx(sim._damage_amount(test_hit, u_rogue), 50.0),
+			"B1 equipment projection leaves armor mitigation rule unchanged")
+	# All 25 heroes preset sync via Race.make_team (one hero per job per team so trinket style 1 fits)
+	var roles := ["rogue", "knight", "mage", "cleric", "ranger"]
+	var preset_ok := true
+	for k in 5:
+		var group := []
+		for role_name: String in roles:
+			group.append(Setup.Five.book.roles[role_name].ids[k])
+		var g_plan := Race.default_plan({"heroes": group, "seed": 11, "stage": 17})
+		var g_team := Race.make_team(group, g_plan.gear)
+		if g_team.is_empty() or g_team.roster.size() != 5:
+			preset_ok = false
+			break
+		for m: Dictionary in g_team.roster:
+			if int(m.five.wl) != 4 or int(m.five.al) != 4 or not is_equal_approx(float(m.five.ti), 11.5):
+				preset_ok = false
+				break
+	check(preset_ok, "B1 Race.make_team syncs all 25 heroes with q=3 +4 preset")
 
 
 func _monster_cast(sim: Sim, enemy: Dictionary) -> void:

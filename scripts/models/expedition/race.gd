@@ -4,7 +4,7 @@ const Setup = preload("res://scripts/models/expedition/v2_setup.gd")
 const Expedition = Setup.Expedition
 const Five = Setup.Five
 const Sim = preload("res://scripts/battle_core/pve_v2/v2_sim.gd")
-const Ledger = preload("res://scripts/models/roster/equipment_ledger.gd")
+const EquipmentRules = preload("res://scripts/models/roster/equipment_rules.gd")
 const RULES = preload("res://data/expedition/race.json")
 
 static func catalog() -> Dictionary:
@@ -54,13 +54,15 @@ static func make_team(ids: Array, gear: Dictionary) -> Dictionary:
 			var style := int(r.gear[slot][int(gear[slot][i])])
 			if role == "cleric" and slot == "trinket" and style == 1:
 				return {}
-			var entry := {"q": int(r.quality), "style": style}
-			Ledger.initialize(entry)
-			entry.enhance = int(r.enhance)
+			var entry := {"slot": slot, "q": int(r.quality), "style": style,
+				"job": role if slot == "weapon" else "", "gift": false, "locked": false, "enhance": int(r.enhance)}
 			f.inventory[item] = entry
 			d.items[slot] = item
 		f.members[id] = d
-		m.five = _apply_race_star(m, f, Five.profile(m, f, false))
+		var base_d := d.duplicate(true)
+		base_d.items = {"weapon": "", "armor": "", "trinket": ""}
+		var base_f := {"members": {id: base_d}, "inventory": {}, "buildings": {"fire": 10}}
+		m.five = _apply_race_star(m, f, Five.profile(m, base_f, false))
 		roster.append(m)
 		slots[id] = {"visual": Five.book.heroes[id].character_id, "archetype": role}
 	return {"slots": slots, "roster": roster}
@@ -70,7 +72,9 @@ static func _growth_factor(n: int, coefficients: Array) -> float:
 
 static func _apply_race_star(m: Dictionary, f: Dictionary, p: Dictionary) -> Dictionary:
 	var id: String = m.id
-	var h: Dictionary = Five.book.heroes[id]
+	var origin := Five.template_id(id)
+	var h: Dictionary = Five.book.heroes[origin]
+	var role := Five.job(id)
 	var d: Dictionary = f.members[id]
 	var n := int(m.level) - 1
 	var growth: Dictionary = Five.book.growth
@@ -78,16 +82,43 @@ static func _apply_race_star(m: Dictionary, f: Dictionary, p: Dictionary) -> Dic
 	var star_bonus := 1.0 + float(growth.star[tier])
 	var hp_pct := 0.0
 	var attack_pct := 0.0
-	var armor_item: Dictionary = f.inventory.get(d.items.armor, {})
-	if not armor_item.is_empty():
-		var aq := int(armor_item.q)
-		var ae := mini(Ledger.level(armor_item), 2 + 2 * aq)
-		hp_pct = float(growth.main[aq]) + float(growth.enhance) * ae
-	var weapon_item: Dictionary = f.inventory.get(d.items.weapon, {})
-	if not weapon_item.is_empty():
-		var wq := int(weapon_item.q)
-		var we := mini(Ledger.level(weapon_item), 2 + 2 * wq)
-		attack_pct = float(growth.main[wq]) + float(growth.enhance) * we
+	var armor_add := 0
+	var ti := 0.0
+	var wl := 0
+	var al := 0
+	var items: Dictionary = d.get("items", {})
+	var inventory: Dictionary = f.get("inventory", {})
+	for slot: String in Five.SLOTS:
+		var uid := String(items.get(slot, ""))
+		var item: Dictionary = inventory.get(uid, {})
+		p[slot] = int(item.get("style", -1)) if not item.is_empty() else -1
+		if item.is_empty():
+			continue
+		var q := int(item.get("q", -1))
+		var rank := int(item.get("enhance", 0))
+		var st := EquipmentRules.stats(slot, q, rank)
+		if st.is_empty():
+			continue
+		match slot:
+			"weapon":
+				attack_pct = float(st.attack_pct)
+				wl = rank
+			"armor":
+				hp_pct = float(st.hp_pct)
+				armor_add = int(st.armor_add)
+				al = rank
+			"trinket":
+				ti = float(st.ti)
+	p.items = items.duplicate()
+	p.wl = wl
+	p.al = al
+	p.ti = ti
+	var base_def := int(h.armor) + floori(n / 10.0) * int(Five.book.roles[role].armor_step)
+	p.def = base_def + armor_add
+	var interval := float(h.interval)
+	if int(p.get("trinket", -1)) == 1 and (role != "cleric" or not preload("res://scripts/models/expedition/core_switch.gd").enabled()):
+		interval /= 1.0 + ti / 100.0
+	p.interval = interval
 	p.hp = roundi(float(h.hp) * _growth_factor(n, growth.hp) * star_bonus * (1.0 + hp_pct))
 	p.atk = roundi(float(h.atk) * _growth_factor(n, growth.atk) * star_bonus * (1.0 + attack_pct))
 	return p

@@ -276,6 +276,18 @@ Lv 20 与 Lv 55 依次开放两层，每层二选一，首次激活消耗 1 枚�
 
 服务器每天 04:15 在本机备份新版存档库，校验后保留最近七份。定时器为 `duel-race-backup.timer`，备份目录为 `/var/backups/duel-race`。服务端自测用 `python -m tools.online.verify_service`，需要 FastAPI。
 
+GitHub 的 `duel-race-production` 环境只允许 main 发布，需配置 DEPLOY_HOST、DEPLOY_USER、DEPLOY_SSH_KEY 和 DEPLOY_HOST_KEY。专用账号 duel-publish 只能同步到独立暂存目录或触发固定安装程序。服务器由管理员单独安装和更新 `/usr/local/libexec/duel-race/install_release.py`。发布前在隔离目录导入游戏、自测并备份云档。切换后核对 /api/v2/ready 返回的 build 与提交 SHA，失败时恢复原目录并重启。只替换 /opt/duel-race/game，存档和密钥保留在目录外。
+
+## 正式五职业角色的属性和技能投影
+
+正式角色按个体 UID 保存装备和养成进度。同一模板可以重复招募，候选池按模板去重。旧档的 `copies` 不再提供星级加成，也不限制重复招募。
+
+`scripts/models/roster/hero_attributes.gd` 的 `value` 按 `(基础值 × (1 + 基础百分比) + 基础固定值) × (1 + 额外百分比) + 额外固定值` 计算。`panel` 统一输出生命、攻击和护甲。角色界面与 V2 远征共用角色投影。
+
+`five_class_rules.gd` 的 `profile` 默认按解锁条件将战技和大招投影为 0 或 1。旧档技能等级与投入凭据保留，读取时不自动退款。竞速预设单独使用配置档位。
+
+锻造坊保留熔炉转料和提纯。旧铭刻和战备药油相关字段仅用于兼容。五职业装备按物品记录强化进度，回收采用标准报价。
+
 ## 资质洗练与升品二选一（9.3）
 
 `scripts/models/roster/aptitude_reroll.gd` 提供无 `class_name` 的纯静态二选一规则模块，9.6 已通过正式动作接入英雄详情，与旧商铺及行囊的天赋道具独立，通过 begin_with_rng 复用正式资质生成器：

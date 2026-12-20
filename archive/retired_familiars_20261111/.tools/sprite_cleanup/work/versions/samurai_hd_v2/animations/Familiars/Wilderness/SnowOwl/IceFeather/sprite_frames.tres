@@ -1,9 +1,0 @@
-[gd_resource type="SpriteFrames" load_steps=2 format=3]
-
-[ext_resource type="Texture2D" path="res://.tools/sprite_cleanup/work/versions/samurai_hd_v2/sprites/Familiars/Wilderness/SnowOwl/IceFeather/Ice_Move/000.png" id="tex_0"]
-
-[resource]
-animations = [
-{"frames": [{"duration": 1, "texture": ExtResource("tex_0")}],
-"loop": true, "name": &"ice_move", "speed": 8}
-]

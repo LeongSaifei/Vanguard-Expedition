@@ -428,7 +428,7 @@ class SessionView extends Framework.StubView:
 
 
 class LoginFixture extends "res://scripts/controllers/online_session.gd":
-	func _cloud_allowed() -> bool:
+	func _login_allowed() -> bool:
 		return true
 
 	func _send(action: String, _body: Dictionary) -> void:
@@ -457,7 +457,7 @@ class MemoryLogin extends "res://scripts/services/login_store.gd":
 
 
 func _test_remembered_login() -> void:
-	var session := LoginFixture.new()
+	var session := LoginFixture.new(false)
 	var vault := MemoryLogin.new()
 	var workers := WorkerService.new()
 	session.workers = workers
@@ -520,7 +520,7 @@ func _test_cloud_autosave_order() -> void:
 	var view := SessionView.new()
 	var controller := Controller.new(model, store, Preferences.new(), svc)
 	controller.attach_view(view, false)
-	var session := LoginFixture.new()
+	var session := LoginFixture.new(false)
 	root.add_child(session)
 	session.host = weakref(controller)
 	session._revision = 4

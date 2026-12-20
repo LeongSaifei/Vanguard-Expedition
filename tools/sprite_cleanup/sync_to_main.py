@@ -11,10 +11,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+if __package__:
+    from .asset_paths import ROOT, primary_checkout
+else:
+    from asset_paths import ROOT, primary_checkout
 
-
-DEFAULT_SRC = Path("/Users/wangyanlin/.gemini/antigravity/worktrees/Duelist-Idle-Expedition/sprite_idle_animation_fix")
-DEFAULT_DST = Path("/Users/wangyanlin/Desktop/Learning/2026Fall/软件工程/Duelist-Idle-Expedition")
 
 PROTECTED_PREFIXES = (
     "archive/character_assets_20261026/",
@@ -92,11 +93,17 @@ def sync_worktree_to_main(src: Path, dst: Path, skip_validate: bool = False) -> 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Glossary-safe incremental sync to main workspace")
-    ap.add_argument("--src", type=Path, default=DEFAULT_SRC)
-    ap.add_argument("--dst", type=Path, default=DEFAULT_DST)
+    ap.add_argument("--src", type=Path, default=ROOT, help="Source worktree (default: this checkout)")
+    ap.add_argument("--dst", type=Path, help="Destination (default: primary checkout of --src)")
     ap.add_argument("--skip-validate", action="store_true")
     args = ap.parse_args()
-    sync_worktree_to_main(args.src, args.dst, skip_validate=args.skip_validate)
+    src = args.src.resolve()
+    dst = (args.dst or primary_checkout(src)).resolve()
+    if src == dst:
+        ap.error("Run from a linked worktree or specify different --src and --dst directories.")
+    if not all((path / "project.godot").is_file() for path in (src, dst)):
+        ap.error("Both directories must contain project.godot.")
+    sync_worktree_to_main(src, dst, skip_validate=args.skip_validate)
     return 0
 
 

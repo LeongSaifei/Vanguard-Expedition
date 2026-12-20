@@ -64,22 +64,22 @@
     {
       "id": "forge_workshop",
       "paths": ["data/forge_workshop.json", "scripts/models/workshop/forge_*.gd", "scripts/contracts/forge_contract.gd", "scripts/views/forge/**", "assets/forge/**", "scenes/ui/pages/forge_page.tscn"],
-      "docs": ["docs/UI/README.md", "docs/gameplay/GROWTH_RULES.md"]
+      "docs": ["docs/UI/README.md", "docs/gameplay/progression/design.md"]
     },
     {
       "id": "bag_and_items",
       "paths": ["data/bag_shop.json", "data/item_effects.json", "scripts/models/workshop/bag_*.gd", "scripts/views/shop_bag/bag_*.gd", "assets/shop/shaders/bag_desk.gdshader", "scenes/ui/pages/bag_page.tscn"],
-      "docs": ["docs/UI/README.md", "docs/gameplay/GROWTH_RULES.md"]
+      "docs": ["docs/UI/README.md", "docs/gameplay/EXPEDITION_DROPS.md"]
     },
     {
       "id": "shop",
       "paths": ["scripts/models/workshop/shop_*.gd", "scripts/views/shop_bag/shop_*.gd", "assets/shop/**", "scenes/ui/pages/shop_page.tscn"],
-      "docs": ["docs/UI/README.md", "docs/gameplay/GROWTH_RULES.md"]
+      "docs": ["docs/UI/README.md", "docs/gameplay/EXPEDITION_DROPS.md"]
     },
     {
       "id": "residence_and_roster",
       "paths": ["scripts/views/residence/**", "scripts/contracts/residence_contract.gd", "scripts/models/roster/**", "assets/residence/**", "scenes/ui/pages/residence_page.tscn", "scenes/ui/pages/roster_page.tscn"],
-      "docs": ["docs/UI/README.md", "docs/gameplay/GROWTH_RULES.md"]
+      "docs": ["docs/UI/README.md", "docs/gameplay/progression/design.md"]
     },
     {
       "id": "codex",

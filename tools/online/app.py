@@ -3,6 +3,7 @@
 import base64
 import hmac
 import json
+import logging
 import os
 import random
 import re
@@ -20,6 +21,7 @@ from pathlib import Path
 from threading import BoundedSemaphore, Event, RLock, Thread
 
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,6 +39,7 @@ AUTH = "http://127.0.0.1:18080/api/v1/"
 @asynccontextmanager
 async def lifespan(_app):
     stop = Event()
+    initialize_database()
     recover_rooms()
     timer = Thread(target=advance_loop, args=(stop,), daemon=True)
     timer.start()
@@ -49,11 +52,23 @@ async def lifespan(_app):
 
 app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, lifespan=lifespan)
 rooms = {}
+unsaved_results = set()
 limits = defaultdict(deque)
 mutex = RLock()
 workers = BoundedSemaphore(2)
 race_slots = BoundedSemaphore(8)
 TTL = 1800
+SAVE_VERSION = 17
+BATCH_SIZE = 16
+BUILD_FILE = ROOT / "SERVER_REVISION"
+BUILD = BUILD_FILE.read_text("ascii").strip() if BUILD_FILE.is_file() else "source"
+LOG = logging.getLogger("uvicorn.error")
+
+
+@app.exception_handler(sqlite3.Error)
+async def database_error(_request: Request, exc: sqlite3.Error):
+    LOG.warning("Database request deferred (%s)", type(exc).__name__)
+    return JSONResponse({"detail": "busy"}, status_code=503, headers={"Retry-After": "2"})
 
 
 def require(ok, code="invalid", status=422):
@@ -87,7 +102,7 @@ def email_handle(address):
 
 def public_name(user):
     if re.fullmatch(r"e_[a-z2-7]{22}", user["username"]):
-        return "P-" + user["id"][:8].upper()
+        return "P-" + str(user["id"])[:8].upper()
     return user["username"]
 
 
@@ -109,8 +124,16 @@ def email_auth(action: str, data: dict, request: Request):
         raise HTTPException(exc.code if exc.code in reasons else 503, reasons.get(exc.code, "busy")) from exc
     except (OSError, ValueError) as exc:
         raise HTTPException(503, "busy") from exc
-    user = result["user"]
+    user = checked_user(result)
+    require(isinstance(result.get("access_token"), str) and result["access_token"], "busy", 503)
     return {"user": {"id": user["id"], "username": public_name(user)}, "access_token": result["access_token"]}
+
+
+def checked_user(result):
+    user = result.get("user") if isinstance(result, dict) else None
+    require(isinstance(user, dict) and isinstance(user.get("username"), str) and user["username"]
+            and isinstance(user.get("id"), (str, int)) and user["id"], "busy", 503)
+    return user
 
 
 def account(token, route="auth/me"):
@@ -153,11 +176,14 @@ def worker(payload):
 
 
 def connect():
-    db = sqlite3.connect(DATABASE, timeout=5)
-    db.execute("CREATE TABLE IF NOT EXISTS saves (uid TEXT, rev INTEGER, stamp INTEGER, payload TEXT, PRIMARY KEY(uid,rev))")
-    db.execute("CREATE TABLE IF NOT EXISTS journeys (uid TEXT PRIMARY KEY, rev INTEGER, runs TEXT, through INTEGER, until_ts INTEGER)")
-    db.execute("CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, payload TEXT, expires REAL)")
-    return db
+    return sqlite3.connect(DATABASE, timeout=5)
+
+
+def initialize_database():
+    with closing(connect()) as db, db:
+        db.execute("CREATE TABLE IF NOT EXISTS saves (uid TEXT, rev INTEGER, stamp INTEGER, payload TEXT, PRIMARY KEY(uid,rev))")
+        db.execute("CREATE TABLE IF NOT EXISTS journeys (uid TEXT PRIMARY KEY, rev INTEGER, runs TEXT, through INTEGER, until_ts INTEGER)")
+        db.execute("CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, payload TEXT, expires REAL)")
 
 
 def store_progress(db, uid, rev, stamp, content, runs, through, until):
@@ -181,7 +207,8 @@ def advance_one(row, now, claim=False):
     outcome = {"state": json.loads(content), "runs": json.loads(runs)}
     if target > through:
         outcome = worker({**outcome, "start": through, "end": target})
-        if not outcome.get("valid"):
+        if not isinstance(outcome, dict) or not outcome.get("valid") or not isinstance(outcome.get("state"), dict) \
+                or not isinstance(outcome.get("runs"), list):
             raise RuntimeError("save")
     if claim:
         outcome["state"]["last_seen"] = now
@@ -197,26 +224,41 @@ def advance_one(row, now, claim=False):
         return True
 
 
-def due_jobs(now):
+def due_jobs(now, after=None):
+    # Walk past failed rows, even if a whole page cannot advance. A new pass retries them.
     with closing(connect()) as db:
-        return db.execute("""SELECT uid,rev,runs,through,until_ts,payload FROM journeys
-            JOIN saves USING(uid,rev) WHERE through < until_ts AND MIN(until_ts,through + CASE WHEN runs='[]' THEN 600 ELSE 60 END) <= ?
-            ORDER BY through LIMIT 16""", (now,)).fetchall()
+        def page(cursor):
+            return db.execute("""SELECT uid,rev,runs,through,until_ts,payload FROM journeys
+                JOIN saves USING(uid,rev) WHERE through < until_ts
+                AND MIN(until_ts, through + CASE WHEN runs='[]' THEN 600 ELSE 60 END) <= ?
+                AND (through, uid) > (?, ?) ORDER BY through, uid LIMIT ?""",
+                (now, *cursor, BATCH_SIZE)).fetchall()
+        rows = page(after or (-1, ""))
+        return page((-1, "")) if not rows and after else rows
+
+
+def advance_batch(stop, after):
+    rows = due_jobs(int(time.time()), after)
+    for row in rows:
+        if stop.is_set():
+            return None
+        try:
+            advance_one(row, int(time.time()))
+        except (OSError, ValueError, KeyError, TypeError, OverflowError, HTTPException,
+                RuntimeError, subprocess.SubprocessError, sqlite3.Error) as exc:
+            LOG.warning("Offline expedition deferred, original revision retained (%s)", type(exc).__name__)
+    if len(rows) == BATCH_SIZE:
+        return rows[-1][3], rows[-1][0]
+    return None
 
 
 def advance_loop(stop):
-    import logging
+    after = None
     while not stop.wait(10):
         try:
-            for row in due_jobs(int(time.time())):
-                if stop.is_set():
-                    return
-                try:
-                    advance_one(row, int(time.time()))
-                except (OSError, ValueError, KeyError, HTTPException, RuntimeError, subprocess.SubprocessError):
-                    logging.warning("Offline expedition deferred, original revision retained")
+            after = advance_batch(stop, after)
         except sqlite3.Error:
-            logging.warning("Database busy, offline progress deferred")
+            LOG.warning("Database busy, offline progress deferred")
 
 
 def cloud(uid, data=None, with_state=False, expected=None):
@@ -224,12 +266,18 @@ def cloud(uid, data=None, with_state=False, expected=None):
         limit((uid, "write"), 6)
         state = data.get("state")
         base = data.get("revision")
-        require(type(base) is int and base >= 0 and isinstance(state, dict) and state.get("version") == 17, "save")
+        require(type(base) is int and base >= 0 and isinstance(state, dict) and state.get("version") == SAVE_VERSION, "save")
+        # Reject stale uploads before spawning Godot. Check again under the write lock below.
+        with closing(connect()) as db:
+            current = db.execute("SELECT MAX(rev) FROM saves WHERE uid=?", (uid,)).fetchone()[0]
+        require(base == (current or 0), "conflict", 409)
         try:
             raw = encode_state(state)
             runs = data.get("runs", [])
             require(isinstance(runs, list) and len(runs) <= 2 and len(json.dumps(runs)) <= 4096, "save")
-            require(worker({"state": state, "runs": runs}).get("valid"), "save")
+            result = worker({"state": state, "runs": runs})
+            require(isinstance(result, dict) and "valid" in result, "busy", 503)
+            require(result["valid"] is True, "save")
         except (OverflowError, ValueError, RecursionError) as exc:
             raise HTTPException(422, "save") from exc
         except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
@@ -256,7 +304,7 @@ def cloud(uid, data=None, with_state=False, expected=None):
         limit((uid, "claim"), 6)
         try:
             result = advance_one((uid, rev, *prior, content), int(time.time()), claim=True)
-        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        except (OSError, ValueError, TypeError, KeyError, OverflowError, RuntimeError, subprocess.SubprocessError) as exc:
             raise HTTPException(503, "busy") from exc
         require(result, "conflict", 409)
     return result
@@ -294,6 +342,11 @@ def validate_plan(room, plan):
 
 
 def decide(scores):
+    if not isinstance(scores, list) or len(scores) != 2 or not all(
+        isinstance(score, dict) and type(score.get("clear")) is bool
+        and type(score.get("ticks")) is int and score["ticks"] >= 0 for score in scores
+    ):
+        raise ValueError("invalid race scores")
     a, b = scores
     if not a["clear"] and not b["clear"]:
         return -2
@@ -312,6 +365,29 @@ def persist_room(room):
                        (room["code"], json.dumps(room), room["expires"]))
         else:
             db.execute("DELETE FROM rooms WHERE code=?", (room["code"],))
+    unsaved_results.discard(room["code"])
+
+
+def load_room(code, payload, expires):
+    room = json.loads(payload)
+    if not isinstance(room, dict) or room.get("code") != code or room.get("stage") not in RULES["stages"]:
+        raise ValueError("room identity")
+    if type(room.get("round", 1)) is not int or room.get("round", 1) < 1:
+        raise ValueError("room round")
+    phase = room.get("phase")
+    if phase not in ("wait", "ban", "plan", "running", "done", "closed", "error"):
+        raise ValueError("room phase")
+    if not all(isinstance(room.get(k), list) for k in ("uids", "names", "plans", "heroes", "bans")):
+        raise ValueError("room data")
+    seats = 1 if phase == "wait" else 2
+    if len(room["uids"]) != seats or len(room["names"]) != seats or len(room["plans"]) != 2:
+        raise ValueError("room seats")
+    if phase in ("plan", "running", "done") and (len(room["heroes"]) != 5 or type(room.get("seed")) is not int):
+        raise ValueError("room draft")
+    if phase == "done" and decide(room["scores"]) != room["winner"]:
+        raise ValueError("room result")
+    room["expires"] = float(expires)
+    return room
 
 
 def recover_rooms():
@@ -319,28 +395,50 @@ def recover_rooms():
     with mutex, closing(connect()) as db, db:
         db.execute("DELETE FROM rooms WHERE expires<=?", (time.time(),))
         rooms.clear()
-        for code, payload in db.execute("SELECT code,payload FROM rooms"):
-            room = rooms[code] = json.loads(payload)
+        unsaved_results.clear()
+        for code, payload, expires in db.execute("SELECT code,payload,expires FROM rooms"):
+            try:
+                room = load_room(code, payload, expires)
+            except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
+                LOG.warning("Unreadable room skipped during recovery")
+                continue
+            rooms[code] = room
             if room["phase"] == "running":
                 pending.append(room)
     for room in pending:
         race_slots.acquire()
-        Thread(target=adjudicate, args=(room,), daemon=True).start()
+        try:
+            Thread(target=adjudicate, args=(room,), daemon=True).start()
+        except RuntimeError:
+            race_slots.release()
+            room["phase"] = "error"
+            unsaved_results.add(room["code"])
+            LOG.warning("Could not schedule recovered room")
+
+
+def save_result(room):
+    # Keep the terminal state playable during a transient DB failure. Retry on polling.
+    # The previous durable "running" record can still be replayed after a restart.
+    try:
+        persist_room(room)
+    except sqlite3.Error:
+        unsaved_results.add(room["code"])
+        LOG.warning("Race result persistence deferred")
 
 
 def adjudicate(room):
     try:
-        scores = worker({"room": {k: room[k] for k in ("stage", "heroes", "seed")},
-                         "plans": room["plans"]})["scores"]
-        update = dict(scores=scores, winner=decide(scores), phase="done")
-    except (ValueError, KeyError, RuntimeError, OSError, subprocess.SubprocessError):
-        update = {"phase": "error"}
-    try:
+        try:
+            scores = worker({"room": {k: room[k] for k in ("stage", "heroes", "seed")},
+                             "plans": room["plans"]})["scores"]
+            update = dict(scores=scores, winner=decide(scores), phase="done")
+        except (ValueError, KeyError, TypeError, OverflowError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
+            LOG.warning("Race adjudication failed (%s)", type(exc).__name__)
+            update = {"phase": "error"}
         with mutex:
             if rooms.get(room["code"]) is room:
-                update["expires"] = time.time() + TTL
-                persist_room({**room, **update})
-                room.update(update)
+                room.update(update, expires=time.time() + TTL)
+                save_result(room)
     finally:
         race_slots.release()
 
@@ -363,8 +461,11 @@ def room_action(uid, username, action, data, tasks):
     now = time.time()
     for key in [k for k, r in rooms.items() if r["expires"] <= now]:
         del rooms[key]
+        unsaved_results.discard(key)
     current = next((r for r in rooms.values() if uid in r["uids"]), None)
     if action == "status":
+        if current and current["code"] in unsaved_results:
+            save_result(current)
         return public(current, current["uids"].index(uid)) if current else {}
     if current:
         current = deepcopy(current)
@@ -458,13 +559,21 @@ def room_action(uid, username, action, data, tasks):
 
 @app.get("/api/v2/ready")
 def ready():
-    return {"protocol": RULES["protocol"], "stages": RULES["stages"], "version": 17, "journeys": 1, "persistent_rooms": True}
+    require(Path(ENGINE).is_file() and os.access(ENGINE, os.X_OK), "busy", 503)
+    # A probe must not create a fresh empty DB if a mount disappears.
+    uri = Path(DATABASE).resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True, timeout=1)) as db:
+        db.execute("SELECT uid,rev,stamp,payload FROM saves LIMIT 0")
+        db.execute("SELECT uid,rev,runs,through,until_ts FROM journeys LIMIT 0")
+        db.execute("SELECT code,payload,expires FROM rooms LIMIT 0")
+    return {"protocol": RULES["protocol"], "stages": RULES["stages"], "version": SAVE_VERSION,
+            "journeys": 1, "persistent_rooms": True, "build": BUILD}
 
 
 @app.post("/api/v2/{action}")
 def dispatch(action: str, data: dict, tasks: BackgroundTasks, authorization: str = Header(default="")):
     require(data.get("protocol") == RULES["protocol"], "version", 409)
-    user = account(authorization)["user"]
+    user = checked_user(account(authorization))
     uid = user["id"]
     limit((uid, "all"), 120)
     if action in ("upload", "download", "info"):

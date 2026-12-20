@@ -73,7 +73,7 @@ static func _camp_hub_block(source: Variant) -> Dictionary:
 			people.append(person)
 		feast = {"day": int(day), "occasion_id": occasion_id, "occasion_name": occasion_name,
 			"team": int(team), "participants": people}
-	for flag_key in ["guide_workshop_done", "guide_dismissed", "guide_reward_claimed", "guide_social_visited"]:
+	for flag_key in ["guide_workshop_done", "guide_dismissed", "guide_reward_claimed", "guide_skills_seen", "guide_social_visited"]:
 		var flag_val: Variant = source.get(flag_key, false)
 		if not flag_val is bool:
 			return {}
@@ -88,5 +88,6 @@ static func _camp_hub_block(source: Variant) -> Dictionary:
 		"guide_workshop_done": bool(source.get("guide_workshop_done", false)),
 		"guide_dismissed": bool(source.get("guide_dismissed", false)),
 		"guide_reward_claimed": bool(source.get("guide_reward_claimed", false)),
+		"guide_skills_seen": bool(source.get("guide_skills_seen", false)),
 		"guide_social_visited": bool(source.get("guide_social_visited", false)),
 	}

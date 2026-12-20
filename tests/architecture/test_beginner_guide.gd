@@ -4,6 +4,13 @@ extends SceneTree
 const BeginnerGuide = preload("res://scripts/contracts/guide/beginner_guide.gd")
 const GameModel = preload("res://scripts/models/game_model.gd")
 const SaveStore = preload("res://scripts/services/save_store.gd")
+const Preferences = preload("res://scripts/services/preferences_store.gd")
+const Controller = preload("res://scripts/controllers/game_controller.gd")
+const ExpeditionController = preload("res://scripts/controllers/expedition_controller.gd")
+const Provider = preload("res://scripts/models/expedition/expedition_provider.gd")
+const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
+const GuideCard = preload("res://scripts/views/shared/shell/beginner_guide_card.gd")
+const View = preload("res://scenes/ui/game_view.tscn")
 
 var checks := 0
 var failures := 0
@@ -25,8 +32,174 @@ func _run() -> void:
 	_test_fresh_progression_and_reward()
 	_test_veteran_auto_hide()
 	_test_dismiss_and_save_roundtrip()
+	await _test_first_login()
 	print("BEGINNER_GUIDE_TEST_COMPLETE checks=%d failures=%d" % [checks, failures])
 	quit(1 if failures > 0 else 0)
+
+
+func _check_target(guide: GuideCard, target: Control, label: String) -> void:
+	var box := target.get_global_rect()
+	var card := guide._card.get_global_rect()
+	_check(guide.visible and guide._card.visible and guide._spot.encloses(box)
+		and not card.intersects(box) and guide._host.refs.management_surface.get_global_rect().encloses(card)
+		and guide._shade.mouse_filter == Control.MOUSE_FILTER_IGNORE, label)
+
+
+func _test_first_login() -> void:
+	var path := "user://guide-login-%d" % Time.get_ticks_usec()
+	var view := View.instantiate()
+	root.add_child(view)
+	var model := ClassModel.new(view.services.actions)
+	var game := Controller.new(model, SaveStore.new(path + ".json"), Preferences.new(path + ".cfg"), view.services)
+	game.awaiting_account = true
+	game.attach_view(view, false)
+	var page: Control = view.expedition
+	var provider := Provider.new(model, 0)
+	var expedition := ExpeditionController.new(page, view.floating_status)
+	expedition.bind_providers([provider])
+	var growth := preload("res://scripts/views/residence/five_class_panel.gd").new()
+	view.management_window.add_child(growth)
+	growth.setup(game, view)
+	var guide := GuideCard.new()
+	view.management_window.add_child(guide)
+	guide.setup(game, view, view.services, growth)
+	game.beginner_guide_requested.connect(guide.open_after_login, CONNECT_DEFERRED)
+	GameModalController.show_welcome(view)
+	view.online_requested.emit("finish_welcome", {})
+	await process_frame
+	_check(not guide.visible and game.awaiting_account, "a form or an invalid login never opens the guide")
+	# Supply a successful first login directly to the welcome form without using the network.
+	game.online._local_only = false
+	game.online._token = "test-only"
+	game.online._username = "new-player"
+	game.online._pending = "info"
+	game.online._completed(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), '{"revision":0,"stamp":0}'.to_utf8_buffer())
+	for i in 6: await process_frame
+	_check(not view.modal.visible and view.management_window.visible and view.active_page == "expedition"
+		and not provider.run.active(), "welcome closes before the first map opens without starting combat")
+	var first := str(page.map_view.locations[0].id)
+	var marker: Button = page.map_view.marker_for(first)
+	_check_target(guide, marker, "first tip points at the real first landmark")
+	guide._set_collapsed(true)
+	game._on_fresh_login(true)
+	await process_frame
+	_check(guide._pill_btn.visible and not guide._shade.visible, "a repeat local login respects collapse")
+	guide._pill_btn.pressed.emit()
+	marker.pressed.emit()
+	for i in 3: await process_frame
+	_check_target(guide, page.start_button, "selecting a stage points at departure")
+	page.start_requested.emit()
+	for i in 5: await process_frame
+	var layer_view: Control = page.battle_layer
+	_check(layer_view.is_deploying() and not provider.run.active(), "deployment is editable before confirmation")
+	var member: Button = layer_view.deploy_bench_row.get_child(0)
+	_check_target(guide, member, "a deployed starter can be located from their portrait")
+	member.locate_requested.emit(member.hero_id)
+	for i in 4: await process_frame
+	_check_target(guide, layer_view.deploy_action_button, "the tip follows the relocated fight button")
+	layer_view.deploy_action_button.pressed.emit()
+	for i in 3: await process_frame
+	_check(provider.run.active() and not guide.visible, "only the player's confirmation starts battle and clears the overlay")
+	expedition.unbind_provider()
+	provider.run.close()
+	game.online.shutdown()
+	await _test_management(guide, game, growth)
+	game.dispose()
+	view.queue_free()
+	await process_frame
+	for suffix in [".cfg", ".json", ".json.bak"]:
+		if FileAccess.file_exists(path + suffix):
+			DirAccess.remove_absolute(path + suffix)
+
+
+func _settle_ui() -> void:
+	for i in 4:
+		await process_frame
+
+
+func _follow(guide: GuideCard, button: Button) -> void:
+	if not is_instance_valid(button) or not button.is_visible_in_tree() or button.disabled:
+		_check(false, "guide should lead to a usable button")
+		return
+	if button != guide._primary_btn:
+		_check_target(guide, button, "the tip leaves %s clickable" % button.name)
+	button.pressed.emit()
+	await _settle_ui()
+
+
+func _test_management(guide: GuideCard, game: Controller, growth: CanvasLayer) -> void:
+	var view := game.view
+	var model: ClassModel = game.model
+	game._switch_session(model.initial_state(), "")
+	model.five_victory(0, 1, 0, false)
+	# v14 white weapons need less iron than the first-clear grant. Exercise the shortage path explicitly.
+	model.state.materials.iron = 0
+	view._navigate("expedition")
+	guide._set_collapsed(false)
+	await _settle_ui()
+	_check(guide._summary.completed == 1 and guide._destination == "roster", "automatic XP and ordinary first-clear loot do not skip skills or crafting")
+	await _follow(guide, guide._primary_btn)
+	await _follow(guide, growth.entry)
+	await _follow(guide, guide._field("Section_skills"))
+	await _follow(guide, guide._field("Skill_ult"))
+	_check(guide._destination == "camp" and model.state.camp_hub.guide_skills_seen, "reading the ultimate advances without spending")
+	var restored := SaveStore.validate(model.export_state())
+	_check(restored.get("camp_hub", {}).get("guide_skills_seen", false), "viewing skills survives save validation")
+	await _follow(guide, guide._primary_btn)
+	var camp: Control = view.pages.camp
+	camp.open_drawer("expansion", true)
+	await _settle_ui()
+	await _follow(guide, camp.growth_build_button)
+	var fire := guide._action_button("five_build", "fire")
+	_check_target(guide, fire, "camp points out the real wood cost")
+	_check(fire.disabled and guide._destination == "workshop" and model.state.camp == 1, "missing wood defers building without free upgrades")
+	await _follow(guide, guide._primary_btn)
+	var equipment: Button = view.pages.forge.veranda_bar.find_child("OpenCharacterEquipment", true, false)
+	await _follow(guide, equipment)
+	_check(guide._destination == "gather" and guide._action_button("five_craft").disabled, "a short recipe points to gathering")
+	await _follow(guide, guide._primary_btn)
+	camp.open_drawer("store", true)
+	await _settle_ui()
+	await _follow(guide, camp.growth_stock_button)
+	await _follow(guide, guide._action_button("five_gather", "iron"))
+	_check(model.state.five_class.gather == "iron" and not guide._done("workshop"), "selecting iron does not count as crafting")
+	# Only the isolated fixture supplies the shortfall for the second path.
+	model.state.wood = 500
+	model.state.materials.iron = 60
+	model.notify_changed()
+	view._navigate("expedition")
+	await _settle_ui()
+	await _follow(guide, guide._primary_btn)
+	camp.open_drawer("expansion", true)
+	await _settle_ui()
+	await _follow(guide, camp.growth_build_button)
+	await _follow(guide, guide._action_button("five_build", "fire"))
+	_check(model.state.camp == 2 and model.state.wood == 140, "the player's click pays normal camp costs once")
+	await _follow(guide, guide._primary_btn)
+	await _follow(guide, equipment)
+	var craft := guide._action_button("five_craft")
+	var offer: Dictionary = craft.get_meta("growth_offer")
+	var before_gold := int(model.state.gold)
+	var before_iron := int(model.state.materials.iron)
+	_check(offer.ok and offer.cost > 0 and offer.materials.iron > 0, "white weapon shows a payable gold and iron quote")
+	await _follow(guide, craft)
+	_check(guide._done("workshop") and model.state.materials.iron == before_iron - offer.materials.iron
+		and model.state.gold == before_gold - offer.cost, "crafting deducts exactly the displayed v14 weapon price")
+	await _follow(guide, guide._action_button("five_wear"))
+	_check_target(guide, guide._action_button("five_enhance"), "wearing the new weapon reveals enhancement requirements")
+	await _follow(guide, guide._primary_btn)
+	camp.open_drawer("neighbors", true)
+	await _settle_ui()
+	var tea: Control = camp.neighbors_panel
+	if not guide._anchors.is_empty() and "npc_id" in guide._anchors[0]:
+		tea.select_npc(guide._anchors[0].npc_id, false)
+		await _settle_ui()
+		await _follow(guide, tea.dossier.find_child("GreetAction", true, false))
+		_check(guide._summary.all_done and guide._destination == "claim", "a real greeting completes the guide without a PvP session")
+		await _follow(guide, guide._primary_btn)
+		_check(not guide.visible and model.state.camp_hub.guide_reward_claimed, "claiming the gift clears the spotlight")
+	else:
+		_check(guide._destination == "race", "when nobody is awake the guide offers the optional dojo visit")
 
 
 func _test_fresh_progression_and_reward() -> void:
@@ -169,7 +342,7 @@ func _test_class_progression() -> void:
 	_parity(next, 1, false, "no stale roster step")
 	next.grant_team_xp(0, 85)
 	next.sync_profiles()
-	_parity(next, 1, true, "automatic level up")
+	_parity(next, 1, false, "automatic level up does not teach skills")
 	next.state.materials.iron = 24
 	_check(next.execute("five_exchange", "iron@dust").ok, "enqueue exchange")
 	_parity(next, 3, false, "queued conversion is not a delivery")
@@ -182,7 +355,9 @@ func _test_class_progression() -> void:
 	shop.state.cleared.append(Classes.Rules.Data.stage_id(0, 1))
 	_parity(shop, 0, true, "first clear invalidates cached guide")
 	shop.state.cleared.append(Classes.Rules.Data.stage_id(0, 2))
-	_parity(shop, 1, true, "second clear fallback")
+	_parity(shop, 1, false, "second clear does not skip skills")
+	_check(shop.execute("beginner_guide_visit", "roster").ok, "visit skills")
+	_parity(shop, 1, true, "viewing skills advances both paths")
 	shop.state.camp = 2
 	shop.state.five_class.buildings.fire = 2
 	_parity(shop, 2, true, "camp upgrade")

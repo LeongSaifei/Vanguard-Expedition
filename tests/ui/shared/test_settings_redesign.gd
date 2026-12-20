@@ -178,6 +178,8 @@ func run() -> void:
  commands.clear()
  game._navigate("settings")
  var settings=game.pages.settings
+ if OS.has_feature("editor"):
+  check(not settings.nav_body.has_node("UpdateBox") and settings.nav_body.get_node("Version").text==GameText.settings_ui("settings_page.update.development"),"source settings identify local development without release controls")
  settings.nav_buttons[settings.ACCOUNT_SECTION].pressed.emit()
  await frame()
  var account=settings.account

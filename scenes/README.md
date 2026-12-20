@@ -57,7 +57,7 @@ scenes/
 
 具体拖动、替换素材和子场景编辑方法见 [场景编辑说明](../docs/UI/scene-editing.md)。功绩阁由 `scripts/views/codex/achievement_page.gd` 动态构建（入口建筑在 `camp/camp_dock.tscn`）；图鉴由 `scripts/views/codex/codex_page.gd` 动态挂载（入口在营地顶栏「图鉴」标签 / 快捷键 `8`）。
 
-开发工具入口为 [战斗实验室](../tools/battle_lab/legacy/battle_lab.tscn)、[PvE 编辑器](../tools/pve/scenes/pve_editor.tscn)和 [PvE 测试器](../tools/pve/scenes/pve_tester.tscn)。旧场景快照保存在 [旧场景归档](../archive/legacy_scenes/README.md)。
+开发工具入口为 [战斗实验室](../tools/battle_lab/legacy/battle_lab.tscn)、[PvE 编辑器](../tools/pve/scenes/pve_editor.tscn)和 [PvE 测试器](../tools/pve/scenes/pve_tester.tscn)。
 
 ## 新场景的归类
 

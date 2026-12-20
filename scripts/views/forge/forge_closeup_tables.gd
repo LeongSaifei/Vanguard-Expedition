@@ -25,6 +25,7 @@ class SmeltTable extends ForgeCloseupBase:
 	signal batch_selected(index: int)
 	signal custom_quantity_changed(quantity: int)
 	signal smelt_triggered
+	signal smelt_availability_changed
 	signal cancel_requested
 	signal doctrine_jump_requested
 
@@ -325,7 +326,9 @@ class SmeltTable extends ForgeCloseupBase:
 		var reason := String(data.reason)
 		UI.set_copy(_reason_lbl, reason)
 		_reason_lbl.visible = not reason.is_empty()
-		_bellows_btn.disabled = not _can_smelt
+		if _bellows_btn.disabled != (not _can_smelt):
+			_bellows_btn.disabled = not _can_smelt
+			smelt_availability_changed.emit()
 		_bellows_btn.queue_redraw()
 		_sync_focus_slip_visibility()
 		if _fx_layer != null:

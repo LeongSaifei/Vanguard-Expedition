@@ -11,6 +11,7 @@ config_version=5
 [application]
 
 config/name="远征旅团 · Expedition Guild"
+config/name.editor="远征旅团 · 本地开发版"
 config/description="和风桌面放置远征游戏 · Desktop idle expedition game"
 config/version="0.1.0"
 run/main_scene="res://scenes/main.tscn"

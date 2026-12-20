@@ -25,6 +25,7 @@ signal locked_preview_requested(entry: Dictionary)
 signal chapter_changed(chapter: String)
 signal frontier_centered_changed(centered: bool)
 signal blank_clicked
+signal route_layout_changed
 var background: Texture2D
 var locations: Array=[]
 var selected_id:=""
@@ -437,6 +438,7 @@ func _sync_visible() -> void:
 	leaves.queue_redraw();ground_aprons.queue_redraw();foundation_fringe.queue_redraw()
 	light_rig.update(_clock,scroll_offset,markers,global_position)
 	world.arrange()
+	route_layout_changed.emit()
 
 func _select_marker(marker: Button) -> void:
 	if _dragged:return

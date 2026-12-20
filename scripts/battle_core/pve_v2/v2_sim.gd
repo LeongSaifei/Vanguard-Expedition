@@ -310,7 +310,7 @@ func start_wave(setup: Dictionary, wave_index: int, options: Dictionary = {}) ->
 		if not profiles.is_empty():
 			class_combat = HeroKits.new()
 			class_combat.setup(self, profiles)
-			_monster_skills = CampaignSkills.new(class_combat, _terrain)
+			_monster_skills = CampaignSkills.new(class_combat, _terrain, str(setup.get("race_ability", "")))
 	_next_projectile_number = 1
 	_tick = 0
 	_time = 0.0

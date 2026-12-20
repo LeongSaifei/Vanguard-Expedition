@@ -316,8 +316,8 @@ func _test_settlement(check: Callable) -> void:
 		and BagShop.item_qty(model.state, "rumor_mushroom_basket") == 1,
 		"expedition drops: boss victory credits guaranteed items and advances the win seed once")
 	check.call(int(credited.get("drop_count", -1)) == total
-		and String(credited.get("drop_text", "")).contains("菌人小斗笠")
-		and String(model.recent_loot).contains("菌人小斗笠")
+		and String(credited.get("drop_text", "")).contains("菌王小斗笠")
+		and String(model.recent_loot).contains("菌王小斗笠")
 		and model.snapshot().camp_hub.last_spoils.get("drop_items", {}) == drop_items,
 		"expedition drops: receipt, message and camp delivery share the same actual item counts")
 
@@ -328,7 +328,7 @@ func _test_settlement(check: Callable) -> void:
 	var capped_drops: Dictionary = capped_receipt.get("drop_items", {})
 	check.call(BagShop.item_qty(capped.state, "souvenir_fungal_hat") == BagShop.MAX_STACK
 		and not capped_drops.has("souvenir_fungal_hat") and capped_drops.has("rumor_mushroom_basket")
-		and not String(capped_receipt.get("drop_text", "")).contains("菌人小斗笠"),
+		and not String(capped_receipt.get("drop_text", "")).contains("菌王小斗笠"),
 		"expedition drops: a full stack never appears as credited loot or overflows past 999")
 
 	var provider_model := Model.new()
@@ -342,7 +342,7 @@ func _test_settlement(check: Callable) -> void:
 	check.call(settlement.get("drop_items", {}).get("souvenir_fungal_hat", 0) == 1
 		and settlement.get("drop_items", {}).get("rumor_mushroom_basket", 0) == 1
 		and int(settlement.get("drop_count", 0)) >= 2
-		and String(settlement.get("drop_text", "")).contains("菌人小斗笠"),
+		and String(settlement.get("drop_text", "")).contains("菌王小斗笠"),
 		"expedition drops: provider settlement exposes actual drop items, count and text to the report")
 
 

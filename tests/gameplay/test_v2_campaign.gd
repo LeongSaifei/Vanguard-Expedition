@@ -114,8 +114,13 @@ func _initialize() -> void:
 				var stats: Dictionary = enemy.stats
 				enemies += 1
 				if not skills.has(stats.ability):
+					var profile: Dictionary = Expedition.CharacterNames.records[enemy.visual].profile
+					check(not profile.trait.is_empty() and not profile.skill_name.is_empty() and not profile.effect.is_empty() and not profile.counter.is_empty(), "codex explains each cast")
+					check(not skills.values().has(profile.skill_name), "unique monster skill names")
 					_monster_cast(sim, enemy)
-					skills[stats.ability] = true
+					skills[stats.ability] = profile.skill_name
+				if enemy.is_boss:
+					check(Expedition.boss_title(stage) == Expedition.CharacterNames.title(enemy.visual), "same boss name in battle and codex")
 				check(stats.hp == authored[i].hp and stats.damage == authored[i].dmg, "fixed wave stats")
 				var expected_armor := 3 * floori(stage / 5.0) + (4 if authored[i].get("boss", false) else 0)
 				check(stats.armor == expected_armor and sim._units_by_id[enemy.id].armor == expected_armor, "regional armor reaches combat")
@@ -168,13 +173,65 @@ func _race() -> void:
 	check(score.clear and score.ticks == score.splits.reduce(func(a: int, b: int) -> int: return a+b, 0)
 		and score == Race.run(room, plan.duplicate(true)), "race scores active ticks identically")
 	var boards := {}
+	var names := {}
 	room.heroes = ["rogue", "knight", "knight3", "ranger", "cleric"]
+	check(catalog.maps.keys() == ["17", "19", "20", "21", "22", "24", "12", "15", "26", "33", "86", "96"], "race pool")
 	for number: float in Race.RULES.data.stages:
 		room.stage = int(number)
-		var preview := Race.preview(room, Race.default_plan(room))
+		var formation := Race.default_plan(room)
+		var preview := Race.preview(room, formation)
 		boards[preview.map.id] = true
+		names[preview.map.name] = true
+		var tactic: Dictionary = catalog.rules.tactics[str(room.stage)]
+		check(catalog.maps[str(room.stage)] == preview.map.name and not tactic.hint.is_empty(), "race preview names and skill hints")
+		team = Race.formation(room, formation)
+		var setup := Setup.build(team.stage, room.heroes, team.roster, room.seed, team.cells, team.slots, {}, {}, team.race_ability)
+		var pve := Setup.build(team.stage, room.heroes, team.roster, room.seed, team.cells, team.slots, {})
+		check(pve.race_ability.is_empty() and pve.waves == setup.waves, "race leaves campaign enemies and stats intact")
+		check(_race_cast(setup, int(number)), "race signature targeting on stage %d" % int(number))
 		check(preview.placements.size() == 5 and preview.waves == Expedition.wave_count(int(number)-1), "race deploys on production maps")
-	check(boards.size() == 6, "race has six distinct boards")
+	check(boards.size() == 12 and names.size() == 12, "race has twelve distinct named boards")
+	room.stage = 17
+	room.race_version = 1
+	check(Race.formation(room, Race.default_plan(room)).race_ability == "legacy", "old rooms retain original targeting")
+
+
+# A lone vanguard, three clustered heroes (one on a post), and a distant decoy.
+func _race_cast(setup: Dictionary, stage: int) -> bool:
+	var wave := 1 if stage in [19, 26] else 0
+	var sim := Sim.new()
+	if not sim.start_wave(setup, wave).is_empty():
+		return false
+	var pos := [Vector2(3.5, 3.5), Vector2(4.5, 1.5), Vector2(4.5, 0.5), Vector2(5.5, 1.5), Vector2(1.5, 6.5)]
+	for i in pos.size():
+		var hero: Dictionary = sim._units_by_id["p%d" % i]
+		hero.position = pos[i]
+		hero.fixed = i == 3
+		hero.damage = 200 if i == 2 else 100
+		hero.hp = hero.max_hp * (0.25 if i == 3 else 1.0)
+	var actor := {}
+	var stalker := {}
+	for unit: Dictionary in sim._units_by_id.values():
+		if unit.get("ability") == setup.race_ability:
+			actor = unit
+			unit.hp = 1
+		if unit.get("ability") == "rift_stalker":
+			stalker = unit
+	if actor.is_empty():
+		return false
+	actor.position = Vector2(4.5, 3.5)
+	actor.hp = actor.max_hp * (0.5 if stage == 15 else 1.0)
+	var hits := []
+	sim._monster_skills.step([actor], roundi(actor.first * 60), hits)
+	sim._monster_skills.step([actor], actor.skill_due, hits)
+	var targets := hits.map(func(hit: Dictionary) -> String: return hit.target_id)
+	match stage:
+		20: return targets.size() == 3 and targets.has("p1") and targets.has("p2") and targets.has("p3")
+		24: return targets.has("p4")
+		15: return targets.has("p3") and not targets.has("p4")
+		26: return not stalker.is_empty() and sim.class_combat.shield_total(stalker) > 0
+	var first := {17: "p0", 19: "p4", 21: "p0", 22: "p2", 12: "p1", 33: "p1", 86: "p3", 96: "p3"}
+	return not targets.is_empty() and targets[0] == first[stage]
 
 
 func _monster_cast(sim: Sim, enemy: Dictionary) -> void:
@@ -241,6 +298,50 @@ func _monster_interactions() -> void:
 	var strike := sim._damage_amount(arrow, foe)
 	var raw := 0.55 * float(Setup.Five.book.heroes.ranger.basic_pct)
 	check(is_equal_approx(strike, raw * 100.0 / (100.0 + foe.armor) - 10.0), "deflection, armor and monster shield each apply once")
+	_monster_targeting()
+
+
+func _monster_targeting() -> void:
+	var party := ["knight", "ranger", "mage"]
+	var state := Setup.Five.fresh()
+	var roster := []
+	for id: String in party:
+		var member := Setup.Five.member(id, 1)
+		member.five = Setup.Five.profile(member, state.five_class)
+		roster.append(member)
+	var cells := Expedition.resolve_placements(Expedition.map_of(0), party, roster, state.slots)
+	var setup := Setup.build(0, party, roster, 1, cells, state.slots, {})
+	var sim := Sim.new()
+	check(sim.start_wave(setup, 0).is_empty(), "start target selection fixture")
+	var units := sim._units_by_id
+	var actor: Dictionary = units.e00
+	actor.position = Vector2(4.5, 3.5)
+	units.p0.position = Vector2(3.5, 3.5)
+	units.p1.position = Vector2(4.5, 4.8)
+	units.p2.position = Vector2(0.5, 0.5)
+	units.p1.hp = units.p1.max_hp * 0.3
+	units.p2.hp = 1
+	var cc := sim.class_combat
+	cc.tag(units.p1, "breach", 3, 10)
+	cc.tag(units.p1, "chill", 3, 0.35)
+	cc.shield(units.p0, units.p1, 10, 3, "test")
+	var hits := []
+	for ability: String in ["scout", "crab_brute", "mire_fiend", "sawblade_scamp", "brimstone_demon"]:
+		actor.ability = ability
+		actor.skill_due = 0
+		hits.clear()
+		sim._monster_skills.step([actor], 0, hits)
+		sim._monster_skills.step([actor], actor.skill_due, hits)
+		check(not hits.is_empty() and hits[0].target_id == "p1", "prefer vulnerable targets in reach: " + ability)
+	check(cc.constrained(units.p1), "breach sets up the crab stun")
+	var ally: Dictionary = units.e01
+	var wounded := ally.duplicate()
+	wounded.id = "other"
+	wounded.hp = 1
+	units.p1.target_id = ally.id
+	check(sim._monster_skills._shield_target(actor, [wounded, ally], [units.p1]).id == ally.id, "protect the archer target first")
+	units.p1.target_id = ""
+	check(sim._monster_skills._shield_target(actor, [wounded, ally], [units.p1]).id == wounded.id, "protect the wounded ally otherwise")
 	check(Setup.Five.next_style("trinket", 0, "cleric") == 2 and Setup.Five.next_style("trinket", 2, "cleric") == 0, "priest skips attack-speed style")
 
 

@@ -839,10 +839,19 @@ static func _build_right_monograph(host: Control) -> void:
 	story_pad.add_theme_constant_override("margin_right", 24)
 	body.add_child(story_pad)
 
+	var description := VBoxContainer.new()
+	description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UI.set_spacing(description, 12)
+	story_pad.add_child(description)
+	host.detail_monster_notes = Facts.new()
+	host.detail_monster_notes.name = "MonsterCombat"
+	host.detail_monster_notes.hide()
+	description.add_child(host.detail_monster_notes)
+
 	host.detail_story = Label.new()
 	host.detail_story.name = "StoryText"
 	Facts.style_story(host.detail_story)
-	story_pad.add_child(host.detail_story)
+	description.add_child(host.detail_story)
 
 	# 2f. 魔物卷专属「掉落战利品」常驻直达行（右页正文下方直接展示 3 档战利品与图标）
 	var drops_pad := MarginContainer.new()

@@ -733,8 +733,7 @@ func _show_stage() -> void:
 			war_letter_badge.visible = false
 	UI.set_copy(stage_name, str(entry.get("label", GameText.battle_ui("expedition_page.show_stage.stage_name_text"))))
 	UI.set_copy(stage_seal, str(entry.get("terrain_name", "")))
-	# 地形直见于地图画面，关札内隐藏冗余地形名
-	stage_seal.visible = false
+	stage_seal.visible = not stage_seal.text.is_empty()
 	var tactic := String(entry.get("description", ""))
 	UI.set_copy(stage_tactic, tactic)
 	stage_tactic.visible = not tactic.is_empty() and not previewing

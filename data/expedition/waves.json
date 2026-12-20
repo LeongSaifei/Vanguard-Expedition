@@ -100,7 +100,7 @@
       "layout_staggered_isles"
     ],
     "template": {
-      "desc": "两路分开迎击，别让伤员连续挨刀。",
+      "desc": "骨翼蝠会追咬近身伤员，两翼各放一名护卫。",
       "scale": 1.0,
       "waves": [
         {
@@ -197,7 +197,7 @@
       "layout_staggered_isles"
     ],
     "template": {
-      "desc": "黑球会砸向人群，后排分开站。",
+      "desc": "独眼咒灵专挑人多处，治疗和主攻手分开站。",
       "scale": 1.0,
       "waves": [
         {
@@ -314,7 +314,7 @@
       "layout_staggered_isles"
     ],
     "template": {
-      "desc": "前排挡住重压，远程避开桥口。",
+      "desc": "灯尾兽会扫击身旁两人，让一名护卫先接敌。",
       "scale": 1.0,
       "waves": [
         {
@@ -621,7 +621,7 @@
       "pass"
     ],
     "template": {
-      "desc": "重锤会推开前排，别让后排贴身。",
+      "desc": "蒸汽锤卫优先击退带盾的人，后排与前排留出空隙。",
       "scale": 1.0,
       "waves": [
         {
@@ -714,7 +714,7 @@
       "camp_road"
     ],
     "template": {
-      "desc": "泥咒破甲，跟上来的泥影会夹击。",
+      "desc": "伞菇巫瞄准重甲队员，近战分开避咒。",
       "scale": 1.0,
       "waves": [
         {
@@ -996,7 +996,7 @@
       "layout_staggered_isles"
     ],
     "template": {
-      "desc": "石化沿直线蔓延，半血后会冻住整排。",
+      "desc": "石瞳龙蜥沿直线石化，半血后会定住整排。",
       "scale": 1.0,
       "duel": true,
       "waves": [
@@ -1146,7 +1146,7 @@
       "layout_diagonal_reach"
     ],
     "template": {
-      "desc": "别让飞锯在加速时围住同一个人。",
+      "desc": "锯齿蛛专门破盾，别让它们围住同一人。",
       "scale": 1.0,
       "waves": [
         {
@@ -1529,7 +1529,7 @@
       "layout_watch_lines"
     ],
     "template": {
-      "desc": "地裂瞄准最近的人，半血后再劈向最远的人。",
+      "desc": "无首晶卫半血后同时劈向最近和最远的人。",
       "scale": 1.0,
       "duel": true,
       "waves": [
@@ -1576,7 +1576,7 @@
       "layout_watch_lines"
     ],
     "template": {
-      "desc": "船锚会拉人，渊猎接着破甲。",
+      "desc": "船锚会拉人，鱼叉猎手接着破甲。",
       "scale": 1.0,
       "waves": [
         {
@@ -1689,7 +1689,7 @@
       "layout_wide_ford"
     ],
     "template": {
-      "desc": "让巨蟹和渊猎分开接敌，避免连控。",
+      "desc": "让赤螯蟹和鱼叉猎手分开接敌，避免连控。",
       "scale": 1.0,
       "waves": [
         {
@@ -2355,7 +2355,7 @@
       "layout_headwaters"
     ],
     "template": {
-      "desc": "浪潮沿直线减速，烂泥怪会追击。",
+      "desc": "执潮使沿直线减速，泥沼行尸会追击减速目标。",
       "scale": 1.0,
       "waves": [
         {
@@ -2635,7 +2635,7 @@
       "layout_oxbow"
     ],
     "template": {
-      "desc": "毒汤盯住人群，半血后还会降甲、护卫。",
+      "desc": "雾沼药婆半血后会破甲，还会给同伴加盾。",
       "scale": 1.0,
       "duel": true,
       "waves": [
@@ -2795,7 +2795,7 @@
       "pass"
     ],
     "template": {
-      "desc": "用一名前排近身，别给魔眼吸能。",
+      "desc": "用一名前排近身，别给独眼岩魔吸能。",
       "scale": 1.0,
       "waves": [
         {
@@ -2908,7 +2908,7 @@
       "layout_wide_ford"
     ],
     "template": {
-      "desc": "星蛛会拉拢人群，定点位可防拉扯。",
+      "desc": "织星蛛会把人拉向驻守位，别围着驻守位布阵。",
       "scale": 1.0,
       "waves": [
         {
@@ -3188,7 +3188,7 @@
       "layout_moated_islet"
     ],
     "template": {
-      "desc": "圈外的人会被反击，半血后点名两人。",
+      "desc": "吞星兽优先攻击远处的主攻手，半血后再袭一人。",
       "scale": 1.0,
       "duel": true,
       "waves": [
@@ -3348,7 +3348,7 @@
       "layout_oxbow"
     ],
     "template": {
-      "desc": "掘墓鬼会保护伤员，别让两翼脱节。",
+      "desc": "守墓人会保护伤员，别让两翼脱节。",
       "scale": 1.0,
       "waves": [
         {
@@ -3741,7 +3741,7 @@
       "layout_braided_channels"
     ],
     "template": {
-      "desc": "尖啸会沉默人群，半血后追加打击主攻手。",
+      "desc": "霜林哀女的尖啸会沉默一群人，两名施法者分开站。",
       "scale": 1.0,
       "duel": true,
       "waves": [
@@ -4014,7 +4014,7 @@
       "layout_wide_ford"
     ],
     "template": {
-      "desc": "先减速再冰封，别让治疗也被冻住。",
+      "desc": "霜冠巫妖能冻住攻速降低的队员，别让灯笼鱼人拉走后排。",
       "scale": 1.0,
       "waves": [
         {
@@ -4294,7 +4294,7 @@
       "layout_twin_basins"
     ],
     "template": {
-      "desc": "压低前排血量就会起盾，半血后重斩还会穿线。",
+      "desc": "寒烬骑士会追斩伤员，半血后剑气还能贯穿后排。",
       "scale": 1.0,
       "duel": true,
       "waves": [
@@ -5120,7 +5120,7 @@
       "layout_staggered_isles"
     ],
     "template": {
-      "desc": "光罩削弱箭矢，让法术穿过防线。",
+      "desc": "镜盾蜂会保护射手的目标，让近战从侧面进攻。",
       "scale": 1.0,
       "waves": [
         {
@@ -5233,7 +5233,7 @@
       "pass"
     ],
     "template": {
-      "desc": "分清上、下两路，守住光盾蜂所在一侧。",
+      "desc": "分清上、下两路，守住镜盾蜂所在一侧。",
       "scale": 1.0,
       "waves": [
         {
@@ -5447,7 +5447,7 @@
       "layout_fork_grove"
     ],
     "template": {
-      "desc": "提灯鱼会拉走落单的人，两路各留一名护卫。",
+      "desc": "灯笼鱼人会拉走落单的人，两路各留一名护卫。",
       "scale": 1.0,
       "waves": [
         {
@@ -5560,7 +5560,7 @@
       "layout_wide_ford"
     ],
     "template": {
-      "desc": "磁暴球的电弧会弹向邻近队友，后排错开。",
+      "desc": "引雷仪的电弧会弹向邻近队友，后排错开。",
       "scale": 1.0,
       "waves": [
         {
@@ -5673,7 +5673,7 @@
       "layout_headwaters"
     ],
     "template": {
-      "desc": "锅炉巨人会击退前排，别让射手贴着桥口。",
+      "desc": "蒸汽锤卫优先击退带盾的人，射手和前排别贴在一起。",
       "scale": 1.0,
       "waves": [
         {
@@ -5796,7 +5796,7 @@
       "layout_fork_grove"
     ],
     "template": {
-      "desc": "先守上桥，末波下桥有两只提灯鱼。",
+      "desc": "先守上桥，末波下桥有两只灯笼鱼人。",
       "scale": 1.0,
       "waves": [
         {
@@ -5973,7 +5973,7 @@
       "layout_diagonal_reach"
     ],
     "template": {
-      "desc": "守望者向密集处撒孢子，提灯鱼又会拉走孤兵。",
+      "desc": "苍苔菌王向密集处撒孢子，灯笼鱼人又会拉走孤兵。",
       "scale": 1.0,
       "waves": [
         {
@@ -6030,7 +6030,7 @@
       "layout_stone_ridge"
     ],
     "template": {
-      "desc": "铜狙瞄准最远的人，让前排挡在弹道上。",
+      "desc": "黄铜铳手瞄准最远的人，让前排挡在弹道上。",
       "scale": 1.0,
       "waves": [
         {
@@ -6143,7 +6143,7 @@
       "layout_diagonal_reach"
     ],
     "template": {
-      "desc": "石巨也能打到最远的人，后排别排成直线。",
+      "desc": "礁岩巨灵也能打到最远的人，后排别排成直线。",
       "scale": 1.0,
       "waves": [
         {
@@ -6256,7 +6256,7 @@
       "layout_watch_lines"
     ],
     "template": {
-      "desc": "驻台留给远程，避开祭司掀起的直线水浪。",
+      "desc": "驻台留给远程，避开执潮使掀起的直线水浪。",
       "scale": 1.0,
       "waves": [
         {
@@ -6556,7 +6556,7 @@
       "layout_headwaters"
     ],
     "template": {
-      "desc": "石像半血后整条射线都能眩晕，分开过桥。",
+      "desc": "石瞳龙蜥半血后整条射线都能眩晕，分开过桥。",
       "scale": 1.0,
       "waves": [
         {
@@ -6613,7 +6613,7 @@
       "layout_clock_gate"
     ],
     "template": {
-      "desc": "机皇会让身边的飞锯加速，分开接敌。",
+      "desc": "钟庭侯围绕伤员加速，分两路接住锯齿蛛。",
       "scale": 1.0,
       "waves": [
         {
@@ -6726,7 +6726,7 @@
       "pass"
     ],
     "template": {
-      "desc": "光盾能弹开箭矢，近战从另一侧切入。",
+      "desc": "镜盾蜂能削弱箭矢，让法师和近战负责破盾。",
       "scale": 1.0,
       "waves": [
         {
@@ -7149,7 +7149,7 @@
       "layout_tidal_inlet"
     ],
     "template": {
-      "desc": "看守者沿直线破甲，半血后还会瞄准最远处。",
+      "desc": "无首晶卫沿直线破甲，半血后还会瞄准最远处。",
       "scale": 1.0,
       "waves": [
         {
@@ -7206,7 +7206,7 @@
       "layout_silt_bar"
     ],
     "template": {
-      "desc": "幼虫和渊猎都能破甲，别让巨蟹追上同一人。",
+      "desc": "蚀甲虫和鱼叉猎手都能破甲，别让赤螯蟹追上同一人。",
       "scale": 1.0,
       "waves": [
         {
@@ -7319,7 +7319,7 @@
       "layout_delta_fan"
     ],
     "template": {
-      "desc": "沼巫削甲后，巨蟹的钳击会眩晕。",
+      "desc": "伞菇巫削甲后，赤螯蟹的钳击会眩晕。",
       "scale": 1.0,
       "waves": [
         {
@@ -7442,7 +7442,7 @@
       "layout_oxbow"
     ],
     "template": {
-      "desc": "下路渊猎先到，让护卫在弯道接敌。",
+      "desc": "下路鱼叉猎手先到，让护卫在弯道接敌。",
       "scale": 1.0,
       "waves": [
         {
@@ -7565,7 +7565,7 @@
       "layout_silt_bar"
     ],
     "template": {
-      "desc": "首波分三路，末波两名沼巫压向下桥。",
+      "desc": "首波分三路，末波两名伞菇巫压向下桥。",
       "scale": 1.0,
       "waves": [
         {
@@ -7732,7 +7732,7 @@
       "layout_braided_channels"
     ],
     "template": {
-      "desc": "九首蛇半血后酸液会溅射，拉开两条战线。",
+      "desc": "三首泽蛇半血后会同时喷向前后排，留出溅射间距。",
       "scale": 1.0,
       "waves": [
         {
@@ -7902,7 +7902,7 @@
       "layout_tidal_inlet"
     ],
     "template": {
-      "desc": "喷墨章会追着攻击最高的人减速，给他留护卫。",
+      "desc": "乌墨蛸会追着攻击最高的人减速，给他留护卫。",
       "scale": 1.0,
       "waves": [
         {
@@ -8025,7 +8025,7 @@
       "layout_twin_basins"
     ],
     "template": {
-      "desc": "霜巫妖会冻住已减速的人，分散避开第二轮。",
+      "desc": "霜冠巫妖会冻住攻速降低的人，把受影响的队员分开。",
       "scale": 1.0,
       "waves": [
         {
@@ -8148,7 +8148,7 @@
       "layout_mist_walk"
     ],
     "template": {
-      "desc": "上桥先遇烂泥怪，下桥要留人分担重击。",
+      "desc": "上桥先遇泥沼行尸，下桥要留人分担重击。",
       "scale": 1.0,
       "waves": [
         {
@@ -8325,7 +8325,7 @@
       "layout_watch_lines"
     ],
     "template": {
-      "desc": "巫母半血后会削甲并给护卫套盾，别扎堆。",
+      "desc": "雾沼药婆半血后会削甲并给护卫套盾，别扎堆。",
       "scale": 1.0,
       "waves": [
         {
@@ -8382,7 +8382,7 @@
       "layout_hook_bend"
     ],
     "template": {
-      "desc": "船长勾近处的人，肉山会沿远处的方向出钩。",
+      "desc": "沉舟船长钩走范围内最远的移动目标，缝尸屠夫的钩可以挡。",
       "scale": 1.0,
       "waves": [
         {
@@ -8618,7 +8618,7 @@
       "layout_fork_grove"
     ],
     "template": {
-      "desc": "幻魔会给同伴套盾，先压住没有护盾的一侧。",
+      "desc": "拟形怪会给同伴套盾，先压住没有护盾的一侧。",
       "scale": 1.0,
       "waves": [
         {
@@ -8928,7 +8928,7 @@
       "layout_oxbow"
     ],
     "template": {
-      "desc": "吞星者优先打远处的人，半血后会同时打两人。",
+      "desc": "吞星兽优先攻击远处的主攻手，半血后再袭一人。",
       "scale": 1.0,
       "waves": [
         {
@@ -8985,7 +8985,7 @@
       "layout_moon_glen"
     ],
     "template": {
-      "desc": "猎豹直扑最远处，后排两人相互照应。",
+      "desc": "发条豹直扑最远处，后排两人相互照应。",
       "scale": 1.0,
       "waves": [
         {
@@ -9098,7 +9098,7 @@
       "layout_clock_gate"
     ],
     "template": {
-      "desc": "掘墓鬼给同伴加速和护盾，双闸外留一排缓冲。",
+      "desc": "守墓人给同伴加速和护盾，双闸外留一排缓冲。",
       "scale": 1.0,
       "waves": [
         {
@@ -9221,7 +9221,7 @@
       "layout_headwaters"
     ],
     "template": {
-      "desc": "魇会沉默近处一群人，让治疗避开前排。",
+      "desc": "缄口幽魂会沉默近处一群人，让治疗避开前排。",
       "scale": 1.0,
       "waves": [
         {
@@ -9344,7 +9344,7 @@
       "layout_moon_glen"
     ],
     "template": {
-      "desc": "上路猎豹之后，下路两只魇封住技能。",
+      "desc": "上路发条豹之后，下路两只缄口幽魂封住技能。",
       "scale": 1.0,
       "waves": [
         {
@@ -9521,7 +9521,7 @@
       "layout_delta_fan"
     ],
     "template": {
-      "desc": "亡魂会沉默最密集的一群人，把两个施法者分开。",
+      "desc": "霜林哀女会沉默最密集的一群人，把两个施法者分开。",
       "scale": 1.0,
       "waves": [
         {
@@ -9578,7 +9578,7 @@
       "layout_snow_shelf"
     ],
     "template": {
-      "desc": "螳魔跳向孤兵，御刃灵追击残血。",
+      "desc": "隙刃螳跳向孤兵，掷刃亡兵追击残血。",
       "scale": 1.0,
       "waves": [
         {
@@ -9691,7 +9691,7 @@
       "layout_twin_basins"
     ],
     "template": {
-      "desc": "海妖沉默主攻手，硫魔追击低血前排。",
+      "desc": "潮歌鲛人沉默主攻手，黑角刑官追击低血前排。",
       "scale": 1.0,
       "waves": [
         {
@@ -10114,7 +10114,7 @@
       "layout_moated_islet"
     ],
     "template": {
-      "desc": "重骑击中残血会获得护盾，别让前排单独接战。",
+      "desc": "寒烬骑士击中残血会获得护盾，别让前排单独接战。",
       "scale": 1.0,
       "waves": [
         {
@@ -10171,7 +10171,7 @@
       "layout_basalt_dam"
     ],
     "template": {
-      "desc": "星蛛把人拉成一团，铁炉随后喷火。",
+      "desc": "织星蛛优先向驻守位收网，别被拉进行炉的攻击范围。",
       "scale": 1.0,
       "waves": [
         {
@@ -10284,7 +10284,7 @@
       "layout_braided_channels"
     ],
     "template": {
-      "desc": "骨镰会连续横扫，别让两名前排贴身并排。",
+      "desc": "四臂镰鬼会连续横扫，别让两名前排贴身并排。",
       "scale": 1.0,
       "waves": [
         {
@@ -10407,7 +10407,7 @@
       "layout_mist_walk"
     ],
     "template": {
-      "desc": "两只星蛛能接连拉人，分两路靠近。",
+      "desc": "两只织星蛛能接连拉人，分两路靠近。",
       "scale": 1.0,
       "waves": [
         {
@@ -10707,7 +10707,7 @@
       "layout_staggered_isles"
     ],
     "template": {
-      "desc": "巨像踩近处、砸远处，后排离开桥口。",
+      "desc": "熔脊巨人同时攻击近处和远处，压后的人单独站一侧。",
       "scale": 1.0,
       "waves": [
         {
@@ -10764,7 +10764,7 @@
       "layout_citadel"
     ],
     "template": {
-      "desc": "魔眼近身命中两人就能起盾，前排分守两门。",
+      "desc": "独眼岩魔近身命中两人就能起盾，前排分守两门。",
       "scale": 1.0,
       "waves": [
         {
@@ -10887,7 +10887,7 @@
       "layout_hook_bend"
     ],
     "template": {
-      "desc": "沼爆手轰最远处，虚空巫轰人群，远程分开。",
+      "desc": "硝火客轰最远处，独眼咒灵轰人群，远程分开。",
       "scale": 1.0,
       "waves": [
         {
@@ -11010,7 +11010,7 @@
       "layout_snow_shelf"
     ],
     "template": {
-      "desc": "裂泥半血会起盾，别让它堵住中桥。",
+      "desc": "双生泥半血会起盾，别让它堵住中桥。",
       "scale": 1.0,
       "waves": [
         {
@@ -11320,7 +11320,7 @@
       "layout_citadel"
     ],
     "template": {
-      "desc": "魔眼守下门，裂泥堵中门。领主半血后，火雨也会落在最远处。",
+      "desc": "独眼岩魔守下门，双生泥堵中门。烬城之主半血后，火雨也会落在最远处。",
       "scale": 1.0,
       "waves": [
         {

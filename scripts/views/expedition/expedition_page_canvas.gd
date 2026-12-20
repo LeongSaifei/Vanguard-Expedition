@@ -57,9 +57,7 @@ static func _skin(host: Control) -> void:
 	host.reward_label.add_theme_color_override("default_color", Color("4c3b29"))
 	UI.Typography.apply(host.stage_name, &"heading", 17)
 	UI.set_ink(host.stage_name, Color("332418"))
-	# Engraved plain ink terrain label inside wooden tally (zero HTML pill box!).
-	host.stage_seal.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	host.stage_seal.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	UI.Typography.apply(host.stage_seal, &"body", 14)
 	host.stage_seal.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	UI.set_ink(host.stage_seal, Color("7a5f42"))
 
@@ -250,9 +248,11 @@ static func _skin(host: Control) -> void:
 	var title_row  := host.stage_name.get_parent() as HBoxContainer
 	if title_row != null:
 		UI.set_spacing(title_row, 8)
-		host.stage_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		host.stage_name.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		host.stage_seal.visible = false
-		host.stage_seal.reparent(letter_col)
+		host.stage_seal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		host.stage_seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		host.stage_seal.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 		host.wave_count.reparent(title_row)
 		host.wave_count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		host.wave_count.add_theme_font_size_override("font_size", 11)

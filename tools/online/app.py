@@ -429,8 +429,9 @@ def save_result(room):
 def adjudicate(room):
     try:
         try:
-            scores = worker({"room": {k: room[k] for k in ("stage", "heroes", "seed")},
-                             "plans": room["plans"]})["scores"]
+            match = {k: room[k] for k in ("stage", "heroes", "seed")}
+            match["race_version"] = room.get("race_version", 1)
+            scores = worker({"room": match, "plans": room["plans"]})["scores"]
             update = dict(scores=scores, winner=decide(scores), phase="done")
         except (ValueError, KeyError, TypeError, OverflowError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
             LOG.warning("Race adjudication failed (%s)", type(exc).__name__)
@@ -445,7 +446,7 @@ def adjudicate(room):
 
 def public(room, index):
     result = {k: room[k] for k in ("code", "names", "phase", "stage", "bans", "heroes")}
-    result.update(seat=index, round=int(room.get("round", 1)),
+    result.update(seat=index, round=int(room.get("round", 1)), race_version=room.get("race_version", 1),
                   present=[bool(u) for u in room["uids"]],
                   locked=[bool(p) for p in room["plans"]])
     if room["plans"][index]:
@@ -457,12 +458,22 @@ def public(room, index):
     return result
 
 
+def pick_stage(stage, version):
+    pool = RULES["legacy_stages"] if version == 1 else RULES["stages"]
+    require(type(stage) is int and stage in [0] + pool)
+    return stage or secrets.choice(pool)
+
+
 def room_action(uid, username, action, data, tasks):
     now = time.time()
     for key in [k for k, r in rooms.items() if r["expires"] <= now]:
         del rooms[key]
         unsaved_results.discard(key)
     current = next((r for r in rooms.values() if uid in r["uids"]), None)
+    version = data.get("race_version", 1)
+    require(type(version) is int and version in (1, RULES["race_version"]), "version", 409)
+    if current and action != "leave":
+        require(version >= current.get("race_version", 1), "version", 409)
     if action == "status":
         if current and current["code"] in unsaved_results:
             save_result(current)
@@ -476,17 +487,17 @@ def room_action(uid, username, action, data, tasks):
         limit((uid, "entry"), 15)
         if action == "create":
             require(len(rooms) < 300, "busy", 503)
-            stage = data.get("stage", 0)
-            require(type(stage) is int and stage in [0] + RULES["stages"])
+            stage = pick_stage(data.get("stage", 0), version)
             while True:
                 code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(6))
                 if code not in rooms:
                     break
             current = dict(code=code, uids=[], names=[], phase="wait", heroes=[], round=1,
-                stage=stage or secrets.choice(RULES["stages"]), bans=[], plans=[None, None], expires=now + TTL)
+                stage=stage, race_version=version, bans=[], plans=[None, None], expires=now + TTL)
         else:
             current = rooms.get(code)
             require(current and current["phase"] == "wait", "missing", 404)
+            require(version >= current.get("race_version", 1), "version", 409)
             current = deepcopy(current)
             current["phase"] = "ban"
         current["uids"].append(uid)
@@ -529,9 +540,7 @@ def room_action(uid, username, action, data, tasks):
         require(len(current["uids"]) == 2 and all(current["uids"]), "closed", 409)
         mode = data.get("mode", "ban")
         require(mode in ("ban", "plan"))
-        stage = data.get("stage", current["stage"])
-        require(type(stage) is int and stage in [0] + RULES["stages"])
-        current["stage"] = stage or secrets.choice(RULES["stages"])
+        current["stage"] = pick_stage(data.get("stage", current["stage"]), current.get("race_version", 1))
         current["round"] = int(current.get("round", 1)) + 1
         current["plans"] = [None, None]
         current.pop("scores", None)
@@ -567,6 +576,7 @@ def ready():
         db.execute("SELECT uid,rev,runs,through,until_ts FROM journeys LIMIT 0")
         db.execute("SELECT code,payload,expires FROM rooms LIMIT 0")
     return {"protocol": RULES["protocol"], "stages": RULES["stages"], "version": SAVE_VERSION,
+            "race_version": RULES["race_version"],
             "journeys": 1, "persistent_rooms": True, "build": BUILD}
 
 
@@ -580,7 +590,9 @@ def dispatch(action: str, data: dict, tasks: BackgroundTasks, authorization: str
         result = cloud(uid, data if action == "upload" else None, action == "download", data.get("revision"))
         if action == "info":
             with mutex:
-                result["room"] = room_action(uid, public_name(user), "status", {}, tasks)
+                # Cloud saves remain accessible even when this device predates the active room.
+                room = room_action(uid, public_name(user), "status", {"race_version": RULES["race_version"]}, tasks)
+                result["room"] = room if room.get("race_version", 1) in (1, data.get("race_version")) else {}
         return result
     with mutex:
         return {"room": room_action(uid, public_name(user), action, data, tasks)}

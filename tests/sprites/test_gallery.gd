@@ -78,7 +78,7 @@ func _run() -> void:
 	check(gallery.selected == "Monsters/Undead/Banshee" and gallery.count.text.begins_with("1 /"), "English search")
 	gallery._demonstrate_signature()
 	check(gallery.preview.action == "attack1", "banshee signature demonstrates the scream instead of the claw strike")
-	gallery.search.text = "菌人"
+	gallery.search.text = "苍苔菌王"
 	gallery._filter(0)
 	check(gallery.selected == "Monsters/Swamp/FungalGiant", "Chinese search")
 	gallery.search.text = "no-such-character"

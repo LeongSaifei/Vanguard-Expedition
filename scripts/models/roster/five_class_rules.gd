@@ -4,8 +4,9 @@ extends RefCounted
 const Data = preload("res://scripts/models/game_data.gd")
 const Attributes = preload("res://scripts/models/roster/hero_attributes.gd")
 const Aptitude = preload("res://scripts/models/roster/hero_aptitude.gd")
+const Ledger = preload("res://scripts/models/roster/equipment_ledger.gd")
 const FIRE_REBALANCE_VERSION := 7
-const VERSION := 12
+const VERSION := 13
 const MEMBER_LIMIT := 200
 const MAX_MEMBER_SERIAL := 2000000000
 const BALANCE_CAP := preload("res://scripts/models/camp/camp_resources.gd").MAX_SAVED_BALANCE
@@ -92,7 +93,7 @@ static func recruit_level(_roster: Array) -> int:
 
 static func development(level: int) -> Dictionary:
 	return {"copies":1,"promotion_spent":0,"aptitude_revision":0,"handbooks_spent":0,"xp":0,"tech":int(level>=2),"ult":int(level>=4),"breaks":floori((level - 1) / 20.0),
-		"spent":{"tech":0,"ult":0},"spent_dust":{"tech":0,"ult":0},"paths":[0,0],"enhance":{"weapon":0,"armor":0,"trinket":0},
+		"spent":{"tech":0,"ult":0},"spent_dust":{"tech":0,"ult":0},"paths":[0,0],
 		"items":{"weapon":"","armor":"","trinket":""},"guard":""}
 
 static func next_style(slot: String, style: int, role: String) -> int:
@@ -133,7 +134,7 @@ static func profile(m: Dictionary, f: Dictionary, fixed_skills := true) -> Dicti
 		p[slot] = item.get("style",-1)
 		if item.is_empty(): continue
 		var q := int(item.q)
-		var e := mini(int(d.enhance[slot]),2+2*q)
+		var e := mini(Ledger.level(item), 2 + 2 * q)
 		match slot:
 			"weapon":
 				attack_pct = float(growth.main[q]) + float(growth.enhance) * e
@@ -293,8 +294,10 @@ static func upgrade_legacy(value: Dictionary) -> Dictionary:
 		var d := development(m.level)
 		if m.gear > 0:
 			var rank := ceili(6.0 * m.gear / Data.MAX_GEAR)
-			d.enhance.weapon = rank
-			d.items.weapon = new_item(f, "weapon", 0, ceili(rank / 2.0) - 1, m.archetype)
+			var q := ceili(rank / 2.0) - 1
+			var weapon_uid := new_item(f, "weapon", 0, q, m.archetype)
+			f.inventory[weapon_uid].enhance = mini(rank, 2 + 2 * q)
+			d.items.weapon = weapon_uid
 		_init_aptitude(d, 0, _migration_rng(s, m.id))
 		f.members[m.id] = d
 	roll_shop(s)
@@ -434,10 +437,45 @@ static func salvage(item: Dictionary) -> int:
 	var raw: String = book.materials.slots[item.slot]
 	return floori(units * int(book.materials.recipe_factor[raw]) * int(recipe.salvage_pct) / 100.0)
 
+static func _max_forge_gold(gold: int) -> int:
+	var discounts: Array = book.camp_progression.get("forge_discount_pct", [0])
+	var best := 0
+	for i in discounts.size():
+		var price := maxi(1, roundi(float(gold) * (100.0 - float(discounts[i])) / 100.0))
+		best = maxi(best, price)
+	return best
+
+
+## 可达配方投入上界。材料含部位系数，赠装免制作费，金币按锻造折扣中的最高价计。
+static func item_cost_cap(item: Dictionary) -> Dictionary:
+	var slot := String(item.get("slot", ""))
+	var q := int(item.get("q", 0))
+	var e := Ledger.level(item)
+	var gift := bool(item.get("gift", false))
+	var recipe: Dictionary = book.gear_recipe
+	var enhance_cfg: Dictionary = book.enhance
+	var raw: String = book.materials.slots[slot]
+	var factor := int(book.materials.recipe_factor[raw])
+	var max_gold := 0
+	var max_units := 0
+	if not gift:
+		max_gold += int(recipe.gold[0])
+		max_units += int(recipe.material[0])
+	for tier in range(1, q + 1):
+		max_gold += _max_forge_gold(int(recipe.gold[tier]))
+		max_units += int(recipe.material[tier])
+	for step in range(e):
+		max_gold += _max_forge_gold(int(enhance_cfg.gold[step]))
+		max_units += int(enhance_cfg.material[step])
+	return {"gold": max_gold, "material": max_units * factor}
+
+
 static func new_item(f: Dictionary,slot: String,style: int,q: int,key: String) -> String:
 	f.serial+=1
 	var uid := str(int(f.serial))
-	f.inventory[uid]={"slot":slot,"style":style,"q":q,"job":key if slot=="weapon" else ""}
+	var item := {"slot":slot,"style":style,"q":q,"job":key if slot=="weapon" else ""}
+	Ledger.initialize(item)
+	f.inventory[uid]=item
 	return uid
 
 static func owner(f: Dictionary,uid: String) -> String:
@@ -473,8 +511,12 @@ static func first_clear_wood(region: int, stage: int) -> int:
 	return int(wood.first) if number >= int(wood.first_from) and number <= int(wood.first_through) else 0
 
 static func migrate(s: Dictionary) -> void:
+	migrate_checked(s)
+
+
+static func migrate_checked(s: Dictionary) -> bool:
 	var f: Dictionary = s.five_class
-	if int(f.version) >= VERSION: return
+	if int(f.version) >= VERSION: return true
 	if int(f.version) < 5:
 		_migrate_currency(s)
 	if int(f.version) < 6:
@@ -490,12 +532,43 @@ static func migrate(s: Dictionary) -> void:
 		_migrate_aptitude(s)
 	if int(f.version) < 11:
 		_migrate_handbooks(s)
-	f.aptitude_tickets = 0
-	f.promotion_stones = 0
-	for d: Dictionary in f.members.values():
-		d.promotion_spent = 0
-		d.aptitude_revision = 0
+	if int(f.version) < 12:
+		f.aptitude_tickets = 0
+		f.promotion_stones = 0
+		for d: Dictionary in f.members.values():
+			d.promotion_spent = 0
+			d.aptitude_revision = 0
+	if int(f.version) < 13 and not _migrate_equipment_ledger(s):
+		return false
 	f.version = VERSION
+	return true
+
+
+static func _migrate_equipment_ledger(s: Dictionary) -> bool:
+	var f: Dictionary = s.five_class
+	var gold_add := 0
+	var mat_add := {"iron": 0, "hide": 0, "dust": 0}
+	for d: Dictionary in f.members.values():
+		var slots_enh: Dictionary = d.get("enhance", {})
+		for slot: String in SLOTS:
+			var rank := int(slots_enh.get(slot, 0))
+			var part := Ledger.legacy_slot(slot, rank)
+			var raw: String = book.materials.slots[slot]
+			var cur_gold := int(s.gold) + gold_add
+			var cur_mat := int(s.materials.get(raw, 0)) + int(mat_add[raw])
+			if not Ledger.fits({"gold": cur_gold, "material": cur_mat}, int(part.gold), int(part.material)):
+				return false
+			gold_add += int(part.gold)
+			mat_add[raw] = int(mat_add[raw]) + int(part.material)
+	for item: Dictionary in f.inventory.values():
+		Ledger.initialize(item)
+	for d: Dictionary in f.members.values():
+		d.erase("enhance")
+	s.gold = int(s.gold) + gold_add
+	for raw: String in RAW:
+		if int(mat_add[raw]) > 0:
+			s.materials[raw] = int(s.materials.get(raw, 0)) + int(mat_add[raw])
+	return true
 
 
 static func _migrate_handbooks(s: Dictionary) -> void:
@@ -600,6 +673,7 @@ static func _migrate_roster(s: Dictionary) -> void:
 	for m in s.roster:
 		var old: Dictionary=f.members[m.id]
 		var d:=development(m.level)
+		d.enhance={"weapon":0,"armor":0,"trinket":0}
 		for field in ["copies","xp","tech","ult"]: d[field]=int(old[field])
 		for skill in ["tech","ult"]:
 			var paid: Array=[0,12,36] if skill=="tech" else [0,18,48]

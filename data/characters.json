@@ -425,12 +425,15 @@
     }
   },
   "Monsters/Swamp/Bomber": {
-    "name": "沼爆手",
+    "name": "硝火客",
     "family": "Swamp",
     "profile": {
       "reference_class": "archer",
-      "skill_name": "闷雷抛投",
-      "story": "他兜里永远揣着半截湿漉漉的引线，每次点炸弹都像在刮彩票——点着了算敌人倒霉，没点着他就拎着铁壳子冲上去当板砖使。"
+      "skill_name": "掷火雷",
+      "story": "他把火绒封进树脂，蹚过沼泽也能点着。",
+      "effect": "朝最远的人投弹。正中目标承受重击，周围两人也会受伤。",
+      "counter": "让耐打的队员单独压后，远离治疗。",
+      "trait": "远投溅射"
     },
     "expedition_combat": {
       "ability": "bomber",
@@ -442,12 +445,15 @@
     }
   },
   "Monsters/Swamp/Divider": {
-    "name": "裂泥",
+    "name": "双生泥",
     "family": "Swamp",
     "profile": {
       "reference_class": "warrior",
-      "skill_name": "一劈变俩",
-      "story": "旅团厨子最讨厌它混进营地偷吃——明明只抓到一只，刚想拿菜刀拍晕，案板上瞬间多出四个小号泥团，排着队把锅里的炖肉全端走了。"
+      "skill_name": "分身",
+      "story": "两颗泥核隔着一条河，也会在同一刻跳动。",
+      "effect": "扑打近敌。生命降至一半后，首次出招会分成两股，各袭一人，并获得护盾。",
+      "counter": "集中火力，争取在它分裂前击倒。",
+      "trait": "分裂护盾"
     },
     "expedition_combat": {
       "ability": "divider",
@@ -459,11 +465,14 @@
     }
   },
   "Monsters/Swamp/Infiltrator": {
-    "name": "泥底潜影",
+    "name": "潜沼鼠",
     "family": "Swamp",
     "profile": {
-      "skill_name": "泥底偷袭",
-      "story": "走沼泽地时千万别盯着水面照镜子——你以为水里倒映的是自己胡子拉碴的脸，其实那是它憋了半天没敢换气的腮帮子。"
+      "skill_name": "扑咬",
+      "story": "雨一停，草根下便多出两行湿漉漉的脚印。",
+      "effect": "扑咬最近的人。目标落单时，伤害大幅提高。",
+      "counter": "让另一名前排紧挨着接敌。",
+      "trait": "孤立增伤"
     },
     "expedition_combat": {
       "ability": "infiltrator",
@@ -475,12 +484,15 @@
     }
   },
   "Monsters/Swamp/Shaman": {
-    "name": "沼巫",
+    "name": "伞菇巫",
     "family": "Swamp",
     "profile": {
       "reference_class": "mage",
-      "skill_name": "烂脚咒",
-      "story": "熬咒水从不挑料，烂树根加昨天没洗的袜子照样灵验。"
+      "skill_name": "缠根咒",
+      "story": "它用白菌丝在泥里缝了一张网。",
+      "effect": "瞄准护甲最高的队员，连同身旁一人降低移速和护甲。",
+      "counter": "重甲前排单独走一路，别让另一名近战一起破甲。",
+      "trait": "缠根削甲"
     },
     "expedition_combat": {
       "ability": "shaman",
@@ -492,12 +504,15 @@
     }
   },
   "Monsters/Undead/BladeCaller": {
-    "name": "御刃灵",
+    "name": "掷刃亡兵",
     "family": "Undead",
     "profile": {
       "reference_class": "archer",
-      "skill_name": "隔空甩飞刀",
-      "story": "生前穷得连把像样的铁剑都买不起，死后反而悟出了御剑术——虽然操控的全是战场上捡来的生锈破刀片，但胜在数量管够。"
+      "skill_name": "索命刃",
+      "story": "它还记得生前的军令，投出最后一柄刀也不后退。",
+      "effect": "追击生命比例最低的人，飞刃碎片还会击中附近两人。",
+      "counter": "治疗和前排隔开，别陪伤员一起挨刀。",
+      "trait": "飞刃追击"
     },
     "expedition_combat": {
       "ability": "blade_caller",
@@ -509,12 +524,15 @@
     }
   },
   "Monsters/Undead/Scout": {
-    "name": "骨哨",
+    "name": "骨翼蝠",
     "family": "Undead",
     "expedition_class": "warrior",
     "profile": {
-      "skill_name": "冷不防一刀",
-      "story": "他生前就是个爱虚报军情的斥候，变成骷髅后改不了老毛病——每次发现敌人，他都先冲上去砍一刀，再回头喊：“报告长官，刚才确实没人！”"
+      "skill_name": "嗅血",
+      "story": "翼骨一振，洞里便响起一声短哨。",
+      "effect": "追咬近身队员中生命比例最低的人。目标伤势较重时，咬击更痛。",
+      "counter": "让满血的护卫先接敌，伤员退到第二排。",
+      "trait": "追咬伤员"
     },
     "expedition_combat": {
       "ability": "scout",
@@ -526,11 +544,14 @@
     }
   },
   "Monsters/Void/VoidMage": {
-    "name": "虚空巫",
+    "name": "独眼咒灵",
     "family": "Void",
     "profile": {
-      "skill_name": "甩黑球",
-      "story": "他搓出来的紫色法球就像盲盒，连他自己都不知道砸中敌人后是会炸出黑洞，还是只会把对方传送到三步外的草丛里。"
+      "skill_name": "墨星",
+      "story": "它把天上掉下来的星屑嚼成了黑墨。",
+      "effect": "向人群最密处掷出墨球，最多波及三人。人数相同时瞄准攻击更高的人。",
+      "counter": "把主攻手和治疗分到两翼。",
+      "trait": "聚群溅射"
     },
     "expedition_combat": {
       "ability": "void_mage",
@@ -542,13 +563,16 @@
     }
   },
   "Monsters/Void/Trickster": {
-    "name": "幻魔",
+    "name": "拟形怪",
     "family": "Void",
     "expedition_class": "warrior",
     "profile": {
       "reference_class": "warrior",
-      "skill_name": "大变活怪",
-      "story": "千万别在晶洞里数队友人数——要是发现多了一个长得一模一样、还冲你露齿笑的“自己”，赶紧抄家伙，那准是它在彩排新戏法。"
+      "skill_name": "借壳",
+      "story": "无人留意时，旧书脊上会慢慢长出一排牙。",
+      "effect": "给生命比例最低的同伴加盾，再咬向最近的人。独处时护住自己。",
+      "counter": "先处理拟形怪，切断它对同伴的保护。",
+      "trait": "援护同伴"
     },
     "expedition_combat": {
       "ability": "trickster",
@@ -560,11 +584,14 @@
     }
   },
   "Monsters/Void/Colossus": {
-    "name": "吞山巨兽",
+    "name": "灯尾兽",
     "family": "Void",
     "profile": {
-      "skill_name": "泰山压顶",
-      "story": "侦察兵第一次在风林里撞见它时，以为眼前是一座长满紫水晶的小山坡——直到那座“山坡”打了个哈欠，顺便把半片树林吸进了鼻孔。"
+      "skill_name": "摆尾",
+      "story": "林间那盏摇晃的红灯，偶尔会低头喝水。",
+      "effect": "扫击身边两人，降低攻速，优先扫中攻击高的队员。",
+      "counter": "用护卫贴身，主攻手从侧后方出手。",
+      "trait": "横扫减速"
     },
     "expedition_combat": {
       "ability": "colossus",
@@ -576,14 +603,17 @@
     }
   },
   "Monsters/Undead/Banshee": {
-    "name": "哭丧女妖",
+    "name": "霜林哀女",
     "family": "Undead",
     "profile": {
-      "skill_name": "破音尖啸",
-      "story": "她生前一直梦想开场个人演唱会，可惜五音不全总被轰下台；成了女妖后终于没人敢提前退场了——因为第一嗓子就能把听众魂儿震飞。",
-      "action": "attack1"
+      "skill_name": "长恸",
+      "story": "风穿过白桦林时，她会停下来听一会儿。",
+      "action": "attack1",
+      "effect": "向人群最密处尖啸并沉默。半血后沉默延长，余音还会追击攻击最高的人。",
+      "counter": "分开两名施法者，避免同时失去技能。",
+      "trait": "群体沉默"
     },
-    "lore": "浮空的哭丧女妖，张开巨口尖啸，以幽魂利爪撕扯敌人。",
+    "lore": "风穿过白桦林时，她会停下来听一会儿。",
     "expedition_combat": {
       "ability": "banshee",
       "interval": 1.8,
@@ -594,15 +624,18 @@
     }
   },
   "Monsters/Undead/Abomination": {
-    "name": "肉山",
+    "name": "缝尸屠夫",
     "family": "Undead",
     "profile": {
       "reference_class": "tank",
-      "skill_name": "肉钩拽过来",
-      "story": "死灵法师拼凑它时明显没看说明书，左手比右手粗一圈，肚皮上还多缝了半截铁锅盖——好在抡起铁钩勾人吃饭这事，它干得比谁都熟练。",
-      "action": "attack2"
+      "skill_name": "穿骨钩",
+      "story": "铁链拖过雪地，留下一条笔直的黑线。",
+      "action": "attack2",
+      "effect": "朝最远的人抛钩，拖回沿线第一人并削甲。",
+      "counter": "让护卫挡在钩路上，身后别紧贴近战。",
+      "trait": "钩回削甲"
     },
-    "lore": "缝合巨躯披挂残甲，以重刃劈砍，掷出锁链肉钩拖拽敌人。",
+    "lore": "铁链拖过雪地，留下一条笔直的黑线。",
     "expedition_combat": {
       "ability": "abomination",
       "interval": 2.15,
@@ -613,14 +646,17 @@
     }
   },
   "Monsters/Undead/DreadKnight": {
-    "name": "幽火死骑",
+    "name": "寒烬骑士",
     "family": "Undead",
     "profile": {
-      "skill_name": "噬命重斩",
-      "story": "盔甲缝里直冒幽蓝鬼火，纯粹是因为头盔不透气、颅骨里常年闷着一股无名火。",
-      "action": "attack2"
+      "skill_name": "饮血斩",
+      "story": "胸甲里的火早已熄灭，剑刃却还烫手。",
+      "action": "attack2",
+      "effect": "优先斩击近身伤员，击中重伤的队员时获得护盾。半血后剑气贯穿后排。",
+      "counter": "保持前排血量，别让治疗站在剑锋延长线上。",
+      "trait": "斩击护盾"
     },
-    "lore": "重铠中燃烧幽火，挥舞大剑施展死灵斩击，以生命汲取维持战线。",
+    "lore": "胸甲里的火早已熄灭，剑刃却还烫手。",
     "expedition_combat": {
       "ability": "dread_knight",
       "interval": 2.2,
@@ -631,15 +667,18 @@
     }
   },
   "Monsters/Void/RiftStalker": {
-    "name": "螳魔",
+    "name": "隙刃螳",
     "family": "Void",
     "profile": {
       "reference_class": "warrior",
-      "skill_name": "闪现剪一刀",
-      "story": "后排法师们一致认为它是全游戏最没礼貌的怪物——打架从不走正门，专爱撕开空间裂缝直接钻到人背后，拿两把大紫剪刀给人免费理发。",
-      "action": "attack1"
+      "skill_name": "折影斩",
+      "story": "石缝里闪过两道紫光，落叶才从中间分开。",
+      "action": "attack1",
+      "effect": "突袭身边同伴最少的人，同样落单时选更远的。突进受阻则伤害降低。",
+      "counter": "后排两人结伴，借障碍挡住突进。",
+      "trait": "突袭落单"
     },
-    "lore": "双臂化为紫色螳螂刃，以相位翻滚与闪烁突袭后排。",
+    "lore": "石缝里闪过两道紫光，落叶才从中间分开。",
     "expedition_combat": {
       "ability": "rift_stalker",
       "interval": 1.65,
@@ -650,15 +689,18 @@
     }
   },
   "Monsters/Void/AbyssTentacle": {
-    "name": "裂隙触手",
+    "name": "虚渊腕足",
     "family": "Void",
     "expedition_class": "warrior",
     "profile": {
       "reference_class": "mage",
-      "skill_name": "抡鞭抽人",
-      "story": "砍断一截底下就更生气地再伸出两根，像极了拔不完的韭菜。"
+      "skill_name": "横潮鞭",
+      "story": "深渊的另一端，还没有人见过它的全貌。",
+      "effect": "朝最近的人甩出长鞭，将沿线最多三人向后推开。",
+      "counter": "前后排错位，驻守的队员可以抵住击退。",
+      "trait": "直线击退"
     },
-    "lore": "从虚空裂隙中蠕动而出的触手，以抽打和缠绕封锁阵地。",
+    "lore": "深渊的另一端，还没有人见过它的全貌。",
     "expedition_combat": {
       "ability": "abyss_tentacle",
       "interval": 1.85,
@@ -669,13 +711,16 @@
     }
   },
   "Monsters/Void/AstralDevourer": {
-    "name": "吞星魔",
+    "name": "吞星兽",
     "family": "Void",
     "profile": {
-      "skill_name": "原路吐回去",
-      "story": "术士们这辈子最绝望的事，莫过于辛辛苦苦憋了个大招砸过去，结果它敞开胸口打了个饱嗝，原封不动又给吐了回来。"
+      "skill_name": "噬星",
+      "story": "掉进它胸口的星光，再也没有照亮过洞壁。",
+      "effect": "优先攻击远处攻击最高的人。半血后再袭一人，无人远离时只轻咬近敌。",
+      "counter": "缩短后排与首领的距离，别把远程放在最远角。",
+      "trait": "压制远程"
     },
-    "lore": "胸腔张开异界裂口，吞噬并反弹敌方法球。",
+    "lore": "掉进它胸口的星光，再也没有照亮过洞壁。",
     "expedition_combat": {
       "ability": "astral_devourer",
       "interval": 2.1,
@@ -686,13 +731,16 @@
     }
   },
   "Monsters/Swamp/Basilisk": {
-    "name": "石眸巨蜥",
+    "name": "石瞳龙蜥",
     "family": "Swamp",
     "profile": {
-      "skill_name": "瞪谁谁石化",
-      "story": "沼泽深处那些姿势各异、表情惊恐的“古代名人雕像”，其实全是不信邪非要跟它玩“谁先眨眼谁输”的倒霉蛋。"
+      "skill_name": "凝视",
+      "story": "峡里那些朝着同一方向的石兽，眼中还留着最后一抹天光。",
+      "effect": "沿最近队员的方向石化首个目标。半血后，射线上的人都会被石化。",
+      "counter": "前排与后排错开一列，别站在同一条射线上。",
+      "trait": "直线石化"
     },
-    "lore": "四足石肤巨蜥，以啮咬与石化凝视守住前排。",
+    "lore": "峡里那些朝着同一方向的石兽，眼中还留着最后一抹天光。",
     "expedition_combat": {
       "ability": "basilisk",
       "interval": 2,
@@ -703,14 +751,17 @@
     }
   },
   "Monsters/Swamp/BogHag": {
-    "name": "毒汤婆",
+    "name": "雾沼药婆",
     "family": "Swamp",
     "expedition_class": "mage",
     "profile": {
-      "skill_name": "毒汤泼脸",
-      "story": "门口挂着“免费养生茶”，喝完确实再没生过病——当场改由死灵法师负责售后了。"
+      "skill_name": "蚀骨汤",
+      "story": "来讨药的人，得先把自己的影子押在锅边。",
+      "effect": "向人群最密处泼药。半血后药液还会破甲，并为受伤最重的同伴加盾。",
+      "counter": "分散站位，先解决两侧护卫。",
+      "trait": "蚀甲援护"
     },
-    "lore": "微驼的巫妪手持枯木杖，投掷药瓶并散播毒雾。",
+    "lore": "来讨药的人，得先把自己的影子押在锅边。",
     "expedition_combat": {
       "ability": "bog_hag",
       "interval": 2.6,
@@ -721,14 +772,17 @@
     }
   },
   "Monsters/Undead/Lich": {
-    "name": "霜巫妖",
+    "name": "霜冠巫妖",
     "family": "Undead",
     "profile": {
       "reference_class": "mage",
-      "skill_name": "暴雪冰封",
-      "story": "变成巫妖最大的好处是省取暖费，往哪儿一飘方圆十里自动结冰。"
+      "skill_name": "凝霜",
+      "story": "法杖敲过的地面，开春后仍留着一圈白霜。",
+      "effect": "优先向攻速降低的人降霜，波及附近队员。已被降低攻速的人会被冻住。",
+      "counter": "把受减攻速的队员与主力隔开。",
+      "trait": "减速冻结"
     },
-    "lore": "悬浮的骷髅法皇，引导极寒风暴与暴风雪。",
+    "lore": "法杖敲过的地面，开春后仍留着一圈白霜。",
     "expedition_combat": {
       "ability": "lich",
       "interval": 2.65,
@@ -739,14 +793,17 @@
     }
   },
   "Monsters/Undead/BoneReaper": {
-    "name": "四臂骨镰",
+    "name": "四臂镰鬼",
     "family": "Undead",
     "profile": {
       "reference_class": "warrior",
-      "skill_name": "四镰大风车",
-      "story": "别人拿两把镰刀叫双持，他长了四条胳膊抡四把大镰刀，转起来跟台失控的联合收割机似的——管你是麦子还是骑士，路过全得剃个平头。"
+      "skill_name": "轮斩",
+      "story": "四把镰刀落下的声音，恰好能数完一更。",
+      "effect": "四柄镰刀依次扫过身边的队员，每轮最多命中三人。",
+      "counter": "让一名前排独自接住横扫，另一人绕侧。",
+      "trait": "近身群攻"
     },
-    "lore": "四只白骨手臂各执战镰，横扫后旋成骨刃风暴。",
+    "lore": "四把镰刀落下的声音，恰好能数完一更。",
     "expedition_combat": {
       "ability": "bone_reaper",
       "interval": 1.9,
@@ -757,14 +814,17 @@
     }
   },
   "Monsters/Undead/GraveDigger": {
-    "name": "掘墓鬼",
+    "name": "守墓人",
     "family": "Undead",
     "profile": {
       "reference_class": "mage",
-      "skill_name": "立碑摇人",
-      "story": "他随身带着一叠空白墓碑，见着活人就热情地掏出尺子量身高：“别动，坑位都给你留好了，今天下单还送两位骷髅邻居。”"
+      "skill_name": "引魂灯",
+      "story": "他每天都要点齐墓地里的灯，哪怕天已大亮。",
+      "effect": "为生命比例最低的同伴加盾、提速，墓影袭击最远的人。独处时改为重击近敌。",
+      "counter": "后排留一名耐打的队员，避免伤员被墓影追上。",
+      "trait": "护盾加速"
     },
-    "lore": "提灯持铲的掘墓鬼，树立墓碑并召来骷髅。",
+    "lore": "他每天都要点齐墓地里的灯，哪怕天已大亮。",
     "expedition_combat": {
       "ability": "grave_digger",
       "interval": 2.2,
@@ -775,14 +835,17 @@
     }
   },
   "Monsters/Void/CosmicWeaver": {
-    "name": "星蛛",
+    "name": "织星蛛",
     "family": "Void",
     "profile": {
       "reference_class": "mage",
-      "skill_name": "引力一锅端",
-      "story": "别的蜘蛛织网粘蚊子，她八条腿在半空一划拉，直接拿星光当丝线把整支冒险小队打包捆成一串大闸蟹。"
+      "skill_name": "牵星网",
+      "story": "洞顶的星光，都是蛛丝上凝住的水珠。",
+      "effect": "以驻守的队员为网心，把附近的人拉向他。无人驻守时瞄准最密处。",
+      "counter": "让驻守位远离人群，别让蛛网把两翼拉到一起。",
+      "trait": "牵引聚拢"
     },
-    "lore": "八足悬浮的虚空蛛魔，织出星核引力网聚拢敌人。",
+    "lore": "洞顶的星光，都是蛛丝上凝住的水珠。",
     "expedition_combat": {
       "ability": "cosmic_weaver",
       "interval": 2.6,
@@ -793,14 +856,17 @@
     }
   },
   "Monsters/Void/VoidLarva": {
-    "name": "爆酸幼虫",
+    "name": "蚀甲虫",
     "family": "Void",
     "profile": {
       "reference_class": "warrior",
-      "skill_name": "钻心咬一口",
-      "story": "看着只有巴掌大、软乎乎的挺好欺负，其实脾气比火药桶还爆——咬不赢就往人铠甲缝里钻，实在钻不进去干脆原地自爆溅你一身酸水。"
+      "skill_name": "蛀咬",
+      "story": "它爬过旧盔甲，身后留下一行透光的小孔。",
+      "effect": "优先啃咬已破甲的近敌，造成额外伤害并再次削甲。",
+      "counter": "用不同的队员分担虫群，别让同一人连续受击。",
+      "trait": "追击破甲"
     },
-    "lore": "迅捷的爆酸幼虫，以啃咬、寄生和自爆酸液侵蚀敌人。",
+    "lore": "它爬过旧盔甲，身后留下一行透光的小孔。",
     "expedition_combat": {
       "ability": "void_larva",
       "interval": 1.35,
@@ -811,13 +877,16 @@
     }
   },
   "Monsters/Void/RiftColossus": {
-    "name": "紫晶像",
+    "name": "无首晶卫",
     "family": "Void",
     "profile": {
-      "skill_name": "一拳砸地裂",
-      "story": "造物主捏它时大概忘了安脑袋，好在凡是挡路的东西一拳砸塌就完事了，省心。"
+      "skill_name": "裂地拳",
+      "story": "王冠和头颅都已遗失，握拳的手还守着城门。",
+      "effect": "沿最近队员的方向破甲。半血后再劈向最远的人，两道裂隙可重复命中。",
+      "counter": "最前和最后的队员分站两翼，避开交叉处。",
+      "trait": "贯穿破甲"
     },
-    "lore": "悬浮紫晶组成的无首巨人，以重拳砸开地隙。",
+    "lore": "王冠和头颅都已遗失，握拳的手还守着城门。",
     "expedition_combat": {
       "ability": "rift_colossus",
       "interval": 2.25,
@@ -828,13 +897,16 @@
     }
   },
   "Monsters/Swamp/Hydra": {
-    "name": "九头毒蜥",
+    "name": "三首泽蛇",
     "family": "Swamp",
     "profile": {
-      "skill_name": "三首喷酸",
-      "story": "它每天早上最苦恼的不是找吃的，而是九个脑袋谁先刷牙、午饭吃左边的野猪还是右边的冒险者——经常自己跟自己吵得吐出一口酸水。"
+      "skill_name": "酸雨",
+      "story": "三颗头轮流睡去，水面总有一双眼睛睁着。",
+      "effect": "三颗头各向一人喷酸。半血后兼顾前后排，每处落点还会溅射。",
+      "counter": "前、中、后三处落点互相隔开，避免酸液叠加。",
+      "trait": "多点溅射"
     },
-    "lore": "蛇颈律动的多头蛇蜥，向前方喷洒酸液，残存的头颅仍可复生。",
+    "lore": "三颗头轮流睡去，水面总有一双眼睛睁着。",
     "expedition_combat": {
       "ability": "hydra",
       "interval": 1.95,
@@ -845,13 +917,16 @@
     }
   },
   "Monsters/Swamp/FungalGiant": {
-    "name": "菌人",
+    "name": "苍苔菌王",
     "family": "Swamp",
     "profile": {
-      "skill_name": "抖落毒孢子",
-      "story": "采菇人头一回见它时激动得差点哭出来，以为这辈子不用再进山了；直到这朵“特大号香菇”伸了个懒腰，一脚把他的背篓踩进了地底。"
+      "skill_name": "孢雨",
+      "story": "老树倒下那年，山里第一次长出了会走路的菌伞。",
+      "effect": "向人群最密处撒下孢子，最多命中三人。半血后孢子还会降低攻速。",
+      "counter": "前排独自接敌，射手和法师分居两侧。",
+      "trait": "群体减速"
     },
-    "lore": "背负发光毒菇的巨人，以重踏和孢子雾控制近身敌人。",
+    "lore": "老树倒下那年，山里第一次长出了会走路的菌伞。",
     "expedition_combat": {
       "ability": "fungal_giant",
       "interval": 2,
@@ -862,12 +937,15 @@
     }
   },
   "Monsters/Clockwork/SteamGoliath": {
-    "name": "锅炉巨人",
+    "name": "蒸汽锤卫",
     "family": "Clockwork",
     "profile": {
       "reference_class": "tank",
-      "skill_name": "喷气重锤",
-      "story": "每次出门前都得往肚子里塞满半吨煤块和三桶水，打起架来头顶烟囱突突冒白气，不知道的还以为移动澡堂子开过来了。"
+      "skill_name": "泄压锤",
+      "story": "每敲过一锤，肩上的汽笛就长鸣一声。",
+      "effect": "重锤击退近敌，优先敲开带盾的队员。",
+      "counter": "前排身后留空，避免退到远程身边。",
+      "trait": "击退持盾者"
     },
     "expedition_combat": {
       "ability": "steam_goliath",
@@ -879,12 +957,15 @@
     }
   },
   "Monsters/Clockwork/ClockworkSniper": {
-    "name": "铜狙",
+    "name": "黄铜铳手",
     "family": "Clockwork",
     "profile": {
       "reference_class": "archer",
-      "skill_name": "咔哒锁定",
-      "story": "只要背后的发条没上满，它能保持单膝跪地瞄准的姿势一动不动站上三年——鸟都在它枪管上搭了俩窝，它眼皮都不带眨一下。"
+      "skill_name": "穿隙弹",
+      "story": "瞄具里刻着一道极细的金线。",
+      "effect": "瞄准最远的人，只击中弹道上的第一人。",
+      "counter": "把护卫放在铳手和后排的连线上。",
+      "trait": "远程狙击"
     },
     "expedition_combat": {
       "ability": "clockwork_sniper",
@@ -896,12 +977,15 @@
     }
   },
   "Monsters/Clockwork/TeslaCore": {
-    "name": "磁暴球",
+    "name": "引雷仪",
     "family": "Clockwork",
     "profile": {
       "reference_class": "mage",
-      "skill_name": "劈里啪啦电",
-      "story": "操作手册第一页写着“严禁徒手触碰”，第二页写着“如已触碰请直接联系牧师”。"
+      "skill_name": "跳电",
+      "story": "暴雨前一晚，铜壳里的细针总会先竖起来。",
+      "effect": "从最近的人起跳，电弧最多连击三人。每次优先跳向附近攻击最高的新目标。",
+      "counter": "两组之间隔开两格，别给电弧搭桥。",
+      "trait": "连锁闪电"
     },
     "expedition_combat": {
       "ability": "tesla_core",
@@ -913,12 +997,15 @@
     }
   },
   "Monsters/Clockwork/SawbladeScamp": {
-    "name": "飞锯",
+    "name": "锯齿蛛",
     "family": "Clockwork",
     "profile": {
       "reference_class": "warrior",
-      "skill_name": "贴脸拉电锯",
-      "story": "出厂设定明明是“木工辅助机器人”，可惜芯片老化后把所有会喘气的东西都识别成了待加工的红木家具。"
+      "skill_name": "断盾锯",
+      "story": "它的蛛丝早已锈断，锯齿还在转个不停。",
+      "effect": "贴身连锯三次，优先咬住带盾的人，每次单独消耗护盾。",
+      "counter": "让重甲队员挡锯，护盾留给另一侧。",
+      "trait": "连击破盾"
     },
     "expedition_combat": {
       "ability": "sawblade_scamp",
@@ -930,12 +1017,15 @@
     }
   },
   "Monsters/Abyssal/CrabBrute": {
-    "name": "巨蟹",
+    "name": "赤螯蟹",
     "family": "Abyssal",
     "profile": {
       "reference_class": "tank",
-      "skill_name": "大钳剪腰",
-      "story": "之所以永远横着走路，真不是因为傲慢——实在是两只大钳子比门板还宽，正着走容易卡在苇泽的树干中间拔不出来。"
+      "skill_name": "锁钳",
+      "story": "礁石上成对的月牙缺口，都是它试钳留下的。",
+      "effect": "钳击使近敌攻速降低。优先夹住已破甲的人，改为击晕。",
+      "counter": "让两名前排分别接住破甲和钳击。",
+      "trait": "破甲眩晕"
     },
     "expedition_combat": {
       "ability": "crab_brute",
@@ -947,12 +1037,15 @@
     }
   },
   "Monsters/Abyssal/DrownedCaptain": {
-    "name": "拖锚船长",
+    "name": "沉舟船长",
     "family": "Abyssal",
     "profile": {
       "reference_class": "warrior",
-      "skill_name": "甩锚钩人",
-      "story": "船沉海底三十年，他愣是拎着两百斤重的生锈铁锚走上了岸，逢人就掏出湿漉漉的航海日志问：“看见我的大副了吗？他还欠我三枚银币呢。”"
+      "skill_name": "抛锚",
+      "story": "水退了，船长仍在一遍遍起锚。",
+      "effect": "钩回范围内最远的移动目标，无人可拉时仍会用锚砸击。",
+      "counter": "让护卫站在钩程边缘，远程可驻守防拉。",
+      "trait": "船锚拖拽"
     },
     "expedition_combat": {
       "ability": "drowned_captain",
@@ -964,12 +1057,15 @@
     }
   },
   "Monsters/Abyssal/Siren": {
-    "name": "海妖",
+    "name": "潮歌鲛人",
     "family": "Abyssal",
     "profile": {
       "reference_class": "mage",
-      "skill_name": "唱迷魂曲",
-      "story": "歌声甜得能化开铁石心肠，可惜高音飙得太狠，常把商船船帆震出俩窟窿。"
+      "skill_name": "禁声曲",
+      "story": "沉船的桅杆还会跟着她的歌声共鸣。",
+      "effect": "用歌声沉默攻击最高的人，优先选择尚未被沉默的队员。",
+      "counter": "分散输出职责，避免全队只靠一人施法。",
+      "trait": "单体沉默"
     },
     "expedition_combat": {
       "ability": "siren",
@@ -981,12 +1077,15 @@
     }
   },
   "Monsters/Abyssal/AnglerCultist": {
-    "name": "提灯鱼",
+    "name": "灯笼鱼人",
     "family": "Abyssal",
     "profile": {
       "reference_class": "mage",
-      "skill_name": "晃灯勾魂",
-      "story": "头顶那根自带夜光的小灯笼走夜路特别方便，每次在暴风雪里迷路的旅人以为看见了温暖的小酒馆，凑近一看才发现是个流口水的大嘴鱼头。"
+      "skill_name": "诱灯",
+      "story": "雪夜里那盏暖黄的灯，走近了才看清下面的牙。",
+      "effect": "把最孤立的队员拖近并降低攻速，优先选择可被拉动的人。",
+      "counter": "远程两两结伴，别把治疗单独留在角落。",
+      "trait": "牵引减速"
     },
     "expedition_combat": {
       "ability": "angler_cultist",
@@ -998,13 +1097,16 @@
     }
   },
   "Monsters/Inferno/Hellhound": {
-    "name": "喷火狱犬",
+    "name": "狱火三头犬",
     "family": "Inferno",
     "profile": {
       "reference_class": "warrior",
-      "skill_name": "张嘴喷火",
-      "story": "在地狱大门前当了八百年保安，职业病已经深入骨髓——不管谁从它面前路过，它都要先追出去咬两口，再喷口火帮忙免费烫个裤脚。",
-      "action": "flame_breath"
+      "skill_name": "吐焰",
+      "story": "三颗头轮番喘息，巢边的石头从没凉过。",
+      "action": "flame_breath",
+      "effect": "向近处队员最集中的方向喷火，最多烧伤一线上的三人。",
+      "counter": "前排分开迎击，别让火焰扫过身后的人。",
+      "trait": "直线吐焰"
     },
     "expedition_combat": {
       "ability": "hellhound",
@@ -1016,11 +1118,14 @@
     }
   },
   "Monsters/Inferno/PitLord": {
-    "name": "狱主",
+    "name": "烬城之主",
     "family": "Inferno",
     "profile": {
-      "skill_name": "天降火雨",
-      "story": "体型庞大到连地狱之门都得侧着身子才能挤出来，每次出差去人间总爱顺手带几颗小陨石当伴手礼，砸得岩谷居民每年都得重新画地图。"
+      "skill_name": "焚城雨",
+      "story": "王城最后一盏灯灭时，整座城亮了起来。",
+      "effect": "在人群最密处降下火雨。半血后再袭最远的人，两片火雨可以重叠。",
+      "counter": "让最远的人避开队伍主体，分开两片火雨。",
+      "trait": "双重火雨"
     },
     "expedition_combat": {
       "ability": "pit_lord",
@@ -1032,13 +1137,16 @@
     }
   },
   "Monsters/Swamp/MireFiend": {
-    "name": "烂泥怪",
+    "name": "泥沼行尸",
     "family": "Swamp",
     "profile": {
       "reference_class": "tank",
-      "skill_name": "烂泥糊脸 越陷越深",
+      "skill_name": "陷足",
       "action": "attack",
-      "story": "谁也不知道它肚子里到底吞了多少双靴子——反正每个陷进去又光着脚逃出来的旅人，都发誓这辈子再也不抄近道了。"
+      "story": "泥里偶尔会翻出一双还系着鞋带的旧靴。",
+      "effect": "重击并拖慢近敌，优先追打移速已降低的人，造成额外伤害。",
+      "counter": "拖慢前排的敌人和行尸要分开接。",
+      "trait": "减速追击"
     },
     "expedition_combat": {
       "ability": "mire_fiend",
@@ -1050,14 +1158,17 @@
     }
   },
   "Monsters/Undead/Wraith": {
-    "name": "魇",
+    "name": "缄口幽魂",
     "family": "Undead",
     "expedition_class": "warrior",
     "profile": {
       "reference_class": "warrior",
-      "skill_name": "穿胸掏心 鬼哭狼嚎",
+      "skill_name": "噤声",
       "action": "phase",
-      "story": "生前老因为忘带钥匙被锁在门外，死后成了幽魂总算扬眉吐气——如今他走哪儿都直接穿墙，顺便把屋里人的魂儿也顺手带走。"
+      "story": "它走过的地方，雪落下来也没有声音。",
+      "effect": "袭击最近的人，沉默目标和身旁最多两人。",
+      "counter": "让前排与施法者隔开，治疗站在另一侧。",
+      "trait": "近身沉默"
     },
     "expedition_combat": {
       "ability": "wraith",
@@ -1069,13 +1180,16 @@
     }
   },
   "Monsters/Void/VoidBehemoth": {
-    "name": "魔眼",
+    "name": "独眼岩魔",
     "family": "Void",
     "profile": {
       "reference_class": "tank",
-      "skill_name": "吸星大法 万物归零",
+      "skill_name": "汲力",
       "action": "blackhole",
-      "story": "胸口那只大眼珠子常年睁得溜圆，谁多看两眼就会连人带剑被吸过去——堪称虚空界最强人形吸尘器。"
+      "story": "岩壳裂开后，里面的眼睛才第一次见到光。",
+      "effect": "横扫近身队员。命中至少两人时，将冲击化为护盾。",
+      "counter": "只用一名近战贴身，其他人从远处攻击。",
+      "trait": "群攻护盾"
     },
     "expedition_combat": {
       "ability": "void_behemoth",
@@ -1087,13 +1201,16 @@
     }
   },
   "Monsters/Clockwork/GearProwler": {
-    "name": "齿轮猎豹",
+    "name": "发条豹",
     "family": "Clockwork",
     "profile": {
       "reference_class": "warrior",
-      "skill_name": "拧紧发条 弹射飞扑",
+      "skill_name": "越阵扑杀",
       "action": "pounce",
-      "story": "平时趴在废墟里浑身嘎吱作响，活像一堆待回收的废铜烂铁；可一旦有人伸手想捡零件，它背后发条“咔嚓”一响，蹿得比真豹子还快。"
+      "story": "起跳前，尾尖的齿轮会倒转半圈。",
+      "effect": "直扑最远的人。目标身旁没有同伴时，扑击伤害大幅提高。",
+      "counter": "把两名远程放在相邻位置，避开孤角。",
+      "trait": "越阵突袭"
     },
     "expedition_combat": {
       "ability": "gear_prowler",
@@ -1105,14 +1222,17 @@
     }
   },
   "Monsters/Clockwork/ClockworkKing": {
-    "name": "机皇",
+    "name": "钟庭侯",
     "family": "Clockwork",
     "expedition_class": "mage",
     "profile": {
       "reference_class": "mage",
-      "skill_name": "皇令传音 全员超频",
+      "skill_name": "催阵令",
       "action": "overload",
-      "story": "王国覆灭了几百年，文武百官早成了灰，只有它还端坐在铁王座上每天准时敲钟发号施令——毕竟只要发条没断，皇帝就永远不能退休。"
+      "story": "钟楼已经停摆，他仍按旧时辰检阅卫队。",
+      "effect": "以受伤最重的同伴为中心敲钟，提高附近友军的攻速。独自作战时为自己加速。",
+      "counter": "分两路接敌，别让整队敌人围住同一个前排。",
+      "trait": "群体加速"
     },
     "expedition_combat": {
       "ability": "clockwork_king",
@@ -1124,13 +1244,16 @@
     }
   },
   "Monsters/Clockwork/FlameAutomaton": {
-    "name": "喷火铁炉",
+    "name": "行炉",
     "family": "Clockwork",
     "profile": {
       "reference_class": "mage",
-      "skill_name": "掀开炉门 喷吐火浪",
+      "skill_name": "炉心迸发",
       "action": "spew",
-      "story": "走起路来慢吞吞像个老爷爷，可只要胸口的铸铁炉门一掀开，方圆五丈瞬间变成桑拿房——冬天行军全队都想凑过去烤烤手。"
+      "story": "破裂的炉门每开一次，地上就多一串熔铁脚印。",
+      "effect": "打开炉门，灼烧身边最多三人，优先烧向移速降低的队员。",
+      "counter": "近身只留一人，避免被拉进炉火范围。",
+      "trait": "近身灼烧"
     },
     "expedition_combat": {
       "ability": "flame_automaton",
@@ -1142,13 +1265,16 @@
     }
   },
   "Monsters/Clockwork/ShieldDrone": {
-    "name": "光盾蜂",
+    "name": "镜盾蜂",
     "family": "Clockwork",
     "profile": {
       "reference_class": "tank",
-      "skill_name": "撑开光罩 弹开冷箭",
+      "skill_name": "折光罩",
       "action": "shield",
-      "story": "敬业得让人心酸的古代保安——主人早就不知道搬去哪儿了，它还天天嗡嗡飞在空荡荡的走廊里，见着灰尘都要撑起能量盾拦一下。"
+      "story": "薄翼掠过的地方，箭头会映出自己的倒影。",
+      "effect": "优先保护正被射手瞄准的同伴。同时削弱射向目标的普通箭矢。",
+      "counter": "用法术和近战破盾，别只靠射手集火。",
+      "trait": "护盾挡箭"
     },
     "expedition_combat": {
       "ability": "shield_drone",
@@ -1160,13 +1286,16 @@
     }
   },
   "Monsters/Abyssal/TideCaller": {
-    "name": "唤潮祭司",
+    "name": "执潮使",
     "family": "Abyssal",
     "profile": {
       "reference_class": "mage",
-      "skill_name": "掀起大浪 水淹七军",
+      "skill_name": "涌潮",
       "action": "wave",
-      "story": "手里的珊瑚法杖比气象台还灵——只要他往地上轻轻一顿，哪怕在旱了半年的内陆菌窟里，也能凭空给你召唤出一场海啸洗个澡。"
+      "story": "潮水已经落尽，他手里的珊瑚杖仍在滴水。",
+      "effect": "选择能卷入最多队员的方向掀浪，沿线最多三人受伤减速。",
+      "counter": "错开纵深，别让三个人排成直线。",
+      "trait": "直线减速"
     },
     "expedition_combat": {
       "ability": "tide_caller",
@@ -1178,13 +1307,16 @@
     }
   },
   "Monsters/Abyssal/Krakenspawn": {
-    "name": "喷墨章",
+    "name": "乌墨蛸",
     "family": "Abyssal",
     "profile": {
       "reference_class": "mage",
-      "skill_name": "喷一脸墨 触手捆绑",
+      "skill_name": "泼墨",
       "action": "ink",
-      "story": "旅团文书官曾经抓过一只养在木桶里当天然墨水瓶，结果第二天整间帐篷连同他本人的脸都被染成了黑炭色。"
+      "story": "它喷出的墨汁到了夜里会发出幽光。",
+      "effect": "向攻击最高的人喷墨，同时降低攻速和移速。",
+      "counter": "在主攻手身前放一名护卫，防止行尸追击。",
+      "trait": "喷墨减速"
     },
     "expedition_combat": {
       "ability": "krakenspawn",
@@ -1196,14 +1328,17 @@
     }
   },
   "Monsters/Abyssal/DeepseaHunter": {
-    "name": "渊猎",
+    "name": "鱼叉猎手",
     "family": "Abyssal",
     "expedition_class": "warrior",
     "profile": {
       "reference_class": "warrior",
-      "skill_name": "踏浪突刺 一叉穿甲",
+      "skill_name": "凿甲",
       "action": "waterdash",
-      "story": "别看他拿的只是一把海兽骨头磨成的三股叉，捅起铁甲来比开罐器还顺滑——用他的话说，海底下什么硬壳海鲜没撬过？"
+      "story": "叉尖的倒钩是用海兽的牙磨成的。",
+      "effect": "鱼叉刺穿近敌的护甲，优先攻击护甲还完好的人。",
+      "counter": "把猎手和蟹群引向不同的前排。",
+      "trait": "鱼叉穿甲"
     },
     "expedition_combat": {
       "ability": "deepsea_hunter",
@@ -1215,13 +1350,16 @@
     }
   },
   "Monsters/Abyssal/BarnacleGolem": {
-    "name": "藤壶石巨",
+    "name": "礁岩巨灵",
     "family": "Abyssal",
     "profile": {
       "reference_class": "tank",
-      "skill_name": "甩出藤壶 叠甲加厚",
+      "skill_name": "飞礁",
       "action": "attack",
-      "story": "强迫症患者的终极噩梦——浑身上下密密麻麻长满了硬壳藤壶，砍一刀掉一层壳，转眼又长出两层，打完一仗剑刃全卷了边。"
+      "story": "它沉睡时，背上长出了一整片藤壶。",
+      "effect": "投石砸向最远的人。通常给自己加盾，若同伴生命比例更低则改为保护同伴。",
+      "counter": "让耐打的人压后，集中火力击破一个目标。",
+      "trait": "投石护友"
     },
     "expedition_combat": {
       "ability": "barnacle_golem",
@@ -1233,13 +1371,16 @@
     }
   },
   "Monsters/Inferno/FireImp": {
-    "name": "窜天鬼",
+    "name": "烛火鬼",
     "family": "Inferno",
     "profile": {
       "reference_class": "mage",
-      "skill_name": "搓个火球 连环乱轰",
+      "skill_name": "散火",
       "action": "hop",
-      "story": "活像一颗长了两条细腿的窜天猴，打架全靠上蹿下跳；最气人的是它每次扔完火球还要原地拍屁股嘲笑对手，偏偏矮得让人老挥空。"
+      "story": "它从炉膛里偷走一粒火，藏在尾巴尖上。",
+      "effect": "向最近三人各投一颗火球，第一颗威力最大。",
+      "counter": "让护卫站最前，分担最大的火球。",
+      "trait": "多点齐射"
     },
     "expedition_combat": {
       "ability": "fire_imp",
@@ -1251,12 +1392,15 @@
     }
   },
   "Monsters/Inferno/MagmaColossus": {
-    "name": "行走火山",
+    "name": "熔脊巨人",
     "family": "Inferno",
     "profile": {
-      "skill_name": "一脚踩爆 岩浆喷泉",
+      "skill_name": "地火",
       "action": "eruption",
-      "story": "平时坐山谷里像块破石头，一旦起床气发作，当场表演原地火山喷发。"
+      "story": "山脊缓慢起身，整条熔河随它转了个弯。",
+      "effect": "踏击近敌，同时在最远的人脚下引爆地火。半血后远处的喷发更猛烈。",
+      "counter": "把最后一人单独放在侧翼，避开两次爆发。",
+      "trait": "前后夹击"
     },
     "expedition_combat": {
       "ability": "magma_colossus",
@@ -1268,13 +1412,16 @@
     }
   },
   "Monsters/Inferno/BrimstoneDemon": {
-    "name": "硫魔",
+    "name": "黑角刑官",
     "family": "Inferno",
     "profile": {
       "reference_class": "warrior",
-      "skill_name": "黑炎斩首 一刀断魂",
+      "skill_name": "断首",
       "action": "attack2",
-      "story": "每次出场还没挥剑，敌人就已经被它浑身纯正的臭鸡蛋味熏得眼泪直流。"
+      "story": "刑场的钟停了，刃上的刻痕却还在增加。",
+      "effect": "优先斩击身边生命比例最低的队员，对重伤目标造成额外伤害。",
+      "counter": "让前排分担伤害，别让重伤者独自挡路。",
+      "trait": "重创伤员"
     },
     "expedition_combat": {
       "ability": "brimstone_demon",
@@ -1286,13 +1433,16 @@
     }
   },
   "Monsters/Inferno/FlameDancer": {
-    "name": "火鞭姬",
+    "name": "绯鞭舞姬",
     "family": "Inferno",
     "profile": {
       "reference_class": "warrior",
-      "skill_name": "火鞭抽打 勾魂拉近",
+      "skill_name": "回焰鞭",
       "action": "whippull",
-      "story": "她手里那条燃烧着烈焰的长鞭可不是用来跳舞的——专挑躲在最后排的弓箭手和法师下手，一鞭子卷过来直接拉进人堆里“热情招待”。"
+      "story": "长鞭离手的一瞬，石壁上会映出一轮红月。",
+      "effect": "鞭住最远的队员，拖到近处。驻守的队员只受伤，不会被拉动。",
+      "counter": "把耐打的远程放在最后方的驻守格。",
+      "trait": "远端拖拽"
     },
     "expedition_combat": {
       "ability": "flame_dancer",

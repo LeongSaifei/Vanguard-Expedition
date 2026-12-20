@@ -1,5 +1,6 @@
 extends "res://scripts/views/shared/characters/character_browser.gd"
 
+const Catalog = preload("res://scripts/contracts/game_catalog_view.gd")
 const Facts = preload("res://scripts/views/codex/codex_fact_table.gd")
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
 ## Read-only character codex. New artwork never assigns combat rules or roster jobs.
@@ -140,10 +141,17 @@ func _refresh_details() -> void:
 	var facts: Array = []
 	for key in attributes:
 		facts.append(["attr_%d" % facts.size(), str(key), str(attributes[key])])
+	var combat := Catalog.codex_monster_attributes(selected)
+	facts.append_array(Facts.monster_facts(profile, combat))
 	var move_name := String(profile.get("skill_name", ""))
 	if not move_name.is_empty():
 		facts.append(["move", GameText.codex_ui("fact.move"), move_name])
 	var notes: Array = []
+	if profile.has("effect") and profile.has("counter"):
+		notes.append(["effect", GameText.codex_ui("fact.effect"), profile.effect])
+		notes.append(["counter", GameText.codex_ui("fact.counter"), profile.counter])
+	if not String(combat.get("tactic", "")).is_empty():
+		notes.append(["race", GameText.codex_ui("fact.race"), combat.tactic])
 	if not String(data.get("traits", "")).is_empty():
 		notes.append(["traits", GameText.codex_ui("fact.other"), String(data.traits)])
 	detail_facts.set_facts(facts, notes)

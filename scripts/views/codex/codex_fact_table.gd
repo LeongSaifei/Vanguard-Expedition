@@ -46,6 +46,26 @@ func set_facts(facts: Array, notes: Array = []) -> void:
 	add_child(bottom_rule)
 
 
+static func monster_label(code: String) -> String:
+	match code:
+		"melee": return GameText.codex_ui("fact.melee")
+		"ranged": return GameText.codex_ui("fact.ranged")
+		"fast": return GameText.codex_ui("fact.fast")
+		"slow": return GameText.codex_ui("fact.slow")
+		_: return GameText.codex_ui("fact.normal")
+
+
+static func monster_facts(profile: Dictionary, attributes: Dictionary) -> Array:
+	if attributes.is_empty():
+		return []
+	return [
+		["trait", GameText.codex_ui("fact.trait"), profile.trait],
+		["basic", GameText.codex_ui("fact.basic"), monster_label(attributes.basic)],
+		["pace", GameText.codex_ui("fact.pace"), monster_label(attributes.pace)],
+		["mobility", GameText.codex_ui("fact.mobility"), monster_label(attributes.mobility)],
+	]
+
+
 static func _rule() -> ColorRect:
 	var rule := ColorRect.new()
 	rule.color = RULE_COLOR

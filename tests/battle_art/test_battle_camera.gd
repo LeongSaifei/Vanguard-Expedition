@@ -351,7 +351,7 @@ func run() -> void:
 	var duel_state := state.duplicate(true)
 	duel_state.waves = 1
 	duel_state.duel = true
-	duel_state.boss_title = "古树守望者"
+	duel_state.boss_title = "苍苔菌王"
 	duel_state.units.append({"id":"boss","visual":"Monsters/Swamp/FungalGiant","team":"blue","boss":true,"position":Vector2(7,4),"hp":120.0,"max_hp":200.0})
 	duel_state.damage_popups = [{"serial": 901, "target_id": "boss", "source_id": "r", "position": Vector2(7, 4), "amount": 42.0, "kind": "melee", "life": 0.5, "duration": 0.58}]
 	duel_state.wave_seconds = 10.0

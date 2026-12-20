@@ -2,7 +2,7 @@
   "maps": {
     "camp_road": {
       "id": "camp_road",
-      "name": "营地外道",
+      "name": "松风原",
       "width": 10,
       "height": 8,
       "deployment": [
@@ -18,7 +18,7 @@
     },
     "pass": {
       "id": "pass",
-      "name": "碎石隘口",
+      "name": "青石隘",
       "width": 10,
       "height": 8,
       "deployment": [
@@ -64,7 +64,7 @@
     },
     "layout_wide_ford": {
       "id": "layout_wide_ford",
-      "name": "双径宽河",
+      "name": "荷风渡",
       "width": 10,
       "height": 8,
       "deployment": [
@@ -110,7 +110,7 @@
     },
     "layout_oxbow": {
       "id": "layout_oxbow",
-      "name": "曲流回湾",
+      "name": "白鹭湾",
       "width": 10,
       "height": 8,
       "deployment": [
@@ -156,7 +156,7 @@
     },
     "layout_braided_channels": {
       "id": "layout_braided_channels",
-      "name": "双汊洲",
+      "name": "双溪洲",
       "width": 10,
       "height": 8,
       "deployment": [
@@ -220,7 +220,7 @@
     },
     "layout_headwaters": {
       "id": "layout_headwaters",
-      "name": "对向源溪",
+      "name": "听泉谷",
       "width": 10,
       "height": 8,
       "deployment": [
@@ -266,7 +266,7 @@
     },
     "layout_watch_lines": {
       "id": "layout_watch_lines",
-      "name": "错列驻台",
+      "name": "望月台",
       "width": 10,
       "height": 8,
       "deployment": [
@@ -293,7 +293,7 @@
     },
     "layout_diagonal_reach": {
       "id": "layout_diagonal_reach",
-      "name": "斜川折渡",
+      "name": "斜阳古道",
       "width": 11,
       "height": 8,
       "deployment": [
@@ -339,7 +339,7 @@
     },
     "layout_moated_islet": {
       "id": "layout_moated_islet",
-      "name": "环壕内洲",
+      "name": "琉璃岛",
       "width": 10,
       "height": 8,
       "deployment": [
@@ -385,7 +385,7 @@
     },
     "layout_delta_fan": {
       "id": "layout_delta_fan",
-      "name": "三汊河口",
+      "name": "盘蛇泽",
       "width": 11,
       "height": 9,
       "deployment": [
@@ -442,7 +442,7 @@
     },
     "layout_tidal_inlet": {
       "id": "layout_tidal_inlet",
-      "name": "潮湾长栈",
+      "name": "流萤长桥",
       "width": 12,
       "height": 9,
       "deployment": [
@@ -481,7 +481,7 @@
     },
     "layout_twin_basins": {
       "id": "layout_twin_basins",
-      "name": "双潭中堤",
+      "name": "双镜湖",
       "width": 11,
       "height": 9,
       "deployment": [
@@ -520,7 +520,7 @@
     },
     "layout_staggered_isles": {
       "id": "layout_staggered_isles",
-      "name": "折桥连洲",
+      "name": "回音栈道",
       "width": 11,
       "height": 8,
       "deployment": [
@@ -584,7 +584,7 @@
     },
     "layout_fork_grove": {
       "id": "layout_fork_grove",
-      "name": "林岔渡口",
+      "name": "枫林津",
       "width": 11,
       "height": 9,
       "deployment": [
@@ -632,7 +632,7 @@
     },
     "layout_stone_ridge": {
       "id": "layout_stone_ridge",
-      "name": "赤岩高台",
+      "name": "丹霞岭",
       "width": 11,
       "height": 9,
       "deployment": [
@@ -671,7 +671,7 @@
     },
     "layout_clock_gate": {
       "id": "layout_clock_gate",
-      "name": "齿轮双闸",
+      "name": "暮钟门",
       "width": 11,
       "height": 9,
       "deployment": [
@@ -719,7 +719,7 @@
     },
     "layout_silt_bar": {
       "id": "layout_silt_bar",
-      "name": "浅滩沙洲",
+      "name": "落雁滩",
       "width": 11,
       "height": 9,
       "deployment": [
@@ -767,7 +767,7 @@
     },
     "layout_mist_walk": {
       "id": "layout_mist_walk",
-      "name": "雾沼栈道",
+      "name": "雾隐泽",
       "width": 11,
       "height": 9,
       "deployment": [
@@ -815,7 +815,7 @@
     },
     "layout_hook_bend": {
       "id": "layout_hook_bend",
-      "name": "钩月湾",
+      "name": "弦月湾",
       "width": 11,
       "height": 9,
       "deployment": [
@@ -854,7 +854,7 @@
     },
     "layout_moon_glen": {
       "id": "layout_moon_glen",
-      "name": "月下林道",
+      "name": "月影林",
       "width": 11,
       "height": 9,
       "deployment": [
@@ -902,7 +902,7 @@
     },
     "layout_snow_shelf": {
       "id": "layout_snow_shelf",
-      "name": "雪脊窄桥",
+      "name": "风雪关",
       "width": 11,
       "height": 9,
       "deployment": [
@@ -941,7 +941,7 @@
     },
     "layout_basalt_dam": {
       "id": "layout_basalt_dam",
-      "name": "黑岩分洪堤",
+      "name": "玄石堰",
       "width": 11,
       "height": 9,
       "deployment": [
@@ -1007,7 +1007,7 @@
     },
     "layout_citadel": {
       "id": "layout_citadel",
-      "name": "内城三门",
+      "name": "余烬王城",
       "width": 11,
       "height": 9,
       "deployment": [

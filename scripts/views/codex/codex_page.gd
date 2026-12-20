@@ -185,6 +185,7 @@ var detail_visit_btn: Button
 var detail_divorce_btn: Button
 var _divorce_armed_id := ""
 var detail_stats_block: VBoxContainer
+var detail_monster_notes: VBoxContainer
 var detail_story: Label
 var detail_drops_box: VBoxContainer
 var detail_drops_row: HFlowContainer

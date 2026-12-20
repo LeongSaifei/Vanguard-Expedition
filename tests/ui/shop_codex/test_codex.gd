@@ -147,7 +147,7 @@ func _test_ui_and_links(tree: SceneTree, check: Callable) -> void:
 	var game := Game.instantiate()
 	tree.root.add_child(game)
 	var model := Model.new()
-	model.record_codex_encounter(["Monsters/Undead/Scout"])
+	model.record_codex_encounter(["Monsters/Undead/Scout", "Monsters/Swamp/Bomber"])
 	model.record_codex_defeat(["Monsters/Swamp/Infiltrator"])
 	game.render(model.snapshot())
 	await tree.process_frame
@@ -198,7 +198,7 @@ func _test_ui_and_links(tree: SceneTree, check: Callable) -> void:
 	check.call(unseen_card.habitat_rect.texture != null and unseen_card.actor.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST
 		and unseen_card.caption.text == "〇伍" and unseen_card.is_boss_entry and not unseen_card.state_tag.visible,
 		"codex ui: unseen boss rubbing plate renders clean NEAREST silhouette with quiet kanji plate serial")
-	check.call(defeated_card.caption.text == "泥底潜影" and not defeated_card.state_tag.visible
+	check.call(defeated_card.caption.text == "潜沼鼠" and not defeated_card.state_tag.visible
 		and (defeated_card.paper.get_theme_stylebox("panel") as StyleBoxFlat).border_width_top == 0,
 		"codex ui: collected regular specimen plate is borderless, omits redundant badges, and keeps centered title")
 
@@ -210,13 +210,24 @@ func _test_ui_and_links(tree: SceneTree, check: Callable) -> void:
 	check.call(page.is_detail_open() and page.gallery_scroll.visible and page.gallery_grid.columns == 3
 		and not page.action_bar.visible and page.detail_name.text == "未知首领"
 		and not _fact(page.detail_stats_block, "lore").is_empty() and _fact(page.detail_stats_block, "hp").is_empty()
-		and page.detail_page_label.text == "05 / 50",
+		and not page.detail_monster_notes.visible and page.detail_page_label.text == "05 / 50",
 		"codex ui: selecting unseen monster updates right monograph page with calm rubbing silhouette and concise clue")
+
+	page.open_entry("monsters", "Monsters/Swamp/Bomber")
+	await tree.process_frame
+	check.call(_fact(page.detail_stats_block, "basic") == "远程"
+		and _fact(page.detail_monster_notes, "race") == preload("res://data/expedition/race.json").data.tactics["96"].hint,
+		"codex ui: a race variant is shown alongside the campaign skill for the corresponding monster")
 
 	page.open_entry("monsters", "Monsters/Undead/Scout")
 	await tree.process_frame
 	check.call(page.action_bar.visible
-		and not _fact(page.detail_stats_block, "hp").is_empty() and not page.detail_story.visible,
+		and _fact(page.detail_stats_block, "hp") == "随关卡变化" and not page.detail_story.visible
+		and page.detail_monster_notes.visible and _fact(page.detail_monster_notes, "race").is_empty()
+		and _fact(page.detail_stats_block, "basic") == "近战"
+		and _fact(page.detail_stats_block, "trait") == "追咬伤员"
+		and not _fact(page.detail_monster_notes, "effect").is_empty()
+		and not _fact(page.detail_monster_notes, "counter").is_empty(),
 		"codex ui: seen-only monster reveals sketch habitat, action chips and unboxed stats while sealing lore")
 
 	page.open_entry("monsters", "Monsters/Swamp/Infiltrator")
@@ -239,6 +250,10 @@ func _test_ui_and_links(tree: SceneTree, check: Callable) -> void:
 	check.call(page.detail_story.visible and page.detail_story.text == String(infiltrator.story)
 		and _fact(page.detail_stats_block, "kills") == "1" and _fact(page.detail_stats_block, "role").is_empty()
 		and _fact(page.detail_stats_block, "move") == String(infiltrator.skill_name) and fact_grid.columns == 5
+		and _fact(page.detail_monster_notes, "effect") == String(infiltrator.effect)
+		and _fact(page.detail_monster_notes, "counter") == String(infiltrator.counter)
+		and _fact(page.detail_stats_block, "effect") == String(infiltrator.effect)
+		and _fact(page.detail_stats_block, "counter") == String(infiltrator.counter)
 		and page.find_child("DetailSubtitle", true, false) == null and page.find_child("QuoteBar", true, false) == null
 		and page.action_chips.has("idle") and page.action_chips.has("attack"),
 		"codex ui: defeated monster unlocks unboxed editorial lore and action chips")
@@ -306,7 +321,7 @@ func _test_ui_and_links(tree: SceneTree, check: Callable) -> void:
 	page.open_entry("humans", "Humans/Knight/Bulwark")
 	await tree.process_frame
 	check.call(heard_sounds.has("page_flip") and not _fact(page.detail_stats_block, "team").is_empty()
-		and _fact(page.detail_stats_block, "status") == "已入队",
+		and _fact(page.detail_stats_block, "status") == "已入队" and not page.detail_monster_notes.visible,
 		"codex audio & facts: opening a recorded hero emits page_flip and shows the team in the table")
 	var bulwark: Dictionary = preload("res://data/characters.json").data["Humans/Knight/Bulwark"].profile
 	check.call(_fact(page.detail_stats_block, "role").is_empty()
@@ -711,11 +726,11 @@ func _test_ui_and_links(tree: SceneTree, check: Callable) -> void:
 	game._navigate("expedition")
 	game.expedition.set_battle({"map": Expedition.map_of(0), "waves": 1, "wave": 0, "units": [], "elapsed": 10.0,
 		"settlement": {"won": true, "gold": 10, "wood": 5, "metals": 0, "first_clear": true, "has_next": true,
-			"codex_new": [{"id": "Monsters/Undead/Scout", "name": "骨哨", "kind": "defeated"}]}})
+			"codex_new": [{"id": "Monsters/Undead/Scout", "name": "骨翼蝠", "kind": "defeated"}]}})
 	game.expedition.focus_team(0)
 	await tree.process_frame
 	var settle_btn: Button = game.expedition.battle_layer.settle_codex_button
-	check.call(settle_btn.visible and (settle_btn.text.contains("骨哨") or settle_btn.accessibility_name.contains("骨哨")),
+	check.call(settle_btn.visible and (settle_btn.text.contains("骨翼蝠") or settle_btn.accessibility_name.contains("骨翼蝠")),
 		"codex ui: battle settlement displays newly recorded codex monsters")
 	game.expedition.battle_layer.settle_codex_button.pressed.emit()
 	await tree.process_frame

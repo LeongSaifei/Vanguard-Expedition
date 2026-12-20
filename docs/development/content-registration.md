@@ -26,9 +26,9 @@
 2. 新增条件先声明进度指标，再在模型注册相应的处理器。计数与收集类指标使用 `kind`，布尔条件使用 `test`，收集类由图鉴的进度提供者计算。三类都经 `_entry_progress()` 供解锁判定与面板共用。[判定实现](../../scripts/models/achievements.gd)
 3. **另行登记徽章**。专属徽章在 `DESIGNS`、`ARTWORK` 中以同一成就 ID 绑定设计和图片。未配置专属图时会使用默认徽章。已发布 ID 还用于解锁与领取记录，改名时只改显示名。[徽章绑定](../../scripts/views/codex/achievement_badge.gd)
 
-## 2. 图鉴 · 肉山
+## 2. 图鉴 · 缝尸屠夫
 
-“肉山”的正式名、族群、招式、图鉴故事和补充短文都位于 [角色记录](../../data/characters.json) 的 `Monsters/Undead/Abomination`。雪岭区域通过这个 ID 引用外观。魔物卷从实际波次推导出没地点。
+“缝尸屠夫”的正式名、族群、招式、效果、布阵对策和图鉴故事都位于 [角色记录](../../data/characters.json) 的 `Monsters/Undead/Abomination`。雪岭区域通过这个 ID 引用外观。魔物卷从实际波次推导出没地点。
 
 当养成职业或波次模板的攻击形态与造型不一致时，在角色记录中用 `expedition_class` 指定远征攻击类型（近战 `tank` 或 `warrior`，远程 `archer` 或 `mage`）。布阵、图鉴和正式战斗按稳定造型 ID 读取，旧档缺少造型时使用职业默认造型。[普攻动作表](../../data/expedition/basic_attacks.json)为每个角色和魔物登记实战动作顺序与接触帧。会发射投掷物的造型还需在[投掷物配置](../../data/expedition/projectile_art.json)登记飞行、命中和适用的动作变体，按[战斗表现规范](../gameplay/battle/integration.md#远程攻击的飞行物与落点)验证。
 
@@ -95,9 +95,9 @@
 2. **加入招募**。在角色表中为新人物登记 `name`、`job`、`profile.skill_name` 和 `profile.story`。人物条目的图鉴资料使用招式名与故事。六个职业的招募名单由该字段生成。职业默认角色仍由 `heroes[].visual_id` 引用。
 3. **新增职业时**，另查 `heroes`、`specs`、`hero_cost` 及有前置条件时的 `unlocks`，同步词典职业、材料关系与战斗职业映射。由 [hero_class_id()](../../scripts/models/expedition/expedition.gd) 可追到战斗映射器。验收时分开确认能招到该形象，以及出战后使用了预期职业。
 
-## 5. 远征魔物 · 泥底潜影
+## 5. 远征魔物 · 潜沼鼠
 
-泥底潜影的外观 ID 是 `Monsters/Swamp/Infiltrator`。在[战役配置](../../data/expedition/campaign.json)中，第一区域的 `region_enemy_visuals[0].warrior` 指向它。第一关的战士席位在[波次库](../../data/expedition/waves.json)指定出生格、基础生命、攻击和护甲。开战时按形象读取魔物记录的 expedition_combat，取得射程、攻速、移速、技能与冷却。
+潜沼鼠的外观 ID 是 `Monsters/Swamp/Infiltrator`。在[战役配置](../../data/expedition/campaign.json)中，第一区域的 `region_enemy_visuals[0].warrior` 指向它。第一关的战士席位在[波次库](../../data/expedition/waves.json)指定出生格、基础生命、攻击和护甲。开战时按形象读取魔物记录的 expedition_combat，取得射程、攻速、移速、技能与冷却。
 
 - **加一款魔物形象**：按角色素材流程接入 `Monsters/<魔物>` 的动画和正式名，再在目标区域的 `region_enemy_visuals` 绑定已有战斗职业。全局默认映射在 `enemy_visuals`。改变区域映射会影响该区域使用此职业的普通敌人。[外观选择](../../scripts/models/expedition/expedition.gd)
 - **加敌人或换首领**：改变出场数量、位置或强度，编辑波次库中对应模板的 `waves[].enemies[]`。首领需由波次标记 `boss`，并由对应区域的 `boss_visuals` 选择形象。若确需新增战斗职业，还要扩展战斗内核支持的 `class_id` 和行为。[波次与出场校验](../../scripts/models/expedition/expedition_catalog.gd)

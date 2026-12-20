@@ -600,10 +600,11 @@ func check_race_flow(game: Control, account: Control) -> void:
   lobby.find_child("Stage"+number,true,false).pressed.emit()
   var preview: Dictionary=lobby._board.snapshot
   maps[preview.map.id]=true
+  check(preview.map.name==lobby._cat.maps[number] and lobby._map_hint.text==lobby._cat.rules.tactics[number].hint,"selected race map and tactic match stage "+number)
   var board_area: Rect2=lobby._board._board_rect()
   check(board_area.has_area() and Rect2(Vector2.ZERO,lobby._board.size).grow(1.0).encloses(board_area),"race preview fits its viewport on map "+number)
   check(preview.placements.is_empty() and preview.units.size()>0 and game.active_page=="pvp","map previews enemies without local party")
- check(maps.size()==6,"six distinct race previews")
+ check(maps.size()==lobby._cat.rules.stages.size(),"each race stage has a distinct preview")
  lobby.find_child("Stage17",true,false).pressed.emit()
  lobby.find_child("Create",true,false).pressed.emit()
  check(session.sent.back()==["create",{"code":"","stage":17}],"host sends the selected map")

@@ -39,6 +39,7 @@ var _commit: Button
 var _opponent: Label
 var _map_name: Label
 var _map_stats: Label
+var _map_hint: Label
 var _watch_caption: Label
 var _stop_replay: Button
 var _watched_wave := -1
@@ -284,14 +285,14 @@ func _lobby() -> void:
 	_new_board(left)
 	_board.set_camera_enabled(false)
 	_board.mouse_filter = MOUSE_FILTER_IGNORE
-	var floor_space := Control.new()
-	floor_space.custom_minimum_size.y = 56
-	floor_space.mouse_filter = MOUSE_FILTER_IGNORE
-	left.add_child(floor_space)
+	_map_hint = _label(left, "", 16, GREEN, true)
+	_map_hint.name = "MapHint"
+	_map_hint.custom_minimum_size.y = 56
+	_map_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var right := _paper(row)
 	right.get_parent().custom_minimum_size.x = 425
 	right.get_parent().size_flags_horizontal = SIZE_FILL
-	UI.set_spacing(right, 13)
+	UI.set_spacing(right, 10)
 	if _phase == "wait":
 		_show_map(int(_room.stage))
 		_wait_for_player(right)
@@ -300,14 +301,16 @@ func _lobby() -> void:
 	_label(pick_row, _t("choose"), 19).size_flags_horizontal = SIZE_EXPAND_FILL
 	_button(pick_row, _t("random"), _random_map, false, "Random")
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 3
 	UI.set_spacing(grid, 7)
 	right.add_child(grid)
 	for key: String in _cat.maps:
 		var n := int(key)
+		if _legacy_room() and not _cat.rules.legacy_stages.has(float(n)):
+			continue
 		var button := _button(grid, _cat.maps[key], _select_map.bind(n), false, "Stage%d" % n)
 		button.size_flags_horizontal = SIZE_EXPAND_FILL
-		button.custom_minimum_size.y = 42
+		button.custom_minimum_size.y = 36
 		_buttons[n] = button
 	var initial_stage := int(_room.stage) if _phase == "room_lobby" and _buttons.has(int(_room.stage)) else (_stage if _buttons.has(_stage) else int(_buttons.keys()[0]))
 	_select_map(initial_stage)
@@ -354,9 +357,20 @@ func _rules(parent: Control) -> void:
 	_label(rules, _t("step_3"), 15, INK, true)
 
 
+func _legacy_room() -> bool:
+	return not _room.is_empty() and int(_room.get("race_version", 1)) != int(_cat.rules.race_version)
+
+
+func _map_tactic(n: int) -> String:
+	if _legacy_room():
+		return ""
+	return str(_cat.rules.tactics[str(n)].hint)
+
+
 func _show_map(n: int) -> void:
 	var preview := GameCatalogView.expedition_enemy_preview(n - 1)
 	UI.set_copy(_map_name, _cat.maps[str(n)])
+	UI.set_copy(_map_hint, _map_tactic(n))
 	UI.set_copy(_map_stats, _t("preview") % [int(preview.waves), preview.units.size()])
 	_board.set_snapshot(preview)
 	_board.reset_camera()
@@ -500,6 +514,9 @@ func _planning() -> void:
 	_board.deployment_drop_requested.connect(_move)
 	_board.deployment_recall_requested.connect(func(_hero: String): _notice(_t("keep_five")))
 	_board.deployment_feedback.connect(_notice)
+	var hint := _map_tactic(int(_room.stage))
+	if not hint.is_empty():
+		_label(field, hint, 15, GREEN, true)
 	_label(field, _t("move"), 15, MUTED, true)
 	var right := _stack(row, 8)
 	right.custom_minimum_size.x = 464

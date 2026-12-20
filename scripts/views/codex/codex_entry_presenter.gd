@@ -29,6 +29,7 @@ static func _refresh_detail(host: Control, preserve_stage := false) -> void:
 	if host.active_detail_id.is_empty():
 		return
 	if host.active_volume == "neighbors":
+		host.detail_monster_notes.set_facts([])
 		_refresh_neighbor_detail(host, host.active_detail_id, preserve_stage)
 		return
 	if not host.library.entries.has(host.active_detail_id):
@@ -134,31 +135,36 @@ static func _refresh_detail(host: Control, preserve_stage := false) -> void:
 		elif state == "locked" and member.has("unlock_text"):
 			notes.append(["recruitment", GameText.codex_ui("fact.conditions"), String(member.unlock_text)])
 
-	var stats  := {}
-	if not masked and not has_growth:
-		if is_monster:
-			if not enc_meta.is_empty():
-				stats = GameCatalogView.expedition_encounter_stats(int(enc_meta.first_stage), int(enc_meta.first_wave), enc_meta.first_enemy, 1.0)
-			else:
-				var archetype  := String(profile.get("reference_class", ""))
-				stats = GameCatalogView.expedition_class_stats(archetype)
+	var stats := {}
+	var monster_attributes: Dictionary = {}
+	var combat_notes: Array = []
+	if is_monster and not masked:
+		monster_attributes = GameCatalogView.codex_monster_attributes(id)
+		facts.append_array(Facts.monster_facts(profile, monster_attributes))
+		facts.append(["hp", String(STAT_LABELS.hp), GameText.codex_ui("fact.stage")])
+		facts.append(["damage", String(STAT_LABELS.damage), GameText.codex_ui("fact.stage")])
+		facts.append(["armor", GameText.codex_ui("fact.armor"), GameText.codex_ui("fact.boss_armor" if is_boss else "fact.zone")])
+		combat_notes.append(["effect", CopyFormat.meta(profile.skill_name, GameText.codex_ui("fact.cast")), profile.effect])
+		combat_notes.append(["counter", GameText.codex_ui("fact.counter"), profile.counter])
+		if not String(monster_attributes.get("tactic", "")).is_empty():
+			combat_notes.append(["race", GameText.codex_ui("fact.race"), monster_attributes.tactic])
+	elif not masked and not has_growth:
+		if not member.is_empty():
+			var hstats: Dictionary = member.get("stats", {})
+			stats = {"hp": hstats.get("hp", 0), "damage": hstats.get("atk", 0),
+				"attack_interval": hstats.get("interval", 0), "range": hstats.get("range", 0)}
 		else:
-			if not member.is_empty():
-				var hstats: Dictionary = member.get("stats", {})
-				stats = {"hp": hstats.get("hp", 0), "damage": hstats.get("atk", 0),
-					"attack_interval": hstats.get("interval", 0), "range": hstats.get("range", 0)}
-			else:
-				var archetype := GameCatalogView.archetype_for_visual(id)
-				if not archetype.is_empty():
-					var base := GameCatalogView.member_stats({"id": archetype, "archetype": archetype, "level": 1, "gear": 0})
-					stats = {"hp": base.get("hp", 0), "damage": base.get("atk", 0),
-						"attack_interval": base.get("interval", 0), "range": base.get("range", 0)}
+			var archetype := GameCatalogView.archetype_for_visual(id)
+			if not archetype.is_empty():
+				var base := GameCatalogView.member_stats({"id": archetype, "archetype": archetype, "level": 1, "gear": 0})
+				stats = {"hp": base.get("hp", 0), "damage": base.get("atk", 0),
+					"attack_interval": base.get("interval", 0), "range": base.get("range", 0)}
 
-			var override := GameCatalogView.expedition_class_override(id)
-			if not override.is_empty():
-				var archetype := GameCatalogView.archetype_for_visual(id)
-				var definition := GameCatalogView.expedition_definition(archetype, member.get("display_member", {}), id, member.get("forge_mods", {}))
-				stats["range"] = definition.range
+		var override := GameCatalogView.expedition_class_override(id)
+		if not override.is_empty():
+			var archetype := GameCatalogView.archetype_for_visual(id)
+			var definition := GameCatalogView.expedition_definition(archetype, member.get("display_member", {}), id, member.get("forge_mods", {}))
+			stats["range"] = definition.range
 
 	for key: String in ["hp", "damage", "attack_interval", "range"]:
 		if stats.has(key):
@@ -168,6 +174,9 @@ static func _refresh_detail(host: Control, preserve_stage := false) -> void:
 		var move := String(profile.get("skill_name", "")).strip_edges()
 		if not has_growth and not move.is_empty():
 			facts.append(["move", GameText.codex_ui("fact.move"), move])
+		if is_monster:
+			notes.append(["effect", GameText.codex_ui("fact.effect"), profile.effect])
+			notes.append(["counter", GameText.codex_ui("fact.counter"), profile.counter])
 	else:
 		var clue_key := "codex_entry_presenter.refresh_detail.host_detail_sealed_label_text"
 		if state == "seen":
@@ -175,6 +184,7 @@ static func _refresh_detail(host: Control, preserve_stage := false) -> void:
 		elif state != "unseen":
 			clue_key += "_3"
 		notes.append(["lore", GameText.codex_ui("fact.conditions"), GameText.codex_ui(clue_key)])
+	host.detail_monster_notes.set_facts([], combat_notes)
 	host.detail_stats_block.set_facts(facts, notes)
 	# Codex 9.0：主阅读面呈现手刻方印 + 单行像素微标摘要 + 未录拓片擦拭层 + 雅致诗意手记
 	if host.detail_hanko_seal != null:
@@ -211,6 +221,9 @@ static func _refresh_detail(host: Control, preserve_stage := false) -> void:
 			if stats.has("range"):
 				summary_items.append({"icon": "range", "value": String.num(snappedf(float(stats["range"]), 0.01)).trim_suffix(".0"), "whisper": String(STAT_LABELS.get("range", "")), "accent": Color("4a635d")})
 			if is_monster:
+				if not monster_attributes.is_empty():
+					summary_items.append({"icon": "range", "value": Facts.monster_label(monster_attributes.basic), "whisper": GameText.codex_ui("fact.basic"), "accent": Color("4a635d")})
+					summary_items.append({"icon": "damage", "value": profile.trait, "whisper": GameText.codex_ui("fact.trait"), "accent": Color("7d4c2c")})
 				var kcount := int(host.codex_data.get("monsters", {}).get(id, {}).get("kills", 0))
 				summary_items.append({"icon": "kills", "value": str(kcount), "whisper": GameText.codex_ui("fact.kills"), "accent": Color("8f4938")})
 			else:

@@ -1698,8 +1698,16 @@ func _test_expedition_ladder() -> void:
 	var center := [[2, 4], [0, 4], [2, 3], [1, 5], [1, 2]]
 	var alternatives := {
 		19: upper, 26: lower, 32: flank, 34: flank, 46: lower, 49: flank, 50: center,
-		55: split, 60: split, 65: split, 68: lower, 70: center, 74: flank, 76: flank,
-		81: upper, 82: flank, 83: lower, 84: lower, 88: lower, 89: center, 90: flank,
+		55: split, 60: split, 65: split,
+		# Cells follow crew order: warrior, priest, tank, archer, mage.
+		68: [[1, 2], [0, 4], [2, 3], [1, 5], [2, 4]],
+		70: center,
+		74: [[2, 5], [0, 3], [1, 6], [2, 2], [1, 0]],
+		76: flank, 81: upper, 82: flank, 83: lower,
+		84: [[0, 5], [2, 4], [2, 5], [1, 4], [1, 5]],
+		87: lower,
+		88: [[2, 5], [0, 5], [2, 4], [1, 4], [1, 5]],
+		89: center, 90: flank,
 		92: flank, 94: flank, 95: [[2, 1], [0, 4], [2, 6], [1, 2], [1, 5]], 99: flank, 100: split,
 	}
 	for stage in Expedition.total_stages():

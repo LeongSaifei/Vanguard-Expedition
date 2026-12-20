@@ -97,6 +97,9 @@ static func formation(room: Dictionary, plan: Dictionary) -> Dictionary:
 		cells[id] = c
 	team.cells = cells
 	team.stage = index
+	# Only the room rules select a skill. A submitted plan cannot change it.
+	var current := int(room.get("race_version", RULES.data.race_version)) == int(RULES.data.race_version)
+	team.race_ability = RULES.data.tactics[str(index + 1)].ability if current else "legacy"
 	return team
 
 static func preview(room: Dictionary, plan: Dictionary) -> Dictionary:
@@ -109,7 +112,7 @@ static func run(room: Dictionary, plan: Dictionary) -> Dictionary:
 	var team := formation(room, plan)
 	if team.is_empty():
 		return {}
-	var setup := Setup.build(team.stage, room.heroes, team.roster, int(room.seed), team.cells, team.slots, {})
+	var setup := Setup.build(team.stage, room.heroes, team.roster, int(room.seed), team.cells, team.slots, {}, {}, team.race_ability)
 	if not setup.ok:
 		return {}
 	var times := []

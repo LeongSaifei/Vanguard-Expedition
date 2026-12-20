@@ -2095,7 +2095,7 @@
         "accent": "a7c48c",
         "note": "三片灰绿鳃叶斜束，根部挂一滴泥水"
       },
-      "name": "潜影湿鳃",
+      "name": "沼鼠湿鳃",
       "desc": "[[term:CHARACTERS/Monsters/Swamp/Infiltrator]]脱落的湿鳃束，表面仍附着风林浅滩的细泥。"
     },
     {
@@ -2123,8 +2123,8 @@
         "accent": "536b58",
         "note": "扁石留着三道趾痕，边缘嵌细碎贝粉"
       },
-      "name": "潜影泥纹石",
-      "desc": "潜影落脚处凝成的泥纹石，水退后仍保留朝外的三道趾痕。"
+      "name": "沼鼠泥纹石",
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/Infiltrator]]落脚处凝成的泥纹石，水退后仍保留朝外的三道趾痕。"
     },
     {
       "id": "relic_mire_mist_lantern",
@@ -2151,8 +2151,8 @@
         "accent": "a7c48c",
         "note": "小鱼骨挑着灰绿灯罩，灯内没有火苗"
       },
-      "name": "潜影雾罩灯",
-      "desc": "潜影藏在浅滩的引路灯，只照见下一步，不照见提灯者。"
+      "name": "沼鼠雾罩灯",
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/Infiltrator]]藏在浅滩的引路灯，只照见下一步，不照见提灯者。"
     },
     {
       "id": "spoil_bone_reed",
@@ -2178,7 +2178,7 @@
         "note": "截断的小骨哨，吹孔清晰，尾端系朱绳"
       },
       "name": "骨哨残簧",
-      "desc": "[[term:CHARACTERS/Monsters/Undead/Scout]]骨哨上拆下的残簧，轻碰仍会发出很短的哑音。"
+      "desc": "[[term:CHARACTERS/Monsters/Undead/Scout]]颈间骨哨的残簧，轻碰仍会发出很短的哑音。"
     },
     {
       "id": "trace_bone_whistle_chip",
@@ -2206,7 +2206,7 @@
         "note": "弧形薄骨带半个吹孔，边缘残存朱漆"
       },
       "name": "骨哨裂吹片",
-      "desc": "骨哨哨口崩落的薄片，贴唇只能吹出很轻的一声气音。"
+      "desc": "[[term:CHARACTERS/Monsters/Undead/Scout]]佩戴的骨哨碎片，贴唇只能吹出很轻的一声气音。"
     },
     {
       "id": "relic_bone_silent_call",
@@ -2234,7 +2234,7 @@
         "note": "窄符穿白骨环，纸面画着闭合的嘴"
       },
       "name": "骨哨无声唤符",
-      "desc": "骨哨传递集合命令的旧符，队友看得懂，旁人只看见空白。"
+      "desc": "[[term:CHARACTERS/Monsters/Undead/Scout]]传递集合命令的旧符，队友看得懂，旁人只看见空白。"
     },
     {
       "id": "spoil_void_ink_pearl",
@@ -2288,7 +2288,7 @@
         "note": "三粒紫黑砂围着一点冷光"
       },
       "name": "虚空碎星屑",
-      "desc": "虚空巫袖口洒落的星屑，放在掌心会慢慢排成陌生星座。"
+      "desc": "[[term:CHARACTERS/Monsters/Void/VoidMage]]指间洒落的星屑，放在掌心会慢慢排成陌生星座。"
     },
     {
       "id": "relic_void_prism_ink",
@@ -2316,7 +2316,7 @@
         "note": "小方瓶内分三层墨色，瓶塞嵌紫晶"
       },
       "name": "虚空折光墨瓶",
-      "desc": "虚空巫调制的折光墨，写下的字会从纸背透出另一句话。"
+      "desc": "[[term:CHARACTERS/Monsters/Void/VoidMage]]调制的折光墨，写下的字会从纸背透出另一句话。"
     },
     {
       "id": "spoil_colossus_amethyst",
@@ -2341,8 +2341,8 @@
         "accent": "d2b9ed",
         "note": "三棱紫晶从灰岩底座斜出，断口锋利"
       },
-      "name": "吞山紫晶",
-      "desc": "[[term:CHARACTERS/Monsters/Void/Colossus]]从吞山巨兽背脊崩落的紫晶，断面还留着山岩碎屑。"
+      "name": "灯尾紫晶",
+      "desc": "[[term:CHARACTERS/Monsters/Void/Colossus]]从[[term:CHARACTERS/Monsters/Void/Colossus]]背脊崩落的紫晶，断面还留着山岩碎屑。"
     },
     {
       "id": "trace_colossus_ridge",
@@ -2369,8 +2369,8 @@
         "accent": "665080",
         "note": "厚岩片保留起伏山脊，裂缝透紫光"
       },
-      "name": "吞山岩脊片",
-      "desc": "吞山巨兽背上剥落的岩脊，握久了会听见很低的山体回声。"
+      "name": "灯尾岩脊片",
+      "desc": "[[term:CHARACTERS/Monsters/Void/Colossus]]背上剥落的岩脊，握久了会听见很低的山体回声。"
     },
     {
       "id": "relic_colossus_echo_core",
@@ -2397,8 +2397,8 @@
         "accent": "d2b9ed",
         "note": "灰紫圆核套两道铜箍，中央留空洞"
       },
-      "name": "吞山回声核",
-      "desc": "吞山巨兽喉间滚出的回声核，摇晃时会复述最后一次巨响。"
+      "name": "灯尾回声核",
+      "desc": "[[term:CHARACTERS/Monsters/Void/Colossus]]喉间滚出的回声核，摇晃时会复述最后一次巨响。"
     },
     {
       "id": "souvenir_fungal_hat",
@@ -2423,8 +2423,8 @@
         "accent": "c5b47a",
         "note": "菌褶斗笠配竹骨，伞缘缺一小口"
       },
-      "name": "菌人小斗笠",
-      "desc": "[[term:CHARACTERS/Monsters/Swamp/FungalGiant]]照菌人的伞盖制成的小斗笠，菌褶里还留着一点幽绿。"
+      "name": "菌王小斗笠",
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/FungalGiant]]照[[term:CHARACTERS/Monsters/Swamp/FungalGiant]]的伞盖制成的小斗笠，菌褶里还留着一点幽绿。"
     },
     {
       "id": "rumor_mushroom_basket",
@@ -2450,7 +2450,7 @@
         "note": "折成背篓形的短笺，封口沾绿色孢粉"
       },
       "name": "背篓菇语",
-      "desc": "[[term:CHARACTERS/Monsters/Swamp/FungalGiant]]记录菌人与采菇人争背篓的一页见闻，纸角沾着孢粉。"
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/FungalGiant]]记录[[term:CHARACTERS/Monsters/Swamp/FungalGiant]]与采菇人争背篓的一页见闻，纸角沾着孢粉。"
     },
     {
       "id": "treasure_fungal_ancestor",
@@ -2477,8 +2477,8 @@
         "accent": "c5b47a",
         "note": "厚瓶装一朵小菌，瓶内浮绿光"
       },
-      "name": "菌人祖菌瓶",
-      "desc": "菌人背篓最深处珍藏的祖菌，离土后仍会按时撑开菌伞。"
+      "name": "菌王孢子瓶",
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/FungalGiant]]背篓最深处珍藏的祖菌，离土后仍会按时撑开菌伞。"
     },
     {
       "id": "spoil_divider_core",
@@ -2503,8 +2503,8 @@
         "accent": "d5ad70",
         "note": "两枚相连的不对称泥核，中间有细裂缝"
       },
-      "name": "裂泥双核",
-      "desc": "[[term:CHARACTERS/Monsters/Swamp/Divider]]裂泥分裂时遗落的双核，靠近后会轻轻颤一下。"
+      "name": "共生泥核",
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/Divider]]分裂时遗落的双核，靠近后会轻轻颤一下。"
     },
     {
       "id": "trace_divider_fingerprint",
@@ -2531,8 +2531,8 @@
         "accent": "82634a",
         "note": "软泥板印着小手掌，中央分成两瓣"
       },
-      "name": "裂泥黏指印",
-      "desc": "裂泥离开时按下的指印，左右两半会慢慢长成相同纹路。"
+      "name": "泥怪指印",
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/Divider]]滚过泥地留下的指印，左右两半会慢慢长成相同纹路。"
     },
     {
       "id": "relic_divider_sprout",
@@ -2559,8 +2559,8 @@
         "accent": "d5ad70",
         "note": "两瓣泥壳夹一株嫩绿新芽"
       },
-      "name": "裂泥再生芽",
-      "desc": "裂泥双核之间藏着的再生芽，离土后仍朝同伴的方向生长。"
+      "name": "泥核新芽",
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/Divider]]的双核之间藏着的再生芽，离土后仍朝同伴的方向生长。"
     },
     {
       "id": "spoil_bomber_fuse",
@@ -2585,8 +2585,8 @@
         "accent": "d6b277",
         "note": "盘成半圈的粗麻引线，一端套暗铁帽"
       },
-      "name": "沼爆湿引线",
-      "desc": "[[term:CHARACTERS/Monsters/Swamp/Bomber]]沼爆手剩下的湿引线，火已熄灭，仍带淡淡硝味。"
+      "name": "浸水引线",
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/Bomber]]剩下的湿引线，火已熄灭，仍带淡淡硝味。"
     },
     {
       "id": "trace_bomber_saltpeter_cloth",
@@ -2613,8 +2613,8 @@
         "accent": "76634b",
         "note": "折叠灰布撒白硝粉，一角烧焦"
       },
-      "name": "沼爆硝味布",
-      "desc": "沼爆手擦过引线的粗布，硝味很重，火星却早已熄灭。"
+      "name": "硝烟布片",
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/Bomber]]擦过引线的粗布，硝味很重，火星却早已熄灭。"
     },
     {
       "id": "relic_bomber_unlit_tinder",
@@ -2641,8 +2641,8 @@
         "accent": "d6b277",
         "note": "橙褐火绒包着透明树脂，外圈干燥"
       },
-      "name": "沼爆未燃火绒",
-      "desc": "沼爆手贴身保存的火绒，遇热只发亮，不会突然起火。"
+      "name": "封蜡火绒",
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/Bomber]]贴身保存的火绒，遇热只发亮，不会突然起火。"
     },
     {
       "id": "spoil_shaman_hex_root",
@@ -2667,8 +2667,8 @@
         "accent": "c4b28a",
         "note": "扭曲根须缠住小咒纸，轮廓似一只握拳"
       },
-      "name": "沼巫咒根",
-      "desc": "[[term:CHARACTERS/Monsters/Swamp/Shaman]]沼巫咒锅里捞出的老根，根须缠着半张未化尽的咒纸。"
+      "name": "伞菇咒根",
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/Shaman]]咒锅里捞出的老根，根须缠着半张未化尽的咒纸。"
     },
     {
       "id": "trace_shaman_remedy_froth",
@@ -2695,8 +2695,8 @@
         "accent": "65503b",
         "note": "粗瓶盛浅绿药沫，瓶口缠草绳"
       },
-      "name": "沼巫药沫瓶",
-      "desc": "沼巫锅沿刮下的药沫，气味古怪，沉淀后却清得像泉水。"
+      "name": "伞菇药沫瓶",
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/Shaman]]锅沿刮下的药沫，气味古怪，沉淀后却清得像泉水。"
     },
     {
       "id": "relic_shaman_hundred_knot",
@@ -2723,8 +2723,8 @@
         "accent": "c4b28a",
         "note": "小咒牌系满细草结，牌面只留一印"
       },
-      "name": "沼巫百咒结",
-      "desc": "沼巫每念完一咒便系一结，拆到哪一结都听不齐全文。"
+      "name": "伞菇百咒结",
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/Shaman]]每念完一咒便系一结，拆到哪一结都听不齐全文。"
     },
     {
       "id": "spoil_steam_relief_valve",
@@ -2750,7 +2750,7 @@
         "note": "圆形四辐阀轮，中央带方孔和短管"
       },
       "name": "锅炉泄压阀",
-      "desc": "[[term:CHARACTERS/Monsters/Clockwork/SteamGoliath]]锅炉巨人换下的泄压阀，边缘被蒸汽磨得发亮。"
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/SteamGoliath]]换下的泄压阀，边缘被蒸汽磨得发亮。"
     },
     {
       "id": "trace_steam_rivets",
@@ -2778,7 +2778,7 @@
         "note": "三枚粗铆钉被铜线串在一起"
       },
       "name": "锅炉铆钉束",
-      "desc": "锅炉巨人装甲上松脱的铆钉，尺寸不一，却都能重新入孔。"
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/SteamGoliath]]装甲上松脱的铆钉，尺寸不一，却都能重新入孔。"
     },
     {
       "id": "relic_steam_heart_valve",
@@ -2806,7 +2806,7 @@
         "note": "小型圆阀带双层轮缘，中心透白光"
       },
       "name": "锅炉蒸汽心阀",
-      "desc": "锅炉巨人胸腔里的调节阀，靠近时会随人的呼吸慢慢开合。"
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/SteamGoliath]]胸腔里的调节阀，靠近时会随人的呼吸慢慢开合。"
     },
     {
       "id": "souvenir_basilisk_scale",
@@ -2832,7 +2832,7 @@
         "note": "眼形鳞片嵌在矮铜座中，瞳孔不反光"
       },
       "name": "石眸镇纸",
-      "desc": "[[term:CHARACTERS/Monsters/Swamp/Basilisk]]石眸巨蜥的一片石化鳞，压在纸上便不再令人想眨眼。"
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/Basilisk]]的一片石化鳞，压在纸上便不再令人想眨眼。"
     },
     {
       "id": "rumor_staring_wager",
@@ -2886,7 +2886,7 @@
         "note": "竖瞳晶珠嵌灰膜，目光凝在中央"
       },
       "name": "石眸不瞬晶瞳",
-      "desc": "石眸巨蜥从未眨过的一枚晶瞳，凝视它也不会改变神色。"
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/Basilisk]]从未眨过的一枚晶瞳，凝视它也不会改变神色。"
     },
     {
       "id": "spoil_sawblade_tooth",
@@ -2911,8 +2911,8 @@
         "accent": "c4d0d2",
         "note": "扇形锯片断成三齿，孔边卡着木屑"
       },
-      "name": "飞锯钝齿片",
-      "desc": "[[term:CHARACTERS/Monsters/Clockwork/SawbladeScamp]]飞锯崩落的一段钝齿，缝里还卡着误认成家具的木屑。"
+      "name": "蛛足钝锯片",
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/SawbladeScamp]]崩落的一段钝齿，缝里还卡着误认成家具的木屑。"
     },
     {
       "id": "trace_sawdust_pouch",
@@ -2939,8 +2939,8 @@
         "accent": "65727a",
         "note": "小纸包鼓出卷曲木屑，绳口打双结"
       },
-      "name": "飞锯木屑包",
-      "desc": "飞锯收藏的木屑包，来自它认错的各种家具与木门。"
+      "name": "锯齿蛛木屑包",
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/SawbladeScamp]]收藏的木屑包，来自它认错的各种家具与木门。"
     },
     {
       "id": "relic_saw_eccentric_axle",
@@ -2967,8 +2967,8 @@
         "accent": "c4d0d2",
         "note": "细轴穿过偏心齿轮，旁附定位销"
       },
-      "name": "飞锯偏心轴",
-      "desc": "飞锯跳出歪斜舞步的偏心轴，转动一圈总会回到意外位置。"
+      "name": "锯齿蛛偏心轴",
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/SawbladeScamp]]跳出歪斜舞步的偏心轴，转动一圈总会回到意外位置。"
     },
     {
       "id": "spoil_sniper_winding_key",
@@ -2993,8 +2993,8 @@
         "accent": "e2c584",
         "note": "长柄双翼钥匙，齿头像一枚小准星"
       },
-      "name": "铜狙发条钥",
-      "desc": "[[term:CHARACTERS/Monsters/Clockwork/ClockworkSniper]]铜狙背后的备用发条钥，柄上刻着很细的校准线。"
+      "name": "铳手发条钥",
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/ClockworkSniper]]背后的备用发条钥，柄上刻着很细的校准线。"
     },
     {
       "id": "trace_sniper_calibration",
@@ -3021,8 +3021,8 @@
         "accent": "9d7138",
         "note": "窄铜片刻满校准线，尾端穿细链"
       },
-      "name": "铜狙校准片",
-      "desc": "铜狙换下的校准片，每条细线都对应一次未命中的修正。"
+      "name": "铳手校准片",
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/ClockworkSniper]]换下的校准片，每条细线都对应一次未命中的修正。"
     },
     {
       "id": "relic_sniper_silent_sight",
@@ -3049,8 +3049,8 @@
         "accent": "e2c584",
         "note": "小圆环内套十字星，中心不反光"
       },
-      "name": "铜狙无声准星",
-      "desc": "铜狙珍藏的无声准星，瞄准活物时不会发出任何机械声。"
+      "name": "铳手无声准星",
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/ClockworkSniper]]珍藏的无声准星，瞄准活物时不会发出任何机械声。"
     },
     {
       "id": "spoil_tesla_insulator",
@@ -3076,7 +3076,7 @@
         "note": "层叠青瓷伞裙穿在铜针上，顶部跳一点电光"
       },
       "name": "磁暴绝缘珠",
-      "desc": "[[term:CHARACTERS/Monsters/Clockwork/TeslaCore]]磁暴球外层的绝缘珠，铜针之间偶尔跳过一丝细电。"
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/TeslaCore]]外层的绝缘珠，铜针之间偶尔跳过一丝细电。"
     },
     {
       "id": "trace_tesla_copper_whisker",
@@ -3104,7 +3104,7 @@
         "note": "一束弯铜丝缠着云母片"
       },
       "name": "磁暴铜须",
-      "desc": "磁暴球放电后卷曲的铜须，靠近头发仍会轻轻翘起。"
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/TeslaCore]]放电后卷曲的铜须，靠近头发仍会轻轻翘起。"
     },
     {
       "id": "relic_tesla_charge_bottle",
@@ -3132,7 +3132,7 @@
         "note": "厚瓷瓶塞铜帽，瓶内跳一点蓝电"
       },
       "name": "磁暴蓄电瓶",
-      "desc": "磁暴球用来存余电的小瓶，摇一摇便亮起一朵微型雷云。"
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/TeslaCore]]用来存余电的小瓶，摇一摇便亮起一朵微型雷云。"
     },
     {
       "id": "spoil_king_clock_pendulum",
@@ -3157,8 +3157,8 @@
         "accent": "d4aa59",
         "note": "细长皇杖形摆杆，下坠黑漆圆锤"
       },
-      "name": "机皇钟摆",
-      "desc": "[[term:CHARACTERS/Monsters/Clockwork/ClockworkKing]]机皇王座下停走的钟摆，仍在整点前轻轻偏一下。"
+      "name": "钟庭铜摆",
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/ClockworkKing]]王座下停走的钟摆，仍在整点前轻轻偏一下。"
     },
     {
       "id": "trace_king_broken_cogcrown",
@@ -3185,8 +3185,8 @@
         "accent": "7e5934",
         "note": "半圈齿冠缺三齿，背面涂黑漆"
       },
-      "name": "机皇缺损齿冠",
-      "desc": "机皇头顶崩落的齿冠残片，缺口排列仍带着固执的对称。"
+      "name": "钟庭缺损齿冠",
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/ClockworkKing]]头顶崩落的齿冠残片，缺口排列仍带着固执的对称。"
     },
     {
       "id": "relic_king_stop_edict",
@@ -3213,8 +3213,8 @@
         "accent": "d4aa59",
         "note": "短卷轴盖停摆铜印，末端系齿轮"
       },
-      "name": "机皇停摆敕令",
-      "desc": "机皇写给自己的停摆敕令，执行时刻被永久推迟了一刻。"
+      "name": "钟庭停摆敕令",
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/ClockworkKing]]写给自己的停摆敕令，执行时刻被永久推迟了一刻。"
     },
     {
       "id": "souvenir_rift_fist_slab",
@@ -3240,7 +3240,7 @@
         "note": "方石板上凹下拳印，裂缝嵌紫晶"
       },
       "name": "紫晶拳印板",
-      "desc": "[[term:CHARACTERS/Monsters/Void/RiftColossus]]紫晶像拳下崩出的石板，拳印四周凝着细小晶芽。"
+      "desc": "[[term:CHARACTERS/Monsters/Void/RiftColossus]]拳下崩出的石板，拳印四周凝着细小晶芽。"
     },
     {
       "id": "rumor_headless_notes",
@@ -3294,7 +3294,7 @@
         "note": "粗拳骨嵌三粒紫晶，骨纹如裂谷"
       },
       "name": "紫晶太古拳骨",
-      "desc": "紫晶像核心脱落的太古拳骨，每一道骨纹都像旧战场。"
+      "desc": "[[term:CHARACTERS/Monsters/Void/RiftColossus]]核心脱落的太古拳骨，每一道骨纹都像旧战场。"
     },
     {
       "id": "spoil_captain_anchor_clasp",
@@ -3320,7 +3320,7 @@
         "note": "小锚与断环咬合成扣，缠着湿麻绳"
       },
       "name": "船长锈锚扣",
-      "desc": "[[term:CHARACTERS/Monsters/Abyssal/DrownedCaptain]]拖锚船长锚链上的扣件，锈迹里夹着干枯的水草。"
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/DrownedCaptain]]锚链上的扣件，锈迹里夹着干枯的水草。"
     },
     {
       "id": "trace_captain_rope_knot",
@@ -3348,7 +3348,7 @@
         "note": "粗绳打成双股结，缝隙夹海藻"
       },
       "name": "船长缆绳结",
-      "desc": "拖锚船长留下的缆绳结，浸水后反而更容易解开。"
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/DrownedCaptain]]留下的缆绳结，浸水后反而更容易解开。"
     },
     {
       "id": "relic_captain_tide_compass",
@@ -3376,7 +3376,7 @@
         "note": "小圆盘刻潮位，指针永远偏向海"
       },
       "name": "船长潮汐罗盘",
-      "desc": "船长的潮汐罗盘，不指北，只指向下一阵最高的浪。"
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/DrownedCaptain]]的潮汐罗盘，不指北，只指向下一阵最高的浪。"
     },
     {
       "id": "spoil_hunter_bone_trident",
@@ -3401,8 +3401,8 @@
         "accent": "6f8f91",
         "note": "三股骨叉长短不一，叉根缠青铜线"
       },
-      "name": "渊猎鱼骨叉",
-      "desc": "[[term:CHARACTERS/Monsters/Abyssal/DeepseaHunter]]渊猎三叉上折下的一截骨叉，尖端被硬壳磨得雪亮。"
+      "name": "猎手鱼骨叉",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/DeepseaHunter]]三叉上折下的一截骨叉，尖端被硬壳磨得雪亮。"
     },
     {
       "id": "trace_hunter_barb",
@@ -3429,8 +3429,8 @@
         "accent": "c7c0a5",
         "note": "弯骨倒钩缠细铜丝，钩尖向内"
       },
-      "name": "渊猎倒钩",
-      "desc": "渊猎鱼叉上脱落的倒钩，拿取时得顺着它的弯曲方向。"
+      "name": "猎手倒钩",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/DeepseaHunter]]鱼叉上脱落的倒钩，拿取时得顺着它的弯曲方向。"
     },
     {
       "id": "relic_hunter_tide_bone",
@@ -3457,8 +3457,8 @@
         "accent": "6f8f91",
         "note": "空心白骨开三孔，末端磨得光滑"
       },
-      "name": "渊猎听潮骨",
-      "desc": "渊猎贴在耳边的听潮骨，陆地上也能听见很远的水声。"
+      "name": "猎手听潮骨",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/DeepseaHunter]]贴在耳边的听潮骨，陆地上也能听见很远的水声。"
     },
     {
       "id": "spoil_siren_cracked_shell",
@@ -3483,8 +3483,8 @@
         "accent": "e6cbd0",
         "note": "扇贝壳面展开，中央裂缝形成声波状纹路"
       },
-      "name": "海妖裂音贝",
-      "desc": "[[term:CHARACTERS/Monsters/Abyssal/Siren]]海妖高音震裂的贝壳，贴耳只听见半句走调的歌。"
+      "name": "鲛人裂音贝",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/Siren]]高音震裂的贝壳，贴耳只听见半句走调的歌。"
     },
     {
       "id": "trace_siren_foam_pearl",
@@ -3511,8 +3511,8 @@
         "accent": "a9818c",
         "note": "两颗半透明小珠裹着虹色薄膜"
       },
-      "name": "海妖泡沫珠",
-      "desc": "海妖歌声凝成的泡沫珠，相碰时会响一个走调的音。"
+      "name": "鲛人泡沫珠",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/Siren]]歌声凝成的泡沫珠，相碰时会响一个走调的音。"
     },
     {
       "id": "relic_siren_echo_fork",
@@ -3539,8 +3539,8 @@
         "accent": "e6cbd0",
         "note": "双股音叉缠贝线，一股略向外弯"
       },
-      "name": "海妖回声音叉",
-      "desc": "海妖练声用的音叉，敲一次会替你把最后一个音唱完。"
+      "name": "鲛人回声音叉",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/Siren]]练声用的音叉，敲一次会替你把最后一个音唱完。"
     },
     {
       "id": "spoil_crab_red_chela",
@@ -3565,8 +3565,8 @@
         "accent": "e69b6c",
         "note": "弯月形螯壳张开，内缘有两枚钝齿"
       },
-      "name": "巨蟹赤螯壳",
-      "desc": "[[term:CHARACTERS/Monsters/Abyssal/CrabBrute]]巨蟹换壳时留下的赤螯，轻得能背走，硬得能挡刀。"
+      "name": "赤螯蟹壳",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/CrabBrute]]换壳时留下的赤螯，轻得能背走，硬得能挡刀。"
     },
     {
       "id": "trace_crab_soft_shell",
@@ -3593,8 +3593,8 @@
         "accent": "9b4f3d",
         "note": "半透明薄膜带弧形甲纹"
       },
-      "name": "巨蟹软甲膜",
-      "desc": "巨蟹换壳初期的软甲膜，柔软服帖，晾干后依然坚韧。"
+      "name": "赤螯蟹软甲膜",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/CrabBrute]]换壳初期的软甲膜，柔软服帖，晾干后依然坚韧。"
     },
     {
       "id": "relic_crab_tide_pearl",
@@ -3621,8 +3621,8 @@
         "accent": "e69b6c",
         "note": "圆珠表面绕赤色潮纹，光泽温润"
       },
-      "name": "巨蟹潮纹珍珠",
-      "desc": "巨蟹赤螯里磨出的潮纹珠，纹路每天随潮汐改变方向。"
+      "name": "赤螯蟹潮纹珍珠",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/CrabBrute]]赤螯里磨出的潮纹珠，纹路每天随潮汐改变方向。"
     },
     {
       "id": "souvenir_hydra_tooth_crown",
@@ -3647,8 +3647,8 @@
         "accent": "d2c98a",
         "note": "九枚弯牙围成小冠，高低各不相同"
       },
-      "name": "九首小齿冠",
-      "desc": "[[term:CHARACTERS/Monsters/Swamp/Hydra]]九头毒蜥换牙留下的小齿冠，九个尖端朝着九个方向。"
+      "name": "三首小齿冠",
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/Hydra]]换牙留下的小齿冠，每三枚弯牙排成一组。"
     },
     {
       "id": "rumor_hydra_menu",
@@ -3673,8 +3673,8 @@
         "accent": "68784f",
         "note": "九格食单被不同笔迹涂改，系一根草绳"
       },
-      "name": "九头午餐簿",
-      "desc": "[[term:CHARACTERS/Monsters/Swamp/Hydra]]九个脑袋共用的午餐簿，野猪与冒险者两栏都被划掉过。"
+      "name": "三首午餐簿",
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/Hydra]]的三个脑袋共用的午餐簿，野猪与冒险者两栏都被划掉过。"
     },
     {
       "id": "treasure_hydra_united_venom",
@@ -3701,8 +3701,8 @@
         "accent": "d2c98a",
         "note": "圆珠绕九道细环，中心颜色各异"
       },
-      "name": "九首同心毒珠",
-      "desc": "九头毒蜥九副毒腺凝成的小珠，九种颜色从不相混。"
+      "name": "三首同心毒珠",
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/Hydra]]的三副毒腺凝成的小珠，三种颜色从不相混。"
     },
     {
       "id": "spoil_mire_bootprint",
@@ -3728,7 +3728,7 @@
         "note": "扁平泥块中央凹下鞋印，边缘掉两小角"
       },
       "name": "烂泥靴印石",
-      "desc": "[[term:CHARACTERS/Monsters/Swamp/MireFiend]]烂泥怪腹中又吐出的泥块，上面留着不知谁的靴印。"
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/MireFiend]]腹中又吐出的泥块，上面留着不知谁的靴印。"
     },
     {
       "id": "trace_mire_bubble",
@@ -3756,7 +3756,7 @@
         "note": "两颗泥膜泡大小不同，表面哑光"
       },
       "name": "烂泥咕噜泡",
-      "desc": "烂泥怪说话时吐出的泥泡，破开后只留下很轻的咕噜声。"
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/MireFiend]]说话时吐出的泥泡，破开后只留下很轻的咕噜声。"
     },
     {
       "id": "relic_mire_hidden_nail",
@@ -3784,7 +3784,7 @@
         "note": "弯靴钉包在小泥壳中，钉尖露出"
       },
       "name": "烂泥藏靴钉",
-      "desc": "烂泥怪腹中保存的靴钉，和那块靴印石未必来自同一人。"
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/MireFiend]]腹中保存的靴钉，和那块靴印石未必来自同一人。"
     },
     {
       "id": "spoil_kraken_ink_sac",
@@ -3809,8 +3809,8 @@
         "accent": "78869d",
         "note": "鼓起的小墨囊用木塞封口，外系双圈绳"
       },
-      "name": "喷墨章墨囊",
-      "desc": "[[term:CHARACTERS/Monsters/Abyssal/Krakenspawn]]喷墨章脱落的墨囊，封得很严，摇晃也听不见水声。"
+      "name": "乌蛸墨囊",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/Krakenspawn]]脱落的墨囊，封得很严，摇晃也听不见水声。"
     },
     {
       "id": "trace_kraken_wrist_knot",
@@ -3837,8 +3837,8 @@
         "accent": "353b47",
         "note": "灰紫触腕绕成小圈，末端自然打结"
       },
-      "name": "喷墨章触腕结",
-      "desc": "喷墨章脱落的小触腕，仍会跟着附近的手指慢慢蜷曲。"
+      "name": "乌墨蛸触腕结",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/Krakenspawn]]脱落的小触腕，仍会跟着附近的手指慢慢蜷曲。"
     },
     {
       "id": "relic_kraken_glow_ink",
@@ -3865,8 +3865,8 @@
         "accent": "78869d",
         "note": "墨瓶内浮着蓝绿光点，瓶塞缠绳"
       },
-      "name": "喷墨章夜光墨",
-      "desc": "喷墨章紧张时分泌的夜光墨，写字后只在黑暗里显形。"
+      "name": "夜光蛸墨",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/Krakenspawn]]紧张时分泌的夜光墨，写字后只在黑暗里显形。"
     },
     {
       "id": "spoil_tide_coral_branch",
@@ -3892,7 +3892,7 @@
         "note": "珊瑚分三杈向上生长，凹槽嵌细银沙"
       },
       "name": "唤潮珊瑚枝",
-      "desc": "[[term:CHARACTERS/Monsters/Abyssal/TideCaller]]唤潮祭司杖头折下的珊瑚枝，纹路像一张微型潮图。"
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/TideCaller]]杖头折下的珊瑚枝，纹路像一张微型潮图。"
     },
     {
       "id": "trace_tide_foam_conch",
@@ -3920,7 +3920,7 @@
         "note": "小螺壳泛白，壳口托一圈泡沫"
       },
       "name": "唤潮泡沫螺",
-      "desc": "唤潮祭司听完便丢弃的小螺，壳里留着一句很短的潮声。"
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/TideCaller]]听完便丢弃的小螺，壳里留着一句很短的潮声。"
     },
     {
       "id": "relic_tide_calling_bell",
@@ -3948,7 +3948,7 @@
         "note": "小铜铃以薄贝作舌，铃口刻浪纹"
       },
       "name": "唤潮引潮铃",
-      "desc": "唤潮祭司仪式用的引潮铃，响起时杯里的水会先有涟漪。"
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/TideCaller]]仪式用的引潮铃，响起时杯里的水会先有涟漪。"
     },
     {
       "id": "spoil_barnacle_armor",
@@ -3973,8 +3973,8 @@
         "accent": "c0c5ac",
         "note": "不规则石片上叠着三枚环状藤壶"
       },
-      "name": "藤壶石巨甲片",
-      "desc": "[[term:CHARACTERS/Monsters/Abyssal/BarnacleGolem]]藤壶石巨身上剥落的甲片，背面又冒出一圈小壳。"
+      "name": "礁岩甲片",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/BarnacleGolem]]身上剥落的甲片，背面又冒出一圈小壳。"
     },
     {
       "id": "trace_barnacle_moss_coat",
@@ -4001,8 +4001,8 @@
         "accent": "646c68",
         "note": "灰绿薄苔叠成甲片形，边缘掉石粉"
       },
-      "name": "藤壶石巨苔衣",
-      "desc": "藤壶石巨肩头剥落的苔衣，阴晾后仍保留石块般的轮廓。"
+      "name": "礁岩苔衣",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/BarnacleGolem]]肩头剥落的苔衣，阴晾后仍保留石块般的轮廓。"
     },
     {
       "id": "relic_barnacle_heart_shell",
@@ -4029,8 +4029,8 @@
         "accent": "c0c5ac",
         "note": "厚壳围成空心小室，内层泛珠光"
       },
-      "name": "藤壶石巨心壳",
-      "desc": "藤壶石巨胸腔里的空壳，贴近能听见极慢的一次收缩。"
+      "name": "礁岩心壳",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/BarnacleGolem]]胸腔里的空壳，贴近能听见极慢的一次收缩。"
     },
     {
       "id": "souvenir_bog_spoon",
@@ -4056,7 +4056,7 @@
         "note": "长柄木勺挂小瓷碗，勺面留绿色汤痕"
       },
       "name": "毒汤长柄勺",
-      "desc": "[[term:CHARACTERS/Monsters/Swamp/BogHag]]毒汤婆锅边的长柄勺，洗净之后仍散出古怪药香。"
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/BogHag]]锅边的长柄勺，洗净之后仍散出古怪药香。"
     },
     {
       "id": "rumor_free_tea_menu",
@@ -4109,8 +4109,8 @@
         "accent": "9cab70",
         "note": "陶瓶里浮着小菌团，木塞刻汤勺"
       },
-      "name": "毒汤婆秘制汤种",
-      "desc": "毒汤婆从不外传的汤种，开瓶只有药香，没有汤锅里的怨气。"
+      "name": "药婆秘制汤种",
+      "desc": "[[term:CHARACTERS/Monsters/Swamp/BogHag]]从不外传的汤种，开瓶只有药香，没有汤锅里的怨气。"
     },
     {
       "id": "spoil_rift_sickle",
@@ -4135,8 +4135,8 @@
         "accent": "c49ae0",
         "note": "弯月镰刃斜置，刃尖留一道错位裂口"
       },
-      "name": "螳魔裂空镰",
-      "desc": "[[term:CHARACTERS/Monsters/Void/RiftStalker]]螳魔换下的镰刃，裂痕两侧在光下会短暂错开。"
+      "name": "隙刃螳裂空镰",
+      "desc": "[[term:CHARACTERS/Monsters/Void/RiftStalker]]换下的镰刃，裂痕两侧在光下会短暂错开。"
     },
     {
       "id": "trace_rift_blade_sheath",
@@ -4163,8 +4163,8 @@
         "accent": "634577",
         "note": "弯长薄片中间内凹，边缘细如刀口"
       },
-      "name": "螳魔刃鞘",
-      "desc": "螳魔镰刃褪下的旧鞘，虽薄却能挡住自己的锋口。"
+      "name": "螳刃鞘",
+      "desc": "[[term:CHARACTERS/Monsters/Void/RiftStalker]]镰刃褪下的旧鞘，虽薄却能挡住自己的锋口。"
     },
     {
       "id": "relic_rift_compound_eye",
@@ -4191,8 +4191,8 @@
         "accent": "c49ae0",
         "note": "多面小晶珠映出错位光斑"
       },
-      "name": "螳魔裂隙复眼",
-      "desc": "螳魔换下的复眼晶，同一盏灯会在里面出现在三个位置。"
+      "name": "隙刃螳复眼",
+      "desc": "[[term:CHARACTERS/Monsters/Void/RiftStalker]]换下的复眼晶，同一盏灯会在里面出现在三个位置。"
     },
     {
       "id": "spoil_trickster_grin_mask",
@@ -4217,8 +4217,8 @@
         "accent": "e0c4d4",
         "note": "半脸面具只画一只眼和过宽的弧笑"
       },
-      "name": "幻魔笑脸面",
-      "desc": "[[term:CHARACTERS/Monsters/Void/Trickster]]幻魔彩排时落下的面具，笑脸比真脸还像熟人的笑。"
+      "name": "拟形怪笑脸面",
+      "desc": "[[term:CHARACTERS/Monsters/Void/Trickster]]变形时落下的假面，笑脸比真脸还像熟人的笑。"
     },
     {
       "id": "trace_trickster_ticket",
@@ -4245,8 +4245,8 @@
         "accent": "74526f",
         "note": "半张票根写满错位座位号"
       },
-      "name": "幻魔假票根",
-      "desc": "幻魔演出的假票根，座位号每次都指向观众已经坐下的位置。"
+      "name": "拟形怪假票根",
+      "desc": "[[term:CHARACTERS/Monsters/Void/Trickster]]变成戏票时留下的票根，座位号每次都指向观众已经坐下的位置。"
     },
     {
       "id": "relic_trickster_face_film",
@@ -4273,8 +4273,8 @@
         "accent": "e0c4d4",
         "note": "极薄半面片叠出两张不同笑脸"
       },
-      "name": "幻魔千面薄片",
-      "desc": "幻魔换脸时落下的薄片，侧看每道纹路都像另一位熟人。"
+      "name": "拟形怪千面薄片",
+      "desc": "[[term:CHARACTERS/Monsters/Void/Trickster]]换脸时落下的薄片，侧看每道纹路都像另一位熟人。"
     },
     {
       "id": "spoil_weaver_star_thread",
@@ -4299,8 +4299,8 @@
         "accent": "d6d4f0",
         "note": "黑木线轴斜绕三圈亮丝，末端牵出小星结"
       },
-      "name": "星蛛引光线",
-      "desc": "[[term:CHARACTERS/Monsters/Void/CosmicWeaver]]星蛛网角剩下的一轴线，拉开后会指向最近的裂缝。"
+      "name": "织星蛛引光线",
+      "desc": "[[term:CHARACTERS/Monsters/Void/CosmicWeaver]]网角剩下的一轴线，拉开后会指向最近的裂缝。"
     },
     {
       "id": "trace_weaver_net_clasp",
@@ -4327,8 +4327,8 @@
         "accent": "4c537d",
         "note": "小环缠三圈亮丝，留一处活扣"
       },
-      "name": "星蛛结网扣",
-      "desc": "星蛛收网时剪下的活扣，解开便会牵来一段看不见的线。"
+      "name": "织星蛛结网扣",
+      "desc": "[[term:CHARACTERS/Monsters/Void/CosmicWeaver]]收网时剪下的活扣，解开便会牵来一段看不见的线。"
     },
     {
       "id": "relic_weaver_star_bottle",
@@ -4355,8 +4355,8 @@
         "accent": "d6d4f0",
         "note": "黑瓶里浮一颗小星，瓶口结亮丝"
       },
-      "name": "星蛛捕星瓶",
-      "desc": "星蛛收藏失手星星的小瓶，瓶底只听见很轻的碰撞声。"
+      "name": "织星蛛捕星瓶",
+      "desc": "[[term:CHARACTERS/Monsters/Void/CosmicWeaver]]收藏失手星星的小瓶，瓶底只听见很轻的碰撞声。"
     },
     {
       "id": "spoil_behemoth_eye",
@@ -4381,8 +4381,8 @@
         "accent": "d29bba",
         "note": "竖瞳晶珠嵌在八齿铜托中，背面有细槽"
       },
-      "name": "魔眼吸附瞳",
-      "desc": "[[term:CHARACTERS/Monsters/Void/VoidBehemoth]]魔眼褪下的旧瞳晶，靠近铁器时会缓慢转过竖瞳。"
+      "name": "岩魔吸附瞳",
+      "desc": "[[term:CHARACTERS/Monsters/Void/VoidBehemoth]]褪下的旧瞳晶，靠近铁器时会缓慢转过竖瞳。"
     },
     {
       "id": "trace_behemoth_lash",
@@ -4409,8 +4409,8 @@
         "accent": "59405f",
         "note": "三根弯针束在一起，尖端泛紫光"
       },
-      "name": "魔眼睫毛针",
-      "desc": "魔眼褪下的粗睫毛，排列整齐，仍会对强光轻轻偏转。"
+      "name": "岩魔睫毛针",
+      "desc": "[[term:CHARACTERS/Monsters/Void/VoidBehemoth]]褪下的粗睫毛，排列整齐，仍会对强光轻轻偏转。"
     },
     {
       "id": "relic_behemoth_focus_lens",
@@ -4437,8 +4437,8 @@
         "accent": "d29bba",
         "note": "厚镜片套八齿小托，中央聚一光点"
       },
-      "name": "魔眼聚焦晶",
-      "desc": "魔眼旧瞳里的聚焦晶，能把散落目光聚成一小点热意。"
+      "name": "岩魔聚焦晶",
+      "desc": "[[term:CHARACTERS/Monsters/Void/VoidBehemoth]]旧瞳里的聚焦晶，能把散落目光聚成一小点热意。"
     },
     {
       "id": "souvenir_devourer_bento",
@@ -4464,7 +4464,7 @@
         "note": "方盒盖嵌四芒星，盒角像被咬掉一块"
       },
       "name": "吞星小餐盒",
-      "desc": "[[term:CHARACTERS/Monsters/Void/AstralDevourer]]吞星魔胸前掉下的小盒，打开只看见一颗还没消化的星。"
+      "desc": "[[term:CHARACTERS/Monsters/Void/AstralDevourer]]胸前掉下的小盒，打开只看见一颗还没消化的星。"
     },
     {
       "id": "rumor_returned_spell",
@@ -4517,8 +4517,8 @@
         "accent": "d4c987",
         "note": "多面黑核包一颗亮星，外壳有咬痕"
       },
-      "name": "吞星魔未消化星核",
-      "desc": "吞星魔也没能消化的星核，仍坚持按自己的节奏发亮。"
+      "name": "残缺星核",
+      "desc": "[[term:CHARACTERS/Monsters/Void/AstralDevourer]]也没能消化的星核，仍坚持按自己的节奏发亮。"
     },
     {
       "id": "spoil_reaper_arm_joint",
@@ -4544,7 +4544,7 @@
         "note": "四枚骨节由铁环错向串联，形如小风车"
       },
       "name": "四镰连环骨节",
-      "desc": "[[term:CHARACTERS/Monsters/Undead/BoneReaper]]四臂骨镰脱落的连环骨节，展开后恰好分成四个方向。"
+      "desc": "[[term:CHARACTERS/Monsters/Undead/BoneReaper]]脱落的连环骨节，展开后恰好分成四个方向。"
     },
     {
       "id": "trace_reaper_whetcloth",
@@ -4572,7 +4572,7 @@
         "note": "灰布带四道平行擦痕，附细铁粉"
       },
       "name": "四镰磨刀布",
-      "desc": "四臂骨镰轮流擦刃的粗布，四道擦痕从来互不交叉。"
+      "desc": "[[term:CHARACTERS/Monsters/Undead/BoneReaper]]轮流擦刃的粗布，四道擦痕从来互不交叉。"
     },
     {
       "id": "relic_reaper_spin_blade",
@@ -4600,7 +4600,7 @@
         "note": "四片短骨刃绕中心铁环展开"
       },
       "name": "四镰回旋骨刃",
-      "desc": "四臂骨镰换下的回旋刃，松手后总会转成原来的四向阵型。"
+      "desc": "[[term:CHARACTERS/Monsters/Undead/BoneReaper]]换下的回旋刃，松手后总会转成原来的四向阵型。"
     },
     {
       "id": "spoil_caller_rust_blades",
@@ -4625,8 +4625,8 @@
         "accent": "b8a585",
         "note": "三片破刀背对背扎成束，布结下垂"
       },
-      "name": "御刃锈刀束",
-      "desc": "[[term:CHARACTERS/Monsters/Undead/BladeCaller]]御刃灵遗漏的破刀束，刀身虽锈，排列仍整整齐齐。"
+      "name": "亡兵锈刀束",
+      "desc": "[[term:CHARACTERS/Monsters/Undead/BladeCaller]]遗漏的破刀束，刀身虽锈，排列仍整整齐齐。"
     },
     {
       "id": "trace_caller_blade_cloth",
@@ -4653,8 +4653,8 @@
         "accent": "6c6862",
         "note": "旧革留多道细刀痕，表面油亮"
       },
-      "name": "御刃吞锋布",
-      "desc": "御刃灵包刀用的软革，伤痕很多，没有一道真正穿透。"
+      "name": "亡兵吞锋布",
+      "desc": "[[term:CHARACTERS/Monsters/Undead/BladeCaller]]包刀用的软革，伤痕很多，没有一道真正穿透。"
     },
     {
       "id": "relic_caller_blade_bell",
@@ -4681,8 +4681,8 @@
         "accent": "b8a585",
         "note": "小铃形似刀镡，铃舌是一截薄刃"
       },
-      "name": "御刃鸣刀铃",
-      "desc": "御刃灵召集破刀的小铃，刀越多，铃声反而越轻。"
+      "name": "亡兵鸣刀铃",
+      "desc": "[[term:CHARACTERS/Monsters/Undead/BladeCaller]]召集破刀的小铃，刀越多，铃声反而越轻。"
     },
     {
       "id": "spoil_wraith_door_key",
@@ -4707,8 +4707,8 @@
         "accent": "d8e5e8",
         "note": "半透明钥匙没有齿，匙柄是一道门洞"
       },
-      "name": "魇的空门钥",
-      "desc": "[[term:CHARACTERS/Monsters/Undead/Wraith]]魇遗落的空门钥，插不进锁孔，却能推开一条门缝。"
+      "name": "幽魂空门钥",
+      "desc": "[[term:CHARACTERS/Monsters/Undead/Wraith]]遗落的空门钥，插不进锁孔，却能推开一条门缝。"
     },
     {
       "id": "trace_wraith_cold_ash",
@@ -4735,8 +4735,8 @@
         "accent": "80929e",
         "note": "三角纸包盛细白灰，封口发蓝"
       },
-      "name": "魇的冷灰",
-      "desc": "魇穿墙后留下的冷灰，握着不会冰手，只会让火光变远。"
+      "name": "幽魂冷灰",
+      "desc": "[[term:CHARACTERS/Monsters/Undead/Wraith]]穿墙后留下的冷灰，握着不会冰手，只会让火光变远。"
     },
     {
       "id": "relic_wraith_guide_lantern",
@@ -4763,8 +4763,8 @@
         "accent": "d8e5e8",
         "note": "细骨灯架托蓝白灯芯，无灯油"
       },
-      "name": "魇的引路灯",
-      "desc": "魇为迷路者留下的引路灯，灯亮时身后的门会暂时消失。"
+      "name": "幽魂引路灯",
+      "desc": "[[term:CHARACTERS/Monsters/Undead/Wraith]]为迷路者留下的引路灯，灯亮时身后的门会暂时消失。"
     },
     {
       "id": "spoil_gravedigger_blank_stele",
@@ -4790,7 +4790,7 @@
         "note": "圆顶小石碑立在碎土上，正面留白无字"
       },
       "name": "掘墓空白碑",
-      "desc": "[[term:CHARACTERS/Monsters/Undead/GraveDigger]]掘墓鬼没来得及刻字的石碑，背面已经量好了尺寸。"
+      "desc": "[[term:CHARACTERS/Monsters/Undead/GraveDigger]]没来得及刻字的石碑，背面已经量好了尺寸。"
     },
     {
       "id": "trace_gravedigger_coffin_nail",
@@ -4818,7 +4818,7 @@
         "note": "两枚弯钉缠着薄木屑"
       },
       "name": "掘墓碎棺钉",
-      "desc": "掘墓鬼拔出的旧棺钉，弯曲方向恰好避开每一块木头。"
+      "desc": "[[term:CHARACTERS/Monsters/Undead/GraveDigger]]拔出的旧棺钉，弯曲方向恰好避开每一块木头。"
     },
     {
       "id": "relic_gravedigger_nameless_soil",
@@ -4872,7 +4872,7 @@
         "note": "双股音叉一长一短，柄上系褪色的黑缎"
       },
       "name": "哭丧哑音叉",
-      "desc": "[[term:CHARACTERS/Monsters/Undead/Banshee]]哭丧女妖用过的哑音叉，敲响后听不见声音，只想退场。"
+      "desc": "[[term:CHARACTERS/Monsters/Undead/Banshee]]用过的哑音叉，敲响后听不见声音，只想退场。"
     },
     {
       "id": "rumor_no_exit_playlist",
@@ -4925,8 +4925,8 @@
         "accent": "c7c4b6",
         "note": "薄银带两端系黑缎，中段没有振动纹"
       },
-      "name": "哭丧女妖寂静声带",
-      "desc": "哭丧女妖留下的一段寂静声带，展开后四周便愿意安静片刻。"
+      "name": "哀女寂静声带",
+      "desc": "[[term:CHARACTERS/Monsters/Undead/Banshee]]留下的一段寂静声带，展开后四周便愿意安静片刻。"
     },
     {
       "id": "spoil_larva_acid_husk",
@@ -4951,8 +4951,8 @@
         "accent": "d5d9a2",
         "note": "分节空壳蜷成弓形，边缘沾一点白雪"
       },
-      "name": "爆酸幼虫壳",
-      "desc": "[[term:CHARACTERS/Monsters/Void/VoidLarva]]爆酸幼虫蜕下的空壳，酸液已干，只剩一层脆光。"
+      "name": "蚀甲虫壳",
+      "desc": "[[term:CHARACTERS/Monsters/Void/VoidLarva]]蜕下的空壳，酸液已干，只剩一层脆光。"
     },
     {
       "id": "trace_larva_acid_grit",
@@ -4980,7 +4980,7 @@
         "note": "黄绿晶粒表面覆薄雪"
       },
       "name": "幼虫酸晶粒",
-      "desc": "爆酸幼虫壳缝里的酸晶粒，干燥后只剩温和的苦味。"
+      "desc": "[[term:CHARACTERS/Monsters/Void/VoidLarva]]壳缝里的酸晶粒，干燥后只剩温和的苦味。"
     },
     {
       "id": "relic_larva_unburst_sac",
@@ -5008,7 +5008,7 @@
         "note": "透明小囊分层盛酸液，口部收缩"
       },
       "name": "幼虫未爆酸囊",
-      "desc": "爆酸幼虫未及破裂的小酸囊，已封口，不再继续反应。"
+      "desc": "[[term:CHARACTERS/Monsters/Void/VoidLarva]]未及破裂的小酸囊，已封口，不再继续反应。"
     },
     {
       "id": "spoil_angler_cold_lantern",
@@ -5033,8 +5033,8 @@
         "accent": "d5e7b0",
         "note": "小鱼骨挑着垂灯，灯罩像一枚水滴"
       },
-      "name": "提灯鱼冷光灯",
-      "desc": "[[term:CHARACTERS/Monsters/Abyssal/AnglerCultist]]提灯鱼头灯下取下的小灯，光不暖，却能在雪里指路。"
+      "name": "鱼人冷光灯",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/AnglerCultist]]头灯下取下的小灯，光不暖，却能在雪里指路。"
     },
     {
       "id": "trace_angler_fin_bone",
@@ -5061,8 +5061,8 @@
         "accent": "4c7b82",
         "note": "细骨呈扇形展开，根部沾冷光"
       },
-      "name": "提灯鱼鳍骨",
-      "desc": "提灯鱼鳍上的细骨，暗处能看见每一条透明骨纹。"
+      "name": "鱼人鳍骨",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/AnglerCultist]]鳍上的细骨，暗处能看见每一条透明骨纹。"
     },
     {
       "id": "relic_angler_snow_oil",
@@ -5089,8 +5089,8 @@
         "accent": "d5e7b0",
         "note": "小瓶油液不流动，瓶底有雪花纹"
       },
-      "name": "提灯鱼深雪灯油",
-      "desc": "提灯鱼灯腔里的深雪灯油，点着后不发热，只照亮远处。"
+      "name": "鱼人深雪灯油",
+      "desc": "[[term:CHARACTERS/Monsters/Abyssal/AnglerCultist]]灯腔里的深雪灯油，点着后不发热，只照亮远处。"
     },
     {
       "id": "spoil_lich_ice_crown",
@@ -5115,8 +5115,8 @@
         "accent": "d7ecf2",
         "note": "五尖冰冠高低错落，底圈有旧银镶边"
       },
-      "name": "霜巫妖冰冕",
-      "desc": "[[term:CHARACTERS/Monsters/Undead/Lich]]霜巫妖鬓边掉下的小冰冕，靠近火盆也不会立刻融化。"
+      "name": "残冰冠",
+      "desc": "[[term:CHARACTERS/Monsters/Undead/Lich]]鬓边掉下的小冰冕，靠近火盆也不会立刻融化。"
     },
     {
       "id": "trace_lich_frozen_hex",
@@ -5143,8 +5143,8 @@
         "accent": "7393ac",
         "note": "薄纸冻得微卷，字迹覆白霜"
       },
-      "name": "霜巫妖冻咒纸",
-      "desc": "霜巫妖写到一半的冻咒纸，靠近火源只会显现下一句。"
+      "name": "霜冠冻咒纸",
+      "desc": "[[term:CHARACTERS/Monsters/Undead/Lich]]写到一半的冻咒纸，靠近火源只会显现下一句。"
     },
     {
       "id": "relic_lich_cold_heart",
@@ -5171,8 +5171,8 @@
         "accent": "d7ecf2",
         "note": "银箍小瓶装蓝色寒晶，外壁无霜"
       },
-      "name": "霜巫妖寒心瓶",
-      "desc": "霜巫妖保存寒意的小瓶，外壁温暖，内部终年结冰。"
+      "name": "霜冠寒心瓶",
+      "desc": "[[term:CHARACTERS/Monsters/Undead/Lich]]保存寒意的小瓶，外壁温暖，内部终年结冰。"
     },
     {
       "id": "spoil_abomination_pot_patch",
@@ -5197,8 +5197,8 @@
         "accent": "b9a17c",
         "note": "歪圆锅盖打两块补丁，中央把手缝粗线"
       },
-      "name": "肉山补丁锅盾",
-      "desc": "[[term:CHARACTERS/Monsters/Undead/Abomination]]肉山肚皮上松脱的锅盖补丁，铆钉和针脚一样粗。"
+      "name": "屠夫补丁锅盾",
+      "desc": "[[term:CHARACTERS/Monsters/Undead/Abomination]]肚皮上松脱的锅盖补丁，铆钉和针脚一样粗。"
     },
     {
       "id": "trace_abomination_suture",
@@ -5225,8 +5225,8 @@
         "accent": "6b6c68",
         "note": "粗线穿两枚弯针，末端打结"
       },
-      "name": "肉山粗缝线",
-      "desc": "肉山补丁上拆下的粗缝线，针脚歪斜，却异常牢固。"
+      "name": "屠夫粗缝线",
+      "desc": "[[term:CHARACTERS/Monsters/Undead/Abomination]]补丁上拆下的粗缝线，针脚歪斜，却异常牢固。"
     },
     {
       "id": "relic_abomination_rivet_heart",
@@ -5253,8 +5253,8 @@
         "accent": "b9a17c",
         "note": "圆铆钉串三层皮带，中心轻颤"
       },
-      "name": "肉山拼合铆心",
-      "desc": "肉山体内负责固定补丁的铆心，各层转动速度并不相同。"
+      "name": "屠夫拼合铆心",
+      "desc": "[[term:CHARACTERS/Monsters/Undead/Abomination]]体内负责固定补丁的铆心，各层转动速度并不相同。"
     },
     {
       "id": "souvenir_dread_visage",
@@ -5279,8 +5279,8 @@
         "accent": "8ec4c3",
         "note": "尖面甲开窄缝，缝隙透一线幽蓝"
       },
-      "name": "幽火死骑面甲",
-      "desc": "[[term:CHARACTERS/Monsters/Undead/DreadKnight]]幽火死骑换下的面甲，盔缝里的蓝火比外面凉快。"
+      "name": "寒烬面甲",
+      "desc": "[[term:CHARACTERS/Monsters/Undead/DreadKnight]]换下的面甲，盔缝里的蓝火比外面凉快。"
     },
     {
       "id": "rumor_helmet_heat_log",
@@ -5333,8 +5333,8 @@
         "accent": "8ec4c3",
         "note": "黑铁双环穿一线蓝火，扣舌完整"
       },
-      "name": "幽火死骑永夜缰环",
-      "desc": "幽火死骑战马留下的缰环，环内蓝火永远朝着夜色深处。"
+      "name": "寒烬永夜缰环",
+      "desc": "[[term:CHARACTERS/Monsters/Undead/DreadKnight]]战马留下的缰环，环内蓝火永远朝着夜色深处。"
     },
     {
       "id": "spoil_hellhound_charred_fang",
@@ -5360,7 +5360,7 @@
         "note": "弯牙尖端焦黑，根部流下一道火釉"
       },
       "name": "狱犬焦牙",
-      "desc": "[[term:CHARACTERS/Monsters/Inferno/Hellhound]]喷火狱犬脱落的焦牙，牙根仍留着一线暗红。"
+      "desc": "[[term:CHARACTERS/Monsters/Inferno/Hellhound]]脱落的焦牙，牙根仍留着一线暗红。"
     },
     {
       "id": "trace_hellhound_ash_claw",
@@ -5388,7 +5388,7 @@
         "note": "弯爪套包焦黑软革，灰中透红"
       },
       "name": "狱犬灰烬爪套",
-      "desc": "喷火狱犬脱落的爪套，灰烬里还留着向前扑跃的弧度。"
+      "desc": "[[term:CHARACTERS/Monsters/Inferno/Hellhound]]脱落的爪套，灰烬里还留着向前扑跃的弧度。"
     },
     {
       "id": "relic_hellhound_ember_saliva",
@@ -5416,7 +5416,7 @@
         "note": "两颗红褐圆珠内封细小火线"
       },
       "name": "狱犬余焰涎珠",
-      "desc": "喷火狱犬嘴角凝成的涎珠，不烫手，只映出一小团火。"
+      "desc": "[[term:CHARACTERS/Monsters/Inferno/Hellhound]]嘴角凝成的涎珠，不烫手，只映出一小团火。"
     },
     {
       "id": "spoil_imp_comet_tail",
@@ -5441,8 +5441,8 @@
         "accent": "f0bd64",
         "note": "弯曲火绒拖着三条短尾，末端结炭珠"
       },
-      "name": "窜天鬼火星尾",
-      "desc": "[[term:CHARACTERS/Monsters/Inferno/FireImp]]窜天鬼跳走时扯断的火星尾，落地前便缩成暖绒。"
+      "name": "烛火鬼焦尾",
+      "desc": "[[term:CHARACTERS/Monsters/Inferno/FireImp]]跳走时扯断的火星尾，落地前便缩成暖绒。"
     },
     {
       "id": "trace_imp_charcoal_horn",
@@ -5469,8 +5469,8 @@
         "accent": "a44e36",
         "note": "小弯角像烧透木炭，尖端橙亮"
       },
-      "name": "窜天鬼黑炭角",
-      "desc": "窜天鬼跳远时碰断的小角，轻得像炭，敲起来却有金属声。"
+      "name": "烛火鬼黑炭角",
+      "desc": "[[term:CHARACTERS/Monsters/Inferno/FireImp]]跳远时碰断的小角，轻得像炭，敲起来却有金属声。"
     },
     {
       "id": "relic_imp_fire_bottle",
@@ -5497,8 +5497,8 @@
         "accent": "f0bd64",
         "note": "小瓶塞黑炭，瓶内火舌向上倒卷"
       },
-      "name": "窜天鬼藏火瓶",
-      "desc": "窜天鬼偷藏火苗的小瓶，瓶塞已封死，只供照亮与收藏。"
+      "name": "烛火鬼藏火瓶",
+      "desc": "[[term:CHARACTERS/Monsters/Inferno/FireImp]]偷藏火苗的小瓶，瓶塞已封死，只供照亮与收藏。"
     },
     {
       "id": "spoil_dancer_whip_tip",
@@ -5524,7 +5524,7 @@
         "note": "长鞭梢弯成问号，铜穗里封着一点明焰"
       },
       "name": "火鞭余焰梢",
-      "desc": "[[term:CHARACTERS/Monsters/Inferno/FlameDancer]]火鞭姬鞭梢换下的一截焰革，弯曲时像仍在回身招手。"
+      "desc": "[[term:CHARACTERS/Monsters/Inferno/FlameDancer]]鞭梢换下的一截焰革，弯曲时像仍在回身招手。"
     },
     {
       "id": "trace_dancer_ankle_bell",
@@ -5551,8 +5551,8 @@
         "accent": "873e3b",
         "note": "小铃成对系红绳，铃面有擦痕"
       },
-      "name": "火鞭姬铜舞踝铃",
-      "desc": "火鞭姬舞步磨亮的踝铃，节奏快时只听见一声长音。"
+      "name": "舞姬铜舞踝铃",
+      "desc": "[[term:CHARACTERS/Monsters/Inferno/FlameDancer]]舞步磨亮的踝铃，节奏快时只听见一声长音。"
     },
     {
       "id": "relic_dancer_fire_ribbon",
@@ -5579,8 +5579,8 @@
         "accent": "edaa61",
         "note": "红缎折成回旋舞步，边缘嵌铜丝"
       },
-      "name": "火鞭姬不熄火缎",
-      "desc": "火鞭姬谢幕时剪下的火缎，展开后仍保留最后一次回旋。"
+      "name": "舞姬不熄火缎",
+      "desc": "[[term:CHARACTERS/Monsters/Inferno/FlameDancer]]谢幕时剪下的火缎，展开后仍保留最后一次回旋。"
     },
     {
       "id": "spoil_automaton_furnace_door",
@@ -5606,7 +5606,7 @@
         "note": "方形拱顶炉门带格栅，门缝透出橙光"
       },
       "name": "铁炉小炉门",
-      "desc": "[[term:CHARACTERS/Monsters/Clockwork/FlameAutomaton]]喷火铁炉胸口的备用小门，合上后仍能感到温热。"
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/FlameAutomaton]]胸口的备用小门，合上后仍能感到温热。"
     },
     {
       "id": "trace_automaton_heat_pad",
@@ -5634,7 +5634,7 @@
         "note": "厚方垫压出格栅印，四角耐焦"
       },
       "name": "铁炉耐热垫",
-      "desc": "喷火铁炉检修时垫门的小布，焦痕很多，厚度没有减少。"
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/FlameAutomaton]]检修时垫门的小布，焦痕很多，厚度没有减少。"
     },
     {
       "id": "relic_automaton_constant_core",
@@ -5662,7 +5662,7 @@
         "note": "橙色火芯包灰铁薄片，火焰笔直"
       },
       "name": "铁炉恒温火芯",
-      "desc": "喷火铁炉炉膛里的恒温火芯，离开炉体仍保持同样亮度。"
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/FlameAutomaton]]炉膛里的恒温火芯，离开炉体仍保持同样亮度。"
     },
     {
       "id": "souvenir_magma_core",
@@ -5687,8 +5687,8 @@
         "accent": "e18a48",
         "note": "多面黑石心裂成四瓣，熔金光从缝内透出"
       },
-      "name": "行走火山石芯",
-      "desc": "[[term:CHARACTERS/Monsters/Inferno/MagmaColossus]]行走火山脱落的一枚石芯，裂缝随呼吸缓慢明灭。"
+      "name": "熔脊石芯",
+      "desc": "[[term:CHARACTERS/Monsters/Inferno/MagmaColossus]]脱落的一枚石芯，裂缝随呼吸缓慢明灭。"
     },
     {
       "id": "rumor_eruption_forecast",
@@ -5741,8 +5741,8 @@
         "accent": "e18a48",
         "note": "金橙火芯包多面玄岩，裂缝整齐"
       },
-      "name": "行走火山初焰核",
-      "desc": "行走火山第一次苏醒时留下的初焰核，亮度像刚睁开的眼睛。"
+      "name": "熔脊初焰核",
+      "desc": "[[term:CHARACTERS/Monsters/Inferno/MagmaColossus]]第一次苏醒时留下的初焰核，亮度像刚睁开的眼睛。"
     },
     {
       "id": "spoil_prowler_spring_tail",
@@ -5768,7 +5768,7 @@
         "note": "三节齿轮连成兽尾，末端卷起细弹簧"
       },
       "name": "猎豹发条尾",
-      "desc": "[[term:CHARACTERS/Monsters/Clockwork/GearProwler]]齿轮猎豹尾节里的发条，松手后会自己蜷回原样。"
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/GearProwler]]尾节里的发条，松手后会自己蜷回原样。"
     },
     {
       "id": "trace_prowler_claw_gear",
@@ -5796,7 +5796,7 @@
         "note": "小齿轮外缘伸出四枚短爪"
       },
       "name": "猎豹爪齿轮",
-      "desc": "齿轮猎豹脚掌里的小齿轮，落地时会自动收起爪尖。"
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/GearProwler]]脚掌里的小齿轮，落地时会自动收起爪尖。"
     },
     {
       "id": "relic_prowler_wind_spring",
@@ -5824,7 +5824,7 @@
         "note": "细长发条卷成奔兽轮廓，尾端上翘"
       },
       "name": "猎豹追风发条",
-      "desc": "齿轮猎豹腿侧的追风发条，展开时会朝最近的通道偏转。"
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/GearProwler]]腿侧的追风发条，展开时会朝最近的通道偏转。"
     },
     {
       "id": "spoil_abyss_suction_cup",
@@ -5849,8 +5849,8 @@
         "accent": "b69ac9",
         "note": "偏心圆吸盘内套两轮薄膜，外缘带短刺"
       },
-      "name": "裂隙触手吸盘",
-      "desc": "[[term:CHARACTERS/Monsters/Void/AbyssTentacle]]裂隙触手留下的吸盘，贴上木面后会慢慢收紧。"
+      "name": "腕足吸盘",
+      "desc": "[[term:CHARACTERS/Monsters/Void/AbyssTentacle]]留下的吸盘，贴上木面后会慢慢收紧。"
     },
     {
       "id": "trace_abyss_barbed_membrane",
@@ -5878,7 +5878,7 @@
         "note": "紫灰薄膜边缘生短刺，中央透明"
       },
       "name": "触手倒刺膜",
-      "desc": "裂隙触手吸盘间的薄膜，展开后细刺会朝同一方向伏倒。"
+      "desc": "[[term:CHARACTERS/Monsters/Void/AbyssTentacle]]吸盘间的薄膜，展开后细刺会朝同一方向伏倒。"
     },
     {
       "id": "relic_abyss_original_fluid",
@@ -5906,7 +5906,7 @@
         "note": "厚瓶内液体没有水平面，瓶口封膜"
       },
       "name": "触手深渊原液",
-      "desc": "裂隙触手分泌的原液，无论瓶子怎么倾斜都保持原状。"
+      "desc": "[[term:CHARACTERS/Monsters/Void/AbyssTentacle]]分泌的原液，无论瓶子怎么倾斜都保持原状。"
     },
     {
       "id": "spoil_drone_prism_lens",
@@ -5931,8 +5931,8 @@
         "accent": "c4e0da",
         "note": "六边镜片嵌在双翼框内，中央有折光刻线"
       },
-      "name": "光盾蜂镜片",
-      "desc": "[[term:CHARACTERS/Monsters/Clockwork/ShieldDrone]]光盾蜂护罩上的一片棱镜，转动时展开小小六边光斑。"
+      "name": "镜盾碎片",
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/ShieldDrone]]护罩上的一片棱镜，转动时展开小小六边光斑。"
     },
     {
       "id": "trace_drone_wing_powder",
@@ -5959,8 +5959,8 @@
         "accent": "567788",
         "note": "小纸包透出六边亮粉，折口整齐"
       },
-      "name": "光盾蜂翼粉包",
-      "desc": "光盾蜂翅膀上收集的亮粉，撒开会先排成小小盾面。"
+      "name": "镜盾蜂翼粉包",
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/ShieldDrone]]翅膀上收集的亮粉，撒开会先排成小小盾面。"
     },
     {
       "id": "relic_drone_mirror_heart",
@@ -5987,8 +5987,8 @@
         "accent": "c4e0da",
         "note": "双层六边镜套小翼框，中心透亮"
       },
-      "name": "光盾蜂反射心镜",
-      "desc": "光盾蜂护罩中央的反射心镜，会把一束光拆成两层盾纹。"
+      "name": "镜盾蜂反射心镜",
+      "desc": "[[term:CHARACTERS/Monsters/Clockwork/ShieldDrone]]护罩中央的反射心镜，会把一束光拆成两层盾纹。"
     },
     {
       "id": "spoil_brimstone_black_horn",
@@ -6013,8 +6013,8 @@
         "accent": "c9a34f",
         "note": "弯角分两叉，根部嵌一粒黄硫晶"
       },
-      "name": "硫魔黑炎角",
-      "desc": "[[term:CHARACTERS/Monsters/Inferno/BrimstoneDemon]]硫魔断下的黑炎角，硫磺气味已被封存，不再熏眼。"
+      "name": "刑官黑炎角",
+      "desc": "[[term:CHARACTERS/Monsters/Inferno/BrimstoneDemon]]断下的黑炎角，硫磺气味已被封存，不再熏眼。"
     },
     {
       "id": "trace_brimstone_scorch_stone",
@@ -6041,8 +6041,8 @@
         "accent": "443c40",
         "note": "黄石表面留黑色掌印，边缘龟裂"
       },
-      "name": "硫魔灼痕石",
-      "desc": "硫魔握拳后留下的灼痕石，热意已散，掌纹仍然清楚。"
+      "name": "刑官灼痕石",
+      "desc": "[[term:CHARACTERS/Monsters/Inferno/BrimstoneDemon]]握拳后留下的灼痕石，热意已散，掌纹仍然清楚。"
     },
     {
       "id": "relic_brimstone_sealed_flame",
@@ -6069,8 +6069,8 @@
         "accent": "c9a34f",
         "note": "黑色火芯被黄色晶壳包住"
       },
-      "name": "硫魔封存黑焰",
-      "desc": "硫魔角尖封存的黑色火焰，晶壳完整，不会向外泄漏。"
+      "name": "刑官封存黑焰",
+      "desc": "[[term:CHARACTERS/Monsters/Inferno/BrimstoneDemon]]角尖封存的黑色火焰，晶壳完整，不会向外泄漏。"
     },
     {
       "id": "souvenir_pit_meteor_knocker",
@@ -6095,8 +6095,8 @@
         "accent": "c58b55",
         "note": "陨石块咬在粗门环上，环尾带小翼"
       },
-      "name": "狱主陨石门环",
-      "desc": "[[term:CHARACTERS/Monsters/Inferno/PitLord]]狱主顺手带回的小陨石，被打造成地狱之门的门环。"
+      "name": "烬城陨石门环",
+      "desc": "[[term:CHARACTERS/Monsters/Inferno/PitLord]]顺手带回的小陨石，被打造成地狱之门的门环。"
     },
     {
       "id": "rumor_valley_map_edict",
@@ -6149,8 +6149,8 @@
         "accent": "c58b55",
         "note": "方印刻双翼门纹，底部压火星"
       },
-      "name": "狱主无间印玺",
-      "desc": "狱主盖在旧地图背面的印玺，落印处会显出另一道门。"
+      "name": "烬城无间印玺",
+      "desc": "[[term:CHARACTERS/Monsters/Inferno/PitLord]]盖在旧地图背面的印玺，落印处会显出另一道门。"
     },
     {
       "id": "field_medkit",

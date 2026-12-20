@@ -20,7 +20,7 @@
 | [`retired_familiars_20261111/`](retired_familiars_20261111/README.md) | 已从游戏与图鉴移除的全部灵宠资产：28 位灵宠、14 套特效、228 组动画，以及运行帧、制作输入、导入身份、旧图录与素材表快照（1,345 个归档文件 SHA-256 校验） |
 | `character_revisions/` | 像素重绘备份：保留 [`pixel_1x_overhaul_20261127/`](character_revisions/pixel_1x_overhaul_20261127/README.md)（2026-11-27 后期角色回归原生 1× 重绘前备份，含 SHA-256 清单；更早 11 月初旧重绘备份已清理） |
 
-## 2. 上游制作源文件与图标归档
+## 2. 制作源文件与历史资料
 
 | 目录 | 说明 |
 | --- | --- |
@@ -28,18 +28,9 @@
 | `sources/backgrounds/` | 远征地区参数 `authoring/source/expedition/biomes/regions.art.json` 与山谷底图母版 `sunlit_valley.png`。母版由历史生成器 Git blob `16c5d36885a8fa5fe70d8b69b75da1eeebb817c1` 的首幅风林远景重建，SHA-256 与现役底图记录一致 |
 | [`icons/expedition_landmarks_before_shogi_20261127/`](icons/expedition_landmarks_before_shogi_20261127/README.md) | 2026-11-27 升级为和风将棋木棋地标前的远征地标图集备份（含 SHA-256 清单） |
 | [`ui/almanac_stamp_generators_20261128/`](ui/almanac_stamp_generators_20261128/README.md) | 岁时印章改为加载 PNG 图集前的生成源码、导出脚本及 SHA-256 清单 |
-
-## 3. 旧场景、旧脚本与历史文档归档
-
-| 目录 | 说明 |
-| --- | --- |
-| [`legacy_scenes/`](legacy_scenes/README.md) | 三个缺少脚本依赖的旧战斗工具场景（`battle_lab.tscn`、`pve_editor.tscn`、`pve_tester.tscn`），附原路径、UID 与哈希记录 |
-| `legacy_scripts_20261128/` | 2026-11-28 归档的零引用旧版工具与脚本 |
-| `shaders/expedition/` | 2026-12-02 归档的零引用远征阴影着色器（`expedition_shadow.gdshader` 及配对 `.uid`） |
-| `docs/` | 历史文档归档：包含 [`legacy_docs_20261128/`](docs/legacy_docs_20261128/README.md)（2026-11-28 归档的 10 份已冻结/历史文档：`GROWTH_SYSTEM.md`、`BATTLE_CORE_API/V28/BUFFERING_ACCEPTANCE/METRICS/PROVENANCE`、`WALL_UNION_FIX.md`、`TARGETING_COMPARISON.md` 与 `releases/2026-10-27/28.md`，附 SHA-256 清单）、`previous-index.md`（旧文档索引）、`reviews/DESIGN_REVIEW_2026-10-23.md`（早期设计评审）、`ui/`（早期暗色管理界面 `dark-art-direction.md` 与 `ui-refinement-20261108.md` 阶段复查记录）、`animation/`（12 份历史角色批量生成记录）及 `pve-legacy/`（旧 PvE 与圆形战斗核心的交接、验收和规划记录；恢复的开发场景位于 `scenes/dev/battle/`）。当前文档入口在根目录 [README.md](../README.md)，成员对接见 [接口清单](../docs/development/api/integration.md) |
-
-[历史角色工作簿与同步工具](characters/workbook_20261129/README.md)
-
-- [旧背景切片布局](backgrounds/decoration_layout_20261129/README.md)
-- [历史远征分层与路旁清单](backgrounds/expedition_layers_20261129/README.md)
-- [历书历史产出错位复盘](docs/ui/almanac-production-history.md)
+| [旧背景切片](backgrounds/decoration_layout_20261129/README.md) | 营地背景布局 |
+| [远征分层](backgrounds/expedition_layers_20261129/README.md) | 远征背景与路旁素材 |
+| [角色工作簿](characters/workbook_20261129/README.md) | 原始编号与同步工具 |
+| [旧工具场景](legacy_scenes/README.md) | 战斗实验室、关卡编辑器与测试器的场景快照 |
+| [旧版关卡格式](docs/pve-legacy/PVE_LEVEL_FORMAT.md) | 旧编辑器的关卡与阵容字段 |
+| [历史文档](docs/legacy_docs_20261128/README.md) | 旧版战斗、养成和版本记录的校验清单 |

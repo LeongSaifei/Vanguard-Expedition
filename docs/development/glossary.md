@@ -713,7 +713,7 @@ NPC 的日程与互动见 [营地邻里](../gameplay/CAMP_NPCS.md)。
    - 角色正式名、职业和魔物族群 → 只修改 [data/characters.json](../../data/characters.json) 后运行 `python3 tools/check_characters.py`。
 2. **再同步权威文档与业务文档（文档侧）**：
    - 运行 `python3 tools/check_glossary.py --write-docs`，从源数据重新生成本页带标记的表格。说明段落按需更新；
-   - 同步更新受影响的玩法、界面或开发文档。交付摘要见[版本说明](../../archive/docs/releases.md)。
+   - 同步更新受影响的玩法、界面或开发文档。
 3. **最后过自动化防漂移门禁（验收侧）**：
 
 CI 在每次 push 和 PR 上检查生成表以及现行 Markdown。词典中登记过的旧称和错称会报出文件、行号和建议写法。普通文档里需要绑定到具体页面、物品或术语 ID 的名称，可在加粗或中文引号后加隐藏标记。CI 会检查标记前的文字是否与 ID 的正式名一致，包括词典尚未登记的错字。

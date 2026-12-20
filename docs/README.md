@@ -22,4 +22,4 @@
 | 查模块边界、动作和服务接口 | [接口清单](development/api/integration.md) · [API 参考](development/api/README.md) |
 | 查正式名称或维护文档 | [术语表](development/glossary.md) · [文档编写指南](development/README.md#文档维护) |
 
-历史资料见[版本说明](../archive/docs/releases.md)和[归档总录](../archive/README.md)。
+[素材归档](../archive/README.md)

@@ -104,7 +104,7 @@ def read(path):
         return list(csv.reader(f))
 
 
-def summarize(rows, values):
+def summarize(rows, values, data):
     groups = {}
     for mode, stage, lv, seed, result, ticks, deaths, waves, total in rows:
         key = mode, int(lv), int(seed)
@@ -113,7 +113,7 @@ def summarize(rows, values):
         groups.setdefault(key, []).append((int(stage), result == 'victory', int(ticks)/60,
                                            int(deaths), int(waves), int(total)))
     assert list(groups) == CASES and len(values) == 100
-    summary, details, plans = [], [], []
+    summary, details, plans, durations = [], [], [], []
     for key, fights in groups.items():
         assert [x[0] for x in fights] == list(range(1, 101))
         frontier = next((s-1 for s, win, *_ in fights if not win), 100)
@@ -125,22 +125,26 @@ def summarize(rows, values):
                 # Playback and between-wave assumptions are separate from kernel ticks.
                 cost = (sec + 2.5*min(waves, total-1) + 0.5)/speed + 5
                 count = int(3600/cost) if win else 0
-                revenue = count*values[s-1]
+                protected = data['protected'][s-1]
+                ratio = min(1, sec/data['seconds'][s-1])
+                unit = protected + ratio*(values[s-1]-protected)
+                revenue = count*unit
                 details.append([*key, s, speed, int(s <= frontier), int(win), round(sec, 3),
-                                deaths, count, values[s-1], round(revenue, 2)])
+                                deaths, count, round(unit, 4), round(revenue, 2), round(count*values[s-1], 2)])
                 if s <= frontier:
                     rates[s] = (revenue, count, sec)
             if not rates:
                 continue
             for strategy, stage in [('最远', frontier), ('择优', max(rates, key=rates.get))]:
                 revenue, count, sec = rates[stage]
+                durations.append(sec)
                 plans.append([*key, speed, strategy, stage, count, round(revenue, 2),
                               *skills(revenue, stage, count, sec)])
     table('实战进度', '配置 等级 种子 连续通关 独立胜场 最远单胜', summary)
-    table('逐关刷取', '配置 等级 种子 关卡 倍速 连续可达 胜 活跃秒 阵亡 每小时胜场 每胜估值 每小时估值', details)
+    table('逐关刷取', '配置 等级 种子 关卡 倍速 连续可达 胜 活跃秒 阵亡 每小时胜场 每胜估值 每小时估值 未限时原估值', details)
     table('实战策略', '配置 等级 种子 倍速 选关 关卡 胜场 日寄售估值 纯采天数 加购天数 加购转料天数 组合购包数 组合转料数', plans)
     print(summary)
-    sample(plans)
+    sample(plans, durations)
 
 
 ROLL = r"""
@@ -159,11 +163,12 @@ func report():
 		var s = model.state
 		s.seed = int(row[2])
 		s.camp = 10
+		var seconds = row.pop_back()
 		var amount = 0
 		var lost = 0
 		for i in int(row[6]):
 			s.wins = i
-			var items = Drops.roll(s,int(row[5])-1,false).items
+			var items = Drops.roll(s,int(row[5])-1,false,seconds).items
 			for id in items:
 				var qty = B.add_item(s,id,items[id],false)
 				amount += qty * B.item_sell_price(s,id)
@@ -177,12 +182,12 @@ func report():
 """
 
 
-def sample(plans):
+def sample(plans, durations):
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp)/'sample.json'
         script = Path(tmp)/'sample.gd'
         script.write_text(ROLL, encoding='utf8')
-        path.write_text(json.dumps([row[:8] for row in plans]), encoding='utf8')
+        path.write_text(json.dumps([row[:8]+[sec] for row, sec in zip(plans, durations)]), encoding='utf8')
         env = dict(os.environ, APPDATA=tmp, LOCALAPPDATA=tmp, XDG_DATA_HOME=tmp, ROLLS=str(path))
         subprocess.run([env.get('GODOT_BIN', 'godot'), '--headless', '--path', str(ROOT),
                         '--script', str(script)], check=True, env=env, timeout=300)
@@ -258,6 +263,6 @@ if __name__ == '__main__':
         for i, case in enumerate(CASES):
             if scan(case, 0, 1) != [rows[i*100]]:
                 raise ValueError('Battle snapshot changed. Re-run without --reuse.')
-    summarize(rows, values)
+    summarize(rows, values, data)
     if not args.reuse:
         table(RAW, HEADER, rows)

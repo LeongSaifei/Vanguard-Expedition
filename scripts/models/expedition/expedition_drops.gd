@@ -160,8 +160,28 @@ static func _entry(spec: Dictionary, visual: String, kind: String, enemy_name: S
 	}
 
 
-## 同一种子、胜场序号、关卡和首通状态必得同一结果。此函数不写 state。
-static func roll(state: Dictionary, stage_index: int, first_clear: bool) -> Dictionary:
+## Full ordinary loot budget in active seconds. Keep later regions valuable.
+static func repeat_seconds(stage_index: int) -> float:
+	return maxf(40.0, 100.0 - float(stage_index))
+
+
+## Apply once per rolled stack, with an independent deterministic draw. Preserve rare trophies.
+static func _budget(result: Dictionary, state: Dictionary, stage_index: int, seconds: float) -> Dictionary:
+	var ratio := seconds / repeat_seconds(stage_index)
+	if ratio >= 1.0:
+		return result
+	var kept := {"items": {}, "rows": []}
+	for row: Dictionary in result.rows:
+		if row.kind not in ["relic", "treasure"]:
+			var draw := absi(hash([state.get("seed", 0), state.get("wins", 0), stage_index, row.spawn_index, row.item_id, row.kind]))
+			if draw % 1000000 >= ratio * 1000000.0:
+				continue
+		_add(kept, row, int(row.qty))
+	return kept
+
+
+## A negative duration denotes an unmetered preview, first clear or legacy settlement.
+static func roll(state: Dictionary, stage_index: int, first_clear: bool, active_seconds := -1.0) -> Dictionary:
 	var result := {"items": {}, "rows": []}
 	if stage_index < 0 or stage_index >= Expedition.total_stages():
 		return result
@@ -182,6 +202,8 @@ static func roll(state: Dictionary, stage_index: int, first_clear: bool) -> Dict
 			if String(entry.kind) == pool_kind and camp >= int(entry.get("camp", 1)):
 				pool.append(entry)
 		_roll_pool(result, state, stage_index, pool_kind, pool)
+	if not first_clear and active_seconds >= 0.0:
+		return _budget(result, state, stage_index, active_seconds)
 	return result
 
 

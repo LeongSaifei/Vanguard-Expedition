@@ -71,7 +71,8 @@ static func grant(state: Dictionary, ledger: EconomyLedger, day: int, region: in
 			curio_id = ""
 			curio_known = false
 	# 所有随机规则共用结算前的胜场序号；入账后再推进，自动连战才会换种子。
-	var drops := ExpeditionDrops.roll(state, Expedition.stage_index(region, stage), first_duel)
+	var elapsed := float(base.get("active_seconds", -1.0)) if repeat_clear and state.has("five_class") else -1.0
+	var drops := ExpeditionDrops.roll(state, Expedition.stage_index(region, stage), first_duel, elapsed)
 	var reward_items: Dictionary = (drops.items as Dictionary).duplicate()
 	if not curio_id.is_empty():
 		reward_items[curio_id] = int(reward_items.get(curio_id, 0)) + 1

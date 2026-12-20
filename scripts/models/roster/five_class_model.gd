@@ -143,7 +143,7 @@ func five_victory(region: int, stage: int, team: int, mutual: bool, elapsed := 0
 	_advance_day(clock, _utc_day())
 	var payout := _settlement(region, stage, first, clock, team, elapsed)
 	# Use the shared settlement once so news, supplies, loot and achievement progress still apply.
-	var credited := grant_expedition_reward(int(payout.gold), int(payout.wood), int(payout.metals), region, stage, mutual, payout.materials)
+	var credited := grant_expedition_reward(int(payout.gold), int(payout.wood), int(payout.metals), region, stage, mutual, payout.materials, maxf(0.0, elapsed))
 	payout.merge(credited, true)
 	grant_team_xp(team, payout.xp)
 	sync_profiles()

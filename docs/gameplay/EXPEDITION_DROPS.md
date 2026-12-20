@@ -3,6 +3,8 @@
 
 [玩法导航](README.md) · [五职业养成](progression/design.md) · [内容注册指南](../development/content-registration.md) · [战斗接入](battle/integration.md)
 
+五职业重刷先按下表抽取，再按有效作战秒数保留普通掉落。第 n 关每组保留概率为 min(1, 有效秒数 / max(40, 101 − n))。同组数量一起判定。首通、旧模式、遗留与秘藏不受过滤，独立珍玩机制不变。暂停、倒计时和波间整备不计入。表中为过滤前的概率。
+
 本文是当前远征物品掉落与功能物品的数值和接口正文。掉落配置源为 [drops.json](../../data/expedition/drops.json)，物品正式名、说明、价格、图标与效果来自 [bag_shop.json](../../data/bag_shop.json) 和 [item_effects.json](../../data/item_effects.json)。表格由配置及战役阵容生成，不另维护一份物品名册。
 
 ## 1. 当前生效范围

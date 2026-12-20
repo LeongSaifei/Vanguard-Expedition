@@ -253,9 +253,9 @@ func expedition_cleared(stage_id: String) -> bool:
 
 ## 远征结算返回实际入账与秘银溢出量，保留营地自动战斗的关卡指针。
 func grant_expedition_reward(gold: int, wood: int, metals := 0, region := 0, stage := 1,
-		mutual := false, materials: Dictionary = {}) -> Dictionary:
+		mutual := false, materials: Dictionary = {}, active_seconds := -1.0) -> Dictionary:
 	var result := ExpeditionRewards.grant(state, ledger, journey_day(), region, stage,
-		{"gold": gold, "wood": wood, "metals": metals, "materials": materials}, mutual, camp_calendar_context)
+		{"gold": gold, "wood": wood, "metals": metals, "materials": materials, "active_seconds": active_seconds}, mutual, camp_calendar_context)
 	recent_loot = result.message
 	_last_expedition_spoils_seq += 1
 	_last_expedition_spoils = result.spoils

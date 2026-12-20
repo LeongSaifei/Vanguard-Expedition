@@ -41,7 +41,9 @@ func report():
 			prices.append([B.item_buy_price(s,item.id,30),B.immediate_item_value(s,item)])
 		out.items[item.id] = [B.item_sell_price(s,item.id),B._highest_sale(item.sell_base),prices,B.ItemEffects.retired(s,item.id)]
 	s.camp = 10
+	out.seconds = []
 	for i in 100:
+		out.seconds.append(Drops.repeat_seconds(i))
 		var rows = []
 		for x in Drops.entries_for_stage(i,false):
 			if not B.ItemEffects.retired(s,x.item_id) and x.get("camp",1)<=10: rows.append(x)
@@ -130,13 +132,18 @@ def audit(data):
     table('材料兑换矩阵','锻造坊等级 原料 目标 消耗 产出',graph_rows)
     table('组合交易校验','锻造坊等级 简单环 最大倍率 交易列数 线性规划最大净增量',summary)
     values = []
+    data["protected"] = []
     for index, drops in enumerate(data['drops']):
-        total = 0
+        total = protected = 0
         for row in drops:
             chance = row['chance_bp']/10000
             if 'weight' in row:
                 chance *= row['weight']/sum(x['weight'] for x in drops if x['kind']==row['kind'])
-            total += chance*(row['qty_min']+row['qty_max'])/2*prices[row['item_id']][0]
+            value = chance*(row['qty_min']+row['qty_max'])/2*prices[row['item_id']][0]
+            total += value
+            if row['kind'] in ('relic', 'treasure'):
+                protected += value
+        data['protected'].append(protected)
         values.append(round(total,4))
     table('新版重刷掉落','关卡 不含珍玩的每胜寄售期望',enumerate(values,1))
     return values

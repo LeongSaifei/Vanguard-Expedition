@@ -13,6 +13,7 @@ const CodexItemCatalog = preload("res://scripts/models/codex/codex_item_catalog.
 func run(check: Callable) -> void:
 	_test_registration(check)
 	_test_repeat_value(check)
+	_test_active_budget(check)
 	_test_quantity_and_rarity(check)
 	_test_regional_pool(check)
 	_test_stage_coverage(check)
@@ -21,6 +22,32 @@ func run(check: Callable) -> void:
 	_test_settlement(check)
 	_test_gates_and_invalid_stages(check)
 	_test_item_flow(check)
+
+
+func _test_active_budget(check: Callable) -> void:
+	var state := {"seed": 42, "wins": 0, "camp": 10}
+	var full := Drops.roll(state, 4, true)
+	check.call(full == Drops.roll(state, 4, true, 0.0), "first clear ignores duration")
+	var raw := {"items": {}, "rows": []}
+	for kind in ["trace", "treasure", "relic"]:
+		Drops._add(raw, {"kind":kind,"item_id":kind,"enemy_visual":"test"}, 2)
+	var count := 0
+	for i in 1000:
+		state.wins = i
+		var half := Drops._budget(raw, state, 4, 48.0)
+		if half.items.has("trace"): count += 1
+	check.call(count > 430 and count < 570, "half budget retains half of ordinary stacks")
+	var empty := Drops._budget(raw, state, 4, 0.0)
+	check.call(empty.items == {"relic":2,"treasure":2} and empty.rows.size() == 2, "trophies retained")
+	check.call(Drops.roll(state, 4, false, 600.0) == Drops.roll(state, 4, false), "repeat cap")
+	var model := preload("res://scripts/models/roster/five_class_model.gd").new()
+	model.state.seed = 42
+	var first := model.five_victory(0, 5, 0, false, 1.0)
+	check.call(first.drop_items.has("souvenir_fungal_hat"), "first boss trophy")
+	for i in 10:
+		var reward := model.five_victory(0, 5, 0, false, 0.0)
+		for id: String in reward.drop_items:
+			check.call(id.begins_with("relic_") or id.begins_with("treasure_"), "zero-time repeat budget")
 
 
 func _test_repeat_value(check: Callable) -> void:

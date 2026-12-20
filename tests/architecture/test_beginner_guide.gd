@@ -132,12 +132,12 @@ func _test_class_progression() -> void:
 	_parity(model, 1, false, "wear without enhancement")
 	var enhance_req := uid + "@weapon@" + str(crafted.uid)
 	_check(not model.execute("five_enhance", uid + "@weapon").ok, "enhancement without uid rejected")
-	_check(not model.execute("five_enhance", enhance_req).ok, "enhancement below gate rejected")
+	var saved_gold := int(state.gold)
+	state.gold = 0
+	_check(not model.execute("five_enhance", enhance_req).ok, "enhancement without gold rejected")
 	_parity(model, 1, false, "rejected action grants no progress")
-	var level := int(Classes.Rules.book.enhance.levels[0])
-	Classes.Rules.add_xp(model.member_by_id(uid), state.five_class.members[uid], Classes.Rules.total_xp(level), 1)
-	model.sync_profiles()
-	_check(model.execute("five_enhance", enhance_req).ok, "enhance individual at legal level")
+	state.gold = saved_gold
+	_check(model.execute("five_enhance", enhance_req).ok, "enhance individual at Lv 1 without level gate")
 	_parity(model, 1, true, "enhanced individual")
 	# Formal roster step checks enhanced items in five_class.inventory (equipped or unequipped), not old member slots.
 	var inv_only_state := {"five_class": {"inventory": {str(crafted.uid): {"enhance": 1}}}}
@@ -151,7 +151,7 @@ func _test_class_progression() -> void:
 	# Unequipping an enhanced item into inventory keeps roster progression satisfied on both paths.
 	var bagged_model := Classes.new()
 	var bagged_uid := Classes.Rules.add_individual(bagged_model.state, "rogue")
-	bagged_model.state.five_class.inventory["bag_enh"] = {"slot": "weapon", "job": "rogue", "q": 0, "style": 0, "enhance": 1, "paid_gold": 0, "paid_material": 0}
+	bagged_model.state.five_class.inventory["bag_enh"] = {"slot": "weapon", "job": "rogue", "q": 0, "style": 0, "enhance": 1}
 	_check(BeginnerGuide.evaluate_state(bagged_model.state).steps[1].done, "unequipped enhanced item in bag satisfies state path")
 	_check(BeginnerGuide.evaluate_snapshot({"five_class": {"inventory": bagged_model.state.five_class.inventory}}).steps[1].done, "unequipped enhanced item in bag satisfies snapshot path")
 	bagged_model.state.five_class.members[bagged_uid].enhance = {"weapon":4,"armor":0,"trinket":0}

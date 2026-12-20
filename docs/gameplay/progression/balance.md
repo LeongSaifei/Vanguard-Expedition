@@ -171,3 +171,11 @@
 - **赠装口径**：`five_gift` 新件初始化 `enhance = 0`、`paid_gold = 0`、`paid_material = 0`；后续自费强化或升品照常入账。赠装现允许分解，零投入件可主动确认并以 `{gold: 0, material: 0}` 返还。
 - **三段强化与升品**：`five_enhance` 正式参数改为 `id@slot@uid`，拒绝缺 `uid` 的旧双段请求与非当前穿戴件；强化只写 `item.enhance`，不写旧 `d.enhance[slot]`。`five_upgrade` 检查 `Ledger.level(item)` 并保留强化等级与历史累计投入。
 - **全额分解与溢出保护**：`five_salvage` 报价与执行共用 `Ledger.refund(item)` 并统一返回 `result.refund`（`{gold, material}`），移除旧 `salvage_pct` 比例公式。先校验锁定、未穿戴、归属、出征与 `Ledger.fits()`，金币或对应材料任一溢出均整笔拒绝（`five.refund_overflow`），不删件、不截断、不重复返还。
+
+## 9.7B.1 五品质交易、钱包与回收对账
+
+`five_class_actions.gd` 与 `five_class_model.gd` 统一切换至 `equipment_rules.gd`（`E`），不再读取或记录 `paid_gold` / `paid_material`：
+
+- **统一报价与无门槛强化**：`five_craft`（仅开放白装 `q = 0`）、`five_enhance`（五品质 `0..4`，强化 `0..10`）与 `five_salvage` 全程以 `E.craft_cost` / `E.enhance_cost` / `E.refund` 为唯一口径。取消强化的角色等级、锻造坊等级、品质强化上限与锻造坊折扣门槛；保留穿戴、职业、牧师饰品限制、出征、锁定、60 格容量、装备 UID 与严格字段数校验。
+- **退场升品与临时换款**：`five_upgrade` 保留注册以识别旧请求，始终无副作用拒绝（`five.retired`）。`five_style` 仅对蓝（`q = 2`）与紫（`q = 3`）临时保留，其中紫装仍要求锻造坊 IV；改款费用不计入回收。赠装关卡 `5/15/25/35/45` 按 `E.gift_q` 映射为 `0/0/2/2/3`。
+- **四项同形回收与钱包溢出保护**：`five_salvage` 预览与执行及 `class_snapshot().gear_refunds[uid]` 均返回 `{gold, material, purple, gold_mat}` 四键字典，同部位、同品质、同强化等级不论来源（制作、掉落夹具或赠品）均同额返还。返还同时校验金币、部位原料、`equipment.wallet.purple` 与 `equipment.wallet.gold_mat` 四项余额上限，任一溢出均整笔拒绝（`five.refund_overflow`），不删件、不截断。`equipment.legacy_paid` 仅由存档层维护，不因分解读取、移除或支付；快照深拷贝全部新字段且不写入默认值。

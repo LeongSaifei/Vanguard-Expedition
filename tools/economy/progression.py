@@ -46,6 +46,12 @@ func report():
 		for x in Drops.entries_for_stage(i,false):
 			if not B.ItemEffects.retired(s,x.item_id) and x.get("camp",1)<=10: rows.append(x)
 		out.drops.append(rows)
+	out.dust_offers = []
+	s.seed = 42
+	for day in range(1,366):
+		var offer = B._roll_daily_offers(s,day,0)[0]
+		if offer.target_id == "dust":
+			out.dust_offers.append([day,offer.qty,B.offer_unit_price(s,offer,offer.discount_pct),offer.stock])
 	var file = FileAccess.open(OS.get_environment("REPORT_FILE"),FileAccess.WRITE)
 	file.store_string(JSON.stringify(out))
 	file.close()

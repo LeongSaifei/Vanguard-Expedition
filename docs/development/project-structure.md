@@ -15,7 +15,7 @@
 | 着色器 / 全局参数 | **46** 份 `.gdshader` / **20** 个 `[shader_globals]` | `assets/` · `project.godot` |
 | 角色 / 邻里 / 节庆 | **100** 角色 / **36** 邻里 / **12** 节庆事件 | `data/characters.json` · `camp_npcs.json` · `occasions.json` |
 | 远征关卡 / 文案表 | **100** 关 / **48** 份 JSON 文案表 | `data/expedition/stages/` · `data/copy/` |
-| 活跃与历史文档 | **40** 份 Markdown 文档 | `docs/` |
+| 活跃与历史文档 | **41** 份 Markdown 文档 | `docs/` |
 <!-- GENERATED:END:repo_facts -->
 
 ## 代码

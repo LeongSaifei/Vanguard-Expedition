@@ -369,7 +369,7 @@ func _act(parent: Control,title: String,action: String,id: String) -> Button:
 	else:
 		if result.get("cost",0)>0: caption+=GameText.five_class("panel.act.1") % result.cost
 		if result.get("wood",0)>0: caption+=GameText.five_class("panel.act.2") % result.wood
-		var raw_price := "" if action == "five_exchange" else CopyFormat.resource_bundle(result.get("materials", {}))
+		var raw_price := "" if action == "five_exchange" else Dossier.action_materials_text(result.get("materials", {}))
 		if not raw_price.is_empty(): caption = CopyFormat.meta(caption, raw_price)
 		if not result.ok and result.get("reason","")!="" and result.get("code")!="five.selected":
 			caption = CopyFormat.meta(caption,String(result.reason))
@@ -866,7 +866,6 @@ func _gear(parent: Control) -> void:
 		choice.name = "GearSlot_" + key
 	var base := selected + "@" + slot
 	var styles := _styles(profile.job)
-	var quality := [GameText.five_class("panel.gear.4"), GameText.five_class("panel.gear.5"), GameText.five_class("panel.gear.6")]
 	var current := _gear_card(parent, GameText.five_class("nav.wear"), UI.PAPER_WARM)
 	current.name = "EquipmentCurrent"
 	if state.core_enabled:
@@ -876,15 +875,15 @@ func _gear(parent: Control) -> void:
 			"armor": _text(current, GameText.five_class("pending.armor"))
 			"trinket": _text(current, GameText.five_class("pending.trinket"))
 			"cleric": _text(current, GameText.five_class("pending.cleric"))
-	_gear_current(current, profile, base, styles, quality)
+	_gear_current(current, profile, base, styles)
 	var columns := _row(parent)
 	UI.set_spacing(columns, 12, 12)
 	var recipes := _gear_card(columns, GameText.five_class("nav.make"), UI.PAPER_RAISED, 230)
 	recipes.name = "EquipmentCraft"
-	_gear_recipes(recipes, base, styles, quality)
+	_gear_recipes(recipes, base, styles)
 	var inventory := _gear_card(columns, GameText.five_class("nav.inventory"), UI.PAPER_RAISED, 230)
 	inventory.name = "EquipmentInventory"
-	_gear_inventory(inventory, profile.job, base, styles, quality)
+	_gear_inventory(inventory, profile.job, base, styles)
 
 
 func _gear_card(parent: Control, heading: String, paper: Color, minimum_width := 0) -> VBoxContainer:
@@ -899,7 +898,7 @@ func _gear_card(parent: Control, heading: String, paper: Color, minimum_width :=
 	return body
 
 
-func _gear_current(parent: Control, profile: Dictionary, base: String, styles: Array, quality: Array) -> void:
+func _gear_current(parent: Control, profile: Dictionary, base: String, styles: Array) -> void:
 	var worn: String = String(profile.items[slot])
 	if worn.is_empty():
 		_text(parent, GameText.five_class("nav.equipment_empty"))
@@ -908,29 +907,26 @@ func _gear_current(parent: Control, profile: Dictionary, base: String, styles: A
 	var tier := int(item.q)
 	var enhancement := int(item.get("enhance", 0))
 	_text(parent, GameText.five_class("panel.gear.7") % enhancement)
-	var amount := String.num(100.0 * (float(catalog.growth.main[tier]) + float(catalog.growth.enhance) * enhancement), 1)
-	var bonus := GameText.five_class("panel.gear.8") % amount if slot == "weapon" else GameText.five_class("panel.gear.9") % [amount, 2 + 2 * tier + floori(enhancement / 2.0)]
-	if slot == "trinket":
-		bonus = "+" + String.num(float(profile.ti), 1) + ("" if item.style == 0 else "%")
+	var bonus := Dossier.gear_bonus_text(slot, item, state, worn, model, profile)
 	var tags := PackedStringArray()
-	tags.append("%s +%d" % [quality[tier], enhancement])
+	tags.append("%s +%d" % [Dossier.gear_quality_name(tier), enhancement])
 	tags.append(styles[int(item.style)])
-	tags.append(bonus)
+	if not bonus.is_empty():
+		tags.append(bonus)
 	if bool(item.get("gift", false)):
 		tags.append(GameText.five_class("gear.gift"))
 	if bool(item.get("locked", false)):
 		tags.append(GameText.five_class("gear.item_locked_tag"))
 	var summary_label := _text(parent, CopyFormat.join_meta(tags))
 	summary_label.name = "EquippedItemSummary"
+	UI.set_ink(summary_label, Dossier.gear_quality_ink(tier))
 	var row := _row(parent)
 	var item_target := base + "@" + worn
 	var enhance_btn := _act(row, GameText.five_class("panel.gear.10"), "five_enhance", item_target)
 	enhance_btn.name = "GearEnhanceButton"
-	var upgrade_btn := _act(row, GameText.five_class("panel.gear.11"), "five_upgrade", item_target)
-	upgrade_btn.name = "GearUpgradeButton"
 	var remove_btn := _act(row, GameText.five_class("panel.gear.12"), "five_remove", base)
 	remove_btn.name = "GearRemoveButton"
-	if tier > 0:
+	if tier in [2, 3]:
 		var next: int = model.class_next_style(slot, int(item.style), profile.job)
 		_text(parent, GameText.five_class("gear.next") % _plain_rates(styles[next]))
 		var target := base + "@" + worn + "@"
@@ -939,7 +935,7 @@ func _gear_current(parent: Control, profile: Dictionary, base: String, styles: A
 			_act(parent, GameText.five_class("gear.pay") % [payment.name, payment.qty], "five_style", target + payment.id)
 
 
-func _gear_recipes(parent: Control, base: String, styles: Array, quality: Array) -> void:
+func _gear_recipes(parent: Control, base: String, styles: Array) -> void:
 	var raw: String = catalog.materials.slots[slot]
 	var stage: int = ["iron", "hide", "dust"].find(raw) + 1
 	_text(parent, GameText.five_class("material.gear_source") % [Glossary.resource_name(raw), stage])
@@ -952,7 +948,9 @@ func _gear_recipes(parent: Control, base: String, styles: Array, quality: Array)
 		picker.accessibility_name = GameText.five_class("gear.rewards")
 		parent.add_child(picker)
 		for n in rewards:
-			picker.add_item(GameText.five_class("gear.gift_milestone") % [n, quality[0 if n <= 15 else (1 if n <= 35 else 2)]])
+			var gq := Dossier.gear_gift_quality(n, model)
+			if gq >= 0:
+				picker.add_item(GameText.five_class("gear.gift_milestone") % [n, Dossier.gear_quality_name(gq)])
 		gift_index = mini(gift_index, rewards.size() - 1)
 		picker.select(gift_index)
 		picker.item_selected.connect(func(index: int): gift_index = index; _render())
@@ -964,7 +962,7 @@ func _gear_recipes(parent: Control, base: String, styles: Array, quality: Array)
 			_act(row, GameText.five_class("gear.claim"), "five_gift", "%s@%d@%d" % [base, i, rewards[gift_index]])
 
 
-func _gear_inventory(parent: Control, job: String, base: String, styles: Array, quality: Array) -> void:
+func _gear_inventory(parent: Control, job: String, base: String, styles: Array) -> void:
 	var f: Dictionary = state.five_class
 	var taken := {}
 	for development: Dictionary in f.members.values():
@@ -979,13 +977,13 @@ func _gear_inventory(parent: Control, job: String, base: String, styles: Array, 
 		var tier := int(item.q)
 		var enhancement := int(item.get("enhance", 0))
 		var item_meta := PackedStringArray()
-		item_meta.append("%s +%d" % [quality[tier], enhancement])
+		item_meta.append("%s +%d" % [Dossier.gear_quality_name(tier), enhancement])
 		item_meta.append(_plain_rates(styles[int(item.style)]))
 		if bool(item.get("gift", false)):
 			item_meta.append(GameText.five_class("gear.gift"))
 		if bool(item.get("locked", false)):
 			item_meta.append(GameText.five_class("gear.item_locked_tag"))
-		var item_label := Dossier.label(parent, CopyFormat.join_meta(item_meta), &"body", 15, UI.INK, true)
+		var item_label := Dossier.label(parent, CopyFormat.join_meta(item_meta), &"body", 15, Dossier.gear_quality_ink(tier), true)
 		item_label.name = "InventoryItemLabel_" + uid
 		var target := base + "@" + uid
 		var row := _row(parent)
@@ -1116,7 +1114,7 @@ func _building_effect(key: String, level: int) -> String:
 		"fire": args = [p.wood_bonus_pct[level-1], p.gather_bonus_pct[level-1]]
 		"tavern": args = [level+2, p.free_refreshes[level], p.direct_discount_pct[level]]
 		"training": args = [CopyFormat.level(level), level * 5]
-		"forge": args = [p.forge_discount_pct[level]]
+		"forge": return GameText.five_class("camp.stats.forge")
 	var effect_key := "camp.stats.%s" % key
 	return GameText.five_class(effect_key) % args
 

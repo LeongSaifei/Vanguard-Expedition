@@ -13,6 +13,8 @@ const SKILL_LABELS := {"basic":"panel.skills.1", "tech":"panel.skills.2", "ult":
 const APTITUDE_KEYS := ["hp", "atk", "def"]
 const APTITUDE_LABELS := {"hp":"aptitude.hp", "atk":"aptitude.atk", "def":"aptitude.def"}
 const TIER_KEYS := ["aptitude.tier.0", "aptitude.tier.1", "aptitude.tier.2", "aptitude.tier.3", "aptitude.tier.4"]
+const GEAR_TIER_KEYS := ["gear.tier.0", "gear.tier.1", "gear.tier.2", "gear.tier.3", "gear.tier.4"]
+const GEAR_RARE_MAT_KEYS := {"purple": "gear.mat.purple", "gold_mat": "gear.mat.gold_mat"}
 const TIER_INKS := [Color("#5c5346"), Color("#2f6b47"), Color("#255c8a"), Color("#6a3d85"), Color("#9a6514")]
 const TIER_BACKS := [Color("#f7f3e8"), Color("#dfeee3"), Color("#dde8f2"), Color("#ece2f2"), Color("#f5e8cc")]
 var right := VBoxContainer.new()
@@ -443,16 +445,78 @@ func actions() -> HFlowContainer:
 	return footer
 
 
+const GEAR_GIFT_Q_FALLBACK := {5: 0, 15: 0, 25: 2, 35: 2, 45: 3}
+
+
+static func gear_quality_name(q: int) -> String:
+	return GameText.five_class(GEAR_TIER_KEYS[clampi(q, 0, GEAR_TIER_KEYS.size() - 1)])
+
+
+static func gear_quality_ink(q: int) -> Color:
+	return TIER_INKS[clampi(q, 0, TIER_INKS.size() - 1)]
+
+
+static func gear_quality_back(q: int) -> Color:
+	return TIER_BACKS[clampi(q, 0, TIER_BACKS.size() - 1)]
+
+
+static func gear_gift_quality(stage: int, model: RefCounted = null) -> int:
+	if model != null and model.has_method("equipment_gift_q"):
+		return int(model.call("equipment_gift_q", stage))
+	return int(GEAR_GIFT_Q_FALLBACK.get(stage, -1))
+
+
+static func gear_bonus_text(item_slot: String, item: Dictionary, snap: Dictionary = {}, uid := "", model: RefCounted = null, profile: Dictionary = {}) -> String:
+	var st := {}
+	if model != null and model.has_method("equipment_stats"):
+		st = model.call("equipment_stats", item_slot, int(item.get("q", 0)), int(item.get("enhance", 0)))
+	elif not uid.is_empty():
+		var all_stats: Variant = snap.get("gear_stats", {})
+		if all_stats is Dictionary:
+			var entry: Variant = (all_stats as Dictionary).get(uid, {})
+			if entry is Dictionary:
+				st = entry as Dictionary
+	if st.is_empty():
+		if item_slot == "trinket" and profile.has("ti"):
+			return "+" + String.num(float(profile.ti), 1) + ("" if int(item.get("style", 0)) == 0 else "%")
+		return ""
+	if item_slot == "weapon":
+		return GameText.five_class("panel.gear.8") % String.num(100.0 * float(st.attack_pct), 1)
+	if item_slot == "armor":
+		return GameText.five_class("panel.gear.9") % [String.num(100.0 * float(st.hp_pct), 1), int(st.armor_add)]
+	return "+" + String.num(float(st.ti), 1) + ("" if int(item.get("style", 0)) == 0 else "%")
+
+
 static func gear_refund(snap: Dictionary, uid: String) -> Dictionary:
 	var refunds: Variant = snap.get("gear_refunds", {})
 	if refunds is Dictionary:
 		var entry: Variant = (refunds as Dictionary).get(uid, {})
 		if entry is Dictionary:
-			return {"gold": int((entry as Dictionary).get("gold", 0)), "material": int((entry as Dictionary).get("material", 0))}
-	return {"gold": 0, "material": 0}
+			var d := entry as Dictionary
+			return {
+				"gold": int(d.get("gold", 0)),
+				"material": int(d.get("material", 0)),
+				"purple": int(d.get("purple", 0)),
+				"gold_mat": int(d.get("gold_mat", 0)),
+			}
+	return {"gold": 0, "material": 0, "purple": 0, "gold_mat": 0}
+
+
+static func action_materials_text(materials: Dictionary) -> String:
+	var parts := PackedStringArray()
+	var base := CopyFormat.resource_bundle(materials)
+	if not base.is_empty():
+		parts.append(base)
+	for key: String in GEAR_RARE_MAT_KEYS:
+		var amount := int(materials.get(key, 0))
+		if amount > 0:
+			var label_key: String = GEAR_RARE_MAT_KEYS[key]
+			parts.append("%s %s" % [GameText.five_class(label_key), CopyFormat.amount_exact(amount)])
+	return CopyFormat.join_meta(parts)
 
 
 static func refund_text(raw: String, refund: Dictionary) -> String:
+	var parts := PackedStringArray()
 	var bundle := {}
 	var gold := int(refund.get("gold", 0))
 	var material := int(refund.get("material", 0))
@@ -460,7 +524,15 @@ static func refund_text(raw: String, refund: Dictionary) -> String:
 		bundle.gold = gold
 	if material > 0:
 		bundle[raw] = material
-	return CopyFormat.resource_bundle(bundle)
+	var base := CopyFormat.resource_bundle(bundle)
+	if not base.is_empty():
+		parts.append(base)
+	for key: String in GEAR_RARE_MAT_KEYS:
+		var amount := int(refund.get(key, 0))
+		if amount > 0:
+			var label_key: String = GEAR_RARE_MAT_KEYS[key]
+			parts.append("%s %s" % [GameText.five_class(label_key), CopyFormat.amount_exact(amount)])
+	return CopyFormat.join_meta(parts)
 
 
 static func salvage_item_name(snap: Dictionary, catalog: Dictionary, uid: String, item_slot: String) -> String:
@@ -468,8 +540,7 @@ static func salvage_item_name(snap: Dictionary, catalog: Dictionary, uid: String
 	var item: Dictionary = inv.get(uid, {})
 	if item.is_empty():
 		return uid
-	var quality := [GameText.five_class("panel.gear.4"), GameText.five_class("panel.gear.5"), GameText.five_class("panel.gear.6")]
-	var tier := clampi(int(item.get("q", 0)), 0, quality.size() - 1)
+	var tier := clampi(int(item.get("q", 0)), 0, GEAR_TIER_KEYS.size() - 1)
 	var enhancement := int(item.get("enhance", 0))
 	var item_job := String(item.get("job", ""))
 	var style_name := ""
@@ -483,4 +554,4 @@ static func salvage_item_name(snap: Dictionary, catalog: Dictionary, uid: String
 		var trinket_styles := [GameText.five_class("panel.styles.4"), GameText.five_class("panel.styles.5"), GameText.five_class("panel.styles.6")]
 		style_name = trinket_styles[clampi(int(item.get("style", 0)), 0, trinket_styles.size() - 1)]
 	style_name = style_name.replace("%A", GameText.five_class("panel.skills.6")).replace("%H", GameText.five_class("panel.skills.7"))
-	return CopyFormat.meta("%s +%d" % [quality[tier], enhancement], style_name)
+	return CopyFormat.meta("%s +%d" % [gear_quality_name(tier), enhancement], style_name)

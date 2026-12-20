@@ -858,6 +858,7 @@ func check_management_sheet(tree: SceneTree, game: Control, check: Callable) -> 
 	await check_handbook_study_and_training_ui(tree, game, check)
 	await check_aptitude_reroll_and_promotion_ui(tree, game, check)
 	await check_equipment_ledger_ui(tree, game, check)
+	await check_equipment_v14_ui(tree, game, check)
 
 
 class AptitudeFixtureModel extends "res://scripts/models/roster/five_class_model.gd":
@@ -2110,10 +2111,12 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	var locked_gift_lbl := panel.content.find_child("InventoryItemLabel_" + w_locked_gift, true, false) as Label
 	check.call(worn_lbl != null and worn_lbl.text.contains("白 +1") and not worn_lbl.text.contains("+6"),
 		"he03-gear: worn item renders its own enhance level (+1) instead of slot enhance (+6)")
-	check.call(spare_lbl != null and spare_lbl.text.contains("蓝 +4")
+	check.call(spare_lbl != null and spare_lbl.text.contains("绿 +4")
 		and gift_lbl != null and gift_lbl.text.contains("白 +0") and gift_lbl.text.contains("赠装") and not gift_lbl.text.contains("已锁定")
 		and locked_gift_lbl != null and locked_gift_lbl.text.contains("赠装") and locked_gift_lbl.text.contains("已锁定"),
 		"he03-gear: inventory shows per-item quality/enhance and distinguishes gift origin from lock status")
+	check.call(panel.content.find_child("GearUpgradeButton", true, false) == null,
+		"he04-gear: retired GearUpgradeButton is never rendered")
 
 	# 4) Enhance button passes id@slot@uid; remove button stays id@slot
 	var enh_btn := panel.content.find_child("GearEnhanceButton", true, false) as Button
@@ -2167,7 +2170,7 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	await tree.process_frame
 	var worn_b_lbl := panel.content.find_child("EquippedItemSummary", true, false) as Label
 	var spare_b_salvage := panel.content.find_child("SalvageButton_" + w_spare, true, false) as Button
-	check.call(panel.confirm_action.is_empty() and worn_b_lbl != null and worn_b_lbl.text.contains("紫 +5"),
+	check.call(panel.confirm_action.is_empty() and worn_b_lbl != null and worn_b_lbl.text.contains("蓝 +5"),
 		"he03-gear: switching hero clears salvage confirmation and shows uid_b's own enhance (+5)")
 	check.call(spare_b_salvage != null and spare_b_salvage.disabled and spare_b_salvage.text.contains("余额"),
 		"he03-gear: refund overflow quote disables salvage button and shows overflow reason")
@@ -2214,6 +2217,247 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	check.call(inv_card != null and (vbar.max_value > vbar.page or panel.sheet.get_global_rect().encloses(inv_card.get_global_rect())),
 		"he03-gear: narrow 900x560 window keeps EquipmentInventory reachable via vertical scroll")
 	game.management_window.size = Vector2i(1120, 700)
+
+	panel.close()
+	panel.queue_free()
+	await tree.process_frame
+
+
+class GearV14FixtureModel extends "res://scripts/models/roster/five_class_model.gd":
+	var forced_offers := {}
+	var refund_overrides := {}
+	var ready_milestones: Array[int] = []
+
+	func availability(action: String, id := "") -> Dictionary:
+		var key := action + "|" + id
+		if forced_offers.has(key):
+			return (forced_offers[key] as Dictionary).duplicate(true)
+		return super.availability(action, id)
+
+	func milestone_ready(n: int) -> bool:
+		if not ready_milestones.is_empty():
+			return n in ready_milestones
+		return super.milestone_ready(n)
+
+	func equipment_stats(item_slot: String, q: int, rank: int) -> Dictionary:
+		const EquipmentRules = preload("res://scripts/models/roster/equipment_rules.gd")
+		return EquipmentRules.stats(item_slot, q, rank)
+
+	func equipment_gift_q(stage: int) -> int:
+		const EquipmentRules = preload("res://scripts/models/roster/equipment_rules.gd")
+		return EquipmentRules.gift_q(stage)
+
+	func _v14_profile(m: Dictionary, f_state: Dictionary) -> Dictionary:
+		const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+		var clamped := f_state.duplicate(true)
+		for uid: String in clamped.inventory:
+			clamped.inventory[uid].q = mini(int(clamped.inventory[uid].get("q", 0)), 2)
+			clamped.inventory[uid].enhance = mini(int(clamped.inventory[uid].get("enhance", 0)), 6)
+		var p := Rules.profile(m, clamped)
+		var d: Dictionary = f_state.members.get(String(m.id), {})
+		if not d.is_empty():
+			p.items = d.items.duplicate(true)
+		return p
+
+	func sync_profiles() -> void:
+		for m: Dictionary in state.roster:
+			if not m.has("talent"): talent_of(m.id)
+			m.five = _v14_profile(m, state.five_class)
+			if m.id in state.party or m.id in state.party_b:
+				state.five_class.training.erase(m.id)
+
+	func class_recruit_profile(id: String, next_level := false) -> Dictionary:
+		var member := member_by_id(id)
+		if member.is_empty(): return class_candidate_profile(id)
+		if next_level:
+			const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+			if int(member.level) >= Rules.book.xp.size() + 1: return {}
+			member = member.duplicate()
+			member.level = int(member.level) + 1
+		return _v14_profile(member, state.five_class)
+
+	func class_snapshot() -> Dictionary:
+		const EquipmentRules = preload("res://scripts/models/roster/equipment_rules.gd")
+		var snap := super.class_snapshot()
+		var f: Dictionary = snap.five_class
+		f.version = 14
+		if not f.has("equipment"):
+			f.equipment = {"wallet": {"purple": 0, "gold_mat": 0, "stone": 0}, "legacy_paid": {}}
+		var refunds := {}
+		for uid: String in f.inventory:
+			var item: Dictionary = f.inventory[uid]
+			if refund_overrides.has(uid):
+				refunds[uid] = (refund_overrides[uid] as Dictionary).duplicate(true)
+			else:
+				refunds[uid] = EquipmentRules.refund(String(item.slot), int(item.q), int(item.get("enhance", 0)))
+		snap.gear_refunds = refunds
+		return snap
+
+
+func check_equipment_v14_ui(tree: SceneTree, game: Control, check: Callable) -> void:
+	const EquipmentRules = preload("res://scripts/models/roster/equipment_rules.gd")
+	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+	const Sheet = preload("res://scripts/views/residence/five_class_character_sheet.gd")
+	const PanelScript = preload("res://scripts/views/residence/five_class_panel.gd")
+	var classes := GearV14FixtureModel.new()
+	var s: Dictionary = classes.state
+	var uid_a := "rogue"
+	var uid_b := Rules.add_individual(s, "rogue")
+	var f: Dictionary = s.five_class
+	f.version = 14
+	f.equipment = {"wallet": {"purple": 25, "gold_mat": 2, "stone": 0}, "legacy_paid": {}}
+	s.gold = 999999
+	s.materials.iron = 9999
+	s.materials.hide = 9999
+	s.materials.dust = 9999
+	classes.ready_milestones = [5, 15, 25, 35, 45]
+
+	# Seed all 5 qualities (0..4) without paid_gold/paid_material
+	var items := {}
+	for q in range(5):
+		var uid := Rules.new_item(f, "weapon", 0, q, "rogue")
+		f.inventory[uid].erase("paid_gold")
+		f.inventory[uid].erase("paid_material")
+		f.inventory[uid].enhance = EquipmentRules.MAX_RANK if q == 2 else q
+		items[q] = uid
+	# Legacy free gift item now gets nonzero refund from EquipmentRules.refund
+	f.inventory[items[0]].gift = true
+	var a_max := Rules.new_item(f, "armor", 0, 3, "rogue")
+	f.inventory[a_max].erase("paid_gold")
+	f.inventory[a_max].erase("paid_material")
+	f.inventory[a_max].enhance = EquipmentRules.MAX_RANK
+	var t_max := Rules.new_item(f, "trinket", 1, 4, "rogue")
+	f.inventory[t_max].erase("paid_gold")
+	f.inventory[t_max].erase("paid_material")
+	f.inventory[t_max].enhance = EquipmentRules.MAX_RANK
+
+	f.members[uid_a].items.weapon = items[2] # Blue +10
+	f.members[uid_a].items.armor = a_max    # Purple +10
+	f.members[uid_a].items.trinket = t_max  # Gold +10
+	f.members[uid_b].items.weapon = items[4] # Gold +4
+	classes.sync_profiles()
+
+	# 1) Copy & 4-key refund contract
+	var retired_msg := GameText.five_class("gear.retired_upgrade")
+	var overflow_msg := GameText.five_class("gear.refund_overflow")
+	check.call(not retired_msg.is_empty() and retired_msg.contains("升品"),
+		"he04-v14: copy defines gear.retired_upgrade")
+	check.call(overflow_msg.contains("金币") and overflow_msg.contains("原料") and overflow_msg.contains("稀有材料"),
+		"he04-v14: gear.refund_overflow covers gold, raw material and rare materials")
+	var blue_w_refund := EquipmentRules.refund("weapon", 2, 10)
+	check.call(int(blue_w_refund.gold) == 5490 and int(blue_w_refund.material) == 557
+		and int(blue_w_refund.purple) == 0 and int(blue_w_refund.gold_mat) == 0,
+		"he04-v14: blue weapon +10 refund matches E.refund (5490 gold, 557 iron)")
+	var blue_text := Sheet.refund_text("iron", blue_w_refund)
+	check.call(blue_text.contains("5,490") and blue_text.contains("557") and not blue_text.contains("紫材") and not blue_text.contains("金材"),
+		"he04-v14: refund_text hides zero rare material entries")
+	var purple_text := Sheet.refund_text("hide", EquipmentRules.refund("armor", 3, 10))
+	var gold_text := Sheet.refund_text("dust", EquipmentRules.refund("trinket", 4, 10))
+	check.call(purple_text.contains("紫材") and purple_text.contains("9") and not purple_text.contains("金材")
+		and gold_text.contains("金材") and gold_text.contains("1") and not gold_text.contains("紫材"),
+		"he04-v14: refund_text displays purple (9) and gold_mat (1) when nonzero")
+
+	# 2) All 5 quality colors, names and E.stats bonus texts
+	var names := ["白", "绿", "蓝", "紫", "金"]
+	var inks := {}
+	for q in range(5):
+		check.call(Sheet.gear_quality_name(q) == names[q], "he04-v14: quality label %d is %s" % [q, names[q]])
+		inks[Sheet.gear_quality_ink(q)] = true
+	check.call(inks.size() == 5, "he04-v14: all 5 equipment qualities use distinct ink colors")
+	check.call(Sheet.gear_bonus_text("weapon", f.inventory[items[2]], {}, "", classes).contains("16.0%")
+		and Sheet.gear_bonus_text("armor", f.inventory[a_max], {}, "", classes).contains("18.0%")
+		and Sheet.gear_bonus_text("armor", f.inventory[a_max], {}, "", classes).contains("13")
+		and Sheet.gear_bonus_text("trinket", f.inventory[t_max], {}, "", classes).contains("16.0%"),
+		"he04-v14: gear_bonus_text matches E.stats for weapon, armor and trinket at +10")
+
+	# 3) Mount panel and check rendered v14 gear UI
+	var controller := GearLedgerReceiverController.new(classes, preload("res://scripts/services/save_store.gd").new("user://he04-v14-gear.json"), null)
+	controller.view = game
+	game.bind_snapshot_source(Callable(classes, "project_domains"))
+	var panel := PanelScript.new()
+	game.management_window.size = Vector2i(1120, 700)
+	game.management_window.add_child(panel)
+	panel.setup(controller, game)
+	game.render(classes.snapshot())
+	game._navigate("roster")
+	await tree.process_frame
+
+	classes.forced_offers["five_salvage|%s@weapon@%s" % [uid_a, items[0]]] = {"ok": true, "cost": 0, "wood": 0, "materials": {}}
+	classes.forced_offers["five_salvage|%s@weapon@%s" % [uid_a, items[3]]] = {"ok": true, "cost": 0, "wood": 0, "materials": {}}
+	classes.refund_overrides[items[3]] = {"gold": 999999999, "material": 999999, "purple": 9, "gold_mat": 0}
+	var state_before := classes.export_state()
+	panel._open_member(uid_a)
+	panel._section("gear")
+	await tree.process_frame
+	check.call(classes.export_state() == state_before, "he04-v14: rendering v14 gear panel never mutates state")
+
+	# Blue +10 weapon shows +10, E.stats, no GearUpgradeButton, keeps legacy five_style
+	var worn_w := panel.content.find_child("EquippedItemSummary", true, false) as Label
+	check.call(worn_w != null and worn_w.text.contains("蓝 +10") and worn_w.text.contains("16.0%")
+		and panel.content.find_child("GearUpgradeButton", true, false) == null,
+		"he04-v14: worn blue +10 weapon displays exact bonus and no upgrade button")
+	var style_btns := 0
+	for btn: Button in panel.content.find_children("*", "Button", true, false):
+		if String(btn.get_meta("growth_action", "")) == "five_style":
+			style_btns += 1
+	check.call(style_btns >= 1, "he04-v14: blue weapon temporarily keeps legacy five_style switch")
+
+	# Gift milestone preview matches E.gift_q: 5/15 白, 25/35 蓝, 45 紫
+	var gift_picker := panel.content.find_child("EquipmentGiftMilestone", true, false) as OptionButton
+	check.call(gift_picker != null and gift_picker.item_count == 5
+		and gift_picker.get_item_text(0).contains("白")
+		and gift_picker.get_item_text(1).contains("白")
+		and gift_picker.get_item_text(2).contains("蓝")
+		and gift_picker.get_item_text(3).contains("蓝")
+		and gift_picker.get_item_text(4).contains("紫"),
+		"he04-v14: gift milestone previews match E.gift_q (0/0/2/2/3)")
+
+	# Old free gift item now shows nonzero salvage refund; purple item shows long gold + 紫材
+	var gift_salvage := panel.content.find_child("SalvageButton_" + items[0], true, false) as Button
+	var purple_salvage := panel.content.find_child("SalvageButton_" + items[3], true, false) as Button
+	check.call(gift_salvage != null and not gift_salvage.text.contains("无返还") and gift_salvage.text.contains("金币"),
+		"he04-v14: legacy free gift item now displays nonzero v14 salvage refund")
+	check.call(purple_salvage != null and purple_salvage.text.contains("999,999,999")
+		and purple_salvage.text.contains("紫材 9") and not purple_salvage.text.contains("金材"),
+		"he04-v14: purple salvage button displays formatted long gold and rare material")
+
+	# Two-step confirm binds 4-key quote; changing purple triggers stale refresh
+	controller.captured.clear()
+	purple_salvage.pressed.emit()
+	await tree.process_frame
+	check.call(controller.captured.is_empty() and panel.status.text.contains("紫材 9"),
+		"he04-v14: first salvage click arms confirmation with rare material quote")
+	classes.refund_overrides[items[3]] = {"gold": 999999999, "material": 999999, "purple": 10, "gold_mat": 0}
+	purple_salvage.pressed.emit()
+	await tree.process_frame
+	check.call(controller.captured.is_empty() and panel.status.text.contains("已变化") and panel.status.text.contains("紫材 10"),
+		"he04-v14: changed rare material refund blocks salvage and refreshes confirmation")
+	purple_salvage.pressed.emit()
+	await tree.process_frame
+	check.call(controller.captured.size() == 1 and controller.captured[0] == ["five_salvage", "%s@weapon@%s" % [uid_a, items[3]]],
+		"he04-v14: confirming refreshed 4-key quote submits five_salvage")
+
+	# Switch to uid_b (Gold +4 weapon): legacy five_style must NOT appear on gold quality
+	panel._select(uid_b)
+	await tree.process_frame
+	var worn_gold := panel.content.find_child("EquippedItemSummary", true, false) as Label
+	var gold_style_btns := 0
+	for btn: Button in panel.content.find_children("*", "Button", true, false):
+		if String(btn.get_meta("growth_action", "")) == "five_style":
+			gold_style_btns += 1
+	check.call(worn_gold != null and worn_gold.text.contains("金 +4") and gold_style_btns == 0,
+		"he04-v14: gold weapon displays 金 +4 and hides legacy five_style switch")
+
+	# Forge camp copy has no outdated +6 / upgrade / discount hint
+	panel._open_facility("camp")
+	await tree.process_frame
+	var has_old_forge_hint := false
+	for lbl: Label in panel.content.find_children("*", "Label", true, false):
+		if lbl.text.contains("省") and lbl.text.contains("金币"):
+			has_old_forge_hint = true
+		if lbl.text.contains("强化至 +6"):
+			has_old_forge_hint = true
+	check.call(not has_old_forge_hint, "he04-v14: camp forge card removes outdated +6 cap and forge discount text")
 
 	panel.close()
 	panel.queue_free()

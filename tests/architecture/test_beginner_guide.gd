@@ -154,7 +154,7 @@ func _test_class_progression() -> void:
 	bagged_model.state.five_class.inventory["bag_enh"] = {"slot": "weapon", "job": "rogue", "q": 0, "style": 0, "enhance": 1, "paid_gold": 0, "paid_material": 0}
 	_check(BeginnerGuide.evaluate_state(bagged_model.state).steps[1].done, "unequipped enhanced item in bag satisfies state path")
 	_check(BeginnerGuide.evaluate_snapshot({"five_class": {"inventory": bagged_model.state.five_class.inventory}}).steps[1].done, "unequipped enhanced item in bag satisfies snapshot path")
-	bagged_model.state.five_class.members[bagged_uid].enhance.weapon = 4
+	bagged_model.state.five_class.members[bagged_uid].enhance = {"weapon":4,"armor":0,"trinket":0}
 	bagged_model.state.five_class.inventory.erase("bag_enh")
 	_check(not BeginnerGuide.evaluate_state(bagged_model.state).steps[1].done, "removing enhanced item and leaving legacy member slot keeps step incomplete")
 	var raw := model.export_state()

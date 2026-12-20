@@ -304,7 +304,9 @@ static func gear_action(model: RefCounted,action: String,parts: PackedStringArra
 		return fail(GameText.five_class("action.resolve.25"), "retired")
 	var s: Dictionary=model.state
 	var f: Dictionary=s.five_class
-	if parts.size()<2: return fail(GameText.five_class("action.gear_action.1"))
+	var expected := 2 if action == "five_remove" else (4 if action in ["five_gift", "five_style"] else 3)
+	if parts.size() != expected or parts.has(""):
+		return fail(GameText.five_class("action.gear_action.1"))
 	var id:=String(parts[0])
 	var slot:=String(parts[1])
 	if slot not in Rules.SLOTS or not f.members.has(id): return fail(GameText.five_class("action.gear_action.1"))
@@ -348,7 +350,6 @@ static func gear_action(model: RefCounted,action: String,parts: PackedStringArra
 			if equipped=="": return fail(GameText.five_class("action.gear_action.5"))
 			if Rules.bag_size(f)>=60: return fail(GameText.five_class("action.gear_action.3"))
 		"five_enhance":
-			if parts.size() != 3 or uid.is_empty(): return fail(GameText.five_class("action.gear_action.8"))
 			if equipped=="": return fail(GameText.five_class("action.gear_action.6"))
 			if item.is_empty() or item.slot!=slot or uid!=equipped: return fail(GameText.five_class("action.gear_action.8"))
 			var e := Ledger.level(item)

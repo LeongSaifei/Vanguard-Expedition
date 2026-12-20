@@ -864,8 +864,8 @@ func _legacy_progression() -> void:
 	var migrated_weapon_uid: String = s.five_class.members[s.party[0]].items.get("weapon", "")
 	var migrated_weapon: Dictionary = s.five_class.inventory.get(migrated_weapon_uid, {})
 	var legacy_comp := EquipmentLedger.legacy_slot("weapon", 4)
-	check(EquipmentLedger.level(migrated_weapon) == 0 and EquipmentLedger.refund(migrated_weapon) == {"gold": 0, "material": 0},
-		"Q34: legacy slot enhancement is not mapped onto current weapon item")
+	check(EquipmentLedger.level(migrated_weapon) == 4 and EquipmentLedger.refund(migrated_weapon) == {"gold": 0, "material": 0},
+		"pre-five personal gear 6 becomes +4 with no new cash value")
 	check(legacy_comp == {"gold": 4500, "material": 540}, "Q34: frozen v12 weapon slot+4 compensation")
 	check(s.formations.field[s.party[0]] == [1, 2] and s.forge.inscriptions[0].owner == s.party_b[0], "preserve assignments")
 	for i in s.roster.size():

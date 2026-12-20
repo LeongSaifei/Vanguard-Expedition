@@ -429,14 +429,6 @@ static func all_built(f: Dictionary) -> bool:
 		if int(f.buildings[key]) < building_max(key): return false
 	return true
 
-static func salvage(item: Dictionary) -> int:
-	if item.get("gift", false): return 0
-	var recipe: Dictionary = book.gear_recipe
-	var units := 0
-	for i in range(int(item.q) + 1): units += int(recipe.material[i])
-	var raw: String = book.materials.slots[item.slot]
-	return floori(units * int(book.materials.recipe_factor[raw]) * int(recipe.salvage_pct) / 100.0)
-
 static func _max_forge_gold(gold: int) -> int:
 	var discounts: Array = book.camp_progression.get("forge_discount_pct", [0])
 	var best := 0

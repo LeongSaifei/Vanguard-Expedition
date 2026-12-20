@@ -1219,10 +1219,10 @@ func check_class_growth(check: Callable) -> void:
 	var uid := ClassModel.Rules.new_item(f, "trinket", 0, 0, "rogue")
 	d.items.trinket = uid
 	f.buildings.forge = 2
-	d.enhance.trinket = 1
+	f.inventory[uid].enhance = 1
 	model.restore_state(model.state.duplicate(true))
 	d = model.state.five_class.members.rogue
-	check.call(d.tech == 2 and d.spent.tech == 100 and d.paths == [1, 0] and d.enhance.trinket == 1,
+	check.call(d.tech == 2 and d.spent.tech == 100 and d.paths == [1, 0] and model.state.five_class.inventory[uid].enhance == 1,
 		"growth: retain paid skills, paths and enhancement on restore")
 	var before: Dictionary = model.state.duplicate(true)
 	for pair: Array in [["five_gift","rogue@trinket@0@5"],["five_upgrade","rogue@trinket@"+uid]]:
@@ -1235,7 +1235,7 @@ func check_class_growth(check: Callable) -> void:
 		check.call(made.ok, "growth: craft " + slot)
 		if made.ok:
 			check.call(model.execute("five_wear", target + "@" + made.uid).ok, "growth: wear " + slot)
-			check.call(model.execute("five_enhance", target).ok, "growth: enhance " + slot)
+			check.call(model.execute("five_enhance", target + "@" + made.uid).ok, "growth: enhance " + slot)
 
 	var base: Dictionary = before.roster[0].five
 	var current: Dictionary = model.state.roster[0].five
@@ -1247,7 +1247,7 @@ func check_class_growth(check: Callable) -> void:
 	check.call(aid.ok, "growth: priest can craft healing trinket")
 	if aid.ok:
 		check.call(model.execute("five_wear", "cleric@trinket@" + aid.uid).ok, "growth: equip healing trinket")
-		check.call(model.execute("five_enhance", "cleric@trinket").ok, "growth: enhance healing trinket")
+		check.call(model.execute("five_enhance", "cleric@trinket@" + aid.uid).ok, "growth: enhance healing trinket")
 
 	const Sheet = preload("res://scripts/views/residence/five_class_character_sheet.gd")
 	var library := preload("res://scripts/views/shared/characters/character_library.gd").new()
@@ -2051,9 +2051,9 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	f.inventory[w_worn_b].enhance = 5
 
 	f.members[uid_a].items.weapon = w_worn
-	f.members[uid_a].enhance.weapon = 6 # Must NOT be used by UI!
+	f.members[uid_a].enhance = {"weapon":6,"armor":0,"trinket":0} # Must NOT be used by UI!
 	f.members[uid_b].items.weapon = w_worn_b
-	f.members[uid_b].enhance.weapon = 0 # Must NOT be used by UI!
+	f.members[uid_b].enhance = {"weapon":0,"armor":0,"trinket":0} # Must NOT be used by UI!
 	classes.sync_profiles()
 
 	# 1) Snapshot contract: gear_refunds[uid] from Ledger.refund, no legacy salvage key, independent copy

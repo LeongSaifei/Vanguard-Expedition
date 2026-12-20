@@ -1761,7 +1761,7 @@ func _reference_roster(state: Dictionary, crew: Array, level: int, rows: Array, 
 					style = 2
 				f.inventory[item] = {"style": style, "q": rows[0]}
 				d.items[slot] = item
-				d.enhance[slot] = rows[1]
+				f.inventory[item].enhance = rows[1]
 		f.members[id] = d
 		m.five = Five.profile(m, f)
 		roster.append(m)
@@ -3543,6 +3543,7 @@ func _test_class_camp_progression() -> void:
 	previous.five_class.members.rogue = ClassModel.Rules.development(30)
 	previous.five_class.members.rogue.breaks = 2
 	previous.five_class.buildings.forge = 3
+	for old_member: Dictionary in previous.five_class.members.values(): old_member.enhance = {"weapon":0,"armor":0,"trinket":0}
 	previous.five_class.members.rogue.enhance.weapon = 6
 	previous.camp = 3
 	previous.five_class.version = 6
@@ -3555,9 +3556,11 @@ func _test_class_camp_progression() -> void:
 	if not restored.is_empty():
 		model.restore_state(restored)
 		check(model.party_cap() == 5 and int(model.state.five_class.buildings.forge) == 3
-			and int(model.member_by_id("rogue").level) == 30 and int(model.state.five_class.members.rogue.enhance.weapon) == 6
+			and int(model.member_by_id("rogue").level) == 30 and not model.state.five_class.members.rogue.has("enhance")
+			and int(model.state.gold) == int(previous.gold) + 21300
+			and int(model.state.materials.iron) == int(previous.materials.get("iron", 0)) + 2016
 			and int(model.state.five_class.repeat_wood_wins) == 8,
-			"camp migration: keeps earned building ranks, level, reinforcement and daily rewards")
+			"camp migration: refund empty weapon slot once and preserve buildings, level and daily rewards")
 
 
 func _test_equipment_ledger() -> void:
@@ -3657,7 +3660,7 @@ func _test_equipment_ledger() -> void:
 		paid_iron += i0 - int(s.materials.iron)
 		check(int(item.enhance) == step + 1 and int(item.paid_gold) == paid_gold and int(item.paid_material) == paid_iron,
 			"he02: enhance records only on item with actual discounted cost")
-	check(int(rogue_d.enhance.weapon) == 0, "he02: five_enhance never writes legacy d.enhance")
+	check(not rogue_d.has("enhance"), "he02: five_enhance never writes legacy d.enhance")
 
 	# Upgrade to blue at forge II, then verify enhance level preserved and paid fees accumulated.
 	g0 = int(s.gold)
@@ -3692,6 +3695,12 @@ func _test_equipment_ledger() -> void:
 	check(model.execute("five_remove", "rogue@weapon").ok
 		and int(item.paid_gold) == paid_gold and int(item.paid_material) == paid_iron,
 		"he02: remove leaves ledger unchanged")
+	state_before_offer = JSON.stringify(model.export_state())
+	for bad in [req + "@extra", req + "@", "rogue@weapon", "rogue@weapon@"]:
+		check(not model.availability("five_salvage", bad).ok
+			and not model.execute("five_salvage", bad).ok
+			and JSON.stringify(model.export_state()) == state_before_offer,
+			"malformed salvage rejected before quoting or mutating: " + bad)
 	check(model.execute("five_lock", req).ok and not model.execute("five_salvage", req).ok and f.inventory.has(uid),
 		"he02: locked gear cannot be salvaged")
 	check(model.execute("five_lock", req).ok, "he02: unlock gear")
@@ -3853,6 +3862,7 @@ func _test_progression_wood() -> void:
 	var slow := model._produce(3600, float(ts+32400))
 	check(slow.gold == 140 and slow.xp == 0 and slow.handbooks == 437, "quarter income with 20-gold payout batches")
 	var previous := ClassModel.new().export_state()
+	for old_member: Dictionary in previous.five_class.members.values(): old_member.enhance = {"weapon":0,"armor":0,"trinket":0}
 	previous.five_class.version = 5
 	previous.five_class.erase("repeat_wood_day")
 	previous.five_class.erase("repeat_wood_wins")

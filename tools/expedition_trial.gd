@@ -25,7 +25,7 @@ func _initialize() -> void:
 	var directory := OS.get_user_data_dir().replace("\\", "/").to_lower()
 	if not OS.has_feature("editor") or OS.get_environment("DUELIST_BATTLE_TEST") != "1" \
 			or core not in ["v2", "legacy"] or not directory.contains("/duelist-expedition-stage51/" + core + "/"):
-		push_error("Run launch-expedition-test.cmd with an isolated test profile.")
+		push_error("An isolated battle test profile is required.")
 		quit(1)
 		return
 	call_deferred("_open_trial", core)

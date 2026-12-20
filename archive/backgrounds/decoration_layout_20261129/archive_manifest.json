@@ -1,7 +1,0 @@
-{
-  "algorithm": "sha256",
-  "files": {
-    "README.md": "123a5adab51a28a00c6c4227540ce71dd7167afaafb37fe2cf8626642ba4d45f",
-    "assets/backgrounds/metadata/layout.json": "1bff04904cacee17142fe1194447974fc219e0d57e3ec1a6675b7eb975093d65"
-  }
-}

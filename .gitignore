@@ -44,3 +44,16 @@ docs/animation/sprite/concepts/**/*.png.import
 /.env
 /.env.local
 /.env.*.local
+
+# Local-only test launcher and retired production snapshots
+/launch-expedition-test.cmd
+/archive/backgrounds/
+/archive/battle/
+/archive/camp/
+/archive/character_revisions/
+/archive/docs/
+/archive/icons/
+/archive/legacy_scenes/
+/archive/retired_familiars_*/
+/docs/animation/sprite/concepts/README.md
+/docs/gameplay/progression/curves/campaign.html

@@ -2,7 +2,7 @@
 
 [素材整理规范](../../docs/animation/assets.md) · [动画与美术资料](../../docs/animation/README.md)
 
-当前运行类别仅为Humans、Monsters，由asset_paths.ACTIVE_CATEGORIES统一限制。Familiars已完整归档到`archive/retired_familiars_20261111/`；包含旧表在内的历史输入不得恢复灵宠。扫描、C导出、发布、名称生成和旧表同步均跳过停用类别；同步素材表时保留归档行及稳定编号。`verify_retired_familiars.py`核验1345个归档文件、8050个未改动正式文件和当前目录统计；`retire_familiars.py`只用于首次迁移，已完成后不能重复应用。
+运行类别由 `asset_paths.ACTIVE_CATEGORIES` 限定为 `Humans` 和 `Monsters`。批量重绘的对照图见[素材源文件](../../archive/README.md)。
 
 游戏只使用两个正式目录：
 
@@ -27,14 +27,14 @@ python3 tools/sprite_cleanup/publish_single_unit.py \
 
 ### 单独重做已有角色
 
-将该角色及其附属效果的当前 PNG、`.import`、动画资源和清单保存在 `archive/character_revisions/<stamp>/` 下，保留相同的仓库相对路径。使用：
+将该角色及其附属效果的当前 PNG、`.import`、动画资源和清单保存在 `archive/character_revisions/<stamp>/` 下，目录结构与项目一致。先设置角色 ID（`UNIT_ID`）、本地制作清单（`MANIFEST`）和新的批次名（`STAMP`）。
 
 ```sh
 python3 tools/sprite_cleanup/revise_single_unit.py \
-  --unit Humans/Warlock/Chronomancer \
-  --manifest docs/animation/sprite/concepts/Chronomancer/simple_pixel_20261109/animation.json \
-  --stamp chronomancer_simple_20261109 \
-  --backup archive/character_revisions/chronomancer_20261109 \
+  --unit "$UNIT_ID" \
+  --manifest "$MANIFEST" \
+  --stamp "$STAMP" \
+  --backup "archive/character_revisions/$STAMP" \
   --style tools/sprite_cleanup/styles/simple_pixel_v1.json
 ```
 
@@ -112,12 +112,6 @@ Godot --headless --path . --script tests/sprites/test_gallery.gd
 发布器在写入前校验全部图片和动画结构，统一复制到正式目录。`asset_manifest.json` 记录图片哈希、来源、精度、所有动作帧尺寸 / 时长 / FPS / 循环及独立场景的 scale / offset。首次整理还与迁移前的 Godot 原生快照逐项比较，确保目录变化不改变角色表现。
 
 在 Godot 编辑器中可直接浏览 `assets/characters` 或拖入 `assets/characters/.../animated_sprite.tscn`。正式高精度场景自带 scale=0.5；图鉴通过 pixel_density 统一像素尺度。
-
-## 第一版清理工具
-
-`cleanup.py --all` 仍能从归档制作源生成基础像素清理结果到 `.local/outputs/sprite_cleanup/v1/`；`promote.py` 只更新工作目录中的 V1，不覆盖归档或当前游戏素材。`tools/sprite_cleanup/generate_sprite_animations.py` 仅处理原制作源的横向图集，结果写入 `.tools/sprite_cleanup/legacy_generated/`。不要用其输出覆盖高精度正式资源。
-
-参考滤镜：[Apple Core Image Filter Reference](https://developer.apple.com/library/archive/documentation/GraphicsImaging/Reference/CoreImageFilterReference/index.html)。
 
 ## 技能流程的独立验证
 

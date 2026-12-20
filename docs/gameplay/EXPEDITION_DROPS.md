@@ -1,7 +1,7 @@
 <!-- doc-meta: kind=spec status=active -->
 # 远征战利品与功能物品
 
-[玩法导航](README.md) · [旧旅团养成与共用经济](GROWTH_RULES.md) · [内容注册指南](../development/content-registration.md) · [战斗接入](battle/integration.md)
+[玩法导航](README.md) · [五职业养成](progression/design.md) · [内容注册指南](../development/content-registration.md) · [战斗接入](battle/integration.md)
 
 本文是当前远征物品掉落与功能物品的数值和接口正文。掉落配置源为 [drops.json](../../data/expedition/drops.json)，物品正式名、说明、价格、图标与效果来自 [bag_shop.json](../../data/bag_shop.json) 和 [item_effects.json](../../data/item_effects.json)。表格由配置及战役阵容生成，不另维护一份物品名册。
 

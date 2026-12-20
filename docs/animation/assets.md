@@ -20,7 +20,7 @@
 | 战斗背景 Shader | `assets/battle/shaders/` | `.gdshader`、共享 `.gdshaderinc` 与使用说明；不放入图片或动画资源目录 |
 | 字体 | `assets/fonts/` | 字体原文件、运行封装与角色配置，按各自子目录保存 |
 | 制作与生成工具 | `tools/backgrounds/`、`tools/icons/`、`tools/fonts/`、`tools/ui/`、`tools/sprite_cleanup/` | 绘制、编译、生成与预览脚本；通用启动和目录检查保留在 `tools/` 根目录 |
-| 历史素材 | `archive/` | 被替代的源图和历史版本，不作为当前运行依赖 |
+| 制作源文件 | `archive/` | 角色、字体、背景和印章的原件与校验清单 |
 | 临时与检查输出 | `.local/artifacts/`、`.local/outputs/` | 中间构建数据、临时帧截图与本地检查结果，不作为运行依赖 |
 
 

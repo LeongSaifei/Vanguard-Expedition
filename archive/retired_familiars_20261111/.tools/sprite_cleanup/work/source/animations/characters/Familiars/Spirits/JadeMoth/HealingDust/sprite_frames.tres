@@ -1,9 +1,0 @@
-[gd_resource type="SpriteFrames" load_steps=2 format=3]
-
-[ext_resource type="Texture2D" path="res://.tools/sprite_cleanup/work/source/sprites/Familiars/Spirits/JadeMoth/HealingDust/Healing_Dust/000.png" id="tex_0"]
-
-[resource]
-animations = [
-{"frames": [{"duration": 3, "texture": ExtResource("tex_0")}],
-"loop": true, "name": &"healing_dust", "speed": 7}
-]

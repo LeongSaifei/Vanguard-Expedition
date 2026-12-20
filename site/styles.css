@@ -110,86 +110,44 @@ html, body {
   color: var(--gold);
 }
 
-.nav-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.nav-ver {
-  font-size: 12.5px;
-  color: var(--gold);
-  background: rgba(240, 190, 106, 0.12);
-  border: 1px solid rgba(240, 190, 106, 0.28);
-  padding: 4px 10px;
-  border-radius: 999px;
-}
-
-.nav-cta {
-  display: inline-flex;
-  align-items: center;
-  padding: 7px 16px;
-  border-radius: 999px;
-  background: var(--vermilion);
-  color: #fffaf4;
-  text-decoration: none;
-  font-size: 13.5px;
-  font-weight: 600;
-  transition: background-color 0.18s ease, transform 0.15s ease;
-}
-
-.nav-cta:hover {
-  background: var(--vermilion-hi);
-  transform: translateY(-1px);
-}
-
-/* ACT I: Full-Bleed 100vh Cinematic Hero */
+/* Keep the gate and the lights of the camp clear between the title and the download. */
 .hero {
   position: relative;
-  min-height: 100vh;
-  min-height: 100svh;
+  isolation: isolate;
+  min-height: max(560px, 100vh);
+  min-height: max(560px, 100svh);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  padding: 104px 20px 72px;
+  justify-content: space-between;
+  padding: clamp(92px, 12svh, 168px) 20px clamp(24px, 5.5svh, 84px);
+  text-align: center;
   overflow: hidden;
 }
-
+#world { position: absolute; top: 0; }
 .hero-backdrop {
   position: absolute;
   inset: 0;
-  z-index: 0;
+  z-index: -1;
 }
-
 .hero-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 62%;
+  object-position: 50% 54%;
   display: block;
-  transform: scale(1.02);
 }
-
-.hero-vignette {
+.hero-vignette, .hero-bottom-fade {
   position: absolute;
   inset: 0;
-  background:
-    linear-gradient(180deg,
-      rgba(13, 17, 29, 0.72) 0%,
-      rgba(17, 21, 33, 0.34) 38%,
-      rgba(17, 21, 33, 0.14) 68%,
-      rgba(17, 21, 33, 0.65) 100%),
-    radial-gradient(ellipse at 50% 24%, rgba(17, 21, 33, 0.56), transparent 62%);
 }
-
+.hero-vignette {
+  background:
+    linear-gradient(180deg, #091329ab, transparent 43%),
+    radial-gradient(ellipse at 50% 51%, transparent 47%, #0b102448);
+}
 .hero-bottom-fade {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 190px;
-  background: linear-gradient(180deg, transparent 0%, var(--night-deep) 100%);
+  background: linear-gradient(0deg, #0d111df5, #111321ba 12%, transparent 36%);
 }
 
 /* Subtle Drifting Fireflies & Sakura Petals */
@@ -242,64 +200,98 @@ html, body {
 }
 
 /* Hero Foreground Copy */
-.hero-content {
-  position: relative;
-  z-index: 2;
-  max-width: 780px;
-  text-align: center;
-  margin-top: clamp(24px, 6vh, 64px);
-}
-
 .hero-title {
   margin: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
+  display: grid;
+  justify-items: center;
+  gap: clamp(10px, 1.8svh, 24px);
+  text-shadow: 0 3px 10px #121020ad, 0 6px 32px #121020b3;
 }
-
 .title-cn {
-  font-family: "ExpeditionPlaque", "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
-  font-size: clamp(56px, 8.6vw, 90px);
-  font-weight: 400;
-  letter-spacing: 0.14em;
-  text-indent: 0.14em;
-  line-height: 1.06;
-  color: #fff8ea;
-  text-shadow:
-    0 6px 26px rgba(0, 0, 0, 0.7),
-    0 0 46px rgba(240, 190, 106, 0.3);
+  font: 400 clamp(52px, min(9.6vw, 13svh), 148px)/1.08 "ExpeditionPlaque", "Songti SC", "STSong", "Noto Serif SC", serif;
+  letter-spacing: .12em;
+  text-indent: .12em;
+  color: #fff3d5;
 }
-
 .title-en {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 14px;
-  font-family: "ExpeditionSerif", "Crimson Pro", Georgia, "Times New Roman", serif;
-  font-size: clamp(16px, 2.1vw, 21px);
-  font-weight: 500;
-  font-style: italic;
-  letter-spacing: 0.22em;
-  text-indent: 0.22em;
-  color: rgba(246, 206, 134, 0.96);
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.78);
+  gap: 16px;
+  font: 500 clamp(13px, min(1.6vw, 2.6svh), 24px)/1.2 "ExpeditionSerif", Georgia, serif;
+  text-transform: uppercase;
+  letter-spacing: .22em;
+  text-indent: .22em;
+  color: #ffdf9f;
 }
-
-.en-rule {
-  display: inline-block;
-  width: 34px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(240, 190, 106, 0.75), transparent);
+.title-en::before, .title-en::after {
+  content: "";
+  width: clamp(22px, 6vw, 88px);
+  height: 9px;
+  background: linear-gradient(to right, transparent, currentColor);
+  clip-path: polygon(0 42%, 85% 42%, 92% 0, 100% 50%, 92% 100%, 85% 58%, 0 58%);
 }
-
-.hero-actions {
-  margin-top: 32px;
+.title-en::after { transform: rotate(180deg); }
+.hero-invite {
+  display: grid;
+  justify-items: center;
+  color: #fff5df;
+}
+.hero-invite p {
+  margin: 0 0 clamp(14px, 2.7svh, 32px);
+  font: 600 clamp(16px, 1.5vw, 22px)/1.75 "Songti SC", "STSong", "Noto Serif SC", serif;
+  letter-spacing: .095em;
+  text-shadow: 0 2px 4px #070811, 0 1px 16px #070811, 0 1px 30px #070811;
+}
+#hero-download-btn {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  flex-wrap: wrap;
+  min-width: 268px;
+  min-height: 62px;
+  gap: 11px;
+  padding: 14px 36px;
+  color: #321e15;
+  background: linear-gradient(#ffedb9, #efbf72);
+  text-decoration: none;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  transition: filter .18s ease, transform .18s ease;
+  clip-path: polygon(0 50%, 12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%);
 }
+#hero-download-btn::before {
+  content: "";
+  position: absolute;
+  inset: 4px 16px;
+  border-block: 1px solid #97612a9e;
+  background:
+    linear-gradient(45deg, transparent 28%, #9a5e22 28% 72%, transparent 72%) left center / 6px 6px no-repeat,
+    linear-gradient(45deg, transparent 28%, #9a5e22 28% 72%, transparent 72%) right center / 6px 6px no-repeat;
+}
+#hero-download-btn:is(:hover,:focus-visible) { filter: brightness(1.1); transform: translateY(-2px); }
+#hero-download-btn:focus-visible { outline: 3px solid #643315; outline-offset: -6px; }
+.platform-link {
+  padding-top: 12px;
+  color: #eee3d3;
+  text-decoration: none;
+  letter-spacing: .06em;
+  font-size: 14px;
+}
+.platform-link span { color: var(--gold); margin: 0 7px; }
+.platform-link:hover { color: var(--gold); }
+.release-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 18px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--ivory-soft);
+}
+.release-meta a { color: var(--gold); text-underline-offset: .25em; }
+#guide { scroll-margin-top: 80px; }
 
 .cta-primary {
   display: inline-flex;
@@ -331,92 +323,6 @@ html, body {
   box-shadow: none;
 }
 
-.cta-icon {
-  font-size: 16px;
-  line-height: 1;
-}
-
-.cta-ghost {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 14px 24px;
-  border-radius: 10px;
-  background: rgba(17, 21, 33, 0.56);
-  color: var(--ivory);
-  text-decoration: none;
-  font-size: 14.5px;
-  font-weight: 500;
-  border: 1px solid rgba(246, 238, 223, 0.28);
-  backdrop-filter: blur(8px);
-  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.16s ease;
-}
-
-.cta-ghost:hover {
-  border-color: var(--gold);
-  background: rgba(23, 28, 43, 0.78);
-  transform: translateY(-2px);
-}
-
-.hero-meta {
-  margin-top: 18px;
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-size: 13px;
-  color: rgba(246, 238, 223, 0.8);
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
-}
-
-.hero-badge {
-  color: var(--gold);
-  font-weight: 600;
-}
-
-.meta-link {
-  color: var(--ivory);
-  text-decoration: none;
-  border-bottom: 1px dashed rgba(246, 238, 223, 0.45);
-}
-
-.meta-link:hover {
-  color: var(--gold);
-  border-bottom-color: var(--gold);
-}
-
-.scroll-cue {
-  position: absolute;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 2;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  color: rgba(246, 238, 223, 0.72);
-  text-decoration: none;
-  font-size: 12px;
-  letter-spacing: 0.16em;
-  transition: color 0.18s ease;
-}
-
-.scroll-cue:hover {
-  color: var(--gold);
-}
-
-.scroll-arrow {
-  font-size: 18px;
-  animation: bob 2.2s ease-in-out infinite;
-}
-
-@keyframes bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(5px); }
-}
-
 /* Shared Section Wrapper */
 .section-wrap {
   max-width: 1120px;
@@ -431,7 +337,7 @@ html, body {
 .section-intro {
   text-align: center;
   max-width: 640px;
-  margin: 0 auto 64px;
+  margin: 0 auto 38px;
 }
 
 .chapter-kicker {
@@ -453,117 +359,7 @@ html, body {
   color: var(--ivory);
 }
 
-.section-intro p {
-  margin: 14px 0 0;
-  color: var(--ivory-soft);
-  font-size: 15.5px;
-}
-
-/* ACT II: World Chapters */
-.world-section {
-  padding: 96px 0 88px;
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(240, 190, 106, 0.06), transparent 55%),
-    linear-gradient(180deg, var(--night-deep) 0%, var(--night-mid) 55%, var(--cedar-dark) 100%);
-}
-
-.story-row {
-  display: grid;
-  grid-template-columns: 1.2fr 1fr;
-  gap: 52px;
-  align-items: center;
-  margin-bottom: 84px;
-}
-
-.story-row:last-child {
-  margin-bottom: 0;
-}
-
-.story-row-reverse .story-visual {
-  order: 2;
-}
-
-.story-row-reverse .story-copy {
-  order: 1;
-}
-
-.cinema-frame {
-  position: relative;
-  border-radius: var(--radius);
-  overflow: hidden;
-  background: #0d1018;
-  border: 1px solid rgba(240, 190, 106, 0.24);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 6px rgba(240, 190, 106, 0.04);
-  aspect-ratio: 16 / 10;
-}
-
-.cinema-frame img {
-  width: 100%;
-  height: 100%;
-  display: block;
-  object-fit: cover;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-  transition: transform 0.5s ease;
-}
-
-.cinema-frame:hover img {
-  transform: scale(1.03);
-}
-
-.story-num {
-  display: inline-block;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: var(--gold);
-  padding-bottom: 6px;
-  border-bottom: 1px solid rgba(240, 190, 106, 0.35);
-  margin-bottom: 14px;
-}
-
-.story-copy h3 {
-  margin: 0 0 14px;
-  font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
-  font-size: clamp(22px, 2.8vw, 28px);
-  color: var(--ivory);
-  letter-spacing: 0.04em;
-}
-
-.story-copy p {
-  margin: 0 0 18px;
-  color: var(--ivory-soft);
-  font-size: 15px;
-}
-
-.story-points {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.story-points li {
-  position: relative;
-  padding-left: 18px;
-  font-size: 14px;
-  color: rgba(246, 238, 223, 0.88);
-}
-
-.story-points li::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 10px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--vermilion-hi);
-}
-
-/* ACT III: Download Altar */
+/* Download and release information */
 .download-section {
   padding: 96px 0;
   background:
@@ -926,29 +722,46 @@ html, body {
 }
 
 @media (max-width: 860px) {
-  .nav-links,
-  .nav-ver {
-    display: none;
+  .nav-links { gap: 18px; }
+  .hero-vignette {
+    background: linear-gradient(180deg, #091329b8, transparent 44%);
   }
-  .story-row,
   .platform-grid,
   .step-row {
     grid-template-columns: 1fr;
     gap: 28px;
   }
-  .story-row-reverse .story-visual,
-  .story-row-reverse .story-copy {
-    order: initial;
-  }
-  .world-section,
   .download-section,
   .changelog-section {
     padding: 64px 0;
   }
 }
 
+@media (max-width: 580px) {
+  .top-nav { padding: 14px 16px; }
+  .nav-inner { gap: 10px; }
+  .nav-brand { gap: 6px; font-size: 16px; }
+  .nav-links { gap: 15px; }
+  .nav-links a { font-size: 13px; }
+  .nav-links a[href="#guide"] { display: none; }
+  .hero { padding-top: max(96px, 15svh); }
+  .title-cn { font-size: clamp(46px, 15.5vw, 80px); }
+  .title-en { gap: 10px; font-size: clamp(11px, 3.35vw, 15px); letter-spacing: .14em; }
+  .hero-invite p span { display: block; }
+  .section-wrap { padding-inline: 16px; }
+  .platform-slab, .guide-box { padding: 18px; }
+  .slab-head { gap: 8px; }
+  .slab-title { gap: 10px; }
+  .os-emblem { width: 36px; height: 36px; }
+  .rec-badge { padding-inline: 7px; }
+  .slab-actions > * { flex: 1 0 100%; }
+  .step-row, .platform-grid { grid-template-columns: minmax(0, 1fr); }
+  .guide-box code, .notes-body { overflow-wrap: anywhere; }
+  #hero-download-btn { min-height: 56px; min-width: 236px; font-size: 16px; }
+  .hero-bottom-fade { background: linear-gradient(0deg, #0b1120, #0e1221a6 23%, transparent 42%); }
+}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .firefly, .petal, .scroll-arrow { animation: none; }
-  .cinema-frame img, .cta-primary, .cta-ghost, .platform-slab { transition: none; }
+  .firefly, .petal { animation: none; }
+  .cta-primary, #hero-download-btn, .platform-slab { transition: none; transform: none; }
 }

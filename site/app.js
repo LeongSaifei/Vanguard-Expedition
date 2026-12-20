@@ -7,6 +7,9 @@
   function detectPlatform() {
     const ua = (navigator.userAgent || "").toLowerCase();
     const plat = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "").toLowerCase();
+    if (/iphone|ipad|ipod|android/.test(ua) || (plat.includes("mac") && navigator.maxTouchPoints > 1)) {
+      return "other";
+    }
     if (plat.includes("mac") || ua.includes("macintosh") || ua.includes("mac os")) {
       return "macos";
     }
@@ -96,15 +99,6 @@
   }
 
   function highlightPlatform(os) {
-    const osLabel = document.getElementById("detected-os");
-    if (os === "windows") {
-      osLabel.textContent = "已自动识别你的系统：Windows（绿色免安装，解压即玩）";
-    } else if (os === "macos") {
-      osLabel.textContent = "已自动识别你的系统：macOS（Apple Silicon & Intel 通用）";
-    } else {
-      osLabel.textContent = "选择适合你电脑的系统版本，绿色免安装、解压即玩";
-    }
-
     switchGuideTab(os);
 
     const card = document.getElementById(`card-${os}`);
@@ -138,7 +132,6 @@
 
   function renderManifest(manifest) {
     const badge = document.getElementById("version-badge");
-    const navVer = document.getElementById("nav-version");
     const dateEl = document.getElementById("release-date");
     const relLink = document.getElementById("releases-link");
     const notesEl = document.getElementById("release-notes");
@@ -148,19 +141,16 @@
     const heroLabel = document.getElementById("hero-download-label");
 
     if (!manifest || !manifest.tag) {
-      badge.textContent = "尚未发布正式版";
-      if (navVer) navVer.textContent = "即将发布";
-      dateEl.textContent = "敬请期待";
-      heroLabel.textContent = "前往发布页查看";
+      badge.textContent = "版本信息暂不可用";
+      dateEl.textContent = "请查看发布页";
+      heroLabel.textContent = "前往发布页";
       heroBtn.href = RELEASES_PAGE;
-      heroBtn.classList.remove("disabled");
       emptyBanner.classList.remove("hidden");
       return;
     }
 
     emptyBanner.classList.add("hidden");
     badge.textContent = `最新版本 ${manifest.tag}`;
-    if (navVer) navVer.textContent = manifest.tag;
     dateEl.textContent = formatDate(manifest.published_at) || "最新正式版";
     if (notesTag) notesTag.textContent = manifest.tag;
     if (manifest.release_url) {
@@ -182,27 +172,23 @@
           bindCopyButton(shaBtn, info.sha256);
         }
       } else {
-        meta.textContent = "该平台安装包暂未随此版本发布";
+        meta.textContent = "当前版本暂不提供此平台的安装包";
       }
     }
 
-    const primaryKey = detectedOs === "macos" ? "macos" : "windows";
-    const primaryInfo = platforms[primaryKey] || platforms.windows || platforms.macos;
+    const primaryInfo = platforms[detectedOs];
     if (primaryInfo && primaryInfo.url) {
-      const osName = primaryKey === "macos" && platforms.macos ? "macOS" : "Windows";
       heroBtn.href = primaryInfo.url;
-      heroBtn.classList.remove("disabled");
-      heroLabel.textContent = `免费下载 ${osName} 版 · ${manifest.tag}`;
+      heroLabel.textContent = detectedOs === "macos" ? "下载 macOS 版" : "下载 Windows 版";
     } else {
       heroBtn.href = "#download";
-      heroBtn.classList.remove("disabled");
-      heroLabel.textContent = "查看下载选项";
+      heroLabel.textContent = "下载游戏";
     }
 
     if (manifest.notes && manifest.notes.trim()) {
       notesEl.innerHTML = renderNotesMarkdown(manifest.notes);
     } else {
-      notesEl.innerHTML = `<p class="muted">请前往 <a href="${escapeHtml(manifest.release_url || RELEASES_PAGE)}" target="_blank" rel="noopener noreferrer">GitHub 发布页</a> 查看 ${escapeHtml(manifest.tag)} 完整更新详情。</p>`;
+      notesEl.innerHTML = `<p class="muted">在 <a href="${escapeHtml(manifest.release_url || RELEASES_PAGE)}" target="_blank" rel="noopener noreferrer">GitHub 发布页</a> 查看 ${escapeHtml(manifest.tag)} 的更新记录。</p>`;
     }
   }
 

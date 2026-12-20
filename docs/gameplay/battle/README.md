@@ -16,7 +16,3 @@
 | [战斗测试台](../../../tools/battle_lab/README.md) | 启动、布阵、地图 JSON 和测试 |
 
 统一检查：`python3 tools/check_battle_integration.py --godot <Godot可执行文件路径>`。结果写入 `.local/artifacts/battle-integration/`；通用检查步骤见 [检查与验收](../../development/testing.md)。
-
-## 历史检查点与已归档记录
-
-早期战斗核心检查点、旧实验/PvE 接口、单次修复与性能采样快照已整体归档至 [legacy_docs_20261128](../../../archive/docs/legacy_docs_20261128/README.md)（含 `BATTLE_CORE_API.md`、`BATTLE_CORE_V28.md`、`BATTLE_CORE_BUFFERING_ACCEPTANCE.md`、`BATTLE_CORE_BUFFERING_METRICS.json`、`BATTLE_CORE_V28_PROVENANCE.json`、`WALL_UNION_FIX.md`、`TARGETING_COMPARISON.md`），更早的 PvE 交接资料见 [archive/docs/pve-legacy/](../../../archive/docs/pve-legacy/)。不要把历史记录与当前 `integration.md` 混用。

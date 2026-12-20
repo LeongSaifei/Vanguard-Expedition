@@ -1,5 +1,5 @@
 extends Control
-## PvE 关卡测试器（Tester UI）。唯一权威契约：archive/docs/pve-legacy/PVE_CONTRACT.md 第 60-62 行。
+## PvE 关卡测试器，使用 PveLevel 校验关卡与阵容。
 ##
 ## 职责与边界：
 ## - 关卡只读概览（规则 / 敌兵时间表 / 模板参数），不提供任何编辑入口。

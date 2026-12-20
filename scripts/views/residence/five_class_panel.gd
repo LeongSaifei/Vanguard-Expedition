@@ -18,6 +18,9 @@ var slot := "weapon"
 var recruit_id := "rogue"
 var confirm_id := ""
 var confirm_action := ""
+var _confirm_salvage_hero := ""
+var _confirm_salvage_uid := ""
+var _confirm_salvage_refund := {}
 var model: RefCounted
 var game: RefCounted
 var host: Control
@@ -102,6 +105,7 @@ func setup(controller: RefCounted, view: Control) -> void:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UI.set_spacing(content, 8)
 	stack.add_child(status)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.hide()
 	sheet.hide()
 	AppServices.of(host).input.register_back_handler(&"five_class_panel",InputRouter.PRIORITY_OVERLAY+10,_back)
@@ -291,6 +295,14 @@ func open() -> void:
 	sheet.grab_focus()
 
 
+func _clear_salvage_confirm() -> void:
+	confirm_action = ""
+	confirm_id = ""
+	_confirm_salvage_hero = ""
+	_confirm_salvage_uid = ""
+	_confirm_salvage_refund = {}
+
+
 func close() -> void:
 	var was_open := sheet.visible
 	sheet.hide()
@@ -299,7 +311,7 @@ func close() -> void:
 		GameWindowShell.sync_return(host)
 	entry.visible = routes_enabled and host.active_page == "roster"
 	from_market = false
-	confirm_action = ""
+	_clear_salvage_confirm()
 
 
 func _sync_decor() -> void:
@@ -337,7 +349,7 @@ func _row(parent: Control = content) -> HFlowContainer:
 	return row
 
 
-func _act(parent: Control,title: String,action: String,id: String) -> void:
+func _act(parent: Control,title: String,action: String,id: String) -> Button:
 	var result:Dictionary=model.availability(action,id)
 	var caption := title
 	if result.get("code") == "five.resources":
@@ -366,17 +378,54 @@ func _act(parent: Control,title: String,action: String,id: String) -> void:
 	b.set_meta("growth_target", id)
 	b.disabled=not result.ok
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if caption.length() > 28 else TextServer.AUTOWRAP_OFF
-	if caption.length() > 28: b.custom_minimum_size.x = 263
+	if caption.length() > 28: b.custom_minimum_size.x = 200
 	if result.ok and action in ["five_break","five_direct"]: UI.style_seal_button(b)
+	return b
 
 func _use(action: String,id: String,title: String) -> void:
-	if action == "five_salvage" and (action!=confirm_action or id!=confirm_id):
-		confirm_action=action
-		confirm_id=id
-		status.show()
-		UI.set_copy(status,GameText.five_class("panel.use.1") % title)
-		return
-	confirm_action=""
+	if action == "five_salvage":
+		var hero_id := id.get_slice("@", 0)
+		var item_slot := id.get_slice("@", 1)
+		var uid := id.get_slice("@", 2)
+		var live_snap: Dictionary = model.class_snapshot()
+		var live_refund := Dossier.gear_refund(live_snap, uid)
+		var raw: String = catalog.materials.slots.get(item_slot, "iron")
+		var live_quote: Dictionary = model.availability(action, id)
+		if not bool(live_quote.get("ok", false)):
+			_clear_salvage_confirm()
+			status.show()
+			UI.set_copy(status, String(live_quote.get("reason", "")))
+			_dirty()
+			return
+		var inv: Dictionary = live_snap.get("five_class", {}).get("inventory", {})
+		if selected != hero_id or not inv.has(uid):
+			_clear_salvage_confirm()
+			status.show()
+			UI.set_copy(status, GameText.five_class("gear.salvage_stale"))
+			_dirty()
+			return
+		var is_confirmed := confirm_action == action and confirm_id == id \
+			and _confirm_salvage_hero == hero_id and _confirm_salvage_uid == uid \
+			and _confirm_salvage_refund == live_refund
+		if not is_confirmed:
+			var was_stale := confirm_action == action and confirm_id == id and _confirm_salvage_refund != live_refund
+			confirm_action = action
+			confirm_id = id
+			_confirm_salvage_hero = hero_id
+			_confirm_salvage_uid = uid
+			_confirm_salvage_refund = live_refund.duplicate()
+			var refund_str := Dossier.refund_text(raw, live_refund)
+			var item_name := Dossier.salvage_item_name(live_snap, catalog, uid, item_slot)
+			status.show()
+			if was_stale:
+				var next_msg := GameText.five_class("gear.confirm_salvage_zero") % item_name if refund_str.is_empty() else GameText.five_class("gear.confirm_salvage") % [item_name, refund_str]
+				UI.set_copy(status, CopyFormat.meta(GameText.five_class("gear.salvage_stale"), next_msg))
+			elif refund_str.is_empty():
+				UI.set_copy(status, GameText.five_class("gear.confirm_salvage_zero") % item_name)
+			else:
+				UI.set_copy(status, GameText.five_class("gear.confirm_salvage") % [item_name, refund_str])
+			return
+	_clear_salvage_confirm()
 	var result:Dictionary=game.perform(action,id)
 	if result.ok and action in ["five_first", "five_buy", "five_direct"]:
 		var target_id := String(result.get("member_id", id))
@@ -406,7 +455,7 @@ func _select(id: String) -> void:
 		_reset_apt_state(id)
 	skill = "tech"
 	status.hide()
-	confirm_action=""
+	_clear_salvage_confirm()
 	_render()
 
 func _render() -> void:
@@ -455,13 +504,13 @@ func _render() -> void:
 func _reset_detail() -> void:
 	section = "level"
 	skill = "tech"
-	confirm_action = ""
+	_clear_salvage_confirm()
 	status.hide()
 
 
 func _section(value: String) -> void:
 	section = value
-	confirm_action = ""
+	_clear_salvage_confirm()
 	status.hide()
 	_render()
 	var button := content.find_child("Section_" + value, true, false) as Button
@@ -470,7 +519,7 @@ func _section(value: String) -> void:
 
 func _skill(value: String) -> void:
 	skill = value
-	confirm_action = ""
+	_clear_salvage_confirm()
 	status.hide()
 	_render()
 	var button := content.find_child("Skill_" + value, true, false) as Button
@@ -794,7 +843,7 @@ func _talents(parent: Control, id: String, profile: Dictionary, editable: bool) 
 
 func _slot(value: String) -> void:
 	slot = value
-	confirm_action = ""
+	_clear_salvage_confirm()
 	status.hide()
 	_render()
 	var button := content.find_child("GearSlot_" + value, true, false) as Button
@@ -851,24 +900,36 @@ func _gear_card(parent: Control, heading: String, paper: Color, minimum_width :=
 
 
 func _gear_current(parent: Control, profile: Dictionary, base: String, styles: Array, quality: Array) -> void:
-	var strength := int(profile.enhance[slot])
-	_text(parent, GameText.five_class("panel.gear.7") % strength)
-	var worn: String = profile.items[slot]
+	var worn: String = String(profile.items[slot])
 	if worn.is_empty():
 		_text(parent, GameText.five_class("nav.equipment_empty"))
 		return
 	var item: Dictionary = state.five_class.inventory[worn]
 	var tier := int(item.q)
-	var enhancement := mini(strength, 2 + 2 * tier)
+	var enhancement := int(item.get("enhance", 0))
+	_text(parent, GameText.five_class("panel.gear.7") % enhancement)
 	var amount := String.num(100.0 * (float(catalog.growth.main[tier]) + float(catalog.growth.enhance) * enhancement), 1)
 	var bonus := GameText.five_class("panel.gear.8") % amount if slot == "weapon" else GameText.five_class("panel.gear.9") % [amount, 2 + 2 * tier + floori(enhancement / 2.0)]
 	if slot == "trinket":
 		bonus = "+" + String.num(float(profile.ti), 1) + ("" if item.style == 0 else "%")
-	_text(parent, "%s +%d　%s　%s" % [quality[tier], enhancement, styles[int(item.style)], bonus])
+	var tags := PackedStringArray()
+	tags.append("%s +%d" % [quality[tier], enhancement])
+	tags.append(styles[int(item.style)])
+	tags.append(bonus)
+	if bool(item.get("gift", false)):
+		tags.append(GameText.five_class("gear.gift"))
+	if bool(item.get("locked", false)):
+		tags.append(GameText.five_class("gear.item_locked_tag"))
+	var summary_label := _text(parent, CopyFormat.join_meta(tags))
+	summary_label.name = "EquippedItemSummary"
 	var row := _row(parent)
-	_act(row, GameText.five_class("panel.gear.10"), "five_enhance", base)
-	_act(row, GameText.five_class("panel.gear.11"), "five_upgrade", base + "@" + worn)
-	_act(row, GameText.five_class("panel.gear.12"), "five_remove", base)
+	var item_target := base + "@" + worn
+	var enhance_btn := _act(row, GameText.five_class("panel.gear.10"), "five_enhance", item_target)
+	enhance_btn.name = "GearEnhanceButton"
+	var upgrade_btn := _act(row, GameText.five_class("panel.gear.11"), "five_upgrade", item_target)
+	upgrade_btn.name = "GearUpgradeButton"
+	var remove_btn := _act(row, GameText.five_class("panel.gear.12"), "five_remove", base)
+	remove_btn.name = "GearRemoveButton"
 	if tier > 0:
 		var next: int = model.class_next_style(slot, int(item.style), profile.job)
 		_text(parent, GameText.five_class("gear.next") % _plain_rates(styles[next]))
@@ -891,7 +952,7 @@ func _gear_recipes(parent: Control, base: String, styles: Array, quality: Array)
 		picker.accessibility_name = GameText.five_class("gear.rewards")
 		parent.add_child(picker)
 		for n in rewards:
-			picker.add_item(GameText.five_class("gear.gift") % [n, quality[0 if n <= 15 else (1 if n <= 35 else 2)]])
+			picker.add_item(GameText.five_class("gear.gift_milestone") % [n, quality[0 if n <= 15 else (1 if n <= 35 else 2)]])
 		gift_index = mini(gift_index, rewards.size() - 1)
 		picker.select(gift_index)
 		picker.item_selected.connect(func(index: int): gift_index = index; _render())
@@ -916,16 +977,30 @@ func _gear_inventory(parent: Control, job: String, base: String, styles: Array, 
 		if taken.has(uid) or item.slot != slot or (slot == "weapon" and item.job != job): continue
 		count += 1
 		var tier := int(item.q)
-		Dossier.label(parent, CopyFormat.meta(quality[tier], _plain_rates(styles[int(item.style)])), &"body", 15, UI.INK, true)
+		var enhancement := int(item.get("enhance", 0))
+		var item_meta := PackedStringArray()
+		item_meta.append("%s +%d" % [quality[tier], enhancement])
+		item_meta.append(_plain_rates(styles[int(item.style)]))
+		if bool(item.get("gift", false)):
+			item_meta.append(GameText.five_class("gear.gift"))
+		if bool(item.get("locked", false)):
+			item_meta.append(GameText.five_class("gear.item_locked_tag"))
+		var item_label := Dossier.label(parent, CopyFormat.join_meta(item_meta), &"body", 15, UI.INK, true)
+		item_label.name = "InventoryItemLabel_" + uid
 		var target := base + "@" + uid
 		var row := _row(parent)
-		_act(row, GameText.five_class("panel.gear.18"), "five_wear", target)
-		_act(row, GameText.five_class("gear.unlock" if item.get("locked", false) else "gear.lock"), "five_lock", target)
-		var salvage := int(state.salvage[uid])
-		if salvage == 0:
-			_text(parent, GameText.five_class("gear.gift"))
-			continue
-		_act(row, GameText.five_class("panel.gear.19") % CopyFormat.resource_item(raw, salvage), "five_salvage", target)
+		var wear_btn := _act(row, GameText.five_class("panel.gear.18"), "five_wear", target)
+		wear_btn.name = "WearButton_" + uid
+		var lock_btn := _act(row, GameText.five_class("gear.unlock" if item.get("locked", false) else "gear.lock"), "five_lock", target)
+		lock_btn.name = "LockButton_" + uid
+		var refund := Dossier.gear_refund(state, uid)
+		var refund_str := Dossier.refund_text(raw, refund)
+		var salvage_caption := GameText.five_class("gear.salvage_zero") if refund_str.is_empty() else GameText.five_class("panel.gear.19") % refund_str
+		var salvage_btn := _act(row, salvage_caption, "five_salvage", target)
+		salvage_btn.name = "SalvageButton_" + uid
+		salvage_btn.set_meta("salvage_uid", uid)
+		salvage_btn.set_meta("salvage_hero", selected)
+		salvage_btn.set_meta("salvage_refund", refund.duplicate())
 	if count == 0: _text(parent, GameText.five_class("nav.empty_items"))
 
 
@@ -938,7 +1013,7 @@ func _operations(parent: Control, keys: Array, labels: Dictionary, current: Stri
 
 func _camp_area(value: String) -> void:
 	camp_area = value
-	confirm_action = ""
+	_clear_salvage_confirm()
 	status.hide()
 	_render()
 

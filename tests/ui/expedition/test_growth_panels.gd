@@ -857,6 +857,7 @@ func check_management_sheet(tree: SceneTree, game: Control, check: Callable) -> 
 	await check_growth_guidance_and_skill_cleanup(tree, game, check)
 	await check_handbook_study_and_training_ui(tree, game, check)
 	await check_aptitude_reroll_and_promotion_ui(tree, game, check)
+	await check_equipment_ledger_ui(tree, game, check)
 
 
 class AptitudeFixtureModel extends "res://scripts/models/roster/five_class_model.gd":
@@ -1990,4 +1991,230 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	check.call(detail._apt_locks.is_empty() and detail._session_locks.is_empty(), "new session clears all lock selections")
 	detail.close()
 	detail.queue_free()
+	await tree.process_frame
+
+
+class GearLedgerFixtureModel extends "res://scripts/models/roster/five_class_model.gd":
+	var forced_offers := {}
+
+	func availability(action: String, id := "") -> Dictionary:
+		var key := action + "|" + id
+		if forced_offers.has(key):
+			return (forced_offers[key] as Dictionary).duplicate(true)
+		return super.availability(action, id)
+
+
+class GearLedgerReceiverController extends "res://scripts/controllers/game_controller.gd":
+	var captured: Array = []
+
+	func perform(action: String, id := "") -> Dictionary:
+		if action in ["five_enhance", "five_salvage", "five_remove", "five_lock"]:
+			captured.append([action, id])
+			return {"ok": true}
+		return super.perform(action, id)
+
+
+func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) -> void:
+	const Ledger = preload("res://scripts/models/roster/equipment_ledger.gd")
+	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+	const PanelScript = preload("res://scripts/views/residence/five_class_panel.gd")
+	var classes := GearLedgerFixtureModel.new()
+	var s: Dictionary = classes.state
+	var uid_a := "rogue"
+	var uid_b := Rules.add_individual(s, "rogue")
+	var f: Dictionary = s.five_class
+	s.gold = 50000
+	s.materials.iron = 500
+	f.buildings.forge = 5
+	classes.member_by_id(uid_a).level = 30
+	classes.member_by_id(uid_b).level = 30
+
+	# Create two weapons with DIFFERENT item-level enhance/quality and set stale slot enhance=6
+	var w_worn := Rules.new_item(f, "weapon", 0, 0, "rogue")
+	Ledger.initialize(f.inventory[w_worn])
+	Ledger.record(f.inventory[w_worn], 120, 12)
+	f.inventory[w_worn].enhance = 1
+	var w_spare := Rules.new_item(f, "weapon", 1, 1, "rogue")
+	Ledger.initialize(f.inventory[w_spare])
+	Ledger.record(f.inventory[w_spare], 999999999, 999999999)
+	f.inventory[w_spare].enhance = 4
+	var w_gift := Rules.new_item(f, "weapon", 0, 0, "rogue")
+	Ledger.initialize(f.inventory[w_gift])
+	f.inventory[w_gift].gift = true
+	var w_locked_gift := Rules.new_item(f, "weapon", 0, 0, "rogue")
+	Ledger.initialize(f.inventory[w_locked_gift])
+	f.inventory[w_locked_gift].gift = true
+	f.inventory[w_locked_gift].locked = true
+	var w_worn_b := Rules.new_item(f, "weapon", 1, 2, "rogue")
+	Ledger.initialize(f.inventory[w_worn_b])
+	Ledger.record(f.inventory[w_worn_b], 300, 30)
+	f.inventory[w_worn_b].enhance = 5
+
+	f.members[uid_a].items.weapon = w_worn
+	f.members[uid_a].enhance.weapon = 6 # Must NOT be used by UI!
+	f.members[uid_b].items.weapon = w_worn_b
+	f.members[uid_b].enhance.weapon = 0 # Must NOT be used by UI!
+	classes.sync_profiles()
+
+	# 1) Snapshot contract: gear_refunds[uid] from Ledger.refund, no legacy salvage key, independent copy
+	var snap := classes.class_snapshot()
+	check.call(not snap.has("salvage") and snap.has("gear_refunds"),
+		"he03-gear: class_snapshot replaces legacy salvage with gear_refunds")
+	var r_worn: Dictionary = snap.gear_refunds[w_worn]
+	var r_gift: Dictionary = snap.gear_refunds[w_gift]
+	var r_spare: Dictionary = snap.gear_refunds[w_spare]
+	r_worn.gold = -1
+	check.call(int(classes.class_snapshot().gear_refunds[w_worn].gold) == 120
+		and int(r_worn.material) == 12
+		and int(r_gift.gold) == 0 and int(r_gift.material) == 0
+		and int(r_spare.gold) == 999999999 and int(r_spare.material) == 999999999,
+		"he03-gear: gear_refunds returns independent {gold, material} matching Ledger.refund")
+
+	# 2) Copy contract: gear.refund_overflow, gear.gift, gear.locked
+	var overflow_text := GameText.five_class("gear.refund_overflow")
+	var locked_text := GameText.five_class("gear.locked")
+	check.call(overflow_text.contains("余额") and overflow_text.contains("保留")
+		and not GameText.five_class("gear.gift").contains("不可分解")
+		and not locked_text.contains("赠装"),
+		"he03-gear: copy defines gear.refund_overflow and keeps gift/lock messaging distinct")
+
+	# Mount panel with receiver controller
+	var controller := GearLedgerReceiverController.new(classes, preload("res://scripts/services/save_store.gd").new("user://he03-gear-ui.json"), null)
+	controller.view = game
+	game.bind_snapshot_source(Callable(classes, "project_domains"))
+	var panel := PanelScript.new()
+	game.management_window.size = Vector2i(1120, 700)
+	game.management_window.add_child(panel)
+	panel.setup(controller, game)
+	game.render(classes.snapshot())
+	game._navigate("roster")
+	await tree.process_frame
+
+	# Allow salvage/enhance quotes in fixture tree before He02 merges
+	classes.forced_offers["five_enhance|%s@weapon@%s" % [uid_a, w_worn]] = {"ok": true, "cost": 100, "wood": 0, "materials": {"iron": 6}}
+	classes.forced_offers["five_enhance|%s@weapon@%s" % [uid_b, w_worn_b]] = {"ok": true, "cost": 500, "wood": 0, "materials": {"iron": 30}}
+	classes.forced_offers["five_salvage|%s@weapon@%s" % [uid_a, w_spare]] = {"ok": true, "cost": 0, "wood": 0, "materials": {}}
+	classes.forced_offers["five_salvage|%s@weapon@%s" % [uid_a, w_gift]] = {"ok": true, "cost": 0, "wood": 0, "materials": {}}
+	classes.forced_offers["five_salvage|%s@weapon@%s" % [uid_a, w_locked_gift]] = {"ok": false, "reason": GameText.five_class("gear.locked"), "code": "five.locked", "cost": 0, "wood": 0, "materials": {}}
+	classes.forced_offers["five_salvage|%s@weapon@%s" % [uid_b, w_spare]] = {"ok": false, "reason": overflow_text, "code": "five.overflow", "cost": 0, "wood": 0, "materials": {}}
+
+	# 3) Worn item shows its own enhance (+1, not stale slot +6), inventory shows +4 & +0
+	var state_before := classes.export_state()
+	panel._open_member(uid_a)
+	panel._section("gear")
+	await tree.process_frame
+	check.call(classes.export_state() == state_before, "he03-gear: rendering gear panel never mutates model state")
+	var worn_lbl := panel.content.find_child("EquippedItemSummary", true, false) as Label
+	var spare_lbl := panel.content.find_child("InventoryItemLabel_" + w_spare, true, false) as Label
+	var gift_lbl := panel.content.find_child("InventoryItemLabel_" + w_gift, true, false) as Label
+	var locked_gift_lbl := panel.content.find_child("InventoryItemLabel_" + w_locked_gift, true, false) as Label
+	check.call(worn_lbl != null and worn_lbl.text.contains("白 +1") and not worn_lbl.text.contains("+6"),
+		"he03-gear: worn item renders its own enhance level (+1) instead of slot enhance (+6)")
+	check.call(spare_lbl != null and spare_lbl.text.contains("蓝 +4")
+		and gift_lbl != null and gift_lbl.text.contains("白 +0") and gift_lbl.text.contains("赠装") and not gift_lbl.text.contains("已锁定")
+		and locked_gift_lbl != null and locked_gift_lbl.text.contains("赠装") and locked_gift_lbl.text.contains("已锁定"),
+		"he03-gear: inventory shows per-item quality/enhance and distinguishes gift origin from lock status")
+
+	# 4) Enhance button passes id@slot@uid; remove button stays id@slot
+	var enh_btn := panel.content.find_child("GearEnhanceButton", true, false) as Button
+	var rm_btn := panel.content.find_child("GearRemoveButton", true, false) as Button
+	check.call(enh_btn != null and String(enh_btn.get_meta("growth_target", "")) == "%s@weapon@%s" % [uid_a, w_worn]
+		and rm_btn != null and String(rm_btn.get_meta("growth_target", "")) == "%s@weapon" % uid_a,
+		"he03-gear: enhance passes id@slot@uid while remove keeps id@slot")
+	enh_btn.pressed.emit()
+	await tree.process_frame
+	check.call(controller.captured.size() == 1 and controller.captured[0] == ["five_enhance", "%s@weapon@%s" % [uid_a, w_worn]],
+		"he03-gear: clicking enhance submits id@slot@uid to controller")
+
+	# 5) Inventory refund buttons: paid shows gold+material, zero-refund gift is clickable, locked gift is disabled with reason
+	var spare_salvage := panel.content.find_child("SalvageButton_" + w_spare, true, false) as Button
+	var gift_salvage := panel.content.find_child("SalvageButton_" + w_gift, true, false) as Button
+	var locked_salvage := panel.content.find_child("SalvageButton_" + w_locked_gift, true, false) as Button
+	check.call(spare_salvage != null and not spare_salvage.disabled
+		and spare_salvage.text.contains("999,999,999") and spare_salvage.text.contains("金币") and spare_salvage.text.contains("铁"),
+		"he03-gear: paid item salvage button shows exact long gold/material refund")
+	check.call(gift_salvage != null and not gift_salvage.disabled and gift_salvage.text.contains("无返还"),
+		"he03-gear: zero-refund gift item salvage button is clickable and labelled 无返还")
+	check.call(locked_salvage != null and locked_salvage.disabled and locked_salvage.text.contains("已锁定"),
+		"he03-gear: locked item salvage button is disabled and shows lock reason")
+
+	# 6) Two-step confirmation: zero-refund gift
+	controller.captured.clear()
+	gift_salvage.pressed.emit()
+	await tree.process_frame
+	check.call(controller.captured.is_empty() and panel.status.visible and panel.status.text.contains("无返还") and panel.status.text.contains("不可撤销"),
+		"he03-gear: first click on zero-refund gift arms confirmation showing 无返还 without performing")
+	gift_salvage.pressed.emit()
+	await tree.process_frame
+	check.call(controller.captured.size() == 1 and controller.captured[0] == ["five_salvage", "%s@weapon@%s" % [uid_a, w_gift]],
+		"he03-gear: second click on confirmed zero-refund gift emits five_salvage id@slot@uid")
+
+	# 7) Confirmation binds hero, item and refund quote (cross-item & hero switch & stale quote)
+	controller.captured.clear()
+	spare_salvage = panel.content.find_child("SalvageButton_" + w_spare, true, false) as Button
+	spare_salvage.pressed.emit()
+	await tree.process_frame
+	check.call(controller.captured.is_empty() and panel.status.text.contains("999,999,999") and panel.status.text.contains("金币") and panel.status.text.contains("铁"),
+		"he03-gear: first click on paid item arms confirmation with exact refund amount")
+	# Switching to different item re-arms instead of salvaging w_spare
+	gift_salvage = panel.content.find_child("SalvageButton_" + w_gift, true, false) as Button
+	gift_salvage.pressed.emit()
+	await tree.process_frame
+	check.call(controller.captured.is_empty() and panel._confirm_salvage_uid == w_gift,
+		"he03-gear: clicking another item re-arms confirmation instead of salvaging previous item")
+	# Switching hero clears confirmation and displays uid_b's own worn weapon (+5, not slot 0)
+	panel._select(uid_b)
+	await tree.process_frame
+	var worn_b_lbl := panel.content.find_child("EquippedItemSummary", true, false) as Label
+	var spare_b_salvage := panel.content.find_child("SalvageButton_" + w_spare, true, false) as Button
+	check.call(panel.confirm_action.is_empty() and worn_b_lbl != null and worn_b_lbl.text.contains("紫 +5"),
+		"he03-gear: switching hero clears salvage confirmation and shows uid_b's own enhance (+5)")
+	check.call(spare_b_salvage != null and spare_b_salvage.disabled and spare_b_salvage.text.contains("余额"),
+		"he03-gear: refund overflow quote disables salvage button and shows overflow reason")
+
+	# Stale refund quote invalidates confirmation on second click
+	panel._select(uid_a)
+	await tree.process_frame
+	spare_salvage = panel.content.find_child("SalvageButton_" + w_spare, true, false) as Button
+	spare_salvage.pressed.emit()
+	await tree.process_frame
+	f.inventory[w_spare].paid_gold = 555
+	f.inventory[w_spare].paid_material = 77
+	spare_salvage.pressed.emit()
+	await tree.process_frame
+	check.call(controller.captured.is_empty() and panel.status.text.contains("已变化") and panel.status.text.contains("555"),
+		"he03-gear: changed refund quote blocks salvage and refreshes confirmation with live amount")
+	spare_salvage.pressed.emit()
+	await tree.process_frame
+	check.call(controller.captured.size() == 1 and controller.captured[0] == ["five_salvage", "%s@weapon@%s" % [uid_a, w_spare]],
+		"he03-gear: confirming refreshed quote submits five_salvage id@slot@uid")
+
+	# 8) Lock toggle + close & reopen preserves state
+	controller.captured.clear()
+	var lock_btn := panel.content.find_child("LockButton_" + w_gift, true, false) as Button
+	lock_btn.pressed.emit()
+	await tree.process_frame
+	check.call(controller.captured.size() == 1 and controller.captured[0] == ["five_lock", "%s@weapon@%s" % [uid_a, w_gift]],
+		"he03-gear: lock button submits five_lock id@slot@uid")
+	panel.close()
+	panel._open_member(uid_a)
+	panel._section("gear")
+	await tree.process_frame
+	check.call(panel.confirm_action.is_empty() and panel.content.find_child("SalvageButton_" + w_gift, true, false) != null,
+		"he03-gear: closing and reopening clears pending confirm and renders inventory intact")
+
+	# 9) Narrow window (900x560) keeps long-number salvage controls accessible via scroll
+	game.management_window.size = Vector2i(900, 560)
+	panel._open_member(uid_a)
+	panel._section("gear")
+	await tree.process_frame
+	await tree.process_frame
+	var vbar := panel.scroll.get_v_scroll_bar()
+	var inv_card := panel.content.find_child("EquipmentInventory", true, false) as Control
+	check.call(inv_card != null and (vbar.max_value > vbar.page or panel.sheet.get_global_rect().encloses(inv_card.get_global_rect())),
+		"he03-gear: narrow 900x560 window keeps EquipmentInventory reachable via vertical scroll")
+	game.management_window.size = Vector2i(1120, 700)
+
+	panel.close()
+	panel.queue_free()
 	await tree.process_frame

@@ -441,3 +441,46 @@ func actions() -> HFlowContainer:
 	shelf.add_child(footer)
 	UI.set_spacing(footer, 8, 5)
 	return footer
+
+
+static func gear_refund(snap: Dictionary, uid: String) -> Dictionary:
+	var refunds: Variant = snap.get("gear_refunds", {})
+	if refunds is Dictionary:
+		var entry: Variant = (refunds as Dictionary).get(uid, {})
+		if entry is Dictionary:
+			return {"gold": int((entry as Dictionary).get("gold", 0)), "material": int((entry as Dictionary).get("material", 0))}
+	return {"gold": 0, "material": 0}
+
+
+static func refund_text(raw: String, refund: Dictionary) -> String:
+	var bundle := {}
+	var gold := int(refund.get("gold", 0))
+	var material := int(refund.get("material", 0))
+	if gold > 0:
+		bundle.gold = gold
+	if material > 0:
+		bundle[raw] = material
+	return CopyFormat.resource_bundle(bundle)
+
+
+static func salvage_item_name(snap: Dictionary, catalog: Dictionary, uid: String, item_slot: String) -> String:
+	var inv: Dictionary = snap.get("five_class", {}).get("inventory", {})
+	var item: Dictionary = inv.get(uid, {})
+	if item.is_empty():
+		return uid
+	var quality := [GameText.five_class("panel.gear.4"), GameText.five_class("panel.gear.5"), GameText.five_class("panel.gear.6")]
+	var tier := clampi(int(item.get("q", 0)), 0, quality.size() - 1)
+	var enhancement := int(item.get("enhance", 0))
+	var item_job := String(item.get("job", ""))
+	var style_name := ""
+	if item_slot == "weapon" and catalog.roles.has(item_job):
+		var weapons: Array = catalog.roles[item_job].weapons
+		style_name = String(weapons[clampi(int(item.get("style", 0)), 0, weapons.size() - 1)])
+	elif item_slot == "armor":
+		var armor_styles := [GameText.five_class("panel.styles.1"), GameText.five_class("panel.styles.2"), GameText.five_class("panel.styles.3")]
+		style_name = armor_styles[clampi(int(item.get("style", 0)), 0, armor_styles.size() - 1)]
+	else:
+		var trinket_styles := [GameText.five_class("panel.styles.4"), GameText.five_class("panel.styles.5"), GameText.five_class("panel.styles.6")]
+		style_name = trinket_styles[clampi(int(item.get("style", 0)), 0, trinket_styles.size() - 1)]
+	style_name = style_name.replace("%A", GameText.five_class("panel.skills.6")).replace("%H", GameText.five_class("panel.skills.7"))
+	return CopyFormat.meta("%s +%d" % [quality[tier], enhancement], style_name)

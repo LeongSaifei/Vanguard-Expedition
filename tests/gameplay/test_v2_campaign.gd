@@ -1163,8 +1163,8 @@ func _star_exit_and_pool() -> void:
 				var h: Dictionary = Setup.Five.book.heroes["rogue"]
 				var growth: Dictionary = Setup.Five.book.growth
 				var n := 21
-				var hp_pct := float(growth.main[2]) + float(growth.enhance) * 3
-				var atk_pct := float(growth.main[1]) + float(growth.enhance) * 4
+				var hp_pct := (4.0 + 2 * 2 + 0.8 * 3) / 100
+				var atk_pct := (4.0 + 2 * 1 + 0.8 * 4) / 100
 				var exp_hp := roundi(float(h.hp) * (1.0 + float(growth.hp[0]) * n + float(growth.hp[1]) * n * n) * (1.0 + hp_pct))
 				var exp_atk := roundi(float(h.atk) * (1.0 + float(growth.atk[0]) * n + float(growth.atk[1]) * n * n) * (1.0 + atk_pct))
 				check(p.hp == exp_hp and p.atk == exp_atk, "no star bonus in formal profile " + target_id)
@@ -1260,13 +1260,13 @@ func _hero_attributes() -> void:
 		if int(c.wq) >= 0:
 			d.items.weapon = Setup.Five.new_item(f, "weapon", 0, int(c.wq), Setup.Five.job(id))
 			f.inventory[d.items.weapon].enhance = int(c.we)
-			var ew := mini(int(c.we), 2 + 2 * int(c.wq))
-			attack_pct = float(growth.main[int(c.wq)]) + float(growth.enhance) * ew
+			var ew := int(c.we)
+			attack_pct = (4.0 + 2 * int(c.wq) + 0.8 * ew)/100
 		if int(c.aq) >= 0:
 			d.items.armor = Setup.Five.new_item(f, "armor", 0, int(c.aq), Setup.Five.job(id))
 			f.inventory[d.items.armor].enhance = int(c.ae)
-			var ea := mini(int(c.ae), 2 + 2 * int(c.aq))
-			hp_pct = float(growth.main[int(c.aq)]) + float(growth.enhance) * ea
+			var ea := int(c.ae)
+			hp_pct = (4.0 + 2 * int(c.aq) + 0.8 * ea)/100
 			armor_add = 2 + 2 * int(c.aq) + floori(ea / 2.0)
 		f.members[id] = d
 		var old_p := Setup.Five.profile(m, f)
@@ -1279,7 +1279,7 @@ func _hero_attributes() -> void:
 		var empty_apt := {}
 		var new_p := Attrs.panel(base_hp, base_atk, base_def, hp_pct, attack_pct, armor_add, empty_apt)
 		check(new_p == {"hp": old_p.hp, "atk": old_p.atk, "def": old_p.def},
-			"neutral regression %s Lv%d matches old profile" % [id, level])
+			"neutral regression %s Lv%d matches v14 profile" % [id, level])
 		check(empty_apt.is_empty(), "empty aptitude input unchanged")
 
 
@@ -1304,8 +1304,7 @@ func _trinket_costs() -> void:
 	var dust: int = state.materials.dust
 	var enhance_key := key + "@" + str(made.uid)
 	check(not model.execute("five_enhance", key).ok and state.gold == gold and state.materials.dust == dust, "enhance missing uid rejected")
-	check(not model.execute("five_enhance", enhance_key).ok and state.gold == gold and state.materials.dust == dust, "enhance gate before payment")
-	model.member_by_id("rogue").level = 5
+	check(model.availability("five_enhance", enhance_key).ok and state.gold == gold and state.materials.dust == dust, "low-level preview")
 	quote = model.availability("five_enhance", enhance_key)
 	check(model.execute("five_enhance", enhance_key).ok and state.gold == gold - quote.cost and state.materials.dust == dust - quote.materials.dust, "enhance charged once")
 	check(model.execute("five_remove", key).ok and state.five_class.members.rogue.items.trinket == "", "remove opening energy trinket")
@@ -1500,7 +1499,7 @@ func _progression_skills() -> void:
 		for i in party.size():
 			var key := "p%d" % i
 			var actor: Dictionary = sim.class_combat.actors[key]
-			check(actor.energy == Setup.Five.book.roles[role].energy[0] + (10.5 if i == party.size() - 1 else 9.0), "trinket energy " + party[i])
+			check(actor.energy == Setup.Five.book.roles[role].energy[0] + (9.5 if i == party.size() - 1 else 8.0), "trinket energy " + party[i])
 			sim._units_by_id[key].energy = 100.0
 			var unit: Dictionary = sim._units_by_id[key]
 			unit.hp *= 0.35
@@ -1835,7 +1834,7 @@ func _gear_recovery() -> void:
 				style = int({"knight":2, "rogue":1}.get(id, 0))
 			if slot == "trinket":
 				style = 2 if id == "cleric" else 1
-			d.items[slot] = Setup.Five.new_item(f, slot, style, 2, Setup.Five.job(id))
+			d.items[slot] = Setup.Five.new_item(f, slot, style, 3, Setup.Five.job(id))
 			f.inventory[d.items[slot]].enhance = 4
 		member.five = Setup.Five.profile(member, f)
 		roster.append(member)
@@ -1849,8 +1848,8 @@ func _gear_recovery() -> void:
 	var rogue: Dictionary = units.p1
 	var guard: Dictionary = units.p3
 	var foe: Dictionary = units.e00
-	check(priest.aid_given_pct == 11 and knight.aid_received_pct == 10, "purple +4 outgoing and allied incoming")
-	check(is_equal_approx(Setup.Priest.aid_multiplier(priest, knight), 1.221), "aid modifiers multiply")
+	check(priest.aid_given_pct == 11.5 and knight.aid_received_pct == 10, "purple +4 outgoing and allied incoming")
+	check(is_equal_approx(Setup.Priest.aid_multiplier(priest, knight), 1.2265), "aid modifiers multiply")
 	check(Setup.Priest.aid_multiplier(knight, knight) == 1.0, "no incoming bonus for self")
 	knight.position = priest.position
 	knight.hp -= 100
@@ -2009,7 +2008,7 @@ func effect_trial(number: int) -> Dictionary:
 			for i in 60:
 				fx.advance(sim, i)
 			result = "%d → %d → %d → %.1f" % [initial, capped, spent, a.energy]
-			ok = initial == 29 and capped == 100 and spent == 0 and is_equal_approx(a.energy, 2)
+			ok = initial == 28 and capped == 100 and spent == 0 and is_equal_approx(a.energy, 2)
 		4:
 			hit.cooldown = 60
 			var first := fx.cast(sim, a, foe, hit)

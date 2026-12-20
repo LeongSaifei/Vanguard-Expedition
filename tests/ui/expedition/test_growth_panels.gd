@@ -2016,7 +2016,6 @@ class GearLedgerReceiverController extends "res://scripts/controllers/game_contr
 
 
 func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) -> void:
-	const Ledger = preload("res://scripts/models/roster/equipment_ledger.gd")
 	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
 	const PanelScript = preload("res://scripts/views/residence/five_class_panel.gd")
 	var classes := GearLedgerFixtureModel.new()
@@ -2032,23 +2031,15 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 
 	# Create two weapons with DIFFERENT item-level enhance/quality and set stale slot enhance=6
 	var w_worn := Rules.new_item(f, "weapon", 0, 0, "rogue")
-	Ledger.initialize(f.inventory[w_worn])
-	Ledger.record(f.inventory[w_worn], 120, 12)
 	f.inventory[w_worn].enhance = 1
 	var w_spare := Rules.new_item(f, "weapon", 1, 1, "rogue")
-	Ledger.initialize(f.inventory[w_spare])
-	Ledger.record(f.inventory[w_spare], 999999999, 999999999)
 	f.inventory[w_spare].enhance = 4
 	var w_gift := Rules.new_item(f, "weapon", 0, 0, "rogue")
-	Ledger.initialize(f.inventory[w_gift])
 	f.inventory[w_gift].gift = true
 	var w_locked_gift := Rules.new_item(f, "weapon", 0, 0, "rogue")
-	Ledger.initialize(f.inventory[w_locked_gift])
 	f.inventory[w_locked_gift].gift = true
 	f.inventory[w_locked_gift].locked = true
 	var w_worn_b := Rules.new_item(f, "weapon", 1, 2, "rogue")
-	Ledger.initialize(f.inventory[w_worn_b])
-	Ledger.record(f.inventory[w_worn_b], 300, 30)
 	f.inventory[w_worn_b].enhance = 5
 
 	f.members[uid_a].items.weapon = w_worn
@@ -2057,7 +2048,7 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	f.members[uid_b].enhance = {"weapon":0,"armor":0,"trinket":0} # Must NOT be used by UI!
 	classes.sync_profiles()
 
-	# 1) Snapshot contract: gear_refunds[uid] from Ledger.refund, no legacy salvage key, independent copy
+	# 1) Snapshot contract: gear_refunds[uid] from v14 standard prices, no legacy salvage key, independent copy
 	var snap := classes.class_snapshot()
 	check.call(not snap.has("salvage") and snap.has("gear_refunds"),
 		"he03-gear: class_snapshot replaces legacy salvage with gear_refunds")
@@ -2065,11 +2056,13 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	var r_gift: Dictionary = snap.gear_refunds[w_gift]
 	var r_spare: Dictionary = snap.gear_refunds[w_spare]
 	r_worn.gold = -1
-	check.call(int(classes.class_snapshot().gear_refunds[w_worn].gold) == 120
-		and int(r_worn.material) == 12
-		and int(r_gift.gold) == 0 and int(r_gift.material) == 0
-		and int(r_spare.gold) == 999999999 and int(r_spare.material) == 999999999,
-		"he03-gear: gear_refunds returns independent {gold, material} matching Ledger.refund")
+	check.call(classes.class_snapshot().gear_refunds[w_worn] == {"gold":34,"material":11,"purple":0,"gold_mat":0}
+		and r_gift == {"gold":27,"material":6,"purple":0,"gold_mat":0}
+		and r_spare == {"gold":189,"material":27,"purple":0,"gold_mat":0},
+		"he03-gear: independent v14 quotes for white +1, white gift and green +4")
+	const Sheet = preload("res://scripts/views/residence/five_class_character_sheet.gd")
+	var gift_text := Sheet.refund_text("iron", r_gift)
+	var spare_text := Sheet.refund_text("iron", r_spare)
 
 	# 2) Copy contract: gear.refund_overflow, gear.gift, gear.locked
 	var overflow_text := GameText.five_class("gear.refund_overflow")
@@ -2129,36 +2122,36 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	check.call(controller.captured.size() == 1 and controller.captured[0] == ["five_enhance", "%s@weapon@%s" % [uid_a, w_worn]],
 		"he03-gear: clicking enhance submits id@slot@uid to controller")
 
-	# 5) Inventory refund buttons: paid shows gold+material, zero-refund gift is clickable, locked gift is disabled with reason
+	# 5) Inventory refund buttons: paid shows gold+material, standard-refund gift is clickable, locked gift is disabled with reason
 	var spare_salvage := panel.content.find_child("SalvageButton_" + w_spare, true, false) as Button
 	var gift_salvage := panel.content.find_child("SalvageButton_" + w_gift, true, false) as Button
 	var locked_salvage := panel.content.find_child("SalvageButton_" + w_locked_gift, true, false) as Button
 	check.call(spare_salvage != null and not spare_salvage.disabled
-		and spare_salvage.text.contains("999,999,999") and spare_salvage.text.contains("金币") and spare_salvage.text.contains("铁"),
-		"he03-gear: paid item salvage button shows exact long gold/material refund")
-	check.call(gift_salvage != null and not gift_salvage.disabled and gift_salvage.text.contains("无返还"),
-		"he03-gear: zero-refund gift item salvage button is clickable and labelled 无返还")
+		and spare_salvage.text.contains(spare_text) and spare_salvage.text.contains("金币") and spare_salvage.text.contains("铁"),
+		"he03-gear: enhanced item salvage button shows exact gold/material refund")
+	check.call(gift_salvage != null and not gift_salvage.disabled and gift_salvage.text.contains(gift_text),
+		"he03-gear: standard-refund gift item salvage button is clickable and labelled the standard refund")
 	check.call(locked_salvage != null and locked_salvage.disabled and locked_salvage.text.contains("已锁定"),
 		"he03-gear: locked item salvage button is disabled and shows lock reason")
 
-	# 6) Two-step confirmation: zero-refund gift
+	# 6) Two-step confirmation: standard-refund gift
 	controller.captured.clear()
 	gift_salvage.pressed.emit()
 	await tree.process_frame
-	check.call(controller.captured.is_empty() and panel.status.visible and panel.status.text.contains("无返还") and panel.status.text.contains("不可撤销"),
-		"he03-gear: first click on zero-refund gift arms confirmation showing 无返还 without performing")
+	check.call(controller.captured.is_empty() and panel.status.visible and panel.status.text.contains(gift_text) and panel.status.text.contains("不可撤销"),
+		"he03-gear: first click on standard-refund gift arms confirmation showing the standard refund without performing")
 	gift_salvage.pressed.emit()
 	await tree.process_frame
 	check.call(controller.captured.size() == 1 and controller.captured[0] == ["five_salvage", "%s@weapon@%s" % [uid_a, w_gift]],
-		"he03-gear: second click on confirmed zero-refund gift emits five_salvage id@slot@uid")
+		"he03-gear: second click on confirmed standard-refund gift emits five_salvage id@slot@uid")
 
 	# 7) Confirmation binds hero, item and refund quote (cross-item & hero switch & stale quote)
 	controller.captured.clear()
 	spare_salvage = panel.content.find_child("SalvageButton_" + w_spare, true, false) as Button
 	spare_salvage.pressed.emit()
 	await tree.process_frame
-	check.call(controller.captured.is_empty() and panel.status.text.contains("999,999,999") and panel.status.text.contains("金币") and panel.status.text.contains("铁"),
-		"he03-gear: first click on paid item arms confirmation with exact refund amount")
+	check.call(controller.captured.is_empty() and panel.status.text.contains(spare_text) and panel.status.text.contains("金币") and panel.status.text.contains("铁"),
+		"he03-gear: first click on enhanced item arms confirmation with exact refund amount")
 	# Switching to different item re-arms instead of salvaging w_spare
 	gift_salvage = panel.content.find_child("SalvageButton_" + w_gift, true, false) as Button
 	gift_salvage.pressed.emit()
@@ -2181,12 +2174,12 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	spare_salvage = panel.content.find_child("SalvageButton_" + w_spare, true, false) as Button
 	spare_salvage.pressed.emit()
 	await tree.process_frame
-	f.inventory[w_spare].paid_gold = 555
-	f.inventory[w_spare].paid_material = 77
+	f.inventory[w_spare].enhance = 5
 	spare_salvage.pressed.emit()
 	await tree.process_frame
-	check.call(controller.captured.is_empty() and panel.status.text.contains("已变化") and panel.status.text.contains("555"),
+	check.call(controller.captured.is_empty() and panel.status.text.contains("已变化") and panel.status.text.contains("342") and panel._confirm_salvage_refund.material == 44,
 		"he03-gear: changed refund quote blocks salvage and refreshes confirmation with live amount")
+	spare_salvage = panel.content.find_child("SalvageButton_" + w_spare, true, false) as Button
 	spare_salvage.pressed.emit()
 	await tree.process_frame
 	check.call(controller.captured.size() == 1 and controller.captured[0] == ["five_salvage", "%s@weapon@%s" % [uid_a, w_spare]],

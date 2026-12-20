@@ -112,11 +112,8 @@ static func _roster_progressed_state(state: Dictionary) -> bool:
 				return true
 	var fc: Variant = state.get("five_class", {})
 	if fc is Dictionary:
-		var members: Variant = fc.get("members", {})
-		if members is Dictionary:
-			for progress: Variant in members.values():
-				if progress is Dictionary and _enhanced(progress):
-					return true
+		if _has_enhanced_item((fc as Dictionary).get("inventory", {})):
+			return true
 		var units: Variant = (fc as Dictionary).get("units", {})
 		if units is Dictionary:
 			for uid in units:
@@ -132,12 +129,12 @@ static func _roster_progressed_state(state: Dictionary) -> bool:
 	return false
 
 
-static func _enhanced(progress: Dictionary) -> bool:
-	var slots: Variant = progress.get("enhance")
-	if slots is Dictionary:
-		for amount: Variant in slots.values():
-			if int(amount) > 0:
-				return true
+static func _has_enhanced_item(inventory: Variant) -> bool:
+	if not (inventory is Dictionary):
+		return false
+	for item: Variant in (inventory as Dictionary).values():
+		if item is Dictionary and int((item as Dictionary).get("enhance", 0)) > 0:
+			return true
 	return false
 
 
@@ -149,8 +146,6 @@ static func _roster_progressed_snapshot(snapshot: Dictionary) -> bool:
 				continue
 			var member: Dictionary = row.member
 			if int(member.get("level", 1)) >= 2 or int(member.get("gear", 0)) >= 1:
-				return true
-			if member.get("five") is Dictionary and _enhanced(member.five):
 				return true
 	return _roster_progressed_state(snapshot)
 

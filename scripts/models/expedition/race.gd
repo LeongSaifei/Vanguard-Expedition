@@ -4,6 +4,7 @@ const Setup = preload("res://scripts/models/expedition/v2_setup.gd")
 const Expedition = Setup.Expedition
 const Five = Setup.Five
 const Sim = preload("res://scripts/battle_core/pve_v2/v2_sim.gd")
+const Ledger = preload("res://scripts/models/roster/equipment_ledger.gd")
 const RULES = preload("res://data/expedition/race.json")
 
 static func catalog() -> Dictionary:
@@ -53,9 +54,11 @@ static func make_team(ids: Array, gear: Dictionary) -> Dictionary:
 			var style := int(r.gear[slot][int(gear[slot][i])])
 			if role == "cleric" and slot == "trinket" and style == 1:
 				return {}
-			f.inventory[item] = {"q": int(r.quality), "style": style}
+			var entry := {"q": int(r.quality), "style": style}
+			Ledger.initialize(entry)
+			entry.enhance = int(r.enhance)
+			f.inventory[item] = entry
 			d.items[slot] = item
-			d.enhance[slot] = int(r.enhance)
 		f.members[id] = d
 		m.five = _apply_race_star(m, f, Five.profile(m, f, false))
 		roster.append(m)
@@ -78,12 +81,12 @@ static func _apply_race_star(m: Dictionary, f: Dictionary, p: Dictionary) -> Dic
 	var armor_item: Dictionary = f.inventory.get(d.items.armor, {})
 	if not armor_item.is_empty():
 		var aq := int(armor_item.q)
-		var ae := mini(int(d.enhance.armor), 2 + 2 * aq)
+		var ae := mini(Ledger.level(armor_item), 2 + 2 * aq)
 		hp_pct = float(growth.main[aq]) + float(growth.enhance) * ae
 	var weapon_item: Dictionary = f.inventory.get(d.items.weapon, {})
 	if not weapon_item.is_empty():
 		var wq := int(weapon_item.q)
-		var we := mini(int(d.enhance.weapon), 2 + 2 * wq)
+		var we := mini(Ledger.level(weapon_item), 2 + 2 * wq)
 		attack_pct = float(growth.main[wq]) + float(growth.enhance) * we
 	p.hp = roundi(float(h.hp) * _growth_factor(n, growth.hp) * star_bonus * (1.0 + hp_pct))
 	p.atk = roundi(float(h.atk) * _growth_factor(n, growth.atk) * star_bonus * (1.0 + attack_pct))

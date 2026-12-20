@@ -88,7 +88,8 @@ static func validate_slice(source: Dictionary, result: Dictionary) -> bool:
 		for key: String in Rules.RAW:
 			var part: Variant = f.gather_fraction.get(key)
 			if not (part is int or part is float) or not is_finite(part) or part < 0 or part >= 1: return false
-	if f.version < Rules.VERSION: Rules.migrate(result)
+	if f.version < Rules.VERSION:
+		if not Rules.migrate_checked(result): return false
 	_integer_fields(result.five_class)
 	return true
 
@@ -113,7 +114,11 @@ static func _valid_clock(f: Dictionary) -> bool:
 static func _valid_member(d: Dictionary,f: Dictionary,level: int,id: String) -> bool:
 	var step := 20 if f.version >= 8 else 10
 	if not Format.whole(d.get("breaks"),0,4 if f.version >= 8 else 2) or level>step*(1+d.breaks): return false
-	if not d.get("spent") is Dictionary or not d.get("items") is Dictionary or not d.get("enhance") is Dictionary: return false
+	if not d.get("spent") is Dictionary or not d.get("items") is Dictionary: return false
+	if int(f.version) < 13:
+		if not d.get("enhance") is Dictionary: return false
+	elif d.has("enhance"):
+		return false
 	if not d.get("guard","") is String or (d.get("guard","")!="" and (not f.members.has(d.guard) or d.guard==id)): return false
 	for skill in ["tech","ult"]:
 		# Historical v2-v4 saves accepted up to 500 old gold in each refund ledger.
@@ -129,7 +134,7 @@ static func _valid_member(d: Dictionary,f: Dictionary,level: int,id: String) -> 
 				max_paid += int(Rules.book.skill[skill].dust[i])
 			if not Format.whole(d.spent_dust.get(skill),0,max_paid): return false
 	for slot in Rules.SLOTS:
-		if not Format.whole(d.enhance.get(slot),0,6): return false
+		if int(f.version) < 13 and not Format.whole(d.enhance.get(slot),0,6): return false
 		var uid: Variant=d.items.get(slot)
 		if not uid is String: return false
 		if uid=="": continue
@@ -186,6 +191,12 @@ static func _valid_items(f: Dictionary) -> bool:
 		if not item.get("gift",false) is bool or not item.get("locked",false) is bool: return false
 		if not Format.whole(item.get("style"),0,1 if item.slot=="weapon" else 2): return false
 		if item.slot=="weapon" and not Rules.book.roles.has(item.get("job")): return false
+		if int(f.version) >= 13:
+			if not item.has("enhance") or not item.has("paid_gold") or not item.has("paid_material"): return false
+			if not Format.whole(item.get("enhance"), 0, 2 + 2 * int(item.q)): return false
+			var cap := Rules.item_cost_cap(item)
+			if not Format.whole(item.get("paid_gold"), 0, int(cap.gold)): return false
+			if not Format.whole(item.get("paid_material"), 0, int(cap.material)): return false
 	for n in f.claimed:
 		if not Format.whole(n,5,45) or int(n) not in [5,15,25,35,45] or f.claimed.count(n)!=1: return false
 	return true
@@ -199,9 +210,12 @@ static func _integer_fields(f: Dictionary) -> void:
 	for item in f.inventory.values():
 		item.q=int(item.q)
 		item.style=int(item.style)
+		item.enhance=int(item.enhance)
+		item.paid_gold=int(item.paid_gold)
+		item.paid_material=int(item.paid_material)
 	for d in f.members.values():
 		for key in ["promotion_spent","aptitude_revision","handbooks_spent","tech","ult","xp","breaks","copies"]: d[key]=int(d[key])
-		for key in ["spent","spent_dust","enhance"]:
+		for key in ["spent","spent_dust"]:
 			for field in d[key]: d[key][field]=int(d[key][field])
 		d.paths=[int(d.paths[0]),int(d.paths[1])]
 		d.quality = int(d.quality)

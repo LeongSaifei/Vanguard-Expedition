@@ -2875,6 +2875,7 @@ func _test_progression_saves() -> void:
 	_test_spoil_gifts()
 	_test_handbook_study_actions()
 	_test_aptitude_actions()
+	_test_equipment_ledger()
 
 func _test_aptitude_actions() -> void:
 	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
@@ -3388,10 +3389,10 @@ func _test_class_camp_progression() -> void:
 				check(model.execute("five_build",facility).ok, "facility upgrade")
 		if i == 2:
 			check(buildings.forge == 2 and not model.execute("five_upgrade",weapon).ok, "blue requires +2")
-			for j in 2: check(model.execute("five_enhance","rogue@weapon").ok, "white slot enhancement")
+			for j in 2: check(model.execute("five_enhance",weapon).ok, "white weapon enhancement")
 			check(model.execute("five_upgrade",weapon).ok and not model.execute("five_upgrade",weapon).ok, "blue quality")
 		if i == 4:
-			check(buildings.forge == 3 and model.availability("five_enhance","rogue@weapon").code == "five.level", "level gate")
+			check(buildings.forge == 3 and model.availability("five_enhance",weapon).code == "five.level", "level gate")
 			development.copies = 2
 			model.sync_profiles()
 			var old_profile: Dictionary = member.five.duplicate(true)
@@ -3489,14 +3490,14 @@ func _test_class_camp_progression() -> void:
 			var no_gold_breaks := int(d_white.breaks)
 			var no_gold_level := int(m_white.level)
 			check(not twin_model.availability("five_break", "rogue").ok and not twin_model.execute("five_break", "rogue").ok and int(twin_model.state.metals) == no_gold_metals and int(d_white.breaks) == no_gold_breaks and int(m_white.level) == no_gold_level, "breakthrough: insufficient gold preserves state")
-			for j in 2: check(model.execute("five_enhance","rogue@weapon").ok, "blue slot enhancement")
+			for j in 2: check(model.execute("five_enhance",weapon).ok, "blue weapon enhancement")
 			check(model.execute("five_upgrade",weapon).ok, "purple quality")
-			check(model.execute("five_enhance","rogue@weapon").ok and model.availability("five_enhance","rogue@weapon").code == "five.forge", "forge V gate")
+			check(model.execute("five_enhance",weapon).ok and model.availability("five_enhance",weapon).code == "five.forge", "forge V gate")
 			check(not model.execute("five_style",weapon+"@gold").ok, "purple style gate")
 		if i == 5:
 			var before := int(model.state.gold)
 			check(model.execute("five_style",weapon+"@gold").ok and before-model.state.gold == 1600, "one paid swap")
-			check(member.five.weapon == 1 and development.enhance.weapon == 5, "swap keeps reinforcement")
+			check(member.five.weapon == 1 and int(model.state.five_class.inventory[String(craft.uid)].enhance) == 5, "swap keeps reinforcement")
 			var item := "regional_wind_pressed_fern"
 			var bag := preload("res://scripts/models/workshop/bag_shop.gd")
 			bag.add_item(model.state,item,8)
@@ -3505,21 +3506,32 @@ func _test_class_camp_progression() -> void:
 			model.state.inventory.locked_items.erase(item)
 			var quote := model.class_snapshot()
 			check(quote.payments.weapon[0].qty == 8 and model.execute("five_style",weapon+"@"+item).ok, "regional style payment")
-			check(bag.item_qty(model.state,item) == 0 and development.enhance.weapon == 5 and member.five.weapon == 0, "only consume the selected payment")
+			check(bag.item_qty(model.state,item) == 0 and int(model.state.five_class.inventory[String(craft.uid)].enhance) == 5 and member.five.weapon == 0, "only consume the selected payment")
 	check(model.state.wood == 0 and ClassModel.Rules.all_built(model.state.five_class), "30 fire levels and three level-10 workshops cost 386000 wood")
 	check(ClassModel.Rules.forge_gold(model.state.five_class, 300) == 255, "forge X reduces enhancement gold by 15 percent")
-	check(model.execute("five_enhance","rogue@weapon").ok and model.camp_at_maximum() and not model.execute("five_build","fire").ok, "fire XXX and forge X")
+	check(model.execute("five_enhance",weapon).ok and model.camp_at_maximum() and not model.execute("five_build","fire").ok, "fire XXX and forge X")
 	var saved := SaveStore.validate(JSON.parse_string(JSON.stringify(model.export_state())))
-	check(saved.get("camp",0) == 30 and saved.roster[0].level == 100 and saved.five_class.members.rogue.enhance.weapon == 6, "maximum development round trip")
+	check(saved.get("camp",0) == 30 and saved.roster[0].level == 100 and int(saved.five_class.inventory[String(craft.uid)].get("enhance", 0)) == 6, "maximum development round trip")
 	for i in 4:
 		check(model.execute("five_refresh", "").cost == 0, "max tavern grants four free rolls")
 	check(model.availability("five_refresh", "").cost == 100, "fifth roll costs gold")
 	check(model.class_hourly_income().wood == 816, "max camp timber rate")
+	var armor_gold_before := int(model.state.gold)
+	var armor_hide_before := int(model.state.materials.hide)
 	var offered := model.execute("five_craft", "rogue@armor@1")
 	check(offered.ok and model.state.five_class.inventory[offered.uid].q == 0, "craft style never inherits matching inventory ID quality")
+	var armor_paid_gold := armor_gold_before - int(model.state.gold)
+	var armor_paid_hide := armor_hide_before - int(model.state.materials.hide)
 	var spare := "rogue@armor@" + String(offered.uid)
-	var hide := int(model.state.materials.hide)
-	check(model.execute("five_salvage", spare).ok and int(model.state.materials.hide) == hide + 9, "salvage rounds down after applying slot factor")
+	var gold_before_salvage := int(model.state.gold)
+	var hide_before_salvage := int(model.state.materials.hide)
+	var salvage_offer := model.availability("five_salvage", spare)
+	var salvaged := model.execute("five_salvage", spare)
+	check(salvage_offer.ok and salvage_offer.refund == {"gold": armor_paid_gold, "material": armor_paid_hide}
+		and salvaged.ok and salvaged.refund == {"gold": armor_paid_gold, "material": armor_paid_hide}
+		and int(model.state.gold) == gold_before_salvage + armor_paid_gold
+		and int(model.state.materials.hide) == hide_before_salvage + armor_paid_hide,
+		"salvage refunds full actual paid gold and slot material")
 	model.state.metals = 3
 	check(model.execute("five_path","rogue@0@2").ok and model.execute("five_path","rogue@1@2").ok, "talent: activate both tiers")
 	var paid_model := ClassModel.new()
@@ -3546,6 +3558,255 @@ func _test_class_camp_progression() -> void:
 			and int(model.member_by_id("rogue").level) == 30 and int(model.state.five_class.members.rogue.enhance.weapon) == 6
 			and int(model.state.five_class.repeat_wood_wins) == 8,
 			"camp migration: keeps earned building ranks, level, reinforcement and daily rewards")
+
+
+func _test_equipment_ledger() -> void:
+	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
+	const Rules = ClassModel.Rules
+	const Ledger = preload("res://scripts/models/roster/equipment_ledger.gd")
+	const Stock = preload("res://scripts/models/camp/camp_resources.gd")
+	const Bag = preload("res://scripts/models/workshop/bag_shop.gd")
+	var model := ClassModel.new()
+	var s: Dictionary = model.state
+	var f: Dictionary = s.five_class
+	var changed_hits := [0]
+	var on_change := func() -> void: changed_hits[0] += 1
+	model.changed.connect(on_change)
+
+	# 1. Empty bag and malformed / legacy 2-part requests.
+	var snap_empty := JSON.stringify(model.export_state())
+	changed_hits[0] = 0
+	check(not model.availability("five_salvage", "rogue@weapon@999").ok
+		and not model.execute("five_salvage", "rogue@weapon@999").ok
+		and not model.availability("five_enhance", "rogue@weapon").ok
+		and not model.execute("five_enhance", "rogue@weapon").ok
+		and not model.availability("five_enhance", "rogue@weapon@").ok
+		and not model.execute("five_enhance", "rogue@weapon@999").ok
+		and JSON.stringify(model.export_state()) == snap_empty
+		and int(changed_hits[0]) == 0,
+		"he02: empty bag, missing uid, and legacy 2-part five_enhance rejected purely")
+
+	# Prepare balances, level, forge, and a same-template twin.
+	s.gold = 200000
+	s.materials = {"iron": 10000, "hide": 10000, "dust": 10000}
+	s.camp = 9
+	f.buildings.fire = 9
+	f.buildings.tavern = 2
+	f.buildings.forge = 2
+	var rogue := model.member_by_id("rogue")
+	var rogue_d: Dictionary = f.members.rogue
+	rogue.level = 60
+	rogue_d.breaks = 2
+	var hire := model.execute("five_direct", "rogue")
+	check(hire.ok and String(hire.member_id) != "rogue", "he02: twin rogue recruited")
+	var twin_id := String(hire.member_id)
+	model.member_by_id(twin_id).level = 60
+	f.members[twin_id].breaks = 2
+	model.sync_profiles()
+
+	# 2. Preview purity + craft -> enhance (forge II) -> upgrade (forge III) -> style (gold + item) -> remove -> salvage (forge X).
+	var paid_gold := 0
+	var paid_iron := 0
+	var g0 := int(s.gold)
+	var i0 := int(s.materials.iron)
+	var state_before_offer := JSON.stringify(model.export_state())
+	changed_hits[0] = 0
+	var craft_offer := model.availability("five_craft", "rogue@weapon@0")
+	check(craft_offer.ok and JSON.stringify(model.export_state()) == state_before_offer
+		and int(s.gold) == g0 and int(s.materials.iron) == i0 and int(changed_hits[0]) == 0,
+		"he02: craft preview is pure read")
+	var crafted := model.execute("five_craft", "rogue@weapon@0")
+	check(crafted.ok, "he02: craft weapon succeeds")
+	var uid := String(crafted.uid)
+	var req := "rogue@weapon@" + uid
+	var item: Dictionary = f.inventory[uid]
+	paid_gold += g0 - int(s.gold)
+	paid_iron += i0 - int(s.materials.iron)
+	check(item.paid_gold == paid_gold and item.paid_material == paid_iron and Ledger.level(item) == 0,
+		"he02: craft records exact paid gold and factored material")
+
+	# Legacy 2-part and unequipped enhance rejected.
+	check(not model.execute("five_enhance", "rogue@weapon").ok
+		and not model.execute("five_enhance", req).ok
+		and Ledger.level(item) == 0 and int(item.paid_gold) == paid_gold,
+		"he02: unequipped and 2-part enhance rejected without mutating item")
+
+	# Wear does not mutate ledger.
+	check(model.execute("five_wear", req).ok
+		and int(item.paid_gold) == paid_gold and int(item.paid_material) == paid_iron,
+		"he02: wear leaves ledger unchanged")
+
+	# Same-template twin impersonation rejected.
+	check(not model.execute("five_enhance", twin_id + "@weapon@" + uid).ok
+		and not model.execute("five_upgrade", twin_id + "@weapon@" + uid).ok
+		and not model.execute("five_salvage", twin_id + "@weapon@" + uid).ok,
+		"he02: same-template twin cannot enhance, upgrade, or salvage another member's gear")
+
+	# Enhance twice at forge II discount.
+	for step in 2:
+		g0 = int(s.gold)
+		i0 = int(s.materials.iron)
+		state_before_offer = JSON.stringify(model.export_state())
+		changed_hits[0] = 0
+		var enh_offer := model.availability("five_enhance", req)
+		check(enh_offer.ok and JSON.stringify(model.export_state()) == state_before_offer and int(changed_hits[0]) == 0,
+			"he02: enhance preview is pure read")
+		var enh := model.execute("five_enhance", req)
+		check(enh.ok, "he02: enhance weapon succeeds")
+		paid_gold += g0 - int(s.gold)
+		paid_iron += i0 - int(s.materials.iron)
+		check(int(item.enhance) == step + 1 and int(item.paid_gold) == paid_gold and int(item.paid_material) == paid_iron,
+			"he02: enhance records only on item with actual discounted cost")
+	check(int(rogue_d.enhance.weapon) == 0, "he02: five_enhance never writes legacy d.enhance")
+
+	# Upgrade to blue at forge II, then verify enhance level preserved and paid fees accumulated.
+	g0 = int(s.gold)
+	i0 = int(s.materials.iron)
+	state_before_offer = JSON.stringify(model.export_state())
+	changed_hits[0] = 0
+	var up_offer := model.availability("five_upgrade", req)
+	check(up_offer.ok and JSON.stringify(model.export_state()) == state_before_offer and int(changed_hits[0]) == 0,
+		"he02: upgrade preview is pure read")
+	check(model.execute("five_upgrade", req).ok, "he02: upgrade to blue succeeds")
+	paid_gold += g0 - int(s.gold)
+	paid_iron += i0 - int(s.materials.iron)
+	check(int(item.q) == 1 and int(item.enhance) == 2 and int(item.paid_gold) == paid_gold and int(item.paid_material) == paid_iron,
+		"he02: upgrade checks item enhance and preserves investment")
+
+	# Change forge level to X before style swap and salvage so discount differs from purchase time.
+	f.buildings.forge = 10
+	g0 = int(s.gold)
+	i0 = int(s.materials.iron)
+	check(model.execute("five_style", req + "@gold").ok
+		and int(s.gold) == g0 - int(Rules.book.gear_recipe.style[0])
+		and int(item.paid_gold) == paid_gold and int(item.paid_material) == paid_iron,
+		"he02: gold style swap does not enter refund ledger")
+	var reg_item := "regional_wind_pressed_fern"
+	Bag.add_item(s, reg_item, 8)
+	check(model.execute("five_style", req + "@" + reg_item).ok
+		and int(item.paid_gold) == paid_gold and int(item.paid_material) == paid_iron,
+		"he02: regional style swap does not enter refund ledger")
+
+	# Equipped and locked protection.
+	check(not model.execute("five_salvage", req).ok and f.inventory.has(uid), "he02: equipped gear cannot be salvaged")
+	check(model.execute("five_remove", "rogue@weapon").ok
+		and int(item.paid_gold) == paid_gold and int(item.paid_material) == paid_iron,
+		"he02: remove leaves ledger unchanged")
+	check(model.execute("five_lock", req).ok and not model.execute("five_salvage", req).ok and f.inventory.has(uid),
+		"he02: locked gear cannot be salvaged")
+	check(model.execute("five_lock", req).ok, "he02: unlock gear")
+
+	# Expedition lock blocks gear actions without mutating balances or item.
+	model.set_expedition_party_locked(0, true)
+	g0 = int(s.gold)
+	i0 = int(s.materials.iron)
+	check(not model.execute("five_salvage", req).ok and int(s.gold) == g0 and int(s.materials.iron) == i0 and f.inventory.has(uid),
+		"he02: expedition lock blocks salvage")
+	model.set_expedition_party_locked(0, false)
+
+	# Both overflow classes reject atomically without deleting item or mutating balances.
+	var saved_gold := int(s.gold)
+	var saved_iron := int(s.materials.iron)
+	s.gold = Stock.MAX_SAVED_BALANCE - paid_gold + 1
+	state_before_offer = JSON.stringify(model.export_state())
+	changed_hits[0] = 0
+	var gold_ov_offer := model.availability("five_salvage", req)
+	var gold_ov_exec := model.execute("five_salvage", req)
+	check(not gold_ov_offer.ok and gold_ov_offer.code == "five.refund_overflow"
+		and not gold_ov_exec.ok and gold_ov_exec.code == "five.refund_overflow"
+		and f.inventory.has(uid) and int(s.gold) == Stock.MAX_SAVED_BALANCE - paid_gold + 1
+		and int(changed_hits[0]) == 0,
+		"he02: gold overflow rejects salvage atomically")
+	s.gold = saved_gold
+	s.materials.iron = Stock.MAX_SAVED_BALANCE - paid_iron + 1
+	var mat_ov_offer := model.availability("five_salvage", req)
+	var mat_ov_exec := model.execute("five_salvage", req)
+	check(not mat_ov_offer.ok and mat_ov_offer.code == "five.refund_overflow"
+		and not mat_ov_exec.ok and mat_ov_exec.code == "five.refund_overflow"
+		and f.inventory.has(uid) and int(s.materials.iron) == Stock.MAX_SAVED_BALANCE - paid_iron + 1,
+		"he02: material overflow rejects salvage atomically")
+	s.materials.iron = saved_iron
+
+	# Final salvage reconciles exact actual historical cost despite forge X discount.
+	g0 = int(s.gold)
+	i0 = int(s.materials.iron)
+	state_before_offer = JSON.stringify(model.export_state())
+	changed_hits[0] = 0
+	var sal_offer := model.availability("five_salvage", req)
+	check(sal_offer.ok and sal_offer.refund == {"gold": paid_gold, "material": paid_iron}
+		and JSON.stringify(model.export_state()) == state_before_offer and int(changed_hits[0]) == 0,
+		"he02: salvage preview is pure read and matches actual historical paid total")
+	var sal_exec := model.execute("five_salvage", req)
+	check(sal_exec.ok and sal_exec.refund == {"gold": paid_gold, "material": paid_iron}
+		and int(s.gold) == g0 + paid_gold and int(s.materials.iron) == i0 + paid_iron
+		and not f.inventory.has(uid),
+		"he02: salvage refunds exact gold and material despite changed forge discount")
+	check(not model.execute("five_salvage", req).ok and int(s.gold) == g0 + paid_gold and int(s.materials.iron) == i0 + paid_iron,
+		"he02: duplicate salvage rejected without double refund")
+
+	# 3. Gift gear: initial zero, salvageable at zero, and subsequent self-paid fees refunded.
+	s.cleared.append(Data.stage_id(0, 5))
+	s.cleared.append(Data.stage_id(2, 5))
+	var gift_zero := model.execute("five_gift", "rogue@trinket@0@5")
+	check(gift_zero.ok, "he02: claim stage 5 trinket gift")
+	var gift_zero_uid := String(gift_zero.uid)
+	var gift_zero_req := "rogue@trinket@" + gift_zero_uid
+	var gift_zero_item: Dictionary = f.inventory[gift_zero_uid]
+	check(bool(gift_zero_item.get("gift", false)) and int(gift_zero_item.paid_gold) == 0 and int(gift_zero_item.paid_material) == 0,
+		"he02: gift starts with zero ledger")
+	g0 = int(s.gold)
+	var d0 := int(s.materials.dust)
+	var gift_sal := model.execute("five_salvage", gift_zero_req)
+	check(gift_sal.ok and gift_sal.refund == {"gold": 0, "material": 0}
+		and int(s.gold) == g0 and int(s.materials.dust) == d0 and not f.inventory.has(gift_zero_uid),
+		"he02: untouched gift can be salvaged for zero refund")
+
+	var gift_paid := model.execute("five_gift", "rogue@trinket@0@15")
+	check(gift_paid.ok, "he02: claim stage 15 trinket gift")
+	var gift_uid := String(gift_paid.uid)
+	var gift_req := "rogue@trinket@" + gift_uid
+	check(model.execute("five_wear", gift_req).ok, "he02: wear gift trinket")
+	g0 = int(s.gold)
+	d0 = int(s.materials.dust)
+	check(model.execute("five_enhance", gift_req).ok, "he02: self-paid enhance on gift trinket")
+	var gift_enh_gold := g0 - int(s.gold)
+	var gift_enh_dust := d0 - int(s.materials.dust)
+	check(model.execute("five_remove", "rogue@trinket").ok, "he02: remove enhanced gift trinket")
+	g0 = int(s.gold)
+	d0 = int(s.materials.dust)
+	var gift_paid_sal := model.execute("five_salvage", gift_req)
+	check(gift_paid_sal.ok and gift_paid_sal.refund == {"gold": gift_enh_gold, "material": gift_enh_dust}
+		and int(s.gold) == g0 + gift_enh_gold and int(s.materials.dust) == d0 + gift_enh_dust,
+		"he02: gift salvage refunds only subsequent self-paid fees")
+
+	# 4. Insufficient balance preserves ledger and balances; full bag (60) blocks craft/gift/remove.
+	var low_res := model.execute("five_craft", "rogue@armor@0")
+	check(low_res.ok, "he02: craft armor for insufficient-balance check")
+	var low_uid := String(low_res.uid)
+	var low_req := "rogue@armor@" + low_uid
+	var low_item: Dictionary = f.inventory[low_uid]
+	var low_saved_gold := int(low_item.paid_gold)
+	var low_saved_mat := int(low_item.paid_material)
+	check(model.execute("five_wear", low_req).ok, "he02: wear armor")
+	s.gold = 0
+	check(not model.execute("five_enhance", low_req).ok
+		and Ledger.level(low_item) == 0 and int(low_item.paid_gold) == low_saved_gold and int(low_item.paid_material) == low_saved_mat,
+		"he02: insufficient gold preserves item enhance and ledger")
+	s.gold = 100000
+	s.materials.hide = 0
+	check(not model.execute("five_enhance", low_req).ok
+		and Ledger.level(low_item) == 0 and int(low_item.paid_gold) == low_saved_gold and int(low_item.paid_material) == low_saved_mat,
+		"he02: insufficient material preserves item enhance and ledger")
+
+	# Fill bag to 60 unequipped items and verify craft/gift/remove rejected.
+	while Rules.bag_size(f) < 60:
+		var filler := Rules.new_item(f, "trinket", 0, 0, "")
+		Ledger.initialize(f.inventory[filler])
+	s.cleared.append(Data.stage_id(4, 5))
+	check(not model.execute("five_craft", "rogue@weapon@0").ok
+		and not model.execute("five_gift", "rogue@trinket@0@25").ok
+		and not model.execute("five_remove", "rogue@armor").ok,
+		"he02: full bag blocks craft, gift, and remove")
 
 
 func _test_class_expedition_damage() -> void:

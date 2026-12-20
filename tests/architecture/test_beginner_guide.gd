@@ -130,15 +130,33 @@ func _test_class_progression() -> void:
 	if not crafted.ok: return
 	_check(model.execute("five_wear", uid + "@weapon@" + str(crafted.uid)).ok, "equip individual")
 	_parity(model, 1, false, "wear without enhancement")
-	_check(not model.execute("five_enhance", uid + "@weapon").ok, "enhancement below gate rejected")
+	var enhance_req := uid + "@weapon@" + str(crafted.uid)
+	_check(not model.execute("five_enhance", uid + "@weapon").ok, "enhancement without uid rejected")
+	_check(not model.execute("five_enhance", enhance_req).ok, "enhancement below gate rejected")
 	_parity(model, 1, false, "rejected action grants no progress")
 	var level := int(Classes.Rules.book.enhance.levels[0])
 	Classes.Rules.add_xp(model.member_by_id(uid), state.five_class.members[uid], Classes.Rules.total_xp(level), 1)
 	model.sync_profiles()
-	_check(model.execute("five_enhance", uid + "@weapon").ok, "enhance individual at legal level")
+	_check(model.execute("five_enhance", enhance_req).ok, "enhance individual at legal level")
 	_parity(model, 1, true, "enhanced individual")
-	var only_gear := {"five_class":{"members":state.five_class.members}}
-	_check(BeginnerGuide.evaluate_state(only_gear).steps[1].done, "enhancement independently satisfies roster step")
+	# Formal roster step checks enhanced items in five_class.inventory (equipped or unequipped), not old member slots.
+	var inv_only_state := {"five_class": {"inventory": {str(crafted.uid): {"enhance": 1}}}}
+	_check(BeginnerGuide.evaluate_state(inv_only_state).steps[1].done, "equipped or bagged enhanced item satisfies state path")
+	_check(BeginnerGuide.evaluate_snapshot(inv_only_state).steps[1].done, "enhanced item in inventory satisfies snapshot path")
+	var old_slot_only := {"five_class": {"members": {uid: {"enhance": {"weapon": 4}}}}}
+	_check(not BeginnerGuide.evaluate_state(old_slot_only).steps[1].done, "legacy member slot enhance alone does not satisfy state path")
+	_check(not BeginnerGuide.evaluate_snapshot(old_slot_only).steps[1].done, "legacy member slot enhance alone does not satisfy snapshot path")
+	var old_snap_member := {"members": {uid: {"member": {"level": 1, "gear": 0, "five": {"enhance": {"weapon": 4}}}}}}
+	_check(not BeginnerGuide.evaluate_snapshot(old_snap_member).steps[1].done, "snapshot member.five.enhance alone does not satisfy roster step")
+	# Unequipping an enhanced item into inventory keeps roster progression satisfied on both paths.
+	var bagged_model := Classes.new()
+	var bagged_uid := Classes.Rules.add_individual(bagged_model.state, "rogue")
+	bagged_model.state.five_class.inventory["bag_enh"] = {"slot": "weapon", "job": "rogue", "q": 0, "style": 0, "enhance": 1, "paid_gold": 0, "paid_material": 0}
+	_check(BeginnerGuide.evaluate_state(bagged_model.state).steps[1].done, "unequipped enhanced item in bag satisfies state path")
+	_check(BeginnerGuide.evaluate_snapshot({"five_class": {"inventory": bagged_model.state.five_class.inventory}}).steps[1].done, "unequipped enhanced item in bag satisfies snapshot path")
+	bagged_model.state.five_class.members[bagged_uid].enhance.weapon = 4
+	bagged_model.state.five_class.inventory.erase("bag_enh")
+	_check(not BeginnerGuide.evaluate_state(bagged_model.state).steps[1].done, "removing enhanced item and leaving legacy member slot keeps step incomplete")
 	var raw := model.export_state()
 	var restored := SaveStore.validate(JSON.parse_string(JSON.stringify(raw)))
 	_check(not restored.is_empty() and restored.camp_hub.guide_workshop_done, "workshop completion survives save")

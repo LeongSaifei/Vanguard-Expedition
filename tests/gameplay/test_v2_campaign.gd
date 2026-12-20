@@ -5,6 +5,7 @@ const Expedition = Setup.Expedition
 const Sim = preload("res://scripts/battle_core/pve_v2/v2_sim.gd")
 const Bridges = preload("res://scripts/contracts/map_crossings.gd")
 const Model = preload("res://scripts/models/roster/five_class_model.gd")
+const EquipmentLedger = preload("res://scripts/models/roster/equipment_ledger.gd")
 const Provider = preload("res://scripts/models/expedition/expedition_provider.gd")
 
 var checks := 0
@@ -158,6 +159,7 @@ func _race() -> void:
 	var plan := Race.default_plan(room)
 	var team := Race.formation(room, plan)
 	var r: Dictionary = Race.RULES.data
+	check(r.has("enhance") and int(r.enhance) == 4, "race config retains r.enhance")
 	var growth: Dictionary = Setup.Five.book.growth
 	var star_bonus := 1.0 + float(growth.star[Setup.Five.star(int(r.copies)) - 1])
 	var pct := float(growth.main[int(r.quality)]) + float(growth.enhance) * mini(int(r.enhance), 2 + 2 * int(r.quality))
@@ -177,12 +179,24 @@ func _race() -> void:
 		d.copies = int(r.copies)
 		d.items.weapon = "rw"
 		d.items.armor = "ra"
-		d.enhance.weapon = int(r.enhance)
-		d.enhance.armor = int(r.enhance)
-		race_f.inventory = {"rw": {"q": int(r.quality), "style": 0}, "ra": {"q": int(r.quality), "style": 0}}
+		var rw := {"q": int(r.quality), "style": 0}
+		var ra := {"q": int(r.quality), "style": 0}
+		EquipmentLedger.initialize(rw)
+		EquipmentLedger.initialize(ra)
+		rw.enhance = int(r.enhance)
+		ra.enhance = int(r.enhance)
+		race_f.inventory = {"rw": rw, "ra": ra}
 		race_f.members = {ids[i]: d}
 		var plain := Setup.Five.profile(Setup.Five.member(ids[i], int(r.level)), race_f)
 		check(hero.five.hp > plain.hp and hero.five.atk > plain.atk, "race star bonus isolated from normal profile")
+		# Verify both Race._apply_race_star and empty-equipment paths read item.enhance (0 when unequipped).
+		var bare_d := Setup.Five.development(int(r.level))
+		bare_d.copies = int(r.copies)
+		bare_d.enhance = {"weapon": 6, "armor": 6, "trinket": 6}
+		var bare_f := {"members": {ids[i]: bare_d}, "inventory": {}, "buildings": {"fire": 10}}
+		var bare_p := Race._apply_race_star(Setup.Five.member(ids[i], int(r.level)), bare_f, {})
+		check(bare_p.hp == roundi(float(h.hp) * hp_growth * star_bonus) and bare_p.atk == roundi(float(h.atk) * atk_growth * star_bonus),
+			"race ignores legacy slot enhance and gives zero bonus without gear")
 	check(Race.make_team(["u1_rogue", "knight", "mage", "ranger", "cleric"], plan.gear).is_empty(), "race rejects individual member keys")
 	var invalid := plan.duplicate(true)
 	invalid.gear.weapon[0] = invalid.gear.weapon[1]
@@ -331,7 +345,9 @@ func _progression() -> void:
 	var dev: Dictionary = model.state.five_class.members.rogue
 	dev.copies = 3
 	dev.items.weapon = "test_weapon"
-	model.state.five_class.inventory.test_weapon = {"slot":"weapon", "style":0, "q":2}
+	var test_weapon := {"slot":"weapon", "style":0, "q":2}
+	EquipmentLedger.initialize(test_weapon)
+	model.state.five_class.inventory.test_weapon = test_weapon
 	model.sync_profiles()
 	var profile: Dictionary = model.member_by_id("rogue").five
 	var preview := Expedition.preview_deployment_snapshot(0, model.state.party, model.state.roster, {}, model.state.slots)
@@ -344,7 +360,7 @@ func _progression() -> void:
 		check(preview.units[0].armor == unit.armor and preview.units[0].damage == unit.damage, "preview matches input")
 		check(priest.attack_interval == 1.5 and priest.heal_base == 12.0, "priest fixed interval and healing")
 		var damage := float(unit.damage)
-		dev.enhance.weapon = 6
+		test_weapon.enhance = 6
 		model.sync_profiles()
 		check(first.run._setup.placements[0].stats.damage == damage, "live stats frozen")
 		first.abort_run()
@@ -845,7 +861,12 @@ func _legacy_progression() -> void:
 	if not s.has("five_class"): return
 	check(s.gold == 315 and s.wood == 719 and s.roster.size() == 3, "no new-game grants on migration")
 	check(s.roster[0].level == 24 and s.five_class.members[s.party[0]].breaks == 1, "retain levels and earned breaks")
-	check(s.five_class.members[s.party[0]].enhance.weapon == 4, "carry old equipment progression")
+	var migrated_weapon_uid: String = s.five_class.members[s.party[0]].items.get("weapon", "")
+	var migrated_weapon: Dictionary = s.five_class.inventory.get(migrated_weapon_uid, {})
+	var legacy_comp := EquipmentLedger.legacy_slot("weapon", 4)
+	check(EquipmentLedger.level(migrated_weapon) == 0 and EquipmentLedger.refund(migrated_weapon) == {"gold": 0, "material": 0},
+		"Q34: legacy slot enhancement is not mapped onto current weapon item")
+	check(legacy_comp == {"gold": 4500, "material": 540}, "Q34: frozen v12 weapon slot+4 compensation")
 	check(s.formations.field[s.party[0]] == [1, 2] and s.forge.inscriptions[0].owner == s.party_b[0], "preserve assignments")
 	for i in s.roster.size():
 		check(s.slots[s.roster[i].id].visual == original.slots[original.roster[i].id].visual, "retain recruited portrait")
@@ -986,12 +1007,14 @@ func _star_exit_and_pool() -> void:
 	var state := Setup.Five.fresh()
 	var f: Dictionary = state.five_class
 	var base_dev := Setup.Five.development(22)
-	base_dev.enhance = {"weapon": 4, "armor": 3, "trinket": 2}
 	base_dev.items = {
 		"weapon": Setup.Five.new_item(f, "weapon", 0, 1, "rogue"),
 		"armor": Setup.Five.new_item(f, "armor", 0, 2, "rogue"),
 		"trinket": Setup.Five.new_item(f, "trinket", 0, 1, "rogue"),
 	}
+	f.inventory[base_dev.items.weapon].enhance = 4
+	f.inventory[base_dev.items.armor].enhance = 3
+	f.inventory[base_dev.items.trinket].enhance = 2
 	var uid := Setup.Five.add_individual(state, "rogue")
 	check(not uid.is_empty(), "create individual for star exit check")
 	var stat_keys := ["hp", "atk", "def", "interval", "range", "wl", "al", "ti", "level_cap"]
@@ -1105,12 +1128,12 @@ func _hero_attributes() -> void:
 		var armor_add := 0
 		if int(c.wq) >= 0:
 			d.items.weapon = Setup.Five.new_item(f, "weapon", 0, int(c.wq), Setup.Five.job(id))
-			d.enhance.weapon = int(c.we)
+			f.inventory[d.items.weapon].enhance = int(c.we)
 			var ew := mini(int(c.we), 2 + 2 * int(c.wq))
 			attack_pct = float(growth.main[int(c.wq)]) + float(growth.enhance) * ew
 		if int(c.aq) >= 0:
 			d.items.armor = Setup.Five.new_item(f, "armor", 0, int(c.aq), Setup.Five.job(id))
-			d.enhance.armor = int(c.ae)
+			f.inventory[d.items.armor].enhance = int(c.ae)
 			var ea := mini(int(c.ae), 2 + 2 * int(c.aq))
 			hp_pct = float(growth.main[int(c.aq)]) + float(growth.enhance) * ea
 			armor_add = 2 + 2 * int(c.aq) + floori(ea / 2.0)
@@ -1148,10 +1171,12 @@ func _trinket_costs() -> void:
 	check(model.execute("five_wear", key + "@" + made.uid).ok, "wear opening energy trinket")
 	var gold: int = state.gold
 	var dust: int = state.materials.dust
-	check(not model.execute("five_enhance", key).ok and state.gold == gold and state.materials.dust == dust, "enhance gate before payment")
+	var enhance_key := key + "@" + str(made.uid)
+	check(not model.execute("five_enhance", key).ok and state.gold == gold and state.materials.dust == dust, "enhance missing uid rejected")
+	check(not model.execute("five_enhance", enhance_key).ok and state.gold == gold and state.materials.dust == dust, "enhance gate before payment")
 	model.member_by_id("rogue").level = 5
-	quote = model.availability("five_enhance", key)
-	check(model.execute("five_enhance", key).ok and state.gold == gold - quote.cost and state.materials.dust == dust - quote.materials.dust, "enhance charged once")
+	quote = model.availability("five_enhance", enhance_key)
+	check(model.execute("five_enhance", enhance_key).ok and state.gold == gold - quote.cost and state.materials.dust == dust - quote.materials.dust, "enhance charged once")
 	check(model.execute("five_remove", key).ok and state.five_class.members.rogue.items.trinket == "", "remove opening energy trinket")
 
 
@@ -1317,7 +1342,7 @@ func _progression_skills() -> void:
 			dev.paths = [1,2]
 			state.five_class.members[id] = dev
 			dev.items.trinket = Setup.Five.new_item(state.five_class,"trinket",0,2,role)
-			if id == party.back(): dev.enhance.trinket = 3
+			if id == party.back(): state.five_class.inventory[dev.items.trinket].enhance = 3
 			if role == "mage" and id == party.front():
 				dev.items.weapon = Setup.Five.new_item(state.five_class, "weapon", 0, 0, role)
 			member.five = Setup.Five.profile(member, state.five_class)
@@ -1680,7 +1705,7 @@ func _gear_recovery() -> void:
 			if slot == "trinket":
 				style = 2 if id == "cleric" else 1
 			d.items[slot] = Setup.Five.new_item(f, slot, style, 2, Setup.Five.job(id))
-			d.enhance[slot] = 4
+			f.inventory[d.items[slot]].enhance = 4
 		member.five = Setup.Five.profile(member, f)
 		roster.append(member)
 	var cells := Expedition.resolve_placements(Expedition.map_of(19), party, roster, state.slots)

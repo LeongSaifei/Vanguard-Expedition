@@ -14,6 +14,7 @@ const BagShop = preload("res://scripts/models/workshop/bag_shop.gd")
 const Supplies = preload("res://scripts/models/expedition/expedition_supplies.gd")
 const FiveModel = preload("res://scripts/models/roster/five_class_model.gd")
 const FiveRules = preload("res://scripts/models/roster/five_class_rules.gd")
+const EquipmentLedger = preload("res://scripts/models/roster/equipment_ledger.gd")
 const PartyRules = preload("res://scripts/models/roster/party_roster_rules.gd")
 const V2Setup = preload("res://scripts/models/expedition/v2_setup.gd")
 
@@ -799,8 +800,9 @@ func _check_individual_identity_chain(dual_roster: Control) -> void:
 	member_a.level = 5
 	member_b.level = 3
 	var w_uid := FiveRules.new_item(f, "weapon", 0, 1, "cleric")
+	EquipmentLedger.initialize(f.inventory[w_uid])
+	f.inventory[w_uid].enhance = 2
 	f.members[a].items.weapon = w_uid
-	f.members[a].enhance.weapon = 2
 	f.members[a].guard = b
 	s.party = [a, b]
 	s.party_b = [c]

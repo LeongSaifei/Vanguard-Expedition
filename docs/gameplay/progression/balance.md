@@ -162,3 +162,12 @@
 | 持续：连续 7 天每天重刷 | 84 | 7 | 21 次 | 可重复持续来源 |
 
 > 单名英雄从白升至金依次消耗 `1 + 2 + 4 + 8 = 15` 枚升品石。前 50 关首通（11 石）叠加连续 7 天每日重刷（7 石）共 18 石，可在试算下覆盖 1 名英雄升至金品并余 3 石；普通洗练锁 0 / 1 / 2 项依次消耗 1 / 2 / 4 符，7 天每日重刷所得 84 符对应不锁 84 次、锁 1 项 42 次或锁 2 项 21 次。
+
+## 9.7A 制作、强化、升品与分解账务
+
+`five_class_actions.gd` 通过 `EquipmentLedger` 维护单件装备实付账务，强化与返还均以装备本身为准：
+
+- **实付记账**：仅 `five_craft`、`five_enhance`、`five_upgrade` 扣费成功后调用 `Ledger.record()`，记录实扣金币（含当时锻造坊折扣）和已乘部位系数的实扣材料（铁 6／皮 3／尘 1）。预览与失败均不补字段或改账。换款、穿戴、卸下、锁定不入账。
+- **赠装口径**：`five_gift` 新件初始化 `enhance = 0`、`paid_gold = 0`、`paid_material = 0`；后续自费强化或升品照常入账。赠装现允许分解，零投入件可主动确认并以 `{gold: 0, material: 0}` 返还。
+- **三段强化与升品**：`five_enhance` 正式参数改为 `id@slot@uid`，拒绝缺 `uid` 的旧双段请求与非当前穿戴件；强化只写 `item.enhance`，不写旧 `d.enhance[slot]`。`five_upgrade` 检查 `Ledger.level(item)` 并保留强化等级与历史累计投入。
+- **全额分解与溢出保护**：`five_salvage` 报价与执行共用 `Ledger.refund(item)` 并统一返回 `result.refund`（`{gold, material}`），移除旧 `salvage_pct` 比例公式。先校验锁定、未穿戴、归属、出征与 `Ledger.fits()`，金币或对应材料任一溢出均整笔拒绝（`five.refund_overflow`），不删件、不截断、不重复返还。

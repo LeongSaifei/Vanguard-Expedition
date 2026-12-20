@@ -1,9 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="SpriteFrames" path="res://assets/animations/characters/Familiars/Warhound/WarRanger/sprite_frames.tres" id="frames"]
-
-[node name="WarRanger" type="AnimatedSprite2D"]
-texture_filter = 1
-sprite_frames = ExtResource("frames")
-animation = &"idle"
-autoplay = "idle"

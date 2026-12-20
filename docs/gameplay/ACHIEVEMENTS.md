@@ -1,7 +1,7 @@
 <!-- doc-meta: kind=spec status=active -->
 # 成就系统
 
-[玩法导航](README.md) · [功绩阁界面与美术](../UI/README.md#功绩阁) · [接口契约](../development/api/integration.md#功绩阁与成就契约) · [设计理念与视觉规范](../UI/design-principles.md) · [历史调整归档](../../archive/docs/legacy_docs_20261128/docs/releases/2026-10-28.md)
+[玩法导航](README.md) · [功绩阁界面与美术](../UI/README.md#功绩阁) · [接口契约](../development/api/integration.md#功绩阁与成就契约) · [设计理念与视觉规范](../UI/design-principles.md)
 
 ## 定位与领取流程
 

@@ -2,7 +2,7 @@
 
 [素材整理规范](../../docs/animation/assets.md) · [动画与美术资料](../../docs/animation/README.md)
 
-当前运行类别仅为Humans、Monsters，由asset_paths.ACTIVE_CATEGORIES统一限制。Familiars已完整归档到`archive/retired_familiars_20261111/`；包含旧表在内的历史输入不得恢复灵宠。扫描、C导出、发布、名称生成和旧表同步均跳过停用类别；同步素材表时保留归档行及稳定编号。`verify_retired_familiars.py`核验1345个归档文件、8050个未改动正式文件和当前目录统计；`retire_familiars.py`只用于首次迁移，已完成后不能重复应用。
+运行类别由 `asset_paths.ACTIVE_CATEGORIES` 限定为 `Humans` 和 `Monsters`。批量重绘的对照图见[素材源文件](../../archive/README.md)。
 
 游戏只使用两个正式目录：
 

@@ -47,7 +47,7 @@ var checks := 0
 const CampaignSetup = preload("res://scripts/models/expedition/v2_setup.gd")
 const CampaignSim = preload("res://scripts/battle_core/pve_v2/v2_sim.gd")
 const Five = CampaignSetup.Five
-## Fixed progression budgets used in the enemy atlas, not entry requirements.
+## Fixed reference levels for the campaign, not entry requirements.
 const REFERENCE_LEVELS := [
 	1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39,
 	41, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 65, 67, 69, 70, 72, 74, 76,
@@ -58,11 +58,12 @@ const REFERENCE_LEVELS := [
 	94, 95, 95, 95, 96, 96, 96, 96, 97, 97,
 	97, 97, 98, 98, 98, 98, 99, 99, 99, 100,
 ]
-## First stage using [equipment quality, enhancement, copies, skill rank].
+## First stage using [gear quality, enhancement, hero quality, promoted crew count].
+## Keep white/blue/purple gear and +0..+6. Promotions can use repeat rewards.
 const REFERENCE_LOADOUTS := {
-	1: [-1, 0, 1, 1], 7: [0, 0, 1, 1], 11: [0, 1, 1, 2], 16: [1, 2, 1, 2],
-	21: [1, 2, 3, 3], 29: [1, 3, 3, 3], 35: [2, 4, 3, 4], 42: [2, 4, 9, 4],
-	51: [2, 5, 9, 4], 91: [2, 6, 9, 4],
+	1: [-1, 0, 0, 0], 5: [-1, 0, 1, 2], 7: [0, 0, 1, 2], 10: [0, 0, 1, 3],
+	11: [0, 1, 1, 5], 16: [2, 2, 1, 5], 21: [2, 2, 2, 5], 29: [2, 3, 2, 5],
+	35: [3, 4, 3, 5], 51: [3, 5, 3, 5], 91: [3, 6, 3, 5],
 }
 
 func _initialize() -> void:
@@ -1721,20 +1722,17 @@ func _test_expedition_ladder() -> void:
 		var fire := Five.fire_cap(state)
 		check(level <= Five.level_cap(fire, 4) and size <= int(Five.book.camp_progression.party_slots[fire - 1]),
 			"ladder: stage %d party and level are reachable before clearing" % number)
-		var roster := _reference_roster(state, crew, level, rows)
-		var passed := _campaign_clear(stage, crew, roster, state.slots, split)
+		# Keep the original split-formation losses with legacy gear at the same quality and rank.
 		if alternatives.has(number):
-			check(not passed, "ladder: split deployment is vulnerable on stage %d" % number)
-			if number in [74, 82, 83, 84, 88, 89, 99, 100]:
-				crew[1] = "cleric4"
-			if number == 89:
-				crew[4] = "s11"
-			if number == 100:
-				crew[4] = "s10"
-			var change_trinkets: bool = number in [55, 60, 65, 70] or crew[1] == "cleric4"
-			roster = _reference_roster(state, crew, level, rows, change_trinkets, number == 74)
-			passed = _campaign_clear(stage, crew, roster, state.slots, alternatives[number])
-		check(passed, "ladder: stage %d clears at reference cost with %d members" % [number, size])
+			var legacy := _reference_roster(state, crew, level, rows, false)
+			check(not _campaign_clear(stage, crew, legacy, state.slots, split),
+				"ladder: split deployment with legacy gear is vulnerable on stage %d" % number)
+		var roster := _reference_roster(state, crew, level, rows)
+		if number in [15, 90, 100]:
+			check(not _campaign_clear(stage, crew, roster, state.slots, center),
+				"ladder: center deployment loses with the same series gear on stage %d" % number)
+		var passed := _campaign_clear(stage, crew, roster, state.slots, alternatives.get(number, split))
+		check(passed, "ladder: stage %d clears at reference level with %d members" % [number, size])
 		check(is_equal_approx(Expedition.wave_limit(stage), 250.0), "legacy wave budget %d" % number)
 		if Expedition.is_duel(stage):
 			var art := Expedition.boss_visual(stage)
@@ -1746,34 +1744,54 @@ func _test_expedition_ladder() -> void:
 						previous_hp = enemy.hp
 
 
-func _reference_roster(state: Dictionary, crew: Array, level: int, rows: Array, change_trinkets := false, change_armor := false) -> Array:
+func _reference_roster(state: Dictionary, crew: Array, level: int, rows: Array, series := true) -> Array:
 	var f: Dictionary = state.five_class
 	f.buildings.fire = Five.fire_cap(state)
 	var roster := []
 	for id: String in crew:
 		var m := Five.member(id, level)
 		var d := Five.development(level)
-		d.copies = rows[2]
-		for key in ["tech", "ult"]:
-			var thresholds: Array = Five.book.skill[key].levels
-			d[key] = mini(rows[3], thresholds.filter(func(t: float) -> bool: return level >= t).size())
-		for i in Five.talent_count(level):
-			d.paths[i] = 1
+		d.merge(Five.Career.initial(d, id, Five.job(id)))
+		d.quality = rows[2] if crew.find(id) < rows[3] else 0
+		var mid := ceili(Five.Aptitude.cap(d.quality) / 2.0)
+		d.aptitude = {"hp": mid, "atk": mid, "def": mid}
+		d.aptitude_pending = {}
+		if d.quality >= 2:
+			var branches := Five.Career.branches(d.base_class_id, Five.Career.DATA.data)
+			d.branch_id = branches[1 if Five.job(id) in ["cleric", "ranger"] else 0]
+			d.has_specialized = true
+			d.career_revision = 1
+		if d.quality >= 1:
+			_reference_talents(d, level)
 		if rows[0] >= 0:
 			for slot in Five.SLOTS:
-				var item: String = id + "_" + slot
-				var style := 0
-				if slot == "trinket" and change_trinkets:
-					style = 2 if Five.job(id) == "cleric" else 1
-				if slot == "armor" and change_armor:
-					style = 2
-				f.inventory[item] = {"style": style, "q": rows[0]}
-				d.items[slot] = item
-				f.inventory[item].enhance = rows[1]
+				var uid := Five.new_item(f, slot, 0, rows[0], Five.job(id))
+				d.items[slot] = uid
+				f.inventory[uid].enhance = rows[1]
+				if series:
+					f.inventory[uid].merge({"series": "atk", "affix": {}})
 		f.members[id] = d
 		m.five = Five.profile(m, f)
 		roster.append(m)
 	return roster
+
+
+func _reference_talents(d: Dictionary, level: int) -> void:
+	d.level = level
+	var points := Five.Career.TalentTree.total(d)
+	for tree in [d.base_class_id, d.branch_id]:
+		if tree == "":
+			continue
+		for stat in ["force", "life"]:
+			for i in 3:
+				if points <= 0:
+					break
+				var rank := mini(3, points)
+				d.talent_ranks[tree + "." + stat + str(i)] = rank
+				points -= rank
+	var plan := preload("res://scripts/models/roster/career/talent_rules.gd").repair(d)
+	check(plan.ok and plan.refund_points == 0, "ladder: legal talent allocation for %s at level %d" % [d.base_class_id, level])
+	d.erase("level")
 
 
 func _campaign_clear(stage: int, crew: Array, roster: Array, slots: Dictionary, positions: Array) -> bool:

@@ -94,6 +94,13 @@ def validate_repo(root: Path = ROOT) -> tuple[list[str], dict[str, int]]:
     errors: list[str] = []
     data = root / "data"
 
+    from content_editor import progression
+    try:
+        paths = [*progression.FILES.values(), *progression.DEPENDENCIES]
+        progression.check({file: (root / file).read_bytes() for file in paths})
+    except (ValueError, OSError) as exc:
+        errors.append(f"progression: {exc}")
+
     # Load primary registries
     camp_npcs = json.loads((data / "camp_npcs.json").read_text(encoding="utf-8"))
     npc_ids = {row["id"] for row in camp_npcs.get("neighbors", []) if isinstance(row, dict) and "id" in row}

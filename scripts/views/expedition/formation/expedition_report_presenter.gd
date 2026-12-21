@@ -690,6 +690,18 @@ static func _show_settlement(host: Control, data: Dictionary) -> void:
 	# 首捷横批已明示首通且未溢出秘银时，不再在卷首重复露出「首通」二字（仍保留 text 供测试与悬停读取）
 	var hide_dup_first  := won and first and int(data.get("metals_overflow", 0)) <= 0
 	host.settle_note.visible = (not host.settle_note.text.is_empty()) and (not hide_dup_first)
+	var certification: Dictionary = data.get("certification", {})
+	if data.get("background", false):
+		UI.set_copy(host.settle_note, GameText.battle_ui("certificate.display"))
+		host.settle_note.show()
+	elif not certification.is_empty():
+		var key := "certificate.enabled" if certification.get("enabled", false) else "certificate.saved"
+		if certification.get("pending", false):
+			key = "certificate.pending"
+		elif not certification.ok:
+			key = "certificate.conflict"
+		UI.set_copy(host.settle_note, GameText.battle_ui(key))
+		host.settle_note.show()
 	_populate_settlement_stats(host, ustats, won)
 	var delay  := int(round(float(data.get("delay", 0.0))))
 	var auto  := bool(data.get("auto", false))

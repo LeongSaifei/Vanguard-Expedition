@@ -125,6 +125,8 @@ func bind_providers(list: Array) -> void:
 		if provider.has_method("set_board_observer"):
 			provider.set_board_observer(_watching_board.bind(i))
 	_listen(page.team_status_changed, status.set_expedition_team_status)
+	if page.has_signal("certificates_requested"):
+		_listen(page.certificates_requested, _on_certificates)
 	_listen(page.stage_selection_requested, _on_stage_selection)
 	_listen(page.stage_location_requested, _on_stage_location)
 	_listen(page.team_selection_requested, _on_team_selection)
@@ -243,6 +245,37 @@ func _on_team_selection() -> void:
 	var provider := _active()
 	if provider != null:
 		provider.request_team_selection()
+
+
+func _on_certificates() -> void:
+	var provider := _viewing()
+	if provider == null or not provider.has_method("certificate_view"):
+		return
+	var context: Dictionary = provider.certificate_view()
+	if context.is_empty():
+		return
+	page.open_certificates(context, _change_certificate.bind(provider), _toggle_display.bind(provider, context.team))
+
+
+func _change_certificate(action: String, raw: String, provider: Module) -> Dictionary:
+	var view: Dictionary = provider.certificate_view()
+	var result: Dictionary = view.model.execute(action, raw)
+	if result.ok:
+		if view.showing:
+			provider.abort_run()
+		page.refresh_certificate_display(provider.certificate_view())
+	return result
+
+
+func _toggle_display(provider: Module, team: int) -> bool:
+	if provider.certificate_view().showing:
+		provider.abort_run()
+		page.open_map()
+		return true
+	if not provider.show_background():
+		return false
+	page.focus_team(team)
+	return true
 
 
 func _on_start() -> void:

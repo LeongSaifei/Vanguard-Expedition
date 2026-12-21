@@ -9,6 +9,17 @@ const Glossary = preload("res://scripts/contracts/glossary.gd")
 
 ## The battle layer has its own result and team signals. Keep the dock live
 ## without rebuilding the hidden roster, inventory and codex on the result frame.
+static func page_context(view: Control) -> Dictionary:
+	return {
+		"camp_progress": view.camp_progress,
+		"offline_reward": view.offline_reward,
+		"restore_available": view.restore_available,
+		"backup_info": view.backup_info,
+		"save_status": view.save_status,
+		"save_failed": view.save_failed,
+	}
+
+
 static func refresh_battle_settlement(view: Control) -> bool:
 	if not view.management_window.visible or view.active_page != "expedition" or not view.expedition.battle_running:
 		return false

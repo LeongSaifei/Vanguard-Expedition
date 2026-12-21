@@ -15,6 +15,25 @@ const STONE_COSTS := [1, 2, 4, 8]
 const LIMIT := preload("res://scripts/models/camp/camp_resources.gd").MAX_SAVED_BALANCE
 
 
+static func _retry_block(d: Dictionary, locks: Array) -> String:
+	var pending: Dictionary = d.aptitude_pending
+	if pending.is_empty(): return "no_pending"
+	if pending.kind != KIND_MANUAL: return "pending_exists"
+	if locks.size() != pending.locks.size(): return "locks"
+	for key in pending.locks:
+		if not locks.has(key): return "locks"
+	var cap := Aptitude.cap(int(d.quality))
+	var improved := false
+	var worse := false
+	for key in STAT_KEYS:
+		var old := int(d.aptitude[key])
+		var next := int(pending.candidate[key])
+		if next == cap and old < cap: return "new_perfect"
+		improved = improved or next > old
+		worse = worse or next < old
+	return "strict_upgrade" if improved and not worse else ""
+
+
 ## 面向已验证的五职业存档。动作层负责出征保护、同步属性和发送通知。
 static func quote(f: Dictionary, uid: String, operation: String, locks: Array, revision: int) -> Dictionary:
 	var d: Dictionary = f.members.get(uid, {})
@@ -26,10 +45,13 @@ static func quote(f: Dictionary, uid: String, operation: String, locks: Array, r
 	if operation == "keep" or operation == "accept":
 		if not locks.is_empty(): return {"ok":false, "code":"locks"}
 		if d.aptitude_pending.is_empty(): return {"ok":false, "code":"no_pending"}
-	elif operation == KIND_MANUAL or operation == KIND_PROMOTION:
-		if not d.aptitude_pending.is_empty(): return {"ok":false, "code":"pending_exists"}
+	elif operation in [KIND_MANUAL, KIND_PROMOTION, "retry"]:
+		if operation == "retry":
+			var block := _retry_block(d, locks)
+			if not block.is_empty(): return {"ok":false, "code":block}
+		elif not d.aptitude_pending.is_empty(): return {"ok":false, "code":"pending_exists"}
 		if revision >= LIMIT: return {"ok":false, "code":"limit"}
-		if operation == KIND_MANUAL:
+		if operation in [KIND_MANUAL, "retry"]:
 			if not _parse_locks(locks).ok: return {"ok":false, "code":"locks"}
 			tickets = TICKET_COSTS[locks.size()]
 		else:
@@ -57,7 +79,12 @@ static func transact(f: Dictionary, uid: String, operation: String, locks: Array
 		result = resolve(d, operation == "accept")
 	else:
 		var roller := rng if rng != null else RandomNumberGenerator.new()
-		result = begin_with_rng(d, operation, locks, int(f.aptitude_tickets), TICKET_COSTS, roller)
+		var source := d
+		if operation == "retry":
+			source = d.duplicate(true)
+			source.aptitude_pending = {}
+			operation = KIND_MANUAL
+		result = begin_with_rng(source, operation, locks, int(f.aptitude_tickets), TICKET_COSTS, roller)
 	if not result.ok: return {"ok":false, "code":result.error}
 	f.aptitude_tickets -= int(offer.tickets)
 	f.promotion_stones -= int(offer.stones)

@@ -22,6 +22,17 @@ static func _nearest(amount: float) -> int:
 	return roundi(amount + absf(amount) * FOUR_ULPS)
 
 
+static func series_panel(bases: Array, legacy: Array, armor_add: int, aptitude: Dictionary, effects: Dictionary) -> Dictionary:
+	var result := {}
+	for i in 3:
+		var stat: String = ["hp", "atk", "armor"][i]
+		var key := "def" if i == 2 else stat
+		var extra := float(legacy[i]) + float(effects.affixes[stat]) / 10000.0
+		var raw := value(bases[i], _aptitude_pct(aptitude, key), effects.flat[stat], extra, armor_add if i == 2 else 0)
+		result[key] = _nearest(raw * (1.0 + float(effects.sets[stat]) / 10000.0))
+	return result
+
+
 static func _aptitude_pct(aptitude: Dictionary, key: String) -> float:
 	if aptitude.is_empty():
 		return 0.0

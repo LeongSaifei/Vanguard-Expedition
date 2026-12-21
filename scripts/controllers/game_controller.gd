@@ -86,10 +86,7 @@ func attach_teams(providers: Array) -> void:
 func _resume_runs(records: Array) -> void:
 	if records.is_empty() or not model.state.has("five_class"):
 		return
-	for row: Dictionary in records:
-		model.state.five_class.assignments[int(row.team)] = int(row.stage)
 	if not Journey.restore(model, teams, records):
-		model.state.five_class.assignments = [-1, -1]
 		view.show_message(GameText.battle_ui("race.resume_failed"))
 
 

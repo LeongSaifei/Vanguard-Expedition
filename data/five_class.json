@@ -1736,6 +1736,7 @@
     ]
   },
   "income": {
+    "victory_seconds": 18,
     "gold": [
       600,
       600,
@@ -1795,6 +1796,7 @@
         2500,
         12500
       ],
+      "specialty_factor": 1.5,
       "passive_pct": 70,
       "normal_team_pct": 15,
       "specialty_team_pct": 40,

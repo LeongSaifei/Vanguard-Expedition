@@ -1,0 +1,62 @@
+extends RefCounted
+## Single settlement for elapsed expedition time. Victory events never roll gear.
+const Drops = preload("res://scripts/models/expedition/stage_drops.gd")
+const Transactions = preload("res://scripts/models/actions/progression_transactions.gd")
+const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+const Certificates = preload("res://scripts/models/expedition/certificates.gd")
+const Income = preload("res://scripts/models/expedition/certificate_income.gd")
+const INTERVAL := 600
+
+
+static func advance(model: RefCounted, elapsed: float, source: String) -> Dictionary:
+	var f: Dictionary = model.state.five_class
+	var d: Dictionary = f.drops
+	var before: Array = d.seconds.duplicate()
+	var items := []
+	var rewards := {}
+	for team in 2:
+		var cert := Certificates.active(f, team)
+		if cert.is_empty() or not Income.eligible(model.state, team, cert.stage_id):
+			continue
+		var stage := int(cert.index) + 1
+		if stage < 1 or stage > Certificates.Expedition.total_stages():
+			continue
+		var balance := float(d.seconds[team]) + elapsed
+		var count := floori(balance / INTERVAL)
+		d.seconds[team] = balance - count * INTERVAL
+		if count <= 0:
+			continue
+		var rng := RandomNumberGenerator.new()
+		if source == "offline":
+			# Splitting the streams keeps team B's first roll stable if A earns another interval.
+			var revision := int(f.get("progression", {}).get("revision", 0))
+			rng.seed = hash([int(model.state.created_at), int(f.serial), revision, team])
+		var bundle := Drops.materials(stage)
+		for key: String in bundle:
+			rewards[key] = int(rewards.get(key, 0)) + int(bundle[key]) * count
+		for i in count:
+			items.append(Drops.roll(stage, d.preferences[team], rng))
+	if items.is_empty():
+		return {}
+	model.begin_change_batch()
+	var result := Transactions.receive_loot(model, items, source)
+	if result.ok:
+		result.materials = Drops.grant(model.state, rewards)
+	else:
+		d.seconds = before
+	model.end_change_batch()
+	return result
+
+
+static func arrivals(s: Dictionary, number: int) -> Array[String]:
+	var result: Array[String] = []
+	for job: String in Drops.book.recruits.get(str(number), []):
+		var uid := Rules.add_individual(s, job)
+		if uid.is_empty():
+			if not s.five_class.has("waiting_recruits"): s.five_class.waiting_recruits = []
+			s.five_class.waiting_recruits.append(job)
+			continue
+		result.append(uid)
+	if number == Drops.book.squad_stage and s.party_b.is_empty():
+		s.party_b.assign(result)
+	return result

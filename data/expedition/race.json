@@ -1,6 +1,7 @@
 {
   "protocol": 1,
-  "stages": [
+  "race_version": 2,
+  "legacy_stages": [
     17,
     19,
     20,
@@ -8,6 +9,70 @@
     22,
     24
   ],
+  "stages": [
+    17,
+    19,
+    20,
+    21,
+    22,
+    24,
+    12,
+    15,
+    26,
+    33,
+    86,
+    96
+  ],
+  "tactics": {
+    "17": {
+      "ability": "drowned_captain",
+      "hint": "沉舟船长优先钩走落单的队员。"
+    },
+    "19": {
+      "ability": "siren",
+      "hint": "潮歌鲛人会沉默离她最远的队员。"
+    },
+    "20": {
+      "ability": "hydra",
+      "hint": "三首泽蛇向人群最密处喷酸，命中三人，半血后还会溅射。"
+    },
+    "21": {
+      "ability": "krakenspawn",
+      "hint": "乌墨蛸拖慢最前方的队员，泥沼行尸对减速目标下重手。"
+    },
+    "22": {
+      "ability": "barnacle_golem",
+      "hint": "礁岩巨灵先护住自己，再向攻击最高的队员投石。"
+    },
+    "24": {
+      "ability": "tide_caller",
+      "hint": "执潮使朝最远的队员掀起浪潮，减速沿途的队员。"
+    },
+    "12": {
+      "ability": "clockwork_sniper",
+      "hint": "黄铜铳手瞄准攻击最高的队员，前排可以挡枪。"
+    },
+    "15": {
+      "ability": "rift_colossus",
+      "hint": "无首晶卫半血后追加一道地裂，优先劈向有人驻守的格子。"
+    },
+    "26": {
+      "ability": "trickster",
+      "hint": "拟形怪优先给隙刃螳套盾，掩护它突袭落单的队员。"
+    },
+    "33": {
+      "ability": "wraith",
+      "hint": "缄口幽魂在人群最密处施放沉默，最多影响三人。"
+    },
+    "86": {
+      "ability": "rift_stalker",
+      "hint": "隙刃螳和掷刃亡兵都盯着生命比例最低的队员。"
+    },
+    "96": {
+      "ability": "bomber",
+      "hint": "硝火客优先轰炸有人驻守的格子，波及附近的队员。"
+    }
+  },
   "level": 55,
   "copies": 3,
   "tech": 4,

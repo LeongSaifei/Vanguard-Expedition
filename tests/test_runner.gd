@@ -1698,8 +1698,16 @@ func _test_expedition_ladder() -> void:
 	var center := [[2, 4], [0, 4], [2, 3], [1, 5], [1, 2]]
 	var alternatives := {
 		19: upper, 26: lower, 32: flank, 34: flank, 46: lower, 49: flank, 50: center,
-		55: split, 60: split, 65: split, 68: lower, 70: center, 74: flank, 76: flank,
-		81: upper, 82: flank, 83: lower, 84: lower, 88: lower, 89: center, 90: flank,
+		55: split, 60: split, 65: split,
+		# Cells follow crew order: warrior, priest, tank, archer, mage.
+		68: [[1, 2], [0, 4], [2, 3], [1, 5], [2, 4]],
+		70: center,
+		74: [[2, 5], [0, 3], [1, 6], [2, 2], [1, 0]],
+		76: flank, 81: upper, 82: flank, 83: lower,
+		84: [[0, 5], [2, 4], [2, 5], [1, 4], [1, 5]],
+		87: lower,
+		88: [[2, 5], [0, 5], [2, 4], [1, 4], [1, 5]],
+		89: center, 90: flank,
 		92: flank, 94: flank, 95: [[2, 1], [0, 4], [2, 6], [1, 2], [1, 5]], 99: flank, 100: split,
 	}
 	for stage in Expedition.total_stages():
@@ -2867,7 +2875,9 @@ func _test_progression_saves() -> void:
 	model.five_victory(0, 1, 0, false)
 	var first_gold := int(model.state.gold)
 	model.five_victory(0, 1, 0, false)
-	check(first_gold == 300 and model.state.gold == first_gold and model.state.wins == 2 and model.state.materials.iron == 30, "first-clear reward settles once")
+	var workshop := ClassModel.StageDrops.first_clear(1)
+	check(first_gold == 300 + workshop.gold and model.state.gold == first_gold and model.state.wins == 2
+		and model.state.materials.iron == 30 + workshop.iron and model.state.five_class.drops.stones.break_1 == 1, "first-clear base and workshop rewards settle once")
 	var saved := SaveStore.validate(model.export_state())
 	check(saved.has("five_class"), "class progression round-trips through the production save schema")
 	if saved.has("five_class"):
@@ -3085,6 +3095,7 @@ func _test_aptitude_actions() -> void:
 	f.buildings.fire = 5
 	model.state.gold = 50000
 	model.state.metals = 2
+	model.state.five_class.drops.stones.break_1 = 1
 	check(model.execute("five_study", "rogue@0").ok and model.execute("five_break", "rogue").ok,
 		"he01: study and breakthrough succeed with pending aptitude")
 	check(base_d.aptitude_pending == before_pend and base_d.aptitude == before_apt
@@ -3221,6 +3232,7 @@ func _test_handbook_study_actions() -> void:
 	base_d.xp = Rules.total_xp(30) - Rules.total_xp(20)
 	model.state.gold = 50000
 	model.state.metals = 2
+	model.state.five_class.drops.stones.break_1 = 1
 	var bp_level := int(base_m.level)
 	var bp_xp := int(base_d.xp)
 	var bp_breaks := int(base_d.breaks)
@@ -3414,16 +3426,19 @@ func _test_class_camp_progression() -> void:
 			check(hired.ok and hired.member_id != member.id and before_buy - model.state.gold == quoted.cost, "repeat hire below level 25 spends the quoted amount")
 			check(member.five == old_profile and development.copies == 2, "legacy copies no longer upgrade the owner")
 			model.state.metals = 0
+			model.state.five_class.drops.stones.break_1 = 0
 			var dust_before := int(model.state.materials.dust)
 			var gold_before := int(model.state.gold)
-			check(not model.execute("five_break","rogue").ok and model.state.gold == gold_before and model.state.materials.dust == dust_before, "breakthrough: insufficient mithril preserves balances")
+			check(not model.execute("five_break","rogue").ok and model.state.gold == gold_before and model.state.materials.dust == dust_before, "breakthrough: insufficient breakthrough stone preserves balances")
 			model.state.metals = 4
 			for next_level: int in [40,60,80,100]:
 				var metal_before := int(model.state.metals)
+				var tier_key := "break_%d" % (int(next_level / 20) - 1)
+				model.state.five_class.drops.stones[tier_key] = 1
 				var price_before := int(model.state.gold)
 				var offer := model.availability("five_break","rogue")
-				check(offer.ok and offer.materials.get("metals") == 1 and not offer.materials.has("dust") and model.state.metals == metal_before, "breakthrough: quote requires one mithril and gold")
-				check(model.execute("five_break","rogue").ok and member.level == next_level and model.state.metals == metal_before - 1 and model.state.gold == price_before - int(offer.cost) and model.state.materials.dust == dust_before, "breakthrough: pay one mithril and release earned XP")
+				check(offer.ok and offer.get("stone") == tier_key and model.state.five_class.drops.stones[tier_key] == 1 and not offer.materials.has("dust") and model.state.metals == metal_before, "breakthrough: quote requires one tier stone and gold")
+				check(model.execute("five_break","rogue").ok and member.level == next_level and model.state.metals == metal_before and model.state.five_class.drops.stones[tier_key] == 0 and model.state.gold == price_before - int(offer.cost) and model.state.materials.dust == dust_before, "breakthrough: pay one tier stone and release earned XP")
 				if next_level == 40:
 					development.copies = 8
 					var prior := development.duplicate(true)
@@ -3463,6 +3478,8 @@ func _test_class_camp_progression() -> void:
 			var twin_model := ClassModel.new()
 			twin_model.state.gold = 50000
 			twin_model.state.metals = ClassModel.Rules.Data.METAL_CAP
+			twin_model.state.five_class.drops.stones.break_1 = 2
+			twin_model.state.five_class.drops.stones.break_2 = 1
 			twin_model.state.five_class.buildings.tavern = 2
 			var twin_hire := twin_model.execute("five_direct", "rogue")
 			check(twin_hire.ok and String(twin_hire.member_id) != "rogue", "breakthrough twin: distinct UID hired")
@@ -3482,7 +3499,7 @@ func _test_class_camp_progression() -> void:
 			twin_model.sync_profiles()
 			var white_quote := twin_model.availability("five_break", "rogue")
 			var gold_quote := twin_model.availability("five_break", twin_id)
-			check(white_quote.ok and gold_quote.ok and white_quote.cost == gold_quote.cost and white_quote.materials == gold_quote.materials, "breakthrough: white and gold quality share identical cost")
+			check(white_quote.ok and gold_quote.ok and white_quote.cost == gold_quote.cost and white_quote.stone == gold_quote.stone and white_quote.materials == gold_quote.materials, "breakthrough: white and gold quality share identical cost")
 			var saved_gold_member := m_gold.duplicate(true)
 			var saved_gold_dev := d_gold.duplicate(true)
 			var white_apt: Dictionary = d_white.aptitude.duplicate(true)
@@ -3493,7 +3510,7 @@ func _test_class_camp_progression() -> void:
 			check(m_gold == saved_gold_member and d_gold == saved_gold_dev, "breakthrough: same template twin unaffected")
 			check(int(d_white.quality) == 0 and d_white.aptitude == white_apt and d_white.aptitude_pending == white_pend, "breakthrough: preserves quality, aptitude, and pending")
 			var next_offer := twin_model.availability("five_break", "rogue")
-			check(next_offer.ok and int(next_offer.cost) == int(ClassModel.Rules.book.breakthrough.gold[1]) and int(next_offer.materials.get("metals", 0)) == 1, "breakthrough: repeat click requotes next tier")
+			check(next_offer.ok and int(next_offer.cost) == int(ClassModel.Rules.book.breakthrough.gold[1]) and next_offer.stone == "break_2", "breakthrough: repeat click requotes next tier")
 			check(twin_model.execute("five_break", "rogue").ok and int(m_white.level) == 60 and int(d_white.breaks) == 2, "breakthrough: repeat click releases backlog to next cap")
 			check(twin_model.execute("five_break", twin_id).ok and int(m_gold.level) == 40 and int(d_gold.quality) == 4 and d_gold.aptitude == gold_apt and d_gold.aptitude_pending == gold_pend, "breakthrough: gold quality breakthrough preserves aptitude and pending")
 			check(not SaveStore.validate(JSON.parse_string(JSON.stringify(twin_model.export_state()))).is_empty(), "review94: valid pending on white and gold survives breakthrough and reload")
@@ -3875,7 +3892,7 @@ func _test_equipment_ledger() -> void:
 	s.materials.hide = 0
 	check(not model.execute("five_enhance", low_req).ok and int(low_item.enhance) == 0,
 		"he02: insufficient material preserves item enhance")
-	while Rules.bag_size(f) < 60:
+	while Rules.bag_size(f) < 600:
 		var filler := Rules.new_item(f, "trinket", 0, 0, "")
 		f.inventory[filler].erase("paid_gold")
 		f.inventory[filler].erase("paid_material")
@@ -3924,10 +3941,15 @@ func _test_progression_wood() -> void:
 	var full := model._produce(7200, float(ts))
 	model.state.last_seen = ts
 	var offline := model.apply_offline(ts + 28800)
-	check(full.gold == 1200 and full.wood == 240 and full.xp == 0 and full.handbooks == 3500, "online income")
-	check(offline.gold == 4800 and offline.wood == 960 and offline.xp == 0 and offline.handbooks == 14000 and model.apply_offline(ts+28800).gold == 0, "single offline credit")
-	var slow := model._produce(3600, float(ts+32400))
-	check(slow.gold == 140 and slow.xp == 0 and slow.handbooks == 437, "quarter income with 20-gold payout batches")
+	check(full.gold == 0 and full.wood == 240 and full.xp == 0 and full.handbooks == 0, "no certification, camp only")
+	check(offline.gold == 0 and offline.wood == 960 and offline.xp == 0 and offline.handbooks == 0 and model.apply_offline(ts+28800).wood == 0, "single offline camp credit")
+	const Cert = ClassModel.Income.Certificates
+	var cell: Vector2i = Cert.Expedition.deployable_cells(Cert.Expedition.map_of(10)).all[0]
+	var f: Dictionary = model.state.five_class
+	var opening := Cert.freeze(f, 10, {model.party_of(0)[0]: cell})
+	check(Cert.record(f, 0, opening, 90).ok, "certified after ten hours")
+	var late := model._produce(3600, float(ts+32400))
+	check(late.gold == 720 and late.xp == 54 and late.handbooks == 3000, "certified income without ten-hour slowdown")
 	var previous := ClassModel.new().export_state()
 	for old_member: Dictionary in previous.five_class.members.values(): old_member.enhance = {"weapon":0,"armor":0,"trinket":0}
 	previous.five_class.version = 5

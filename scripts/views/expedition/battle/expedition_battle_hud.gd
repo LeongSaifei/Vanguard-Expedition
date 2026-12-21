@@ -877,6 +877,7 @@ static func _set_deploy_commands(host: Control, deploying: bool) -> void:
 
 
 static func _sync_playback_speed(host: Control, snapshot: Dictionary) -> void:
+	host.speed_button.disabled = bool(snapshot.get("background", false))
 	host._current_speed = float(snapshot.get("playback_speed", host._current_speed))
 	var fast: bool = host._current_speed >= 1.5
 	var txt := "2×" if fast else "1×"

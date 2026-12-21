@@ -64,6 +64,14 @@ static func material_name(mat_id: String) -> String:
 	return _GameData.material_name(mat_id)
 
 
+## Only structural fields are used to prepare unbound, hidden cards.
+static func achievement_slots() -> Array:
+	var slots := []
+	for entry: Dictionary in _GameData.ACHIEVEMENTS:
+		slots.append({"id": entry.id, "stage": int(entry.get("stage", 1)), "name": "", "desc": ""})
+	return slots
+
+
 static func achievement_stages() -> Array:
 	return _GameData.ACHIEVEMENT_STAGES
 
@@ -285,6 +293,24 @@ static func expedition_stage_name_at(index: int) -> String:
 ## Enemy-only board for the race lobby. No player party, deployment or battle is created.
 static func expedition_enemy_preview(index: int) -> Dictionary:
 	return _Expedition.preview_deployment_snapshot(index, [], [], {})
+
+
+## Descriptive bands only. A first encounter is not a permanent stat line.
+static func codex_monster_attributes(visual: String) -> Dictionary:
+	var combat: Dictionary = _CharacterNames.records.get(visual, {}).get("expedition_combat", {})
+	if combat.is_empty():
+		return {}
+	var tactic := ""
+	for rule: Dictionary in preload("res://data/expedition/race.json").data.tactics.values():
+		if rule.ability == combat.ability:
+			tactic = rule.hint
+			break
+	return {
+		"basic": "melee" if combat.reach < 2.0 else "ranged",
+		"pace": "fast" if combat.interval <= 1.7 else ("slow" if combat.interval >= 2.3 else "normal"),
+		"mobility": "fast" if combat.speed >= 1.1 else ("slow" if combat.speed < 0.9 else "normal"),
+		"tactic": tactic,
+	}
 
 
 static func codex_encounter_catalog() -> Dictionary:

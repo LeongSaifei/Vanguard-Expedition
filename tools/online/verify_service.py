@@ -219,6 +219,30 @@ class Rooms(unittest.TestCase):
         self.assertEqual(sizes, {4, 5})
         self.assertEqual(len(seen), 25)
 
+    def test_race_pool(self):
+        version = service.RULES["race_version"]
+        self.assertEqual(list(service.BOARDS), [17, 19, 20, 21, 22, 24, 12, 15, 26, 33, 86, 96])
+        for n in service.BOARDS:
+            with self.subTest(stage=n):
+                host = f"host{n}"
+                room = self.do(host, "create", stage=n, race_version=version)
+                self.code = room["code"]
+                self.assertEqual(room["stage"], n)
+                with self.assertRaises(HTTPException) as rejected:
+                    self.do("old", "join")
+                self.assertEqual(rejected.exception.status_code, 409)
+                joined = self.do(f"guest{n}", "join", race_version=version)
+                self.assertEqual(joined["race_version"], version)
+                self.assertEqual(joined["stage"], n)
+        with self.assertRaises(HTTPException):
+            self.do("old", "create", stage=96)
+        old = self.do("old", "create", stage=0)
+        self.assertIn(old["stage"], service.RULES["legacy_stages"])
+        self.code = old["code"]
+        self.assertEqual(self.do("new", "join", race_version=version)["race_version"], 1)
+        with self.assertRaises(HTTPException):
+            self.do("unknown", "create", stage=99, race_version=version)
+
     def test_two_seats(self):
         self.code = self.do("a", "create", stage=17)["code"]
         with self.assertRaises(HTTPException):

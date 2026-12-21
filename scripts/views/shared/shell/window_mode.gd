@@ -18,6 +18,12 @@ var _concealed_borderless := false
 var _conceal_return_compact := false
 var _concealed_at_msec := 0
 var dock_anchored := true
+const DRAG_THRESHOLD_PX := 6
+const SNAP_DISTANCE_PX := 16
+var _armed := false
+var _dragging := false
+var _press_at := Vector2i.ZERO
+var _lowered: Window
 var dock_positions := {}
 var ui_scale := 0.0 # 0 is the full-width camp; other values uniformly reduce it.
 var dock: Window
@@ -111,6 +117,10 @@ func tick(delta: float) -> void:
 		if OS.get_name() == "Windows" and dock.mode == Window.MODE_WINDOWED:
 			restore_requested.emit()
 		return
+	if _armed or _dragging:
+		update_drag(DisplayServer.mouse_get_position(), bool(DisplayServer.mouse_get_button_state() & MOUSE_BUTTON_MASK_LEFT))
+	if _lowered != null and (not management.visible or dock_anchored or compact or concealed or not _overlaps() or not (management.has_focus() or dock.has_focus() or dialog.visible)):
+		_restore_layer()
 	poll_clock += delta
 	if poll_clock >= 0.5:
 		poll_clock = 0.0
@@ -128,25 +138,37 @@ func refresh(reset := false, target_screen := -1, resident_screen := -1) -> void
 		management_screen = _screen(management)
 	elif DisplayServer.get_name() != "headless" and management_screen >= DisplayServer.get_screen_count():
 		management_screen = dock_screen
-	var dock_plan := _plan(dock_screen)
-	var manager_plan := _plan(management_screen, management_screen == dock_screen and dock_anchored and not concealed)
+	# Query each monitor once per refresh. Windows DPI and work-area calls
+	# cross the display server boundary, including on every dialog open.
+	var dock_area := _usable(dock_screen)
+	var dock_dpi := _scale(dock_screen)
+	var same := management_screen == dock_screen
+	var area := dock_area if same else _usable(management_screen)
+	var dpi := dock_dpi if same else _scale(management_screen)
+	var factor := ui_scale if ui_scale > 0 else 1.0
+	var dock_plan := Layout.plan(dock_area, dock_dpi, true, factor)
+	var reserve := same and dock_anchored and not concealed
+	var manager_plan := dock_plan if reserve else Layout.plan(area, dpi, false, factor)
 	var resident_rect: Rect2i = dock_plan.concealed if concealed else (dock_plan.floating if compact else dock_plan.dock)
 	var full_camp := not compact and not concealed
 	var resident_canvas: Vector2i = dock_plan.dock_canvas if full_camp else (dock_plan.floating_canvas if (compact and not concealed) else Vector2i.ZERO)
-	_update_window(dock, resident_rect, _usable(dock_screen), dock_plan.dock_scale if full_camp else dock_plan.scale, reset, dock_screen, resident_canvas)
+	_update_window(dock, resident_rect, dock_area, dock_plan.dock_scale if full_camp else dock_plan.scale, reset, dock_screen, resident_canvas)
 	if not compact and not concealed:
 		# Keep the bottom anchor until the player moves the camp.
-		var origin: Vector2i = _dock_anchor(_usable(dock_screen)) if dock_anchored else dock.position
-		dock.position = Layout.clamp_position(origin, dock.size, _usable(dock_screen))
+		var origin: Vector2i = _dock_anchor(dock_area) if dock_anchored else dock.position
+		var clamped := Layout.clamp_position(origin, dock.size, dock_area)
+		if dock.position != clamped:
+			dock.position = clamped
 	_update_window(management, manager_plan.management, manager_plan.management_bounds, manager_plan.management_scale, reset, management_screen, manager_plan.management_canvas)
 	var dialog_screen := management_screen if management.visible else dock_screen
-	var dialog_plan := _plan(dialog_screen, false)
+	var dialog_area := area if management.visible else dock_area
+	var dialog_plan := manager_plan if not reserve and dialog_screen == management_screen else Layout.plan(dialog_area, dpi if management.visible else dock_dpi, false, factor)
 	var dialog_bounds: Rect2i = dialog_plan.management_bounds
 	var req_canvas := Vector2i(maxi(1, dialog_canvas.x), maxi(1, dialog_canvas.y))
 	var dialog_scale := maxf(0.1, minf(float(dialog_plan.scale), minf(float(dialog_bounds.size.x) / req_canvas.x, float(dialog_bounds.size.y) / req_canvas.y)))
 	var desired_dialog_size := Vector2i(roundi(req_canvas.x * dialog_scale), roundi(req_canvas.y * dialog_scale))
 	var dialog_rect := Rect2i(dialog_bounds.position + (dialog_bounds.size - desired_dialog_size) / 2, desired_dialog_size)
-	_update_window(dialog, dialog_rect, _usable(dialog_screen), dialog_scale, reset, dialog_screen, req_canvas)
+	_update_window(dialog, dialog_rect, dialog_area, dialog_scale, reset, dialog_screen, req_canvas)
 	# Opening a seasonal slip calls sync_showcase before showing the native window.
 	# Avoid touching the hidden window on every desktop poll.
 	if showcase != null and (reset or showcase.visible):
@@ -228,6 +250,9 @@ func set_management_layout(value: String) -> void:
 func reset_layout() -> void:
 	dock_positions.clear()
 	management_layouts.clear()
+	_armed = false
+	_dragging = false
+	_restore_layer()
 	dock_anchored = true
 	refresh(true, _screen(dock))
 	preferences_changed.emit()
@@ -236,6 +261,9 @@ func snap_dock_to_bottom() -> void:
 	if compact or concealed:
 		return
 	dock_positions.erase("camp")
+	_armed = false
+	_dragging = false
+	_restore_layer()
 	dock_anchored = true
 	signatures.erase(dock)
 	refresh(true, _screen(dock))
@@ -246,6 +274,9 @@ func start_at_bottom() -> void:
 	# Dragged positions and collapsed modes remain local to one running session.
 	compact = false
 	concealed = false
+	_armed = false
+	_dragging = false
+	_restore_layer()
 	dock_anchored = true
 	dock_positions.clear()
 	dock.title = GameText.interface("window_mode.configure.dock_title")
@@ -458,6 +489,7 @@ func open_management(_dock: Window, _management: Window) -> void:
 		management.mode = Window.MODE_WINDOWED
 	refresh()
 	management.show()
+	window_press(management)
 	management.call_deferred("grab_focus")
 
 func open_dialog(_dock: Window, _management: Window, _dialog: Window, logical_size := Layout.DIALOG_SIZE) -> void:
@@ -470,17 +502,15 @@ func open_dialog(_dock: Window, _management: Window, _dialog: Window, logical_si
 	dialog.call_deferred("grab_focus")
 
 func set_dock_pinned(enabled: bool) -> void:
+	_restore_layer()
 	dock_pinned = enabled
 	if dock == null or dock.always_on_top == enabled:
 		return
-	var reopen := DisplayServer.get_name() == "Windows" and dock.visible and not dock.is_embedded()
-	if reopen:
-		dock.hide()
+	# The main window cannot be hidden to change its native flags.
 	dock.always_on_top = enabled
-	if reopen:
-		dock.show()
 
 func set_pinned(window: Window, enabled: bool) -> void:
+	_restore_layer()
 	pinned = enabled
 	if window.always_on_top == enabled:
 		return
@@ -496,6 +526,59 @@ func set_pinned(window: Window, enabled: bool) -> void:
 		window.call_deferred("grab_focus")
 		if is_instance_valid(focus):
 			focus.call_deferred("grab_focus")
+
+func arm_drag() -> void:
+	if compact or concealed or dialog.visible:
+		return
+	if not dock_anchored:
+		_dragging = true
+		drag(dock)
+		return
+	_press_at = DisplayServer.mouse_get_position()
+	_armed = true
+
+
+func update_drag(pointer: Vector2i, held: bool) -> void:
+	if not held or compact or concealed or dialog.visible:
+		_armed = false
+		if _dragging:
+			_dragging = false
+			if absi(dock.position.y + dock.size.y - _usable(_screen(dock)).end.y) <= SNAP_DISTANCE_PX:
+				snap_dock_to_bottom()
+			else:
+				refresh()
+				preferences_changed.emit()
+	elif _armed and (pointer - _press_at).length_squared() >= DRAG_THRESHOLD_PX * DRAG_THRESHOLD_PX:
+		_armed = false
+		_dragging = true
+		drag(dock)
+
+
+func _overlaps() -> bool:
+	return Rect2i(dock.position, dock.size).intersects(Rect2i(management.position, management.size))
+
+
+func _restore_layer() -> void:
+	if _lowered != null:
+		_lowered.always_on_top = dock_pinned if _lowered == dock else pinned
+		_lowered = null
+
+
+func window_press(target: Viewport) -> void:
+	if dialog.visible:
+		if target != dialog:
+			dialog.grab_focus()
+		return
+	if dock_anchored or compact or concealed or not management.visible or target not in [dock, management]:
+		return
+	var front := target as Window
+	_restore_layer()
+	var behind := management if front == dock else dock
+	if _overlaps() and behind.always_on_top and not front.always_on_top:
+		_lowered = behind
+		behind.always_on_top = false
+	front.grab_focus()
+
 
 func drag(window: Window) -> void:
 	if window == dock and not compact:

@@ -3,14 +3,20 @@ extends CanvasLayer
 const Glossary = preload("res://scripts/contracts/glossary.gd")
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
 const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
+const Pages = preload("res://scripts/views/residence/progression_pages.gd")
 const Dossier = preload("res://scripts/views/residence/five_class_character_sheet.gd")
 const THEME = preload("res://assets/ui/game_theme.tres")
 signal content_rebuilt
 
+var _gear_ui := {}
+var _career_ui := {}
+var _gear_mode := ""
 var section := "level"
 var skill := "tech"
 var camp_area := "build"
 var origin := "roster"
+var drop_team := 0
+var tavern_confirm := ""
 var from_market := false
 var opener: Control
 var page_heading := Label.new()
@@ -35,6 +41,7 @@ var purse := Label.new()
 var selected := "rogue"
 var tab := 0
 var pending := false
+var _structural_refresh := false
 var gift_index := 0
 var decor_state := []
 var routes_enabled := false
@@ -47,6 +54,7 @@ const APT_LABELS := {"hp": "aptitude.hp", "atk": "aptitude.atk", "def": "aptitud
 const APT_TIER_KEYS: Array[String] = ["aptitude.tier.0", "aptitude.tier.1", "aptitude.tier.2", "aptitude.tier.3", "aptitude.tier.4"]
 const APT_DONE_KEYS := {
 	"manual": "aptitude.done.manual",
+	"retry": "aptitude.done.manual",
 	"promotion": "aptitude.done.promotion",
 	"keep": "aptitude.done.keep",
 	"accept": "aptitude.done.accept",
@@ -111,7 +119,7 @@ func setup(controller: RefCounted, view: Control) -> void:
 	status.hide()
 	sheet.hide()
 	AppServices.of(host).input.register_back_handler(&"five_class_panel",InputRouter.PRIORITY_OVERLAY+10,_back)
-	model.changed.connect(_dirty)
+	model.changed.connect(_model_dirty)
 	game.session_reset.connect(_sync_session)
 	AppServices.of(host).bus.page_navigated.connect(_page_changed)
 	host.management_window.visibility_changed.connect(_window_changed)
@@ -120,6 +128,9 @@ func setup(controller: RefCounted, view: Control) -> void:
 
 func _sync_session() -> void:
 	close()
+	_gear_mode = ""
+	_gear_ui.clear()
+	_career_ui.clear()
 	_session_locks.clear()
 	_reset_apt_state("")
 	_apt_open = false
@@ -272,6 +283,11 @@ func _open_member(id: String) -> void:
 	open()
 
 
+func _travel_to_expedition() -> void:
+	close()
+	host._navigate("expedition", "map")
+
+
 func _open_facility(area: String) -> void:
 	_reset_detail()
 	from_market = false
@@ -306,6 +322,7 @@ func _clear_salvage_confirm() -> void:
 
 
 func close() -> void:
+	tavern_confirm = ""
 	var was_open := sheet.visible
 	sheet.hide()
 	host.character_sheet_open = false
@@ -322,11 +339,25 @@ func _sync_decor() -> void:
 		decor_state=flags
 		host.camp_dock.apply_class_decor(flags)
 
-func _dirty() -> void:
+func _dirty(force := false) -> void:
+	_structural_refresh = true
+	_model_dirty(force)
+
+
+func _model_dirty(force := false) -> void:
 	_sync_decor()
 	if not model.state.has("five_class") or pending or not sheet.visible: return
+	var records := content.find_child("IdleRecords", true, false)
+	if not force and records != null and not str(records.get("pending")).is_empty(): return
+	if not force and content.find_child("GearConfirm", true, false) != null:
+		return
 	pending = true
-	_render.call_deferred()
+	_flush_pending.call_deferred()
+
+func _flush_pending() -> void:
+	if pending and not host.interaction_refresh.postpone(_flush_pending):
+		_render(true)
+
 
 func _text(parent: Control, value: String) -> Label:
 	var node := Label.new()
@@ -354,6 +385,8 @@ func _row(parent: Control = content) -> HFlowContainer:
 func _act(parent: Control,title: String,action: String,id: String) -> Button:
 	var result:Dictionary=model.availability(action,id)
 	var caption := title
+	if result.has("stone"):
+		caption = CopyFormat.meta(caption, GameText.stage_drop(str(result.stone)) + " ×1")
 	if result.get("code") == "five.resources":
 		if action == "five_exchange":
 			caption = GameText.five_class("material.receive") % CopyFormat.resource_item(id.get_slice("@",1),int(catalog.materials.exchange[id.get_slice("@",0)][id.get_slice("@",1)][1]))
@@ -461,25 +494,34 @@ func _select(id: String) -> void:
 	_clear_salvage_confirm()
 	_render()
 
-func _render() -> void:
+func _render(background := false) -> void:
 	if pending and sheet.visible:
+		var search := content.find_child("TavernSearch", true, false) as LineEdit
+		if tab == 4 and search != null and search.has_focus():
+			pending = false
+			return
 		for picker: OptionButton in content.find_children("*", "OptionButton", true, false):
 			var popup := picker.get_popup()
 			if popup.visible:
 				pending = false
 				if not popup.popup_hide.is_connected(_dirty): popup.popup_hide.connect(_dirty, CONNECT_ONE_SHOT)
 				return
-	pending=false
+	var incremental := background and not _structural_refresh
+	pending = false
+	_structural_refresh = false
 	if not sheet.visible: return
-	for child in content.get_children():
-		content.remove_child(child)
-		child.queue_free()
-	state=model.class_snapshot()
-	_rebuild_roster_cache()
+	var next: Dictionary = model.class_snapshot()
+	var keep := incremental and Pages.can_reuse(self, next)
+	state = next
 	var wallet := PackedStringArray()
 	for key: String in ["gold","wood","iron","hide","dust"]:
 		wallet.append(CopyFormat.resource_item(key, int(state.get(key,state.materials.get(key,0)))))
 	UI.set_copy(purse,CopyFormat.join_meta(wallet))
+	if keep: return
+	for child in content.get_children():
+		content.remove_child(child)
+		child.queue_free()
+	_rebuild_roster_cache()
 	if tab in [0, 1] and not state.roster.has(selected): selected = state.roster.keys()[0]
 	var titles := ["nav.character", "nav.gear", "nav.acquire", "nav.camp", "nav.market"]
 	var heading := GameText.five_class(titles[tab])
@@ -506,6 +548,7 @@ func _render() -> void:
 
 
 func _reset_detail() -> void:
+	tavern_confirm = ""
 	section = "level"
 	skill = "tech"
 	_clear_salvage_confirm()
@@ -513,6 +556,9 @@ func _reset_detail() -> void:
 
 
 func _section(value: String) -> void:
+	if value == section:
+		return
+	tavern_confirm = ""
 	section = value
 	_clear_salvage_confirm()
 	status.hide()
@@ -574,8 +620,7 @@ func _character(id: String, owned: bool) -> void:
 			var first: Dictionary = model.availability("five_first", template_key)
 			if not f.first_used and template_key in catalog.roles and first.get("code","") in ["", "five.resources"]:
 				_act(bar, GameText.five_class("nav.eligible_first"), "five_first", template_key)
-			if template_key in f.shop: _act(bar, GameText.five_class("nav.offer_buy"), "five_buy", template_key)
-			_act(bar, GameText.five_class("nav.direct"), "five_direct", template_key)
+			_button(bar, GameText.five_class("sheet.market"), _open_facility.bind("market"))
 
 
 func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
@@ -670,8 +715,7 @@ func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
 		var recruit_row := _row(page.right)
 		var owned_count := int(_template_counts.get(template_key, 0))
 		_text(recruit_row, GameText.five_class("market.owned_summary") % owned_count)
-		var listed: bool = template_key in state.five_class.shop
-		_act(recruit_row, GameText.five_class("nav.offer_buy" if listed else "nav.direct"), "five_buy" if listed else "five_direct", template_key)
+		_button(recruit_row, GameText.five_class("sheet.market"), _open_facility.bind("market"))
 
 
 func _experience_team(id: String) -> int:
@@ -825,19 +869,12 @@ func _squad(parent: Control, id: String) -> void:
 
 
 func _talents(parent: Control, id: String, profile: Dictionary, editable: bool) -> void:
-	if editable:
-		_text(parent, GameText.five_class("talent.cost") % [CopyFormat.resource_item("metals", int(state.metals)), CopyFormat.resource_item("metals", 1)])
-		_text(parent, GameText.five_class("talent.source"))
-	for i in catalog.talent_levels.size():
-		var row := _row(parent)
-		_text(row, GameText.five_class("panel.member.12") % int(catalog.talent_levels[i]))
-		if editable and profile.level >= catalog.talent_levels[i]:
-			for side in 2:
-				_act(row, catalog.roles[profile.job].talents[i][side], "five_path", "%s@%d@%d" % [id, i, side + 1])
-		else:
-			_text(parent, " ／ ".join(catalog.roles[profile.job].talents[i]))
-	var template_key := _template_id(id, profile)
-	if editable and template_key in ["s8", "cleric4"]:
+	if not editable:
+		_text(parent, GameText.five_class("nav.acquire"))
+		return
+	Pages.career_editor(self, parent, id)
+	# Match the resolved combat handler, independently of the portrait template.
+	if profile.get("id", "") in ["s8", "cleric4"]:
 		_text(parent, GameText.five_class("panel.member.13") + (_member_name(profile.guard) if profile.guard != "" else GameText.five_class("panel.member.14")))
 		var row := _row(parent)
 		_act(row, GameText.five_class("panel.member.15"), "five_guard", id + "@")
@@ -857,7 +894,19 @@ func _styles(job: String) -> Array:
 	if slot=="weapon": return catalog.roles[job].weapons
 	return [GameText.five_class("panel.styles.1"),GameText.five_class("panel.styles.2"),GameText.five_class("panel.styles.3")] if slot=="armor" else [GameText.five_class("panel.styles.4"),GameText.five_class("panel.styles.5"),GameText.five_class("panel.styles.6")]
 
+func _switch_workshop(mode: String) -> void:
+	_gear_mode = mode
+	_clear_salvage_confirm()
+	scroll.scroll_vertical = 0
+	_dirty(true)
+
+
 func _gear(parent: Control) -> void:
+	_button(parent, GameText.five_class("drop.open"), _open_facility.bind("stock"))
+	Pages.gear(self, parent)
+
+
+func _legacy_gear(parent: Control) -> void:
 	var profile: Dictionary = state.roster[selected].five
 	var slots := _row(parent)
 	var labels := {
@@ -1063,27 +1112,7 @@ func _market(parent: Control) -> void:
 		var first := _market_column(columns, GameText.five_class("nav.first"))
 		for id: String in catalog.roles:
 			if not state.roster.values().any(func(row: Dictionary) -> bool: return row.archetype == id): _candidate(first, id, "five_first")
-	var offers := _market_column(columns, GameText.five_class("nav.offers"))
-	var count := 0
-	for id: String in f.shop:
-		if id != "":
-			count += 1
-			_candidate(offers, id, "five_buy")
-	if count == 0: _text(offers, GameText.five_class("nav.empty_shop"))
-	var row := _row(parent)
-	_act(row, GameText.five_class("panel.recruit.3"), "five_refresh", "")
-	var picker := OptionButton.new()
-	row.add_child(picker)
-	picker.add_item(GameText.five_class("nav.other"))
-	var ids: Array = catalog.heroes.keys()
-	for id: String in ids:
-		var owned_count := int(_template_counts.get(id, 0))
-		var item_text: String = model.class_label(id)
-		if owned_count > 0:
-			item_text = CopyFormat.meta(item_text, GameText.five_class("market.owned_count") % owned_count)
-		picker.add_item(item_text)
-	picker.item_selected.connect(func(index: int):
-		if index > 0: _open_candidate(String(ids[index - 1])))
+	preload("res://scripts/views/residence/tavern_panel.gd").render(self, parent)
 
 
 var exchange_bar: ProgressBar
@@ -1116,7 +1145,7 @@ func _building_effect(key: String, level: int) -> String:
 	var args := []
 	match key:
 		"fire": args = [p.wood_bonus_pct[level-1], p.gather_bonus_pct[level-1]]
-		"tavern": args = [level+2, p.free_refreshes[level], p.direct_discount_pct[level]]
+		"tavern": return GameText.five_class("camp.stats.tavern")
 		"training": args = [CopyFormat.level(level), level * 5]
 		"forge": return GameText.five_class("camp.stats.forge")
 	var effect_key := "camp.stats.%s" % key
@@ -1127,6 +1156,7 @@ func _camp() -> void:
 	if camp_area == "training": camp_area = "build"
 	_operations(content, ["build","stock","supplies"], {"build":"nav.build","stock":"nav.stock","supplies":"nav.supplies"}, camp_area, _camp_area)
 	if camp_area == "stock":
+		Pages.drop_panel(self, content)
 		_text(content, GameText.five_class("panel.camp.1") % [state.rates.gold, state.rates.wood])
 		_text(content, CopyFormat.meta(catalog.buildings.training[0], _building_effect("training", int(f.buildings.training))))
 		_text(content,GameText.five_class("material.gather_rate") % [Glossary.resource_name(f.gather),roundi(state.rates[f.gather])])
@@ -1270,7 +1300,7 @@ func _aptitude_controls(page: Dossier, id: String) -> void:
 	var pending_raw: Variant = d.get("aptitude_pending", {})
 	var has_pending := pending_raw is Dictionary and not (pending_raw as Dictionary).is_empty()
 	if has_pending:
-		_apt_confirm = ""
+		if _apt_confirm != "retry": _apt_confirm = ""
 		var pend: Dictionary = pending_raw
 		var kind := String(pend.get("kind", "manual"))
 		var cand: Dictionary = pend.get("candidate", {})
@@ -1290,7 +1320,7 @@ func _aptitude_controls(page: Dossier, id: String) -> void:
 			page.aptitude_block, kind, old_cap, cap, cur, cand, p_locks,
 			_submit_aptitude.bind(id, "keep", revision, 0, keep_q),
 			_submit_aptitude.bind(id, "accept", revision, 0, accept_q),
-			keep_ok, accept_ok, p_reason)
+			keep_ok, accept_ok, p_reason, Dossier.retry_controls.bind(self, id, revision, p_locks))
 		return
 	var toggle_key := "aptitude.manage_hide" if _apt_open else "aptitude.manage"
 	var toggle_btn := _button(page.aptitude_header, GameText.five_class(toggle_key), func() -> void:
@@ -1335,7 +1365,7 @@ func _aptitude_controls(page: Dossier, id: String) -> void:
 	manual_btn.disabled = _apt_busy or not bool(manual_q.get("ok", false))
 	if manual_btn.disabled:
 		var m_code := "submitting" if _apt_busy else String(manual_q.get("code", "stale"))
-		Dossier.label(manual_row, _apt_error_text(m_code), &"caption", 12, UI.SEAL, true).name = "AptitudeManualReason"
+		Dossier.label(stack, _apt_error_text(m_code), &"caption", 12, UI.SEAL, true).name = "AptitudeManualReason"
 	var promo_row := _row(stack)
 	UI.set_spacing(promo_row, 8, 4)
 	if promo_q.has("stones"):
@@ -1351,7 +1381,7 @@ func _aptitude_controls(page: Dossier, id: String) -> void:
 	promo_btn.disabled = _apt_busy or not bool(promo_q.get("ok", false))
 	if promo_btn.disabled and promo_q.code != "max_quality":
 		var p_code := "submitting" if _apt_busy else String(promo_q.get("code", "stale"))
-		Dossier.label(promo_row, _apt_error_text(p_code), &"caption", 12, UI.SEAL, true).name = "AptitudePromoteReason"
+		Dossier.label(stack, _apt_error_text(p_code), &"caption", 12, UI.SEAL, true).name = "AptitudePromoteReason"
 	if not _apt_confirm.is_empty():
 		_render_apt_confirm(stack, id, promo_q if _apt_confirm == "promotion" else manual_q)
 
@@ -1371,7 +1401,7 @@ func _toggle_apt_lock(id: String, key: String) -> void:
 func _open_apt_confirm(id: String, operation: String, revision: int, mask: int, quote: Dictionary) -> void:
 	if _apt_busy or not bool(quote.get("ok", false)):
 		return
-	if operation == "manual" and not host.pages.settings.confirm_aptitude_reroll.button_pressed:
+	if operation in ["manual", "retry"] and not host.pages.settings.confirm_aptitude_reroll.button_pressed:
 		_submit_aptitude(id, operation, revision, mask, quote)
 		return
 	_apt_member = id
@@ -1452,7 +1482,7 @@ func _submit_aptitude(preview_uid: String, operation: String, preview_revision: 
 	_apt_busy = false
 	_apt_confirm = ""
 	if bool(result.get("ok", false)):
-		if operation == "manual" and skip_next:
+		if operation in ["manual", "retry"] and skip_next:
 			host.pages.settings.confirm_aptitude_reroll.button_pressed = false
 		if operation == "keep" or operation == "accept":
 			_apt_open = true

@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "factor": {
+    "weapon": 6,
+    "armor": 3,
+    "trinket": 1
+  },
+  "gold_max": [
+    3000,
+    4500,
+    6000,
+    12000,
+    24000
+  ],
+  "units_max": [
+    50,
+    75,
+    100,
+    200,
+    400
+  ],
+  "base_gold": [
+    30,
+    60,
+    100,
+    150,
+    200
+  ],
+  "base_units": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "base_purple": 10,
+  "base_gold_mat": 1,
+  "change_purple": [
+    1,
+    1,
+    2,
+    3,
+    5
+  ],
+  "purple_per_gold_mat": 10
+}

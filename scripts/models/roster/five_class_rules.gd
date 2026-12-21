@@ -7,6 +7,7 @@ const Aptitude = preload("res://scripts/models/roster/hero_aptitude.gd")
 const Ledger = preload("res://scripts/models/roster/equipment_ledger.gd")
 const EquipmentRules = preload("res://scripts/models/roster/equipment_rules.gd")
 const FIRE_REBALANCE_VERSION := 7
+const Career = preload("res://scripts/models/roster/career/career_rules.gd")
 const VERSION := 14
 const MEMBER_LIMIT := 200
 const MAX_MEMBER_SERIAL := 2000000000
@@ -73,6 +74,7 @@ static func add_individual(s: Dictionary, origin: String) -> String:
 	var progress: Dictionary = draft.progress
 	_init_aptitude(progress)
 	s.slots[uid] = s.slots[origin].duplicate(true)
+	progress.merge(Career.initial(progress, origin, job(origin)))
 	f.members[uid] = progress
 	s.roster.append(recruit)
 	f.member_serial = member_serial(uid)
@@ -115,23 +117,40 @@ static func projected_skill_tier(level: int, unlock_level: int) -> int:
 static func profile(m: Dictionary, f: Dictionary, fixed_skills := true) -> Dictionary:
 	var id: String = m.id
 	var origin := template_id(id)
-	var h: Dictionary = book.heroes[origin]
 	var key := job(id)
 	var d: Dictionary = f.members.get(id, {})
 	if d.is_empty(): d = development(int(m.level))
 	var n := int(m.level)-1
 	var growth: Dictionary = book.growth
 	var p := d.duplicate(true)
-	if fixed_skills:
+	var handler := origin
+	if fixed_skills and d.has("base_class_id"):
+		var branch: String = Career.project(d, Career.DATA.data).branch_id
+		var kit: Dictionary = Career.DATA.data.kits[key if branch.is_empty() else branch]
+		handler = kit.handler
+		var tier := int(d.get("quality", 0))
+		p.tech = tier + 1 if tier >= 1 else 0
+		p.ult = tier + 1 if tier >= 3 and not branch.is_empty() else 0
+		p.branch_passive = not branch.is_empty()
+		p.paths = [0, 0]
+		if kit.has("heal_bp"):
+			p.basic_heal_bp = kit.heal_bp
+	elif fixed_skills:
 		var level := int(m.level)
 		p.tech = projected_skill_tier(level, 2)
 		p.ult = projected_skill_tier(level, 4)
-	p.merge({"id":origin,"member_id":id,"template_id":origin,"job":key,"variant":book.roles[key].ids.find(origin),"level":m.level,"interval":h.interval,"range":h.reach,"ti":0,"wl":0,"al":0})
+	var h: Dictionary = book.heroes[handler]
+	p.merge({"id":handler,"member_id":id,"template_id":origin,"job":key,"variant":book.roles[key].ids.find(handler),"level":m.level,"interval":h.interval,"range":h.reach,"ti":0,"wl":0,"al":0})
+	var series_items := []
 	var attack_pct := 0.0
 	var hp_pct := 0.0
 	var armor_add := 0
 	for slot in SLOTS:
 		var item: Dictionary = f.inventory.get(d.items[slot],{})
+		if item.has("series"):
+			series_items.append(item)
+			p[slot] = -1
+			continue
 		p[slot] = item.get("style",-1)
 		if item.is_empty(): continue
 		var q := int(item.q)
@@ -148,9 +167,33 @@ static func profile(m: Dictionary, f: Dictionary, fixed_skills := true) -> Dicti
 				p.al = e
 			"trinket":
 				p.ti = float(stats_part.ti)
-	var stats := Attributes.panel(float(h.hp) * _growth(n, growth.hp), float(h.atk) * _growth(n, growth.atk),
-		int(h.armor) + floori(n / 10.0) * int(book.roles[key].armor_step),
-		hp_pct, attack_pct, armor_add, d.get("aptitude", {}))
+	var base_hp := float(h.hp) * _growth(n, growth.hp)
+	var base_atk := float(h.atk) * _growth(n, growth.atk)
+	var base_def := int(h.armor) + floori(n / 10.0) * int(book.roles[key].armor_step)
+	var effects := {}
+	var invested: Dictionary = d.get("talent_ranks", {})
+	if not series_items.is_empty() or not invested.is_empty():
+		effects = preload("res://scripts/models/roster/gear_attributes.gd").aggregate(series_items, key)
+	if not invested.is_empty() and not effects.is_empty():
+		var talents := preload("res://scripts/models/roster/career/talent_rules.gd").project(p)
+		for bonus: Dictionary in talents.effects:
+			if bonus.kind in ["double_cast", "area_cast", "cast_energy", "cast_haste"]:
+				p[bonus.kind] = float(bonus.value)
+				if bonus.has("followup"):
+					p.tech_followup = bonus.followup.duplicate()
+				continue
+			var stat := str(bonus.get("stat", ""))
+			if bonus.kind == "basic_amp": stat = "normal"
+			if bonus.kind == "skill_amp": stat = "skill"
+			if effects.affixes.has(stat):
+				effects.affixes[stat] += roundi(float(bonus.value) * 10000.0)
+	var stats: Dictionary
+	if effects.is_empty():
+		stats = Attributes.panel(base_hp, base_atk, base_def, hp_pct, attack_pct, armor_add, d.get("aptitude", {}))
+	else:
+		stats = Attributes.series_panel([base_hp, base_atk, base_def], [hp_pct, attack_pct, 0.0],
+			armor_add, d.get("aptitude", {}), effects)
+		p.gear_effects = effects
 	p.merge(stats, true)
 	if p.trinket == 1 and (key != "cleric" or not preload("res://scripts/models/expedition/core_switch.gd").enabled()): p.interval /= 1.0 + float(p.ti)/100.0
 	p.level_cap = level_cap(int(f.buildings.fire), int(d.breaks))
@@ -226,6 +269,7 @@ static func fresh() -> Dictionary:
 		s.roster.append(member(id,1))
 		var progress := development(1)
 		_init_aptitude(progress)
+		progress.merge(Career.initial(progress, id, job(id)))
 		f.members[id]=progress
 		s.codex.humans[s.slots[id].visual]={"recruited":true}
 	roll_shop(s)
@@ -572,6 +616,9 @@ static func _migrate_equipment_v14(s: Dictionary) -> bool:
 		item.erase("paid_material")
 		if int(entry.pg) > 0 or int(entry.pm) > 0:
 			legacy_paid[uid] = {"gold": int(entry.pg), "material": int(entry.pm), "slot": String(entry.slot)}
+			if not f.has("legacy_equipment_origin"):
+				f.legacy_equipment_origin = {}
+			f.legacy_equipment_origin[uid] = {"q": int(entry.q), "enhance": int(entry.enhance)}
 	f.equipment = equipment
 	return true
 

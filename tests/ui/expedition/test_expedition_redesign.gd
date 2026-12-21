@@ -87,7 +87,7 @@ func run() -> void:
 	check(selected.is_empty() and provider.stage_index<0,"locked destinations cannot emit a selection or start combat")
 	await click(window,page.map_view.markers[0])
 	check(provider.stage_index==0 and not provider.run.active() and not page.start_button.disabled,"selecting an open route only prepares the destination")
-	check(page.stage_name.text==Expedition.stage_name_at(0) and page.stage_seal.text.contains(str(Expedition.map_of(0).name)),"destination details show the actual stage and battlefield")
+	check(page.stage_name.text==Expedition.stage_name_at(0) and page.stage_seal.is_visible_in_tree() and page.stage_seal.text.contains(str(Expedition.map_of(0).name)),"destination details show the actual stage and battlefield")
 	check(page.stage_tactic.is_visible_in_tree() and page.stage_tactic.text == Expedition.template_of(0).desc, "the selected route shows its deployment advice below the enemies")
 	var reward_host: Node = page.reward_label.get_parent()
 	var reward: Dictionary = provider._payout(true)

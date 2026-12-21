@@ -1,0 +1,130 @@
+extends SceneTree
+## Persistent candidate identity, refresh limits and guarded roster refunds.
+const Model = preload("res://scripts/models/roster/five_class_model.gd")
+const Tavern = preload("res://scripts/models/roster/tavern.gd")
+const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+const Save = preload("res://scripts/services/save_store.gd")
+const TavernPanel = preload("res://scripts/views/residence/tavern_panel.gd")
+const Sheet = preload("res://scripts/views/residence/five_class_panel.gd")
+
+
+class Host extends Control:
+	var character_library := preload("res://scripts/views/shared/characters/character_library.gd").new()
+
+
+var failures := 0
+var checks := 0
+
+
+func check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		push_error(label)
+
+
+func _initialize() -> void:
+	var model := Model.new()
+	var s: Dictionary = model.state
+	var f: Dictionary = s.five_class
+	s.gold = 200000
+	_render(model, "tavern.first_team")
+	var unlocked := Model.new()
+	for slot in range(1, 6):
+		unlocked.five_victory(0, slot, 0, false)
+	_render(unlocked, "tavern.second_team")
+	var first := Tavern.snapshot(model)
+	check(first.offers.size()==5,"five offers")
+	check(model.execute("five_tavern_lock","1").ok and model.execute("five_tavern_lock","2").ok,"two locks")
+	check(not model.execute("five_tavern_lock","3").ok,"lock ceiling")
+	check(model.execute("five_tavern_refresh","5").ok and s.gold==200000,"free refresh")
+	check(f.tavern.offers["1"].aptitude==first.offers["1"].aptitude,"retained")
+	check(model.execute("five_tavern_refresh","8").ok and s.gold==199900,"paid refresh")
+	f.tavern.at -= 15*Tavern.PERIOD
+	check(Tavern.snapshot(model).free==12 and f.tavern.free==0,"cap and pure snapshot")
+	var saved := Save.validate(JSON.parse_string(JSON.stringify(model.export_state())))
+	check(not saved.is_empty() and saved.five_class.tavern==f.tavern,"save validation")
+	if not saved.is_empty():
+		var restored := Model.new()
+		restored.restore_state(saved)
+		check(restored.state.five_class.tavern==f.tavern,"load preserves offers")
+		saved.five_class.tavern.offers["1"].quality = 4
+		check(Save.validate(saved).is_empty(),"reject gold")
+	var full: Array = s.roster.duplicate()
+	while s.roster.size() < Rules.MEMBER_LIMIT: s.roster.append(s.roster[0].duplicate())
+	check(not model.execute("five_hire","1").ok and s.gold==199900 and f.tavern.offers.has("1"),"full roster")
+	s.roster.assign(full)
+	var hire := model.execute("five_hire","1")
+	check(hire.ok and f.tavern.offers.size()==4,"no replacement")
+	if not hire.ok:
+		quit(1)
+		return
+	var uid: String = hire.member_id
+	var d: Dictionary = f.members[uid]
+	check(d.aptitude==first.offers["1"].aptitude and not model.execute("five_hire","1").ok,"exact hire and replay")
+	check(model.execute("five_mark",uid+"@locked").ok and not model.availability("five_dismiss",uid).ok,"lock protection")
+	model.execute("five_mark",uid+"@locked")
+	check(model.availability("five_dismiss","batch").ids==[uid],"batch protects party")
+	f.occupied_members = {uid:true}
+	check(not model.availability("five_dismiss",uid).ok,"certificate protection")
+	f.erase("occupied_members")
+	f.training[uid] = 0
+	check(not model.availability("five_dismiss",uid).ok,"training protection")
+	f.training.erase(uid)
+	d.aptitude_pending = {"candidate":{}}
+	check(not model.availability("five_dismiss",uid).ok,"pending protection")
+	d.aptitude_pending = {}
+	d.items.weapon = "1"
+	for n in 601: f.inventory[str(n+1)] = {}
+	check(not model.availability("five_dismiss",uid).ok,"warehouse full")
+	f.inventory.erase("601")
+	check(model.availability("five_dismiss",uid).refund.gear==1,"exact warehouse room")
+	d.items.weapon = ""
+	f.inventory.clear()
+	d.handbooks_spent = 100
+	d.breaks = 1
+	d.break_gold = 1800
+	d.break_stones = {"break_1":1}
+	var q := model.availability("five_dismiss",uid)
+	check(q.ok and q.refund.gold==1620 and q.refund.stones.break_1==1,"break refund")
+	check(not model.availability("five_dismiss","batch").ok,"protect investments")
+	var gold: int = s.gold
+	var books: int = f.handbooks
+	d.handbooks_spent += 1
+	check(not model.execute("five_dismiss",q.confirm).ok and s.gold==gold,"stale quote")
+	q = model.availability("five_dismiss",uid)
+	check(model.execute("five_dismiss",q.confirm).ok and s.gold==gold+1620 and f.handbooks==books+101,"refund")
+	check(not model.execute("five_dismiss",q.confirm).ok and not s.slots.has(uid),"replay")
+	check(not Save.validate(model.export_state()).is_empty(),"save after dismissal")
+	f.tavern.offers["2"].quality = 3
+	var purple := model.execute("five_hire","2")
+	check(purple.ok and f.members[purple.member_id].quality==3 and f.members[purple.member_id].branch_id=="","purple deferred specialization")
+	check(not Save.validate(model.export_state()).is_empty(),"purple member save")
+	var remove := model.availability("five_dismiss",purple.member_id)
+	check(model.execute("five_dismiss",remove.confirm).ok,"single high quality dismissal")
+	s.party.erase("rogue")
+	check(not model.availability("five_dismiss","rogue").ok,"last non-cleric")
+	print("RESULT: %d checks, %d failures" % [checks,failures])
+	quit(int(failures>0))
+
+
+func _render(model: RefCounted, guide_key: String) -> void:
+	var panel := Sheet.new()
+	var host := Host.new()
+	panel.host = host
+	panel.model = model
+	panel.state = model.class_snapshot()
+	panel.catalog = model.class_catalog()
+	panel._rebuild_roster_cache()
+	TavernPanel.render(panel,panel.content)
+	var guide := panel.content.find_child("TavernTeamGuide", true, false) as Label
+	check(guide != null and guide.text == GameText.five_class(guide_key), "team guide follows first boss unlock")
+	check(panel.content.find_children("TavernPortrait_*","TextureRect",true,false).size()==5,"five portraits")
+	check(panel.content.find_children("Dismiss_*","Button",true,false).size()==model.state.roster.size(),"empty search lists everyone")
+	check(panel.content.find_child("DismissBatch",true,false) != null,"batch dismissal available")
+	for portrait in panel.content.find_children("TavernPortrait_*","TextureRect",true,false):
+		var title := portrait.get_parent().get_child(1) as Label
+		check(title.autowrap_mode == TextServer.AUTOWRAP_OFF and title.custom_minimum_size.x >= 150,"readable candidate")
+	check(panel.content.find_children("*","OptionButton",true,false).size()==3,"management selectors")
+	for node: Node in [panel.page_heading,panel.entry,panel.sheet,panel.content,panel.scroll,panel.status,panel.purse,panel,host]:
+		node.free()

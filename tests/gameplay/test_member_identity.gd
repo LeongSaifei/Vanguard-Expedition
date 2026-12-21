@@ -790,21 +790,19 @@ func _test_xp_settlement_and_training_catchup() -> void:
 	var idle := Model.new()
 	idle.five_victory(0, 1, 0, false)
 	var idle_result := idle._credit_production(3600.0)
-	check(idle_result.handbooks == 350 and idle_result.xp == 0 and idle.state.five_class.members.rogue.xp == 0, "idle party earns only passive handbooks")
-	idle.state.five_class.assignments[0] = 0
+	check(idle_result.handbooks == 0 and idle_result.xp == 0 and idle.state.five_class.members.rogue.xp == 0, "no idle handbooks")
+	var cert := Model.Income.Certificates
+	var cell: Vector2i = cert.Expedition.deployable_cells(cert.Expedition.map_of(0)).all[0]
+	cert.record(idle.state.five_class, 0, cert.freeze(idle.state.five_class, 0, {"rogue": cell}), 90)
+	idle.dispatch(0, 0)
 	var active_result := idle._credit_production(3600.0)
-	check(active_result.handbooks == 425 and active_result.xp == 10 and idle.state.five_class.members.rogue.xp == 10, "only dispatched party earns personal xp")
+	check(active_result.handbooks == 600 and active_result.xp == 12 and idle.state.five_class.members.rogue.xp == 12, "only dispatched party earns personal xp")
 	var mid_normal := Model.handbook_rates(2, 0, [10, 11], [5, 5])
 	var early_normal := Model.handbook_rates(0, 0, [0, 1], [5, 5])
-	check(is_equal_approx(float(late_normal.total), 12500.0), "late dual normal = 12500/hr")
-	check(is_equal_approx(float(late_mixed.total), 15625.0), "late mixed = 15625/hr")
-	check(is_equal_approx(float(late_spec.total), 18750.0), "late dual specialty = 18750/hr")
-	check(is_equal_approx(float(late_idle.total), 8750.0), "passive alone = 70% = 8750/hr without members")
-	check(is_equal_approx(float(late_empty.total), 8750.0), "empty teams get no dispatch bonus")
-	check(is_equal_approx(float(late_t10_normal.passive), 8750.0 * 1.5), "training Lv 10 adds +50% to passive only")
-	check(is_equal_approx(float(late_t10_normal.total), 16875.0), "late training Lv 10 dual normal = 16875/hr")
-	check(is_equal_approx(float(late_t10_spec.total), 25312.5), "late training Lv 10 dual specialty = 25312.5/hr")
-	check(is_equal_approx(float(mid_normal.total), 2500.0) and is_equal_approx(float(early_normal.total), 500.0), "band 0/1 normal rates match config")
+	check(late_normal.total == 25000 and late_mixed.total == 31250 and late_spec.total == 37500, "two full handbook streams")
+	check(late_idle.total == 0 and late_empty.total == 0, "no global passive handbooks")
+	check(late_t10_normal.total == 37500 and late_t10_spec.total == 56250, "training applies to both")
+	check(mid_normal.total == 5000 and early_normal.total == 1000, "regional rates")
 	print("HANDBOOK_TABLE early=%d mid=%d late_t0_idle=%d late_t0_norm=%d late_t0_mix=%d late_t0_spec=%d late_t10_norm=%d late_t10_spec=%.1f" % [
 		int(early_normal.total), int(mid_normal.total), int(late_idle.total),
 		int(late_normal.total), int(late_mixed.total), int(late_spec.total),
@@ -864,8 +862,8 @@ func _test_xp_settlement_and_training_catchup() -> void:
 		seg_m.state.cleared = [Rules.Data.stage_id(0, 1)]
 		seg_m.state.unlocked = 6
 		seg_m.state.party = ["rogue"]
-		seg_m.state.party_b = ["cleric"]
-		seg_m.state.five_class.assignments = [30, 34]
+		cert.record(seg_m.state.five_class, 0, cert.freeze(seg_m.state.five_class, 0, {"rogue": cell}), 97)
+		seg_m.dispatch(0, 0)
 		seg_m.state.five_class.buildings.training = 2
 	var start_ts := 86400.0 * 100.0 + 86400.0 - 1800.0
 	var totals_whole := seg_a._produce(7200.0, start_ts + 7200.0)
@@ -880,7 +878,7 @@ func _test_xp_settlement_and_training_catchup() -> void:
 		seg_b_reloaded.restore_state(loaded_frac)
 		var totals_p2 := seg_b_reloaded._produce(5400.0 - 1.5, start_ts + 7200.0)
 		check(int(seg_a.state.five_class.handbooks) == int(seg_b_reloaded.state.five_class.handbooks), "cross-day segmented + reloaded handbooks match whole")
-		check(is_equal_approx(float(seg_a.state.five_class.handbook_fraction), float(seg_b_reloaded.state.five_class.handbook_fraction)), "handbook_fraction matches after reload")
+		check(is_equal_approx(float(seg_a.state.five_class.team_books[0]), float(seg_b_reloaded.state.five_class.team_books[0])), "handbook_fraction matches after reload")
 		check(int(totals_whole.handbooks) == int(totals_p1.handbooks) + int(totals_p2.handbooks), "totals.handbooks sums across segments")
 		check(int(totals_p1.xp) > 0 and int(totals_p2.xp) > 0, "totals.xp sums deployed team production")
 		check(int(seg_a.state.five_class.handbook_half) == 0 and int(seg_b_reloaded.state.five_class.handbook_half) == 0, "production fraction does not touch handbook_half")
@@ -1089,6 +1087,11 @@ func _test_v12_to_v13_migration_and_validation() -> void:
 	valid_v13.five_class.inventory[t_item].paid_gold = 300.0
 	valid_v13.five_class.inventory[t_item].paid_material = 8.0
 	var norm := Save.validate(JSON.parse_string(JSON.stringify(valid_v13)))
+	if not norm.is_empty():
+		var later := norm.duplicate(true)
+		later.five_class.inventory[t_item].enhance = 3
+		var after := Save.validate(JSON.parse_string(JSON.stringify(later)))
+		check(not after.is_empty() and after.five_class.legacy_equipment_origin[t_item] == {"q": 0, "enhance": 2}, "later enhancement cannot change original basis")
 	check(not norm.is_empty() and int(norm.five_class.version) == 14 and typeof(norm.five_class.inventory[t_item].enhance) == TYPE_INT and not norm.five_class.inventory[t_item].has("paid_gold") and int(norm.five_class.equipment.legacy_paid[t_item].gold) == 300 and int(norm.five_class.equipment.legacy_paid[t_item].material) == 8, "v13 accepts whole JSON floats and archives legacy_paid")
 
 	var bad_cases := [

@@ -62,7 +62,7 @@ static func _invalid() -> Dictionary:
 
 
 static func build(stage_index: int, party: Array, roster: Array, random_seed: int, placements: Dictionary,
-		slots: Dictionary, unit_mods: Dictionary, fixed: Dictionary = {}) -> Dictionary:
+		slots: Dictionary, unit_mods: Dictionary, fixed: Dictionary = {}, race_ability: String = "") -> Dictionary:
 	var errors: Array[String] = []
 	var map_data := Config.normalize_map(Expedition.map_of(stage_index), errors)
 	if not errors.is_empty():
@@ -99,6 +99,13 @@ static func build(stage_index: int, party: Array, roster: Array, random_seed: in
 		var profile: Dictionary = Expedition._member(roster, player.hero_id).get("five", {})
 		if not profile.is_empty():
 			player.stats["kit_profile"] = profile.duplicate(true)
+			if not profile.get("race_rules", false):
+				var kit: Dictionary = player.stats.kit_profile
+				kit.progression_v2 = true
+				kit.gear_effects = kit.get("gear_effects", {})
+				if kit.get("job") == "cleric" and not kit.has("basic_heal_bp"):
+					var template := Five.template_id(player.hero_id)
+					kit.basic_heal_bp = roundi(Priest.HEAL * 10000.0 / float(Five.book.heroes[template].atk))
 		var ally := party.find(profile.get("guard", ""))
 		if ally >= 0:
 			player.stats["guard_id"] = players[ally].id
@@ -124,6 +131,6 @@ static func build(stage_index: int, party: Array, roster: Array, random_seed: in
 				"visual": Expedition.enemy_visual(stage_index, String(raw.class_id), boss),
 				"is_boss": boss, "stats": stats})
 		waves.append({"enemies": enemies})
-	return {"ok": true, "errors": errors, "expedition": true, "map": map_data,
+	return {"ok": true, "errors": errors, "expedition": true, "map": map_data, "race_ability": race_ability,
 		"placements": players, "classes": _classes(), "templates": templates, "waves": waves,
 		"rules": {"default_seed": random_seed, "total_ticks": roundi(STAGE_SECONDS / Expedition.STEP), "timeout": STAGE_SECONDS}}

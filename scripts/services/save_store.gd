@@ -54,7 +54,13 @@ func write_autosave(snapshot: Dictionary, records: Array = []) -> void:
 
 ## Called on the main thread only after the worker has finished.
 func accept_autosave(writer: RefCounted) -> Error:
+	# Protection may have changed while this writer was running.
+	var protected := not writable
+	var prior_warning := warning
 	_copy_write_state(writer)
+	if protected:
+		writable = false
+		if not prior_warning.is_empty(): warning = prior_warning
 	if not writer._future_role.is_empty():
 		_protect_future({"version": writer._future_version}, writer._future_role)
 	elif last_write_phase == "external_change":

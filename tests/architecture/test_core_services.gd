@@ -582,6 +582,13 @@ func _test_background_save() -> void:
 	svc.workers.wait(task)
 	check(store.accept_autosave(writer) == OK and store.read_runs() == [{"team": "A"}],
 		"background saves publish resume records matching the committed snapshot")
+	var protected_store := SaveStore.new(path)
+	protected_store.writable = false
+	protected_store.warning = "protected during write"
+	protected_store.accept_autosave(writer)
+	check(not protected_store.writable and protected_store.warning == "protected during write"
+		and protected_store.write(model.export_state()) != OK,
+		"accepting an earlier writer cannot lift newer save protection")
 	if FileAccess.file_exists(path + ".runs"):
 		DirAccess.remove_absolute(path + ".runs")
 	var before := FileAccess.get_file_as_bytes(path)

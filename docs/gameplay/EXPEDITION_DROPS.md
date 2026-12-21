@@ -32,126 +32,126 @@
 
 | 区域 | 敌人（视觉 ID） | 类别 | 物品（物品 ID） | 概率 | 数量 | 基础寄售 | 轮廓、材质与绘制要点 |
 | --- | --- | --- | --- | ---: | ---: | ---: | --- |
-| 风林 | 吞山巨兽<br>`Monsters/Void/Colossus` | 专属 | 吞山紫晶<br>`spoil_colossus_amethyst` | 18% | 1 | 6 | `crystal`；紫晶与山岩；三棱紫晶从灰岩底座斜出，断口锋利 |
-| 风林 | 吞山巨兽<br>`Monsters/Void/Colossus` | 遗留 | 吞山岩脊片<br>`trace_colossus_ridge` | 14% | 10–20 | 1 | `trace_colossus_ridge` → `exp_stone`；山岩与紫晶；厚岩片保留起伏山脊，裂缝透紫光 |
-| 风林 | 吞山巨兽<br>`Monsters/Void/Colossus` | 秘藏 | 吞山回声核<br>`relic_colossus_echo_core` | 1% | 1 | 12 | `relic_colossus_echo_core` → `exp_orb`；回声石与铜箍；灰紫圆核套两道铜箍，中央留空洞 |
-| 风林 | 泥底潜影<br>`Monsters/Swamp/Infiltrator` | 专属 | 潜影湿鳃<br>`spoil_mire_gill` | 16% | 1 | 6 | `gill`；湿鳃与细泥；三片灰绿鳃叶斜束，根部挂一滴泥水 |
-| 风林 | 泥底潜影<br>`Monsters/Swamp/Infiltrator` | 遗留 | 潜影泥纹石<br>`trace_mire_mudprint` | 12% | 10–20 | 1 | `trace_mire_mudprint` → `exp_stone`；湿泥与贝粉；扁石留着三道趾痕，边缘嵌细碎贝粉 |
-| 风林 | 泥底潜影<br>`Monsters/Swamp/Infiltrator` | 秘藏 | 潜影雾罩灯<br>`relic_mire_mist_lantern` | 1% | 1 | 12 | `relic_mire_mist_lantern` → `lantern`；雾玻璃与鱼骨；小鱼骨挑着灰绿灯罩，灯内没有火苗 |
-| 风林 | 骨哨<br>`Monsters/Undead/Scout` | 专属 | 骨哨残簧<br>`spoil_bone_reed` | 15% | 1 | 6 | `whistle`；白骨与朱绳；截断的小骨哨，吹孔清晰，尾端系朱绳 |
-| 风林 | 骨哨<br>`Monsters/Undead/Scout` | 遗留 | 骨哨裂吹片<br>`trace_bone_whistle_chip` | 11% | 10–20 | 1 | `trace_bone_whistle_chip` → `exp_blade`；薄骨与旧漆；弧形薄骨带半个吹孔，边缘残存朱漆 |
-| 风林 | 骨哨<br>`Monsters/Undead/Scout` | 秘藏 | 骨哨无声唤符<br>`relic_bone_silent_call` | 1% | 1 | 12 | `relic_bone_silent_call` → `exp_tag`；咒纸与骨灰；窄符穿白骨环，纸面画着闭合的嘴 |
-| 风林 | 虚空巫<br>`Monsters/Void/VoidMage` | 专属 | 虚空墨珠<br>`spoil_void_ink_pearl` | 14% | 1 | 6 | `orb`；虚空琉璃与铜箍；不规则紫黑圆珠，斜箍一细铜环 |
-| 风林 | 虚空巫<br>`Monsters/Void/VoidMage` | 遗留 | 虚空碎星屑<br>`trace_void_star_grit` | 10% | 10–20 | 1 | `trace_void_star_grit` → `exp_orb`；星砂与墨晶；三粒紫黑砂围着一点冷光 |
-| 风林 | 虚空巫<br>`Monsters/Void/VoidMage` | 秘藏 | 虚空折光墨瓶<br>`relic_void_prism_ink` | 1% | 1 | 12 | `relic_void_prism_ink` → `exp_vial`；墨汁与折光晶；小方瓶内分三层墨色，瓶塞嵌紫晶 |
-| 秋原 | 锅炉巨人<br>`Monsters/Clockwork/SteamGoliath` | 专属 | 锅炉泄压阀<br>`spoil_steam_relief_valve` | 18% | 1 | 24 | `valve`；黄铜与铆铁；圆形四辐阀轮，中央带方孔和短管 |
-| 秋原 | 锅炉巨人<br>`Monsters/Clockwork/SteamGoliath` | 遗留 | 锅炉铆钉束<br>`trace_steam_rivets` | 14% | 10–20 | 1 | `trace_steam_rivets` → `exp_gear`；铆铁与铜油；三枚粗铆钉被铜线串在一起 |
-| 秋原 | 锅炉巨人<br>`Monsters/Clockwork/SteamGoliath` | 秘藏 | 锅炉蒸汽心阀<br>`relic_steam_heart_valve` | 1% | 1 | 48 | `relic_steam_heart_valve` → `valve`；心铜与耐热胶；小型圆阀带双层轮缘，中心透白光 |
-| 秋原 | 裂泥<br>`Monsters/Swamp/Divider` | 专属 | 裂泥双核<br>`spoil_divider_core` | 16% | 1 | 24 | `twin_core`；黏土与树脂；两枚相连的不对称泥核，中间有细裂缝 |
-| 秋原 | 裂泥<br>`Monsters/Swamp/Divider` | 遗留 | 裂泥黏指印<br>`trace_divider_fingerprint` | 12% | 10–20 | 1 | `trace_divider_fingerprint` → `exp_stone`；黏土与树脂；软泥板印着小手掌，中央分成两瓣 |
-| 秋原 | 裂泥<br>`Monsters/Swamp/Divider` | 秘藏 | 裂泥再生芽<br>`relic_divider_sprout` | 1% | 1 | 48 | `relic_divider_sprout` → `exp_seed`；泥核与新芽；两瓣泥壳夹一株嫩绿新芽 |
-| 秋原 | 沼爆手<br>`Monsters/Swamp/Bomber` | 专属 | 沼爆湿引线<br>`spoil_bomber_fuse` | 15% | 1–2 | 24 | `fuse`；浸油麻绳与铁帽；盘成半圈的粗麻引线，一端套暗铁帽 |
-| 秋原 | 沼爆手<br>`Monsters/Swamp/Bomber` | 遗留 | 沼爆硝味布<br>`trace_bomber_saltpeter_cloth` | 11% | 10–20 | 1 | `trace_bomber_saltpeter_cloth` → `exp_cloth`；粗布与硝粉；折叠灰布撒白硝粉，一角烧焦 |
-| 秋原 | 沼爆手<br>`Monsters/Swamp/Bomber` | 秘藏 | 沼爆未燃火绒<br>`relic_bomber_unlit_tinder` | 1% | 1 | 48 | `relic_bomber_unlit_tinder` → `exp_flame`；火绒与湿树脂；橙褐火绒包着透明树脂，外圈干燥 |
-| 秋原 | 沼巫<br>`Monsters/Swamp/Shaman` | 专属 | 沼巫咒根<br>`spoil_shaman_hex_root` | 14% | 1 | 24 | `root`；老树根与咒纸；扭曲根须缠住小咒纸，轮廓似一只握拳 |
-| 秋原 | 沼巫<br>`Monsters/Swamp/Shaman` | 遗留 | 沼巫药沫瓶<br>`trace_shaman_remedy_froth` | 10% | 10–20 | 1 | `trace_shaman_remedy_froth` → `exp_vial`；药汤与软木；粗瓶盛浅绿药沫，瓶口缠草绳 |
-| 秋原 | 沼巫<br>`Monsters/Swamp/Shaman` | 秘藏 | 沼巫百咒结<br>`relic_shaman_hundred_knot` | 1% | 1 | 48 | `relic_shaman_hundred_knot` → `exp_tag`；草根与咒纸；小咒牌系满细草结，牌面只留一印 |
-| 古迹 | 机皇<br>`Monsters/Clockwork/ClockworkKing` | 专属 | 机皇钟摆<br>`spoil_king_clock_pendulum` | 18% | 1 | 240 | `pendulum`；王铜与黑漆；细长皇杖形摆杆，下坠黑漆圆锤 |
-| 古迹 | 机皇<br>`Monsters/Clockwork/ClockworkKing` | 遗留 | 机皇缺损齿冠<br>`trace_king_broken_cogcrown` | 14% | 10–20 | 9 | `trace_king_broken_cogcrown` → `exp_gear`；王铜与黑漆；半圈齿冠缺三齿，背面涂黑漆 |
-| 古迹 | 机皇<br>`Monsters/Clockwork/ClockworkKing` | 秘藏 | 机皇停摆敕令<br>`relic_king_stop_edict` | 1% | 1 | 480 | `relic_king_stop_edict` → `exp_scroll`；令纸与铜印；短卷轴盖停摆铜印，末端系齿轮 |
-| 古迹 | 飞锯<br>`Monsters/Clockwork/SawbladeScamp` | 专属 | 飞锯钝齿片<br>`spoil_sawblade_tooth` | 16% | 1 | 240 | `saw`；旧钢与木屑；扇形锯片断成三齿，孔边卡着木屑 |
-| 古迹 | 飞锯<br>`Monsters/Clockwork/SawbladeScamp` | 遗留 | 飞锯木屑包<br>`trace_sawdust_pouch` | 12% | 10–20 | 9 | `trace_sawdust_pouch` → `exp_pouch`；木屑与油纸；小纸包鼓出卷曲木屑，绳口打双结 |
-| 古迹 | 飞锯<br>`Monsters/Clockwork/SawbladeScamp` | 秘藏 | 飞锯偏心轴<br>`relic_saw_eccentric_axle` | 1% | 1 | 480 | `relic_saw_eccentric_axle` → `exp_gear`；蓝钢与黄铜；细轴穿过偏心齿轮，旁附定位销 |
-| 古迹 | 铜狙<br>`Monsters/Clockwork/ClockworkSniper` | 专属 | 铜狙发条钥<br>`spoil_sniper_winding_key` | 15% | 1 | 240 | `key`；黄铜与蓝钢；长柄双翼钥匙，齿头像一枚小准星 |
-| 古迹 | 铜狙<br>`Monsters/Clockwork/ClockworkSniper` | 遗留 | 铜狙校准片<br>`trace_sniper_calibration` | 11% | 10–20 | 9 | `trace_sniper_calibration` → `exp_tag`；薄铜与刻线；窄铜片刻满校准线，尾端穿细链 |
-| 古迹 | 铜狙<br>`Monsters/Clockwork/ClockworkSniper` | 秘藏 | 铜狙无声准星<br>`relic_sniper_silent_sight` | 1% | 1 | 480 | `relic_sniper_silent_sight` → `exp_ring`；蓝钢与静默晶；小圆环内套十字星，中心不反光 |
-| 古迹 | 磁暴球<br>`Monsters/Clockwork/TeslaCore` | 专属 | 磁暴绝缘珠<br>`spoil_tesla_insulator` | 14% | 1 | 240 | `insulator`；青瓷与铜针；层叠青瓷伞裙穿在铜针上，顶部跳一点电光 |
-| 古迹 | 磁暴球<br>`Monsters/Clockwork/TeslaCore` | 遗留 | 磁暴铜须<br>`trace_tesla_copper_whisker` | 10% | 10–20 | 9 | `trace_tesla_copper_whisker` → `exp_rope`；铜丝与云母；一束弯铜丝缠着云母片 |
-| 古迹 | 磁暴球<br>`Monsters/Clockwork/TeslaCore` | 秘藏 | 磁暴蓄电瓶<br>`relic_tesla_charge_bottle` | 1% | 1 | 480 | `relic_tesla_charge_bottle` → `exp_vial`；青瓷与电光；厚瓷瓶塞铜帽，瓶内跳一点蓝电 |
-| 苇泽 | 巨蟹<br>`Monsters/Abyssal/CrabBrute` | 专属 | 巨蟹赤螯壳<br>`spoil_crab_red_chela` | 18% | 1 | 480 | `claw`；赤甲与钙质；弯月形螯壳张开，内缘有两枚钝齿 |
-| 苇泽 | 巨蟹<br>`Monsters/Abyssal/CrabBrute` | 遗留 | 巨蟹软甲膜<br>`trace_crab_soft_shell` | 14% | 10–20 | 18 | `trace_crab_soft_shell` → `exp_cloth`；软甲与钙质；半透明薄膜带弧形甲纹 |
-| 苇泽 | 巨蟹<br>`Monsters/Abyssal/CrabBrute` | 秘藏 | 巨蟹潮纹珍珠<br>`relic_crab_tide_pearl` | 1% | 1 | 960 | `relic_crab_tide_pearl` → `exp_orb`；珍珠与赤甲粉；圆珠表面绕赤色潮纹，光泽温润 |
-| 苇泽 | 拖锚船长<br>`Monsters/Abyssal/DrownedCaptain` | 专属 | 船长锈锚扣<br>`spoil_captain_anchor_clasp` | 16% | 1 | 480 | `anchor`；锈铁与湿绳；小锚与断环咬合成扣，缠着湿麻绳 |
-| 苇泽 | 拖锚船长<br>`Monsters/Abyssal/DrownedCaptain` | 遗留 | 船长缆绳结<br>`trace_captain_rope_knot` | 12% | 10–20 | 18 | `trace_captain_rope_knot` → `exp_rope`；湿麻绳与海藻；粗绳打成双股结，缝隙夹海藻 |
-| 苇泽 | 拖锚船长<br>`Monsters/Abyssal/DrownedCaptain` | 秘藏 | 船长潮汐罗盘<br>`relic_captain_tide_compass` | 1% | 1 | 960 | `relic_captain_tide_compass` → `exp_ring`；铜壳与磁针；小圆盘刻潮位，指针永远偏向海 |
-| 苇泽 | 渊猎<br>`Monsters/Abyssal/DeepseaHunter` | 专属 | 渊猎鱼骨叉<br>`spoil_hunter_bone_trident` | 15% | 1 | 480 | `trident`；海兽骨与铜线；三股骨叉长短不一，叉根缠青铜线 |
-| 苇泽 | 渊猎<br>`Monsters/Abyssal/DeepseaHunter` | 遗留 | 渊猎倒钩<br>`trace_hunter_barb` | 11% | 10–20 | 18 | `trace_hunter_barb` → `exp_claw`；海兽骨与铜丝；弯骨倒钩缠细铜丝，钩尖向内 |
-| 苇泽 | 渊猎<br>`Monsters/Abyssal/DeepseaHunter` | 秘藏 | 渊猎听潮骨<br>`relic_hunter_tide_bone` | 1% | 1 | 960 | `relic_hunter_tide_bone` → `exp_bone`；鲸骨与孔洞；空心白骨开三孔，末端磨得光滑 |
-| 苇泽 | 海妖<br>`Monsters/Abyssal/Siren` | 专属 | 海妖裂音贝<br>`spoil_siren_cracked_shell` | 14% | 1 | 480 | `shell`；贝母与细裂纹；扇贝壳面展开，中央裂缝形成声波状纹路 |
-| 苇泽 | 海妖<br>`Monsters/Abyssal/Siren` | 遗留 | 海妖泡沫珠<br>`trace_siren_foam_pearl` | 10% | 10–20 | 18 | `trace_siren_foam_pearl` → `exp_orb`；泡沫与贝母；两颗半透明小珠裹着虹色薄膜 |
-| 苇泽 | 海妖<br>`Monsters/Abyssal/Siren` | 秘藏 | 海妖回声音叉<br>`relic_siren_echo_fork` | 1% | 1 | 960 | `relic_siren_echo_fork` → `tuning_fork`；音银与贝线；双股音叉缠贝线，一股略向外弯 |
-| 菌窟 | 藤壶石巨<br>`Monsters/Abyssal/BarnacleGolem` | 专属 | 藤壶石巨甲片<br>`spoil_barnacle_armor` | 18% | 1 | 720 | `barnacle`；石甲与藤壶壳；不规则石片上叠着三枚环状藤壶 |
-| 菌窟 | 藤壶石巨<br>`Monsters/Abyssal/BarnacleGolem` | 遗留 | 藤壶石巨苔衣<br>`trace_barnacle_moss_coat` | 14% | 10–20 | 26 | `trace_barnacle_moss_coat` → `exp_cloth`；苔衣与石粉；灰绿薄苔叠成甲片形，边缘掉石粉 |
-| 菌窟 | 藤壶石巨<br>`Monsters/Abyssal/BarnacleGolem` | 秘藏 | 藤壶石巨心壳<br>`relic_barnacle_heart_shell` | 1% | 1 | 1440 | `relic_barnacle_heart_shell` → `exp_shell`；心壳与白垩；厚壳围成空心小室，内层泛珠光 |
-| 菌窟 | 烂泥怪<br>`Monsters/Swamp/MireFiend` | 专属 | 烂泥靴印石<br>`spoil_mire_bootprint` | 16% | 1 | 720 | `bootprint`；干泥与靴钉痕；扁平泥块中央凹下鞋印，边缘掉两小角 |
-| 菌窟 | 烂泥怪<br>`Monsters/Swamp/MireFiend` | 遗留 | 烂泥咕噜泡<br>`trace_mire_bubble` | 12% | 10–20 | 26 | `trace_mire_bubble` → `exp_orb`；泥膜与沼气；两颗泥膜泡大小不同，表面哑光 |
-| 菌窟 | 烂泥怪<br>`Monsters/Swamp/MireFiend` | 秘藏 | 烂泥藏靴钉<br>`relic_mire_hidden_nail` | 1% | 1 | 1440 | `relic_mire_hidden_nail` → `exp_tool`；靴钉与干泥；弯靴钉包在小泥壳中，钉尖露出 |
-| 菌窟 | 喷墨章<br>`Monsters/Abyssal/Krakenspawn` | 专属 | 喷墨章墨囊<br>`spoil_kraken_ink_sac` | 15% | 1 | 720 | `pouch`；软囊与木塞；鼓起的小墨囊用木塞封口，外系双圈绳 |
-| 菌窟 | 喷墨章<br>`Monsters/Abyssal/Krakenspawn` | 遗留 | 喷墨章触腕结<br>`trace_kraken_wrist_knot` | 11% | 10–20 | 26 | `trace_kraken_wrist_knot` → `exp_rope`；软腕与墨膜；灰紫触腕绕成小圈，末端自然打结 |
-| 菌窟 | 喷墨章<br>`Monsters/Abyssal/Krakenspawn` | 秘藏 | 喷墨章夜光墨<br>`relic_kraken_glow_ink` | 1% | 1 | 1440 | `relic_kraken_glow_ink` → `exp_vial`；夜光墨与木塞；墨瓶内浮着蓝绿光点，瓶塞缠绳 |
-| 菌窟 | 唤潮祭司<br>`Monsters/Abyssal/TideCaller` | 专属 | 唤潮珊瑚枝<br>`spoil_tide_coral_branch` | 14% | 1–2 | 720 | `coral`；潮珊瑚与银沙；珊瑚分三杈向上生长，凹槽嵌细银沙 |
-| 菌窟 | 唤潮祭司<br>`Monsters/Abyssal/TideCaller` | 遗留 | 唤潮泡沫螺<br>`trace_tide_foam_conch` | 10% | 10–20 | 26 | `trace_tide_foam_conch` → `exp_shell`；螺壳与泡沫；小螺壳泛白，壳口托一圈泡沫 |
-| 菌窟 | 唤潮祭司<br>`Monsters/Abyssal/TideCaller` | 秘藏 | 唤潮引潮铃<br>`relic_tide_calling_bell` | 1% | 1 | 1440 | `relic_tide_calling_bell` → `exp_bell`；潮铜与贝舌；小铜铃以薄贝作舌，铃口刻浪纹 |
-| 晶洞 | 魔眼<br>`Monsters/Void/VoidBehemoth` | 专属 | 魔眼吸附瞳<br>`spoil_behemoth_eye` | 18% | 1 | 1080 | `eye`；瞳晶与铜托；竖瞳晶珠嵌在八齿铜托中，背面有细槽 |
-| 晶洞 | 魔眼<br>`Monsters/Void/VoidBehemoth` | 遗留 | 魔眼睫毛针<br>`trace_behemoth_lash` | 14% | 10–20 | 40 | `trace_behemoth_lash` → `exp_blade`；睫毛与瞳晶粉；三根弯针束在一起，尖端泛紫光 |
-| 晶洞 | 魔眼<br>`Monsters/Void/VoidBehemoth` | 秘藏 | 魔眼聚焦晶<br>`relic_behemoth_focus_lens` | 1% | 1 | 2160 | `relic_behemoth_focus_lens` → `lens`；瞳晶与八齿托；厚镜片套八齿小托，中央聚一光点 |
-| 晶洞 | 螳魔<br>`Monsters/Void/RiftStalker` | 专属 | 螳魔裂空镰<br>`spoil_rift_sickle` | 16% | 1 | 1080 | `sickle`；虚空镰刃与皮柄；弯月镰刃斜置，刃尖留一道错位裂口 |
-| 晶洞 | 螳魔<br>`Monsters/Void/RiftStalker` | 遗留 | 螳魔刃鞘<br>`trace_rift_blade_sheath` | 12% | 10–20 | 40 | `trace_rift_blade_sheath` → `exp_blade`；软甲与虚空纤维；弯长薄片中间内凹，边缘细如刀口 |
-| 晶洞 | 螳魔<br>`Monsters/Void/RiftStalker` | 秘藏 | 螳魔裂隙复眼<br>`relic_rift_compound_eye` | 1% | 1 | 2160 | `relic_rift_compound_eye` → `exp_orb`；复眼晶与紫膜；多面小晶珠映出错位光斑 |
-| 晶洞 | 幻魔<br>`Monsters/Void/Trickster` | 专属 | 幻魔笑脸面<br>`spoil_trickster_grin_mask` | 15% | 1 | 1080 | `mask`；薄木与紫漆；半脸面具只画一只眼和过宽的弧笑 |
-| 晶洞 | 幻魔<br>`Monsters/Void/Trickster` | 遗留 | 幻魔假票根<br>`trace_trickster_ticket` | 11% | 10–20 | 40 | `trace_trickster_ticket` → `exp_tag`；戏票与紫墨；半张票根写满错位座位号 |
-| 晶洞 | 幻魔<br>`Monsters/Void/Trickster` | 秘藏 | 幻魔千面薄片<br>`relic_trickster_face_film` | 1% | 1 | 2160 | `relic_trickster_face_film` → `mask`；薄木与笑脸漆；极薄半面片叠出两张不同笑脸 |
-| 晶洞 | 星蛛<br>`Monsters/Void/CosmicWeaver` | 专属 | 星蛛引光线<br>`spoil_weaver_star_thread` | 14% | 1 | 1080 | `spool`；星光丝与黑木轴；黑木线轴斜绕三圈亮丝，末端牵出小星结 |
-| 晶洞 | 星蛛<br>`Monsters/Void/CosmicWeaver` | 遗留 | 星蛛结网扣<br>`trace_weaver_net_clasp` | 10% | 10–20 | 40 | `trace_weaver_net_clasp` → `exp_ring`；黑银与星丝；小环缠三圈亮丝，留一处活扣 |
-| 晶洞 | 星蛛<br>`Monsters/Void/CosmicWeaver` | 秘藏 | 星蛛捕星瓶<br>`relic_weaver_star_bottle` | 1% | 1 | 2160 | `relic_weaver_star_bottle` → `exp_vial`；星砂与黑玻璃；黑瓶里浮一颗小星，瓶口结亮丝 |
-| 霜林 | 掘墓鬼<br>`Monsters/Undead/GraveDigger` | 专属 | 掘墓空白碑<br>`spoil_gravedigger_blank_stele` | 18% | 1 | 1620 | `stele`；青石与白粉笔；圆顶小石碑立在碎土上，正面留白无字 |
-| 霜林 | 掘墓鬼<br>`Monsters/Undead/GraveDigger` | 遗留 | 掘墓碎棺钉<br>`trace_gravedigger_coffin_nail` | 14% | 10–20 | 59 | `trace_gravedigger_coffin_nail` → `exp_tool`；棺钉与木屑；两枚弯钉缠着薄木屑 |
-| 霜林 | 掘墓鬼<br>`Monsters/Undead/GraveDigger` | 秘藏 | 掘墓无名墓土<br>`relic_gravedigger_nameless_soil` | 1% | 1 | 3240 | `relic_gravedigger_nameless_soil` → `exp_pouch`；墓土与白纸条；小土包插空白纸条，绳结整齐 |
-| 霜林 | 四臂骨镰<br>`Monsters/Undead/BoneReaper` | 专属 | 四镰连环骨节<br>`spoil_reaper_arm_joint` | 16% | 1 | 1620 | `bone_chain`；白骨与铁环；四枚骨节由铁环错向串联，形如小风车 |
-| 霜林 | 四臂骨镰<br>`Monsters/Undead/BoneReaper` | 遗留 | 四镰磨刀布<br>`trace_reaper_whetcloth` | 12% | 10–20 | 59 | `trace_reaper_whetcloth` → `exp_cloth`；粗布与铁粉；灰布带四道平行擦痕，附细铁粉 |
-| 霜林 | 四臂骨镰<br>`Monsters/Undead/BoneReaper` | 秘藏 | 四镰回旋骨刃<br>`relic_reaper_spin_blade` | 1% | 1 | 3240 | `relic_reaper_spin_blade` → `exp_blade`；骨刃与铁环；四片短骨刃绕中心铁环展开 |
-| 霜林 | 御刃灵<br>`Monsters/Undead/BladeCaller` | 专属 | 御刃锈刀束<br>`spoil_caller_rust_blades` | 15% | 1–2 | 1620 | `knives`；锈刀与布条；三片破刀背对背扎成束，布结下垂 |
-| 霜林 | 御刃灵<br>`Monsters/Undead/BladeCaller` | 遗留 | 御刃吞锋布<br>`trace_caller_blade_cloth` | 11% | 10–20 | 59 | `trace_caller_blade_cloth` → `exp_cloth`；软革与刀油；旧革留多道细刀痕，表面油亮 |
-| 霜林 | 御刃灵<br>`Monsters/Undead/BladeCaller` | 秘藏 | 御刃鸣刀铃<br>`relic_caller_blade_bell` | 1% | 1 | 3240 | `relic_caller_blade_bell` → `exp_bell`；刀钢与细链；小铃形似刀镡，铃舌是一截薄刃 |
-| 霜林 | 魇<br>`Monsters/Undead/Wraith` | 专属 | 魇的空门钥<br>`spoil_wraith_door_key` | 14% | 1 | 1620 | `ghost_key`；幽银与雾琉璃；半透明钥匙没有齿，匙柄是一道门洞 |
-| 霜林 | 魇<br>`Monsters/Undead/Wraith` | 遗留 | 魇的冷灰<br>`trace_wraith_cold_ash` | 10% | 10–20 | 59 | `trace_wraith_cold_ash` → `exp_pouch`；冷灰与纸包；三角纸包盛细白灰，封口发蓝 |
-| 霜林 | 魇<br>`Monsters/Undead/Wraith` | 秘藏 | 魇的引路灯<br>`relic_wraith_guide_lantern` | 1% | 1 | 3240 | `relic_wraith_guide_lantern` → `lantern`；雾玻璃与幽银；细骨灯架托蓝白灯芯，无灯油 |
-| 雪岭 | 肉山<br>`Monsters/Undead/Abomination` | 专属 | 肉山补丁锅盾<br>`spoil_abomination_pot_patch` | 18% | 1 | 2430 | `pot_lid`；锅盖铁与粗线；歪圆锅盖打两块补丁，中央把手缝粗线 |
-| 雪岭 | 肉山<br>`Monsters/Undead/Abomination` | 遗留 | 肉山粗缝线<br>`trace_abomination_suture` | 14% | 10–20 | 89 | `trace_abomination_suture` → `exp_rope`；粗线与软革；粗线穿两枚弯针，末端打结 |
-| 雪岭 | 肉山<br>`Monsters/Undead/Abomination` | 秘藏 | 肉山拼合铆心<br>`relic_abomination_rivet_heart` | 1% | 1 | 4860 | `relic_abomination_rivet_heart` → `exp_gear`；铆铁与皮带；圆铆钉串三层皮带，中心轻颤 |
-| 雪岭 | 爆酸幼虫<br>`Monsters/Void/VoidLarva` | 专属 | 爆酸幼虫壳<br>`spoil_larva_acid_husk` | 16% | 1–2 | 2430 | `husk`；酸壳与雪粉；分节空壳蜷成弓形，边缘沾一点白雪 |
-| 雪岭 | 爆酸幼虫<br>`Monsters/Void/VoidLarva` | 遗留 | 幼虫酸晶粒<br>`trace_larva_acid_grit` | 12% | 10–20 | 89 | `trace_larva_acid_grit` → `exp_orb`；酸晶与雪粉；黄绿晶粒表面覆薄雪 |
-| 雪岭 | 爆酸幼虫<br>`Monsters/Void/VoidLarva` | 秘藏 | 幼虫未爆酸囊<br>`relic_larva_unburst_sac` | 1% | 1 | 4860 | `relic_larva_unburst_sac` → `exp_vial`；软囊与酸液；透明小囊分层盛酸液，口部收缩 |
-| 雪岭 | 提灯鱼<br>`Monsters/Abyssal/AnglerCultist` | 专属 | 提灯鱼冷光灯<br>`spoil_angler_cold_lantern` | 15% | 1 | 2430 | `lantern`；冷光脂与鱼骨；小鱼骨挑着垂灯，灯罩像一枚水滴 |
-| 雪岭 | 提灯鱼<br>`Monsters/Abyssal/AnglerCultist` | 遗留 | 提灯鱼鳍骨<br>`trace_angler_fin_bone` | 11% | 10–20 | 89 | `trace_angler_fin_bone` → `exp_bone`；鳍骨与冷光脂；细骨呈扇形展开，根部沾冷光 |
-| 雪岭 | 提灯鱼<br>`Monsters/Abyssal/AnglerCultist` | 秘藏 | 提灯鱼深雪灯油<br>`relic_angler_snow_oil` | 1% | 1 | 4860 | `relic_angler_snow_oil` → `exp_vial`；灯油与冰晶；小瓶油液不流动，瓶底有雪花纹 |
-| 雪岭 | 霜巫妖<br>`Monsters/Undead/Lich` | 专属 | 霜巫妖冰冕<br>`spoil_lich_ice_crown` | 14% | 1 | 2430 | `ice_crown`；霜晶与旧银；五尖冰冠高低错落，底圈有旧银镶边 |
-| 雪岭 | 霜巫妖<br>`Monsters/Undead/Lich` | 遗留 | 霜巫妖冻咒纸<br>`trace_lich_frozen_hex` | 10% | 10–20 | 89 | `trace_lich_frozen_hex` → `exp_tag`；咒纸与霜晶；薄纸冻得微卷，字迹覆白霜 |
-| 雪岭 | 霜巫妖<br>`Monsters/Undead/Lich` | 秘藏 | 霜巫妖寒心瓶<br>`relic_lich_cold_heart` | 1% | 1 | 4860 | `relic_lich_cold_heart` → `exp_vial`；寒晶与旧银；银箍小瓶装蓝色寒晶，外壁无霜 |
-| 岩谷 | 喷火铁炉<br>`Monsters/Clockwork/FlameAutomaton` | 专属 | 铁炉小炉门<br>`spoil_automaton_furnace_door` | 18% | 1 | 3600 | `furnace`；铸铁与耐热胶泥；方形拱顶炉门带格栅，门缝透出橙光 |
-| 岩谷 | 喷火铁炉<br>`Monsters/Clockwork/FlameAutomaton` | 遗留 | 铁炉耐热垫<br>`trace_automaton_heat_pad` | 14% | 10–20 | 132 | `trace_automaton_heat_pad` → `exp_cloth`；耐热布与胶泥；厚方垫压出格栅印，四角耐焦 |
-| 岩谷 | 喷火铁炉<br>`Monsters/Clockwork/FlameAutomaton` | 秘藏 | 铁炉恒温火芯<br>`relic_automaton_constant_core` | 1% | 1 | 7200 | `relic_automaton_constant_core` → `exp_flame`；火芯与铸铁壳；橙色火芯包灰铁薄片，火焰笔直 |
-| 岩谷 | 喷火狱犬<br>`Monsters/Inferno/Hellhound` | 专属 | 狱犬焦牙<br>`spoil_hellhound_charred_fang` | 16% | 1 | 3600 | `fang`；焦骨与火山釉；弯牙尖端焦黑，根部流下一道火釉 |
-| 岩谷 | 喷火狱犬<br>`Monsters/Inferno/Hellhound` | 遗留 | 狱犬灰烬爪套<br>`trace_hellhound_ash_claw` | 12% | 10–20 | 132 | `trace_hellhound_ash_claw` → `exp_claw`；焦革与火山灰；弯爪套包焦黑软革，灰中透红 |
-| 岩谷 | 喷火狱犬<br>`Monsters/Inferno/Hellhound` | 秘藏 | 狱犬余焰涎珠<br>`relic_hellhound_ember_saliva` | 1% | 1 | 7200 | `relic_hellhound_ember_saliva` → `exp_orb`；涎晶与火釉；两颗红褐圆珠内封细小火线 |
-| 岩谷 | 窜天鬼<br>`Monsters/Inferno/FireImp` | 专属 | 窜天鬼火星尾<br>`spoil_imp_comet_tail` | 15% | 1–2 | 3600 | `comet`；火绒与炭丝；弯曲火绒拖着三条短尾，末端结炭珠 |
-| 岩谷 | 窜天鬼<br>`Monsters/Inferno/FireImp` | 遗留 | 窜天鬼黑炭角<br>`trace_imp_charcoal_horn` | 11% | 10–20 | 132 | `trace_imp_charcoal_horn` → `horn`；炭角与火粉；小弯角像烧透木炭，尖端橙亮 |
-| 岩谷 | 窜天鬼<br>`Monsters/Inferno/FireImp` | 秘藏 | 窜天鬼藏火瓶<br>`relic_imp_fire_bottle` | 1% | 1 | 7200 | `relic_imp_fire_bottle` → `exp_vial`；耐火玻璃与炭塞；小瓶塞黑炭，瓶内火舌向上倒卷 |
-| 岩谷 | 火鞭姬<br>`Monsters/Inferno/FlameDancer` | 专属 | 火鞭余焰梢<br>`spoil_dancer_whip_tip` | 14% | 1 | 3600 | `whip`；焰革与铜穗；长鞭梢弯成问号，铜穗里封着一点明焰 |
-| 岩谷 | 火鞭姬<br>`Monsters/Inferno/FlameDancer` | 遗留 | 火鞭姬铜舞踝铃<br>`trace_dancer_ankle_bell` | 10% | 10–20 | 132 | `trace_dancer_ankle_bell` → `exp_bell`；舞铜与红绳；小铃成对系红绳，铃面有擦痕 |
-| 岩谷 | 火鞭姬<br>`Monsters/Inferno/FlameDancer` | 秘藏 | 火鞭姬不熄火缎<br>`relic_dancer_fire_ribbon` | 1% | 1 | 7200 | `relic_dancer_fire_ribbon` → `exp_cloth`；火缎与铜丝；红缎折成回旋舞步，边缘嵌铜丝 |
-| 古垒 | 硫魔<br>`Monsters/Inferno/BrimstoneDemon` | 专属 | 硫魔黑炎角<br>`spoil_brimstone_black_horn` | 18% | 1 | 5400 | `horn`；黑角与硫晶；弯角分两叉，根部嵌一粒黄硫晶 |
-| 古垒 | 硫魔<br>`Monsters/Inferno/BrimstoneDemon` | 遗留 | 硫魔灼痕石<br>`trace_brimstone_scorch_stone` | 14% | 10–20 | 198 | `trace_brimstone_scorch_stone` → `exp_stone`；硫石与灼痕；黄石表面留黑色掌印，边缘龟裂 |
-| 古垒 | 硫魔<br>`Monsters/Inferno/BrimstoneDemon` | 秘藏 | 硫魔封存黑焰<br>`relic_brimstone_sealed_flame` | 1% | 1 | 10800 | `relic_brimstone_sealed_flame` → `exp_flame`；黑焰与硫晶壳；黑色火芯被黄色晶壳包住 |
-| 古垒 | 齿轮猎豹<br>`Monsters/Clockwork/GearProwler` | 专属 | 猎豹发条尾<br>`spoil_prowler_spring_tail` | 16% | 1 | 5400 | `gear_tail`；齿轮钢与弹簧；三节齿轮连成兽尾，末端卷起细弹簧 |
-| 古垒 | 齿轮猎豹<br>`Monsters/Clockwork/GearProwler` | 遗留 | 猎豹爪齿轮<br>`trace_prowler_claw_gear` | 12% | 10–20 | 198 | `trace_prowler_claw_gear` → `exp_gear`；齿轮钢与爪尖；小齿轮外缘伸出四枚短爪 |
-| 古垒 | 齿轮猎豹<br>`Monsters/Clockwork/GearProwler` | 秘藏 | 猎豹追风发条<br>`relic_prowler_wind_spring` | 1% | 1 | 10800 | `relic_prowler_wind_spring` → `gear_tail`；发条钢与薄铜；细长发条卷成奔兽轮廓，尾端上翘 |
-| 古垒 | 裂隙触手<br>`Monsters/Void/AbyssTentacle` | 专属 | 裂隙触手吸盘<br>`spoil_abyss_suction_cup` | 15% | 1–2 | 5400 | `sucker`；软甲与虚空膜；偏心圆吸盘内套两轮薄膜，外缘带短刺 |
-| 古垒 | 裂隙触手<br>`Monsters/Void/AbyssTentacle` | 遗留 | 触手倒刺膜<br>`trace_abyss_barbed_membrane` | 11% | 10–20 | 198 | `trace_abyss_barbed_membrane` → `exp_cloth`；软膜与细倒刺；紫灰薄膜边缘生短刺，中央透明 |
-| 古垒 | 裂隙触手<br>`Monsters/Void/AbyssTentacle` | 秘藏 | 触手深渊原液<br>`relic_abyss_original_fluid` | 1% | 1 | 10800 | `relic_abyss_original_fluid` → `exp_vial`；原液与虚空膜；厚瓶内液体没有水平面，瓶口封膜 |
-| 古垒 | 光盾蜂<br>`Monsters/Clockwork/ShieldDrone` | 专属 | 光盾蜂镜片<br>`spoil_drone_prism_lens` | 14% | 1 | 5400 | `lens`；棱镜与蜂翼铜框；六边镜片嵌在双翼框内，中央有折光刻线 |
-| 古垒 | 光盾蜂<br>`Monsters/Clockwork/ShieldDrone` | 遗留 | 光盾蜂翼粉包<br>`trace_drone_wing_powder` | 10% | 10–20 | 198 | `trace_drone_wing_powder` → `exp_pouch`；翼粉与油纸；小纸包透出六边亮粉，折口整齐 |
-| 古垒 | 光盾蜂<br>`Monsters/Clockwork/ShieldDrone` | 秘藏 | 光盾蜂反射心镜<br>`relic_drone_mirror_heart` | 1% | 1 | 10800 | `relic_drone_mirror_heart` → `lens`；心镜与蜂翼框；双层六边镜套小翼框，中心透亮 |
+| 风林 | 灯尾兽<br>`Monsters/Void/Colossus` | 专属 | 灯尾紫晶<br>`spoil_colossus_amethyst` | 18% | 1 | 6 | `crystal`；紫晶与山岩；三棱紫晶从灰岩底座斜出，断口锋利 |
+| 风林 | 灯尾兽<br>`Monsters/Void/Colossus` | 遗留 | 灯尾岩脊片<br>`trace_colossus_ridge` | 14% | 10–20 | 1 | `trace_colossus_ridge` → `exp_stone`；山岩与紫晶；厚岩片保留起伏山脊，裂缝透紫光 |
+| 风林 | 灯尾兽<br>`Monsters/Void/Colossus` | 秘藏 | 灯尾回声核<br>`relic_colossus_echo_core` | 1% | 1 | 12 | `relic_colossus_echo_core` → `exp_orb`；回声石与铜箍；灰紫圆核套两道铜箍，中央留空洞 |
+| 风林 | 潜沼鼠<br>`Monsters/Swamp/Infiltrator` | 专属 | 沼鼠湿鳃<br>`spoil_mire_gill` | 16% | 1 | 6 | `gill`；湿鳃与细泥；三片灰绿鳃叶斜束，根部挂一滴泥水 |
+| 风林 | 潜沼鼠<br>`Monsters/Swamp/Infiltrator` | 遗留 | 沼鼠泥纹石<br>`trace_mire_mudprint` | 12% | 10–20 | 1 | `trace_mire_mudprint` → `exp_stone`；湿泥与贝粉；扁石留着三道趾痕，边缘嵌细碎贝粉 |
+| 风林 | 潜沼鼠<br>`Monsters/Swamp/Infiltrator` | 秘藏 | 沼鼠雾罩灯<br>`relic_mire_mist_lantern` | 1% | 1 | 12 | `relic_mire_mist_lantern` → `lantern`；雾玻璃与鱼骨；小鱼骨挑着灰绿灯罩，灯内没有火苗 |
+| 风林 | 骨翼蝠<br>`Monsters/Undead/Scout` | 专属 | 骨哨残簧<br>`spoil_bone_reed` | 15% | 1 | 6 | `whistle`；白骨与朱绳；截断的小骨哨，吹孔清晰，尾端系朱绳 |
+| 风林 | 骨翼蝠<br>`Monsters/Undead/Scout` | 遗留 | 骨哨裂吹片<br>`trace_bone_whistle_chip` | 11% | 10–20 | 1 | `trace_bone_whistle_chip` → `exp_blade`；薄骨与旧漆；弧形薄骨带半个吹孔，边缘残存朱漆 |
+| 风林 | 骨翼蝠<br>`Monsters/Undead/Scout` | 秘藏 | 骨哨无声唤符<br>`relic_bone_silent_call` | 1% | 1 | 12 | `relic_bone_silent_call` → `exp_tag`；咒纸与骨灰；窄符穿白骨环，纸面画着闭合的嘴 |
+| 风林 | 独眼咒灵<br>`Monsters/Void/VoidMage` | 专属 | 虚空墨珠<br>`spoil_void_ink_pearl` | 14% | 1 | 6 | `orb`；虚空琉璃与铜箍；不规则紫黑圆珠，斜箍一细铜环 |
+| 风林 | 独眼咒灵<br>`Monsters/Void/VoidMage` | 遗留 | 虚空碎星屑<br>`trace_void_star_grit` | 10% | 10–20 | 1 | `trace_void_star_grit` → `exp_orb`；星砂与墨晶；三粒紫黑砂围着一点冷光 |
+| 风林 | 独眼咒灵<br>`Monsters/Void/VoidMage` | 秘藏 | 虚空折光墨瓶<br>`relic_void_prism_ink` | 1% | 1 | 12 | `relic_void_prism_ink` → `exp_vial`；墨汁与折光晶；小方瓶内分三层墨色，瓶塞嵌紫晶 |
+| 秋原 | 蒸汽锤卫<br>`Monsters/Clockwork/SteamGoliath` | 专属 | 锅炉泄压阀<br>`spoil_steam_relief_valve` | 18% | 1 | 24 | `valve`；黄铜与铆铁；圆形四辐阀轮，中央带方孔和短管 |
+| 秋原 | 蒸汽锤卫<br>`Monsters/Clockwork/SteamGoliath` | 遗留 | 锅炉铆钉束<br>`trace_steam_rivets` | 14% | 10–20 | 1 | `trace_steam_rivets` → `exp_gear`；铆铁与铜油；三枚粗铆钉被铜线串在一起 |
+| 秋原 | 蒸汽锤卫<br>`Monsters/Clockwork/SteamGoliath` | 秘藏 | 锅炉蒸汽心阀<br>`relic_steam_heart_valve` | 1% | 1 | 48 | `relic_steam_heart_valve` → `valve`；心铜与耐热胶；小型圆阀带双层轮缘，中心透白光 |
+| 秋原 | 双生泥<br>`Monsters/Swamp/Divider` | 专属 | 共生泥核<br>`spoil_divider_core` | 16% | 1 | 24 | `twin_core`；黏土与树脂；两枚相连的不对称泥核，中间有细裂缝 |
+| 秋原 | 双生泥<br>`Monsters/Swamp/Divider` | 遗留 | 泥怪指印<br>`trace_divider_fingerprint` | 12% | 10–20 | 1 | `trace_divider_fingerprint` → `exp_stone`；黏土与树脂；软泥板印着小手掌，中央分成两瓣 |
+| 秋原 | 双生泥<br>`Monsters/Swamp/Divider` | 秘藏 | 泥核新芽<br>`relic_divider_sprout` | 1% | 1 | 48 | `relic_divider_sprout` → `exp_seed`；泥核与新芽；两瓣泥壳夹一株嫩绿新芽 |
+| 秋原 | 硝火客<br>`Monsters/Swamp/Bomber` | 专属 | 浸水引线<br>`spoil_bomber_fuse` | 15% | 1–2 | 24 | `fuse`；浸油麻绳与铁帽；盘成半圈的粗麻引线，一端套暗铁帽 |
+| 秋原 | 硝火客<br>`Monsters/Swamp/Bomber` | 遗留 | 硝烟布片<br>`trace_bomber_saltpeter_cloth` | 11% | 10–20 | 1 | `trace_bomber_saltpeter_cloth` → `exp_cloth`；粗布与硝粉；折叠灰布撒白硝粉，一角烧焦 |
+| 秋原 | 硝火客<br>`Monsters/Swamp/Bomber` | 秘藏 | 封蜡火绒<br>`relic_bomber_unlit_tinder` | 1% | 1 | 48 | `relic_bomber_unlit_tinder` → `exp_flame`；火绒与湿树脂；橙褐火绒包着透明树脂，外圈干燥 |
+| 秋原 | 伞菇巫<br>`Monsters/Swamp/Shaman` | 专属 | 伞菇咒根<br>`spoil_shaman_hex_root` | 14% | 1 | 24 | `root`；老树根与咒纸；扭曲根须缠住小咒纸，轮廓似一只握拳 |
+| 秋原 | 伞菇巫<br>`Monsters/Swamp/Shaman` | 遗留 | 伞菇药沫瓶<br>`trace_shaman_remedy_froth` | 10% | 10–20 | 1 | `trace_shaman_remedy_froth` → `exp_vial`；药汤与软木；粗瓶盛浅绿药沫，瓶口缠草绳 |
+| 秋原 | 伞菇巫<br>`Monsters/Swamp/Shaman` | 秘藏 | 伞菇百咒结<br>`relic_shaman_hundred_knot` | 1% | 1 | 48 | `relic_shaman_hundred_knot` → `exp_tag`；草根与咒纸；小咒牌系满细草结，牌面只留一印 |
+| 古迹 | 钟庭侯<br>`Monsters/Clockwork/ClockworkKing` | 专属 | 钟庭铜摆<br>`spoil_king_clock_pendulum` | 18% | 1 | 240 | `pendulum`；王铜与黑漆；细长皇杖形摆杆，下坠黑漆圆锤 |
+| 古迹 | 钟庭侯<br>`Monsters/Clockwork/ClockworkKing` | 遗留 | 钟庭缺损齿冠<br>`trace_king_broken_cogcrown` | 14% | 10–20 | 9 | `trace_king_broken_cogcrown` → `exp_gear`；王铜与黑漆；半圈齿冠缺三齿，背面涂黑漆 |
+| 古迹 | 钟庭侯<br>`Monsters/Clockwork/ClockworkKing` | 秘藏 | 钟庭停摆敕令<br>`relic_king_stop_edict` | 1% | 1 | 480 | `relic_king_stop_edict` → `exp_scroll`；令纸与铜印；短卷轴盖停摆铜印，末端系齿轮 |
+| 古迹 | 锯齿蛛<br>`Monsters/Clockwork/SawbladeScamp` | 专属 | 蛛足钝锯片<br>`spoil_sawblade_tooth` | 16% | 1 | 240 | `saw`；旧钢与木屑；扇形锯片断成三齿，孔边卡着木屑 |
+| 古迹 | 锯齿蛛<br>`Monsters/Clockwork/SawbladeScamp` | 遗留 | 锯齿蛛木屑包<br>`trace_sawdust_pouch` | 12% | 10–20 | 9 | `trace_sawdust_pouch` → `exp_pouch`；木屑与油纸；小纸包鼓出卷曲木屑，绳口打双结 |
+| 古迹 | 锯齿蛛<br>`Monsters/Clockwork/SawbladeScamp` | 秘藏 | 锯齿蛛偏心轴<br>`relic_saw_eccentric_axle` | 1% | 1 | 480 | `relic_saw_eccentric_axle` → `exp_gear`；蓝钢与黄铜；细轴穿过偏心齿轮，旁附定位销 |
+| 古迹 | 黄铜铳手<br>`Monsters/Clockwork/ClockworkSniper` | 专属 | 铳手发条钥<br>`spoil_sniper_winding_key` | 15% | 1 | 240 | `key`；黄铜与蓝钢；长柄双翼钥匙，齿头像一枚小准星 |
+| 古迹 | 黄铜铳手<br>`Monsters/Clockwork/ClockworkSniper` | 遗留 | 铳手校准片<br>`trace_sniper_calibration` | 11% | 10–20 | 9 | `trace_sniper_calibration` → `exp_tag`；薄铜与刻线；窄铜片刻满校准线，尾端穿细链 |
+| 古迹 | 黄铜铳手<br>`Monsters/Clockwork/ClockworkSniper` | 秘藏 | 铳手无声准星<br>`relic_sniper_silent_sight` | 1% | 1 | 480 | `relic_sniper_silent_sight` → `exp_ring`；蓝钢与静默晶；小圆环内套十字星，中心不反光 |
+| 古迹 | 引雷仪<br>`Monsters/Clockwork/TeslaCore` | 专属 | 磁暴绝缘珠<br>`spoil_tesla_insulator` | 14% | 1 | 240 | `insulator`；青瓷与铜针；层叠青瓷伞裙穿在铜针上，顶部跳一点电光 |
+| 古迹 | 引雷仪<br>`Monsters/Clockwork/TeslaCore` | 遗留 | 磁暴铜须<br>`trace_tesla_copper_whisker` | 10% | 10–20 | 9 | `trace_tesla_copper_whisker` → `exp_rope`；铜丝与云母；一束弯铜丝缠着云母片 |
+| 古迹 | 引雷仪<br>`Monsters/Clockwork/TeslaCore` | 秘藏 | 磁暴蓄电瓶<br>`relic_tesla_charge_bottle` | 1% | 1 | 480 | `relic_tesla_charge_bottle` → `exp_vial`；青瓷与电光；厚瓷瓶塞铜帽，瓶内跳一点蓝电 |
+| 苇泽 | 赤螯蟹<br>`Monsters/Abyssal/CrabBrute` | 专属 | 赤螯蟹壳<br>`spoil_crab_red_chela` | 18% | 1 | 480 | `claw`；赤甲与钙质；弯月形螯壳张开，内缘有两枚钝齿 |
+| 苇泽 | 赤螯蟹<br>`Monsters/Abyssal/CrabBrute` | 遗留 | 赤螯蟹软甲膜<br>`trace_crab_soft_shell` | 14% | 10–20 | 18 | `trace_crab_soft_shell` → `exp_cloth`；软甲与钙质；半透明薄膜带弧形甲纹 |
+| 苇泽 | 赤螯蟹<br>`Monsters/Abyssal/CrabBrute` | 秘藏 | 赤螯蟹潮纹珍珠<br>`relic_crab_tide_pearl` | 1% | 1 | 960 | `relic_crab_tide_pearl` → `exp_orb`；珍珠与赤甲粉；圆珠表面绕赤色潮纹，光泽温润 |
+| 苇泽 | 沉舟船长<br>`Monsters/Abyssal/DrownedCaptain` | 专属 | 船长锈锚扣<br>`spoil_captain_anchor_clasp` | 16% | 1 | 480 | `anchor`；锈铁与湿绳；小锚与断环咬合成扣，缠着湿麻绳 |
+| 苇泽 | 沉舟船长<br>`Monsters/Abyssal/DrownedCaptain` | 遗留 | 船长缆绳结<br>`trace_captain_rope_knot` | 12% | 10–20 | 18 | `trace_captain_rope_knot` → `exp_rope`；湿麻绳与海藻；粗绳打成双股结，缝隙夹海藻 |
+| 苇泽 | 沉舟船长<br>`Monsters/Abyssal/DrownedCaptain` | 秘藏 | 船长潮汐罗盘<br>`relic_captain_tide_compass` | 1% | 1 | 960 | `relic_captain_tide_compass` → `exp_ring`；铜壳与磁针；小圆盘刻潮位，指针永远偏向海 |
+| 苇泽 | 鱼叉猎手<br>`Monsters/Abyssal/DeepseaHunter` | 专属 | 猎手鱼骨叉<br>`spoil_hunter_bone_trident` | 15% | 1 | 480 | `trident`；海兽骨与铜线；三股骨叉长短不一，叉根缠青铜线 |
+| 苇泽 | 鱼叉猎手<br>`Monsters/Abyssal/DeepseaHunter` | 遗留 | 猎手倒钩<br>`trace_hunter_barb` | 11% | 10–20 | 18 | `trace_hunter_barb` → `exp_claw`；海兽骨与铜丝；弯骨倒钩缠细铜丝，钩尖向内 |
+| 苇泽 | 鱼叉猎手<br>`Monsters/Abyssal/DeepseaHunter` | 秘藏 | 猎手听潮骨<br>`relic_hunter_tide_bone` | 1% | 1 | 960 | `relic_hunter_tide_bone` → `exp_bone`；鲸骨与孔洞；空心白骨开三孔，末端磨得光滑 |
+| 苇泽 | 潮歌鲛人<br>`Monsters/Abyssal/Siren` | 专属 | 鲛人裂音贝<br>`spoil_siren_cracked_shell` | 14% | 1 | 480 | `shell`；贝母与细裂纹；扇贝壳面展开，中央裂缝形成声波状纹路 |
+| 苇泽 | 潮歌鲛人<br>`Monsters/Abyssal/Siren` | 遗留 | 鲛人泡沫珠<br>`trace_siren_foam_pearl` | 10% | 10–20 | 18 | `trace_siren_foam_pearl` → `exp_orb`；泡沫与贝母；两颗半透明小珠裹着虹色薄膜 |
+| 苇泽 | 潮歌鲛人<br>`Monsters/Abyssal/Siren` | 秘藏 | 鲛人回声音叉<br>`relic_siren_echo_fork` | 1% | 1 | 960 | `relic_siren_echo_fork` → `tuning_fork`；音银与贝线；双股音叉缠贝线，一股略向外弯 |
+| 菌窟 | 礁岩巨灵<br>`Monsters/Abyssal/BarnacleGolem` | 专属 | 礁岩甲片<br>`spoil_barnacle_armor` | 18% | 1 | 720 | `barnacle`；石甲与藤壶壳；不规则石片上叠着三枚环状藤壶 |
+| 菌窟 | 礁岩巨灵<br>`Monsters/Abyssal/BarnacleGolem` | 遗留 | 礁岩苔衣<br>`trace_barnacle_moss_coat` | 14% | 10–20 | 26 | `trace_barnacle_moss_coat` → `exp_cloth`；苔衣与石粉；灰绿薄苔叠成甲片形，边缘掉石粉 |
+| 菌窟 | 礁岩巨灵<br>`Monsters/Abyssal/BarnacleGolem` | 秘藏 | 礁岩心壳<br>`relic_barnacle_heart_shell` | 1% | 1 | 1440 | `relic_barnacle_heart_shell` → `exp_shell`；心壳与白垩；厚壳围成空心小室，内层泛珠光 |
+| 菌窟 | 泥沼行尸<br>`Monsters/Swamp/MireFiend` | 专属 | 烂泥靴印石<br>`spoil_mire_bootprint` | 16% | 1 | 720 | `bootprint`；干泥与靴钉痕；扁平泥块中央凹下鞋印，边缘掉两小角 |
+| 菌窟 | 泥沼行尸<br>`Monsters/Swamp/MireFiend` | 遗留 | 烂泥咕噜泡<br>`trace_mire_bubble` | 12% | 10–20 | 26 | `trace_mire_bubble` → `exp_orb`；泥膜与沼气；两颗泥膜泡大小不同，表面哑光 |
+| 菌窟 | 泥沼行尸<br>`Monsters/Swamp/MireFiend` | 秘藏 | 烂泥藏靴钉<br>`relic_mire_hidden_nail` | 1% | 1 | 1440 | `relic_mire_hidden_nail` → `exp_tool`；靴钉与干泥；弯靴钉包在小泥壳中，钉尖露出 |
+| 菌窟 | 乌墨蛸<br>`Monsters/Abyssal/Krakenspawn` | 专属 | 乌蛸墨囊<br>`spoil_kraken_ink_sac` | 15% | 1 | 720 | `pouch`；软囊与木塞；鼓起的小墨囊用木塞封口，外系双圈绳 |
+| 菌窟 | 乌墨蛸<br>`Monsters/Abyssal/Krakenspawn` | 遗留 | 乌墨蛸触腕结<br>`trace_kraken_wrist_knot` | 11% | 10–20 | 26 | `trace_kraken_wrist_knot` → `exp_rope`；软腕与墨膜；灰紫触腕绕成小圈，末端自然打结 |
+| 菌窟 | 乌墨蛸<br>`Monsters/Abyssal/Krakenspawn` | 秘藏 | 夜光蛸墨<br>`relic_kraken_glow_ink` | 1% | 1 | 1440 | `relic_kraken_glow_ink` → `exp_vial`；夜光墨与木塞；墨瓶内浮着蓝绿光点，瓶塞缠绳 |
+| 菌窟 | 执潮使<br>`Monsters/Abyssal/TideCaller` | 专属 | 唤潮珊瑚枝<br>`spoil_tide_coral_branch` | 14% | 1–2 | 720 | `coral`；潮珊瑚与银沙；珊瑚分三杈向上生长，凹槽嵌细银沙 |
+| 菌窟 | 执潮使<br>`Monsters/Abyssal/TideCaller` | 遗留 | 唤潮泡沫螺<br>`trace_tide_foam_conch` | 10% | 10–20 | 26 | `trace_tide_foam_conch` → `exp_shell`；螺壳与泡沫；小螺壳泛白，壳口托一圈泡沫 |
+| 菌窟 | 执潮使<br>`Monsters/Abyssal/TideCaller` | 秘藏 | 唤潮引潮铃<br>`relic_tide_calling_bell` | 1% | 1 | 1440 | `relic_tide_calling_bell` → `exp_bell`；潮铜与贝舌；小铜铃以薄贝作舌，铃口刻浪纹 |
+| 晶洞 | 独眼岩魔<br>`Monsters/Void/VoidBehemoth` | 专属 | 岩魔吸附瞳<br>`spoil_behemoth_eye` | 18% | 1 | 1080 | `eye`；瞳晶与铜托；竖瞳晶珠嵌在八齿铜托中，背面有细槽 |
+| 晶洞 | 独眼岩魔<br>`Monsters/Void/VoidBehemoth` | 遗留 | 岩魔睫毛针<br>`trace_behemoth_lash` | 14% | 10–20 | 40 | `trace_behemoth_lash` → `exp_blade`；睫毛与瞳晶粉；三根弯针束在一起，尖端泛紫光 |
+| 晶洞 | 独眼岩魔<br>`Monsters/Void/VoidBehemoth` | 秘藏 | 岩魔聚焦晶<br>`relic_behemoth_focus_lens` | 1% | 1 | 2160 | `relic_behemoth_focus_lens` → `lens`；瞳晶与八齿托；厚镜片套八齿小托，中央聚一光点 |
+| 晶洞 | 隙刃螳<br>`Monsters/Void/RiftStalker` | 专属 | 隙刃螳裂空镰<br>`spoil_rift_sickle` | 16% | 1 | 1080 | `sickle`；虚空镰刃与皮柄；弯月镰刃斜置，刃尖留一道错位裂口 |
+| 晶洞 | 隙刃螳<br>`Monsters/Void/RiftStalker` | 遗留 | 螳刃鞘<br>`trace_rift_blade_sheath` | 12% | 10–20 | 40 | `trace_rift_blade_sheath` → `exp_blade`；软甲与虚空纤维；弯长薄片中间内凹，边缘细如刀口 |
+| 晶洞 | 隙刃螳<br>`Monsters/Void/RiftStalker` | 秘藏 | 隙刃螳复眼<br>`relic_rift_compound_eye` | 1% | 1 | 2160 | `relic_rift_compound_eye` → `exp_orb`；复眼晶与紫膜；多面小晶珠映出错位光斑 |
+| 晶洞 | 拟形怪<br>`Monsters/Void/Trickster` | 专属 | 拟形怪笑脸面<br>`spoil_trickster_grin_mask` | 15% | 1 | 1080 | `mask`；薄木与紫漆；半脸面具只画一只眼和过宽的弧笑 |
+| 晶洞 | 拟形怪<br>`Monsters/Void/Trickster` | 遗留 | 拟形怪假票根<br>`trace_trickster_ticket` | 11% | 10–20 | 40 | `trace_trickster_ticket` → `exp_tag`；戏票与紫墨；半张票根写满错位座位号 |
+| 晶洞 | 拟形怪<br>`Monsters/Void/Trickster` | 秘藏 | 拟形怪千面薄片<br>`relic_trickster_face_film` | 1% | 1 | 2160 | `relic_trickster_face_film` → `mask`；薄木与笑脸漆；极薄半面片叠出两张不同笑脸 |
+| 晶洞 | 织星蛛<br>`Monsters/Void/CosmicWeaver` | 专属 | 织星蛛引光线<br>`spoil_weaver_star_thread` | 14% | 1 | 1080 | `spool`；星光丝与黑木轴；黑木线轴斜绕三圈亮丝，末端牵出小星结 |
+| 晶洞 | 织星蛛<br>`Monsters/Void/CosmicWeaver` | 遗留 | 织星蛛结网扣<br>`trace_weaver_net_clasp` | 10% | 10–20 | 40 | `trace_weaver_net_clasp` → `exp_ring`；黑银与星丝；小环缠三圈亮丝，留一处活扣 |
+| 晶洞 | 织星蛛<br>`Monsters/Void/CosmicWeaver` | 秘藏 | 织星蛛捕星瓶<br>`relic_weaver_star_bottle` | 1% | 1 | 2160 | `relic_weaver_star_bottle` → `exp_vial`；星砂与黑玻璃；黑瓶里浮一颗小星，瓶口结亮丝 |
+| 霜林 | 守墓人<br>`Monsters/Undead/GraveDigger` | 专属 | 掘墓空白碑<br>`spoil_gravedigger_blank_stele` | 18% | 1 | 1620 | `stele`；青石与白粉笔；圆顶小石碑立在碎土上，正面留白无字 |
+| 霜林 | 守墓人<br>`Monsters/Undead/GraveDigger` | 遗留 | 掘墓碎棺钉<br>`trace_gravedigger_coffin_nail` | 14% | 10–20 | 59 | `trace_gravedigger_coffin_nail` → `exp_tool`；棺钉与木屑；两枚弯钉缠着薄木屑 |
+| 霜林 | 守墓人<br>`Monsters/Undead/GraveDigger` | 秘藏 | 掘墓无名墓土<br>`relic_gravedigger_nameless_soil` | 1% | 1 | 3240 | `relic_gravedigger_nameless_soil` → `exp_pouch`；墓土与白纸条；小土包插空白纸条，绳结整齐 |
+| 霜林 | 四臂镰鬼<br>`Monsters/Undead/BoneReaper` | 专属 | 四镰连环骨节<br>`spoil_reaper_arm_joint` | 16% | 1 | 1620 | `bone_chain`；白骨与铁环；四枚骨节由铁环错向串联，形如小风车 |
+| 霜林 | 四臂镰鬼<br>`Monsters/Undead/BoneReaper` | 遗留 | 四镰磨刀布<br>`trace_reaper_whetcloth` | 12% | 10–20 | 59 | `trace_reaper_whetcloth` → `exp_cloth`；粗布与铁粉；灰布带四道平行擦痕，附细铁粉 |
+| 霜林 | 四臂镰鬼<br>`Monsters/Undead/BoneReaper` | 秘藏 | 四镰回旋骨刃<br>`relic_reaper_spin_blade` | 1% | 1 | 3240 | `relic_reaper_spin_blade` → `exp_blade`；骨刃与铁环；四片短骨刃绕中心铁环展开 |
+| 霜林 | 掷刃亡兵<br>`Monsters/Undead/BladeCaller` | 专属 | 亡兵锈刀束<br>`spoil_caller_rust_blades` | 15% | 1–2 | 1620 | `knives`；锈刀与布条；三片破刀背对背扎成束，布结下垂 |
+| 霜林 | 掷刃亡兵<br>`Monsters/Undead/BladeCaller` | 遗留 | 亡兵吞锋布<br>`trace_caller_blade_cloth` | 11% | 10–20 | 59 | `trace_caller_blade_cloth` → `exp_cloth`；软革与刀油；旧革留多道细刀痕，表面油亮 |
+| 霜林 | 掷刃亡兵<br>`Monsters/Undead/BladeCaller` | 秘藏 | 亡兵鸣刀铃<br>`relic_caller_blade_bell` | 1% | 1 | 3240 | `relic_caller_blade_bell` → `exp_bell`；刀钢与细链；小铃形似刀镡，铃舌是一截薄刃 |
+| 霜林 | 缄口幽魂<br>`Monsters/Undead/Wraith` | 专属 | 幽魂空门钥<br>`spoil_wraith_door_key` | 14% | 1 | 1620 | `ghost_key`；幽银与雾琉璃；半透明钥匙没有齿，匙柄是一道门洞 |
+| 霜林 | 缄口幽魂<br>`Monsters/Undead/Wraith` | 遗留 | 幽魂冷灰<br>`trace_wraith_cold_ash` | 10% | 10–20 | 59 | `trace_wraith_cold_ash` → `exp_pouch`；冷灰与纸包；三角纸包盛细白灰，封口发蓝 |
+| 霜林 | 缄口幽魂<br>`Monsters/Undead/Wraith` | 秘藏 | 幽魂引路灯<br>`relic_wraith_guide_lantern` | 1% | 1 | 3240 | `relic_wraith_guide_lantern` → `lantern`；雾玻璃与幽银；细骨灯架托蓝白灯芯，无灯油 |
+| 雪岭 | 缝尸屠夫<br>`Monsters/Undead/Abomination` | 专属 | 屠夫补丁锅盾<br>`spoil_abomination_pot_patch` | 18% | 1 | 2430 | `pot_lid`；锅盖铁与粗线；歪圆锅盖打两块补丁，中央把手缝粗线 |
+| 雪岭 | 缝尸屠夫<br>`Monsters/Undead/Abomination` | 遗留 | 屠夫粗缝线<br>`trace_abomination_suture` | 14% | 10–20 | 89 | `trace_abomination_suture` → `exp_rope`；粗线与软革；粗线穿两枚弯针，末端打结 |
+| 雪岭 | 缝尸屠夫<br>`Monsters/Undead/Abomination` | 秘藏 | 屠夫拼合铆心<br>`relic_abomination_rivet_heart` | 1% | 1 | 4860 | `relic_abomination_rivet_heart` → `exp_gear`；铆铁与皮带；圆铆钉串三层皮带，中心轻颤 |
+| 雪岭 | 蚀甲虫<br>`Monsters/Void/VoidLarva` | 专属 | 蚀甲虫壳<br>`spoil_larva_acid_husk` | 16% | 1–2 | 2430 | `husk`；酸壳与雪粉；分节空壳蜷成弓形，边缘沾一点白雪 |
+| 雪岭 | 蚀甲虫<br>`Monsters/Void/VoidLarva` | 遗留 | 幼虫酸晶粒<br>`trace_larva_acid_grit` | 12% | 10–20 | 89 | `trace_larva_acid_grit` → `exp_orb`；酸晶与雪粉；黄绿晶粒表面覆薄雪 |
+| 雪岭 | 蚀甲虫<br>`Monsters/Void/VoidLarva` | 秘藏 | 幼虫未爆酸囊<br>`relic_larva_unburst_sac` | 1% | 1 | 4860 | `relic_larva_unburst_sac` → `exp_vial`；软囊与酸液；透明小囊分层盛酸液，口部收缩 |
+| 雪岭 | 灯笼鱼人<br>`Monsters/Abyssal/AnglerCultist` | 专属 | 鱼人冷光灯<br>`spoil_angler_cold_lantern` | 15% | 1 | 2430 | `lantern`；冷光脂与鱼骨；小鱼骨挑着垂灯，灯罩像一枚水滴 |
+| 雪岭 | 灯笼鱼人<br>`Monsters/Abyssal/AnglerCultist` | 遗留 | 鱼人鳍骨<br>`trace_angler_fin_bone` | 11% | 10–20 | 89 | `trace_angler_fin_bone` → `exp_bone`；鳍骨与冷光脂；细骨呈扇形展开，根部沾冷光 |
+| 雪岭 | 灯笼鱼人<br>`Monsters/Abyssal/AnglerCultist` | 秘藏 | 鱼人深雪灯油<br>`relic_angler_snow_oil` | 1% | 1 | 4860 | `relic_angler_snow_oil` → `exp_vial`；灯油与冰晶；小瓶油液不流动，瓶底有雪花纹 |
+| 雪岭 | 霜冠巫妖<br>`Monsters/Undead/Lich` | 专属 | 残冰冠<br>`spoil_lich_ice_crown` | 14% | 1 | 2430 | `ice_crown`；霜晶与旧银；五尖冰冠高低错落，底圈有旧银镶边 |
+| 雪岭 | 霜冠巫妖<br>`Monsters/Undead/Lich` | 遗留 | 霜冠冻咒纸<br>`trace_lich_frozen_hex` | 10% | 10–20 | 89 | `trace_lich_frozen_hex` → `exp_tag`；咒纸与霜晶；薄纸冻得微卷，字迹覆白霜 |
+| 雪岭 | 霜冠巫妖<br>`Monsters/Undead/Lich` | 秘藏 | 霜冠寒心瓶<br>`relic_lich_cold_heart` | 1% | 1 | 4860 | `relic_lich_cold_heart` → `exp_vial`；寒晶与旧银；银箍小瓶装蓝色寒晶，外壁无霜 |
+| 岩谷 | 行炉<br>`Monsters/Clockwork/FlameAutomaton` | 专属 | 铁炉小炉门<br>`spoil_automaton_furnace_door` | 18% | 1 | 3600 | `furnace`；铸铁与耐热胶泥；方形拱顶炉门带格栅，门缝透出橙光 |
+| 岩谷 | 行炉<br>`Monsters/Clockwork/FlameAutomaton` | 遗留 | 铁炉耐热垫<br>`trace_automaton_heat_pad` | 14% | 10–20 | 132 | `trace_automaton_heat_pad` → `exp_cloth`；耐热布与胶泥；厚方垫压出格栅印，四角耐焦 |
+| 岩谷 | 行炉<br>`Monsters/Clockwork/FlameAutomaton` | 秘藏 | 铁炉恒温火芯<br>`relic_automaton_constant_core` | 1% | 1 | 7200 | `relic_automaton_constant_core` → `exp_flame`；火芯与铸铁壳；橙色火芯包灰铁薄片，火焰笔直 |
+| 岩谷 | 狱火三头犬<br>`Monsters/Inferno/Hellhound` | 专属 | 狱犬焦牙<br>`spoil_hellhound_charred_fang` | 16% | 1 | 3600 | `fang`；焦骨与火山釉；弯牙尖端焦黑，根部流下一道火釉 |
+| 岩谷 | 狱火三头犬<br>`Monsters/Inferno/Hellhound` | 遗留 | 狱犬灰烬爪套<br>`trace_hellhound_ash_claw` | 12% | 10–20 | 132 | `trace_hellhound_ash_claw` → `exp_claw`；焦革与火山灰；弯爪套包焦黑软革，灰中透红 |
+| 岩谷 | 狱火三头犬<br>`Monsters/Inferno/Hellhound` | 秘藏 | 狱犬余焰涎珠<br>`relic_hellhound_ember_saliva` | 1% | 1 | 7200 | `relic_hellhound_ember_saliva` → `exp_orb`；涎晶与火釉；两颗红褐圆珠内封细小火线 |
+| 岩谷 | 烛火鬼<br>`Monsters/Inferno/FireImp` | 专属 | 烛火鬼焦尾<br>`spoil_imp_comet_tail` | 15% | 1–2 | 3600 | `comet`；火绒与炭丝；弯曲火绒拖着三条短尾，末端结炭珠 |
+| 岩谷 | 烛火鬼<br>`Monsters/Inferno/FireImp` | 遗留 | 烛火鬼黑炭角<br>`trace_imp_charcoal_horn` | 11% | 10–20 | 132 | `trace_imp_charcoal_horn` → `horn`；炭角与火粉；小弯角像烧透木炭，尖端橙亮 |
+| 岩谷 | 烛火鬼<br>`Monsters/Inferno/FireImp` | 秘藏 | 烛火鬼藏火瓶<br>`relic_imp_fire_bottle` | 1% | 1 | 7200 | `relic_imp_fire_bottle` → `exp_vial`；耐火玻璃与炭塞；小瓶塞黑炭，瓶内火舌向上倒卷 |
+| 岩谷 | 绯鞭舞姬<br>`Monsters/Inferno/FlameDancer` | 专属 | 火鞭余焰梢<br>`spoil_dancer_whip_tip` | 14% | 1 | 3600 | `whip`；焰革与铜穗；长鞭梢弯成问号，铜穗里封着一点明焰 |
+| 岩谷 | 绯鞭舞姬<br>`Monsters/Inferno/FlameDancer` | 遗留 | 舞姬铜舞踝铃<br>`trace_dancer_ankle_bell` | 10% | 10–20 | 132 | `trace_dancer_ankle_bell` → `exp_bell`；舞铜与红绳；小铃成对系红绳，铃面有擦痕 |
+| 岩谷 | 绯鞭舞姬<br>`Monsters/Inferno/FlameDancer` | 秘藏 | 舞姬不熄火缎<br>`relic_dancer_fire_ribbon` | 1% | 1 | 7200 | `relic_dancer_fire_ribbon` → `exp_cloth`；火缎与铜丝；红缎折成回旋舞步，边缘嵌铜丝 |
+| 古垒 | 黑角刑官<br>`Monsters/Inferno/BrimstoneDemon` | 专属 | 刑官黑炎角<br>`spoil_brimstone_black_horn` | 18% | 1 | 5400 | `horn`；黑角与硫晶；弯角分两叉，根部嵌一粒黄硫晶 |
+| 古垒 | 黑角刑官<br>`Monsters/Inferno/BrimstoneDemon` | 遗留 | 刑官灼痕石<br>`trace_brimstone_scorch_stone` | 14% | 10–20 | 198 | `trace_brimstone_scorch_stone` → `exp_stone`；硫石与灼痕；黄石表面留黑色掌印，边缘龟裂 |
+| 古垒 | 黑角刑官<br>`Monsters/Inferno/BrimstoneDemon` | 秘藏 | 刑官封存黑焰<br>`relic_brimstone_sealed_flame` | 1% | 1 | 10800 | `relic_brimstone_sealed_flame` → `exp_flame`；黑焰与硫晶壳；黑色火芯被黄色晶壳包住 |
+| 古垒 | 发条豹<br>`Monsters/Clockwork/GearProwler` | 专属 | 猎豹发条尾<br>`spoil_prowler_spring_tail` | 16% | 1 | 5400 | `gear_tail`；齿轮钢与弹簧；三节齿轮连成兽尾，末端卷起细弹簧 |
+| 古垒 | 发条豹<br>`Monsters/Clockwork/GearProwler` | 遗留 | 猎豹爪齿轮<br>`trace_prowler_claw_gear` | 12% | 10–20 | 198 | `trace_prowler_claw_gear` → `exp_gear`；齿轮钢与爪尖；小齿轮外缘伸出四枚短爪 |
+| 古垒 | 发条豹<br>`Monsters/Clockwork/GearProwler` | 秘藏 | 猎豹追风发条<br>`relic_prowler_wind_spring` | 1% | 1 | 10800 | `relic_prowler_wind_spring` → `gear_tail`；发条钢与薄铜；细长发条卷成奔兽轮廓，尾端上翘 |
+| 古垒 | 虚渊腕足<br>`Monsters/Void/AbyssTentacle` | 专属 | 腕足吸盘<br>`spoil_abyss_suction_cup` | 15% | 1–2 | 5400 | `sucker`；软甲与虚空膜；偏心圆吸盘内套两轮薄膜，外缘带短刺 |
+| 古垒 | 虚渊腕足<br>`Monsters/Void/AbyssTentacle` | 遗留 | 触手倒刺膜<br>`trace_abyss_barbed_membrane` | 11% | 10–20 | 198 | `trace_abyss_barbed_membrane` → `exp_cloth`；软膜与细倒刺；紫灰薄膜边缘生短刺，中央透明 |
+| 古垒 | 虚渊腕足<br>`Monsters/Void/AbyssTentacle` | 秘藏 | 触手深渊原液<br>`relic_abyss_original_fluid` | 1% | 1 | 10800 | `relic_abyss_original_fluid` → `exp_vial`；原液与虚空膜；厚瓶内液体没有水平面，瓶口封膜 |
+| 古垒 | 镜盾蜂<br>`Monsters/Clockwork/ShieldDrone` | 专属 | 镜盾碎片<br>`spoil_drone_prism_lens` | 14% | 1 | 5400 | `lens`；棱镜与蜂翼铜框；六边镜片嵌在双翼框内，中央有折光刻线 |
+| 古垒 | 镜盾蜂<br>`Monsters/Clockwork/ShieldDrone` | 遗留 | 镜盾蜂翼粉包<br>`trace_drone_wing_powder` | 10% | 10–20 | 198 | `trace_drone_wing_powder` → `exp_pouch`；翼粉与油纸；小纸包透出六边亮粉，折口整齐 |
+| 古垒 | 镜盾蜂<br>`Monsters/Clockwork/ShieldDrone` | 秘藏 | 镜盾蜂反射心镜<br>`relic_drone_mirror_heart` | 1% | 1 | 10800 | `relic_drone_mirror_heart` → `lens`；心镜与蜂翼框；双层六边镜套小翼框，中心透亮 |
 
 ## 3. 首领纪念品、异闻与秘藏（10 种首领）
 
@@ -159,36 +159,36 @@
 
 | 区域 | 首领（视觉 ID） | 类别 | 物品（物品 ID） | 首通 | 再战 | 数量 | 基础寄售 | 轮廓、材质与绘制要点 |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
-| 风林 | 菌人<br>`Monsters/Swamp/FungalGiant` | 纪念品 | 菌人小斗笠<br>`souvenir_fungal_hat` | 100% | 12% | 1 | 12 | `mushroom`；菌盖与竹骨；菌褶斗笠配竹骨，伞缘缺一小口 |
-| 风林 | 菌人<br>`Monsters/Swamp/FungalGiant` | 异闻 | 背篓菇语<br>`rumor_mushroom_basket` | 100% | 8% | 1 | 8 | `folded_note`；和纸与孢粉；折成背篓形的短笺，封口沾绿色孢粉 |
-| 风林 | 菌人<br>`Monsters/Swamp/FungalGiant` | 秘藏 | 菌人祖菌瓶<br>`treasure_fungal_ancestor` | 1% | 1% | 1 | 18 | `treasure_fungal_ancestor` → `exp_vial`；祖菌与孢光；厚瓶装一朵小菌，瓶内浮绿光 |
-| 秋原 | 石眸巨蜥<br>`Monsters/Swamp/Basilisk` | 纪念品 | 石眸镇纸<br>`souvenir_basilisk_scale` | 100% | 12% | 1 | 96 | `eye_stone`；石化鳞与铜座；眼形鳞片嵌在矮铜座中，瞳孔不反光 |
-| 秋原 | 石眸巨蜥<br>`Monsters/Swamp/Basilisk` | 异闻 | 不眨眼赌约<br>`rumor_staring_wager` | 100% | 8% | 1 | 64 | `wager`；契纸与干墨；双栏契纸只按了一枚手印，另一栏空白 |
-| 秋原 | 石眸巨蜥<br>`Monsters/Swamp/Basilisk` | 秘藏 | 石眸不瞬晶瞳<br>`treasure_basilisk_unblinking` | 1% | 1% | 1 | 144 | `treasure_basilisk_unblinking` → `eye`；晶瞳与石化膜；竖瞳晶珠嵌灰膜，目光凝在中央 |
-| 古迹 | 紫晶像<br>`Monsters/Void/RiftColossus` | 纪念品 | 紫晶拳印板<br>`souvenir_rift_fist_slab` | 100% | 12% | 1 | 960 | `fist_slab`；古石与紫晶；方石板上凹下拳印，裂缝嵌紫晶 |
-| 古迹 | 紫晶像<br>`Monsters/Void/RiftColossus` | 异闻 | 无头造物记<br>`rumor_headless_notes` | 100% | 8% | 1 | 640 | `booklet`；旧册与麻线；三页小册用麻线装订，封面画空白头框 |
-| 古迹 | 紫晶像<br>`Monsters/Void/RiftColossus` | 秘藏 | 紫晶太古拳骨<br>`treasure_rift_ancient_knuckle` | 1% | 1% | 1 | 1440 | `treasure_rift_ancient_knuckle` → `exp_bone`；拳骨与古晶；粗拳骨嵌三粒紫晶，骨纹如裂谷 |
-| 苇泽 | 九头毒蜥<br>`Monsters/Swamp/Hydra` | 纪念品 | 九首小齿冠<br>`souvenir_hydra_tooth_crown` | 100% | 12% | 1 | 1920 | `tooth_crown`；蜥牙与沼铜；九枚弯牙围成小冠，高低各不相同 |
-| 苇泽 | 九头毒蜥<br>`Monsters/Swamp/Hydra` | 异闻 | 九头午餐簿<br>`rumor_hydra_menu` | 100% | 8% | 1 | 1280 | `menu`；册页与草绳；九格食单被不同笔迹涂改，系一根草绳 |
-| 苇泽 | 九头毒蜥<br>`Monsters/Swamp/Hydra` | 秘藏 | 九首同心毒珠<br>`treasure_hydra_united_venom` | 1% | 1% | 1 | 2880 | `treasure_hydra_united_venom` → `exp_orb`；毒珠与九环纹；圆珠绕九道细环，中心颜色各异 |
-| 菌窟 | 毒汤婆<br>`Monsters/Swamp/BogHag` | 纪念品 | 毒汤长柄勺<br>`souvenir_bog_spoon` | 100% | 12% | 1 | 2880 | `spoon`；药木与瓷釉；长柄木勺挂小瓷碗，勺面留绿色汤痕 |
-| 菌窟 | 毒汤婆<br>`Monsters/Swamp/BogHag` | 异闻 | 免费养生茶单<br>`rumor_free_tea_menu` | 100% | 8% | 1 | 1920 | `tea_menu`；草纸与茶渍；狭长茶单印着空碗，角落晕开褐色茶渍 |
-| 菌窟 | 毒汤婆<br>`Monsters/Swamp/BogHag` | 秘藏 | 毒汤婆秘制汤种<br>`treasure_bog_soup_culture` | 1% | 1% | 1 | 4320 | `treasure_bog_soup_culture` → `exp_vial`；汤种与药木塞；陶瓶里浮着小菌团，木塞刻汤勺 |
-| 晶洞 | 吞星魔<br>`Monsters/Void/AstralDevourer` | 纪念品 | 吞星小餐盒<br>`souvenir_devourer_bento` | 100% | 12% | 1 | 4320 | `star_box`；黑漆与星银；方盒盖嵌四芒星，盒角像被咬掉一块 |
-| 晶洞 | 吞星魔<br>`Monsters/Void/AstralDevourer` | 异闻 | 原路退回咒单<br>`rumor_returned_spell` | 100% | 8% | 1 | 2880 | `return_scroll`；符纸与朱印；卷纸两端朝同方向卷起，中间盖退回朱印 |
-| 晶洞 | 吞星魔<br>`Monsters/Void/AstralDevourer` | 秘藏 | 吞星魔未消化星核<br>`treasure_devourer_star_core` | 1% | 1% | 1 | 6480 | `treasure_devourer_star_core` → `exp_orb`；星核与黑晶；多面黑核包一颗亮星，外壳有咬痕 |
-| 霜林 | 哭丧女妖<br>`Monsters/Undead/Banshee` | 纪念品 | 哭丧哑音叉<br>`souvenir_banshee_tuning_fork` | 100% | 12% | 1 | 6480 | `tuning_fork`；哑银与黑缎；双股音叉一长一短，柄上系褪色的黑缎 |
-| 霜林 | 哭丧女妖<br>`Monsters/Undead/Banshee` | 异闻 | 无处退场歌单<br>`rumor_no_exit_playlist` | 100% | 8% | 1 | 4320 | `playlist`；歌纸与泪墨；长条歌单被泪水浸出波纹，末尾打了叉 |
-| 霜林 | 哭丧女妖<br>`Monsters/Undead/Banshee` | 秘藏 | 哭丧女妖寂静声带<br>`treasure_banshee_silence_cord` | 1% | 1% | 1 | 9720 | `treasure_banshee_silence_cord` → `exp_cloth`；银灰声带与黑缎；薄银带两端系黑缎，中段没有振动纹 |
-| 雪岭 | 幽火死骑<br>`Monsters/Undead/DreadKnight` | 纪念品 | 幽火死骑面甲<br>`souvenir_dread_visage` | 100% | 12% | 1 | 9720 | `visor`；黑铁与幽火；尖面甲开窄缝，缝隙透一线幽蓝 |
-| 雪岭 | 幽火死骑<br>`Monsters/Undead/DreadKnight` | 异闻 | 头盔闷火录<br>`rumor_helmet_heat_log` | 100% | 8% | 1 | 6480 | `logbook`；灰纸与蓝墨；方形小册夹着散热孔样纸，蓝墨记满日期 |
-| 雪岭 | 幽火死骑<br>`Monsters/Undead/DreadKnight` | 秘藏 | 幽火死骑永夜缰环<br>`treasure_dread_night_rein` | 1% | 1% | 1 | 14580 | `treasure_dread_night_rein` → `exp_ring`；缰环与幽火；黑铁双环穿一线蓝火，扣舌完整 |
-| 岩谷 | 行走火山<br>`Monsters/Inferno/MagmaColossus` | 纪念品 | 行走火山石芯<br>`souvenir_magma_core` | 100% | 12% | 1 | 14400 | `magma_core`；玄岩与熔金；多面黑石心裂成四瓣，熔金光从缝内透出 |
-| 岩谷 | 行走火山<br>`Monsters/Inferno/MagmaColossus` | 异闻 | 起床气预报<br>`rumor_eruption_forecast` | 100% | 8% | 1 | 9600 | `forecast`；图纸与火山灰；折成四宫格的预报图，最后一格全被烧穿 |
-| 岩谷 | 行走火山<br>`Monsters/Inferno/MagmaColossus` | 秘藏 | 行走火山初焰核<br>`treasure_magma_first_flame` | 1% | 1% | 1 | 21600 | `treasure_magma_first_flame` → `exp_flame`；初焰与玄岩壳；金橙火芯包多面玄岩，裂缝整齐 |
-| 古垒 | 狱主<br>`Monsters/Inferno/PitLord` | 纪念品 | 狱主陨石门环<br>`souvenir_pit_meteor_knocker` | 100% | 12% | 1 | 21600 | `door_knocker`；陨铁与地狱铜；陨石块咬在粗门环上，环尾带小翼 |
-| 古垒 | 狱主<br>`Monsters/Inferno/PitLord` | 异闻 | 岩谷改图令<br>`rumor_valley_map_edict` | 100% | 8% | 1 | 14400 | `map_edict`；地图纸与焦边；卷起的旧地图改了多条线，边缘被火星烧焦 |
-| 古垒 | 狱主<br>`Monsters/Inferno/PitLord` | 秘藏 | 狱主无间印玺<br>`treasure_pit_abyss_seal` | 1% | 1% | 1 | 32400 | `treasure_pit_abyss_seal` → `exp_seal`；陨铁与地狱铜；方印刻双翼门纹，底部压火星 |
+| 风林 | 苍苔菌王<br>`Monsters/Swamp/FungalGiant` | 纪念品 | 菌王小斗笠<br>`souvenir_fungal_hat` | 100% | 12% | 1 | 12 | `mushroom`；菌盖与竹骨；菌褶斗笠配竹骨，伞缘缺一小口 |
+| 风林 | 苍苔菌王<br>`Monsters/Swamp/FungalGiant` | 异闻 | 背篓菇语<br>`rumor_mushroom_basket` | 100% | 8% | 1 | 8 | `folded_note`；和纸与孢粉；折成背篓形的短笺，封口沾绿色孢粉 |
+| 风林 | 苍苔菌王<br>`Monsters/Swamp/FungalGiant` | 秘藏 | 菌王孢子瓶<br>`treasure_fungal_ancestor` | 1% | 1% | 1 | 18 | `treasure_fungal_ancestor` → `exp_vial`；祖菌与孢光；厚瓶装一朵小菌，瓶内浮绿光 |
+| 秋原 | 石瞳龙蜥<br>`Monsters/Swamp/Basilisk` | 纪念品 | 石眸镇纸<br>`souvenir_basilisk_scale` | 100% | 12% | 1 | 96 | `eye_stone`；石化鳞与铜座；眼形鳞片嵌在矮铜座中，瞳孔不反光 |
+| 秋原 | 石瞳龙蜥<br>`Monsters/Swamp/Basilisk` | 异闻 | 不眨眼赌约<br>`rumor_staring_wager` | 100% | 8% | 1 | 64 | `wager`；契纸与干墨；双栏契纸只按了一枚手印，另一栏空白 |
+| 秋原 | 石瞳龙蜥<br>`Monsters/Swamp/Basilisk` | 秘藏 | 石眸不瞬晶瞳<br>`treasure_basilisk_unblinking` | 1% | 1% | 1 | 144 | `treasure_basilisk_unblinking` → `eye`；晶瞳与石化膜；竖瞳晶珠嵌灰膜，目光凝在中央 |
+| 古迹 | 无首晶卫<br>`Monsters/Void/RiftColossus` | 纪念品 | 紫晶拳印板<br>`souvenir_rift_fist_slab` | 100% | 12% | 1 | 960 | `fist_slab`；古石与紫晶；方石板上凹下拳印，裂缝嵌紫晶 |
+| 古迹 | 无首晶卫<br>`Monsters/Void/RiftColossus` | 异闻 | 无头造物记<br>`rumor_headless_notes` | 100% | 8% | 1 | 640 | `booklet`；旧册与麻线；三页小册用麻线装订，封面画空白头框 |
+| 古迹 | 无首晶卫<br>`Monsters/Void/RiftColossus` | 秘藏 | 紫晶太古拳骨<br>`treasure_rift_ancient_knuckle` | 1% | 1% | 1 | 1440 | `treasure_rift_ancient_knuckle` → `exp_bone`；拳骨与古晶；粗拳骨嵌三粒紫晶，骨纹如裂谷 |
+| 苇泽 | 三首泽蛇<br>`Monsters/Swamp/Hydra` | 纪念品 | 三首小齿冠<br>`souvenir_hydra_tooth_crown` | 100% | 12% | 1 | 1920 | `tooth_crown`；蜥牙与沼铜；九枚弯牙围成小冠，高低各不相同 |
+| 苇泽 | 三首泽蛇<br>`Monsters/Swamp/Hydra` | 异闻 | 三首午餐簿<br>`rumor_hydra_menu` | 100% | 8% | 1 | 1280 | `menu`；册页与草绳；九格食单被不同笔迹涂改，系一根草绳 |
+| 苇泽 | 三首泽蛇<br>`Monsters/Swamp/Hydra` | 秘藏 | 三首同心毒珠<br>`treasure_hydra_united_venom` | 1% | 1% | 1 | 2880 | `treasure_hydra_united_venom` → `exp_orb`；毒珠与九环纹；圆珠绕九道细环，中心颜色各异 |
+| 菌窟 | 雾沼药婆<br>`Monsters/Swamp/BogHag` | 纪念品 | 毒汤长柄勺<br>`souvenir_bog_spoon` | 100% | 12% | 1 | 2880 | `spoon`；药木与瓷釉；长柄木勺挂小瓷碗，勺面留绿色汤痕 |
+| 菌窟 | 雾沼药婆<br>`Monsters/Swamp/BogHag` | 异闻 | 免费养生茶单<br>`rumor_free_tea_menu` | 100% | 8% | 1 | 1920 | `tea_menu`；草纸与茶渍；狭长茶单印着空碗，角落晕开褐色茶渍 |
+| 菌窟 | 雾沼药婆<br>`Monsters/Swamp/BogHag` | 秘藏 | 药婆秘制汤种<br>`treasure_bog_soup_culture` | 1% | 1% | 1 | 4320 | `treasure_bog_soup_culture` → `exp_vial`；汤种与药木塞；陶瓶里浮着小菌团，木塞刻汤勺 |
+| 晶洞 | 吞星兽<br>`Monsters/Void/AstralDevourer` | 纪念品 | 吞星小餐盒<br>`souvenir_devourer_bento` | 100% | 12% | 1 | 4320 | `star_box`；黑漆与星银；方盒盖嵌四芒星，盒角像被咬掉一块 |
+| 晶洞 | 吞星兽<br>`Monsters/Void/AstralDevourer` | 异闻 | 原路退回咒单<br>`rumor_returned_spell` | 100% | 8% | 1 | 2880 | `return_scroll`；符纸与朱印；卷纸两端朝同方向卷起，中间盖退回朱印 |
+| 晶洞 | 吞星兽<br>`Monsters/Void/AstralDevourer` | 秘藏 | 残缺星核<br>`treasure_devourer_star_core` | 1% | 1% | 1 | 6480 | `treasure_devourer_star_core` → `exp_orb`；星核与黑晶；多面黑核包一颗亮星，外壳有咬痕 |
+| 霜林 | 霜林哀女<br>`Monsters/Undead/Banshee` | 纪念品 | 哭丧哑音叉<br>`souvenir_banshee_tuning_fork` | 100% | 12% | 1 | 6480 | `tuning_fork`；哑银与黑缎；双股音叉一长一短，柄上系褪色的黑缎 |
+| 霜林 | 霜林哀女<br>`Monsters/Undead/Banshee` | 异闻 | 无处退场歌单<br>`rumor_no_exit_playlist` | 100% | 8% | 1 | 4320 | `playlist`；歌纸与泪墨；长条歌单被泪水浸出波纹，末尾打了叉 |
+| 霜林 | 霜林哀女<br>`Monsters/Undead/Banshee` | 秘藏 | 哀女寂静声带<br>`treasure_banshee_silence_cord` | 1% | 1% | 1 | 9720 | `treasure_banshee_silence_cord` → `exp_cloth`；银灰声带与黑缎；薄银带两端系黑缎，中段没有振动纹 |
+| 雪岭 | 寒烬骑士<br>`Monsters/Undead/DreadKnight` | 纪念品 | 寒烬面甲<br>`souvenir_dread_visage` | 100% | 12% | 1 | 9720 | `visor`；黑铁与幽火；尖面甲开窄缝，缝隙透一线幽蓝 |
+| 雪岭 | 寒烬骑士<br>`Monsters/Undead/DreadKnight` | 异闻 | 头盔闷火录<br>`rumor_helmet_heat_log` | 100% | 8% | 1 | 6480 | `logbook`；灰纸与蓝墨；方形小册夹着散热孔样纸，蓝墨记满日期 |
+| 雪岭 | 寒烬骑士<br>`Monsters/Undead/DreadKnight` | 秘藏 | 寒烬永夜缰环<br>`treasure_dread_night_rein` | 1% | 1% | 1 | 14580 | `treasure_dread_night_rein` → `exp_ring`；缰环与幽火；黑铁双环穿一线蓝火，扣舌完整 |
+| 岩谷 | 熔脊巨人<br>`Monsters/Inferno/MagmaColossus` | 纪念品 | 熔脊石芯<br>`souvenir_magma_core` | 100% | 12% | 1 | 14400 | `magma_core`；玄岩与熔金；多面黑石心裂成四瓣，熔金光从缝内透出 |
+| 岩谷 | 熔脊巨人<br>`Monsters/Inferno/MagmaColossus` | 异闻 | 起床气预报<br>`rumor_eruption_forecast` | 100% | 8% | 1 | 9600 | `forecast`；图纸与火山灰；折成四宫格的预报图，最后一格全被烧穿 |
+| 岩谷 | 熔脊巨人<br>`Monsters/Inferno/MagmaColossus` | 秘藏 | 熔脊初焰核<br>`treasure_magma_first_flame` | 1% | 1% | 1 | 21600 | `treasure_magma_first_flame` → `exp_flame`；初焰与玄岩壳；金橙火芯包多面玄岩，裂缝整齐 |
+| 古垒 | 烬城之主<br>`Monsters/Inferno/PitLord` | 纪念品 | 烬城陨石门环<br>`souvenir_pit_meteor_knocker` | 100% | 12% | 1 | 21600 | `door_knocker`；陨铁与地狱铜；陨石块咬在粗门环上，环尾带小翼 |
+| 古垒 | 烬城之主<br>`Monsters/Inferno/PitLord` | 异闻 | 岩谷改图令<br>`rumor_valley_map_edict` | 100% | 8% | 1 | 14400 | `map_edict`；地图纸与焦边；卷起的旧地图改了多条线，边缘被火星烧焦 |
+| 古垒 | 烬城之主<br>`Monsters/Inferno/PitLord` | 秘藏 | 烬城无间印玺<br>`treasure_pit_abyss_seal` | 1% | 1% | 1 | 32400 | `treasure_pit_abyss_seal` → `exp_seal`；陨铁与地狱铜；方印刻双翼门纹，底部压火星 |
 
 ## 4. 区域共享拾遗（20 区共用 30 件）
 

@@ -212,7 +212,8 @@ static func aptitude_pending_card(
 	on_accept: Callable,
 	keep_ok: bool,
 	accept_ok: bool,
-	reason_text: String
+	reason_text: String,
+	add_retry: Callable
 ) -> PanelContainer:
 	var panel := paper(parent, UI.PAPER_RAISED, 14, 10)
 	panel.name = "AptitudePendingPanel"
@@ -295,7 +296,24 @@ static func aptitude_pending_card(
 	if accept_ok:
 		UI.style_seal_button(accept_btn)
 	accept_btn.pressed.connect(on_accept)
+	if kind == "manual":
+		add_retry.call(btn_row, stack)
 	return panel
+
+
+static func retry_controls(row: Control, stack: Control, owner_panel: Variant, uid: String, revision: int, locks: Array) -> void:
+	var quote: Dictionary = owner_panel._apt_quote(uid, "retry", locks, revision)
+	var mask: int = owner_panel._apt_locks_to_mask(locks)
+	var retry: Button = owner_panel._button(row, GameText.five_class("aptitude.retry"),
+		owner_panel._open_apt_confirm.bind(uid, "retry", revision, mask, quote))
+	retry.name = "AptitudeRetryButton"
+	retry.disabled = owner_panel._apt_busy or not quote.ok
+	if quote.ok:
+		label(row, GameText.five_class("aptitude.retry_cost") % int(quote.tickets), &"caption", 12, UI.INK)
+	else:
+		label(stack, owner_panel._apt_error_text(quote.code), &"caption", 13, UI.SEAL, true)
+	if owner_panel._apt_confirm == "retry":
+		owner_panel._render_apt_confirm(stack, uid, quote)
 
 
 func _portrait(parent: Control, library: RefCounted, visual: String) -> void:
@@ -377,7 +395,7 @@ func _stats(profile: Dictionary, next: Dictionary) -> void:
 			label(values, "+%d" % (int(next[key]) - int(profile[key])), &"action", 16, UI.GREEN).name = "Delta_" + key
 
 
-func sections(current: String, owned: bool, callback: Callable) -> void:
+func sections(current: String, owned: bool, callback: Callable) -> HBoxContainer:
 	var tabs := HBoxContainer.new()
 	picker_row.add_child(tabs)
 	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -387,6 +405,13 @@ func sections(current: String, owned: bool, callback: Callable) -> void:
 		var key: String = "nav.preview" if area == "skills" and not owned else AREA_LABELS[area]
 		var button := choice(tabs, GameText.five_class(key), area == current, callback.bind(area))
 		button.name = "Section_" + area
+		if area == current:
+			button.disabled = true
+			button.add_theme_stylebox_override("disabled", button.get_theme_stylebox("normal"))
+			button.add_theme_color_override("font_disabled_color", UI.SEAL)
+		else:
+			button.toggle_mode = false
+	return tabs
 
 
 func skills(hero: Dictionary, profile: Dictionary, selected: String, callback: Callable) -> void:

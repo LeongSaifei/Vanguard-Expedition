@@ -3,6 +3,20 @@
 
 [逐人计算器](curves/index.html) ｜ [五人队预算](balance.md) ｜ [游戏配置](../../../data/five_class.json)
 
+## 新版养成交易
+
+外层存档 v19 保留五职业内层 v14。v17 以前的存档升级不自动消耗材料或分配分支。新增字段包括成员职业记录、系列装备的 series 和 affix、five_class.progression 内的图纸、首次免费标志、修订号及按装备 UID 索引的附魔候选。旧装备继续使用下文的旧款式投影，带系列的装备只用新版固定属性。旧版迁入时将可核实的映射品质与强化等级按 UID 单独归档至 legacy_equipment_origin，已有缺证的 v14 不按现件补填。历史实付凭据不作余额，不在这里补偿。
+
+- [装备效果](gear-effects.md) 和 [图纸与回收](gear-recipes.md) 定义物品规则。当前制图、打造、改系和兑换暂定首关通关后开放，未穿戴上限 600 件，另有 2016 件暂存。六类效果中，三个基础属性已进面板，普攻、技能和受援已接入正式五职业远征。
+- [分支与转职](career.md) 定义身份规则。正式分支技能内容仍待配置。旧模板的转换提案由独立转换器处理。
+- 模型 availability 与 execute 使用动作 five_progression，载荷为 JSON 字符串。action 取 learn、craft、change、enhance、refund、exchange、enchant、refine、keep、accept 或 career，expected_revision 使用当前 progression.revision，缺省账本从 0 开始。target_uid 由动作确定为成员或装备，choice_id 为系列或分支。执行重新核价并校验库存，候选选择另需 candidate_id，动用图纸预留另需 confirm_reserve。报价不生成随机数。入口见[装备界面](gear-ui.md)和[职业界面](career-ui.md)。
+
+### 仓库与个人天赋
+
+- [仓库](warehouse.md) 使用 class_warehouse_page 按需取页。five_progression 的 auto_salvage、salvage、claim_batch、salvage_batch 共用交易修订号。仅内部结算可调用 receive_loot，按来源决定是否自动分解。v19 在 progression.warehouse 中保存自动分解设置与按类型聚合的暂存。旧存档缺省全部关闭。
+- [个人天赋](talents.md) 使用 class_talent_tree 按 UID 查询，talents 动作的 edits 按顺序预演，最终确认才写入。每次校验从角色等级、突破和品质恢复点数，在成员上保存 talent_ranks。加点与转职共享职业修订号。
+- [战斗计算](combat-math.md) 统一效能计算。新版护甲、分摊与护盾按每段提供独立函数，正式战斗接线见[远征结算](battle-integration.md)。
+
 ## 一、金币、木材与原料
 
 | 来源 | 金币 | 木材 | 旅团共享手札 | 原料 |
@@ -257,7 +271,7 @@ Lv 20 与 Lv 55 依次开放两层，每层二选一，首次激活消耗 1 枚�
 
 | 规则 | 本版配置 |
 | --- | --- |
-| 地图 | 远征第 17、19、20、21、22、24 关，沿用完整波次 |
+| 地图 | 远征第 12、15、17、19、20、21、22、24、26、33、86、96 关，沿用完整波次。每张图有一种魔物会变招，选图时可查看 |
 | 阵容 | 各职业一人，或保留治疗，随机将一名远程输出换成第二名近战。角色不重复 |
 | 养成 | Lv 55、二星、战技四阶、大招三阶、两次天赋均选第一支。禁用补给和营地加成 |
 | 配装 | 五把武器、五件护具、五件饰品，均为紫装 +4。点同列两件交换，攻速饰品不能给治疗职业 |

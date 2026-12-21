@@ -18,10 +18,15 @@ func _initialize() -> void:
 			var run := Expedition.new()
 			var party := []
 			var roster := []
+			var f: Dictionary = Rules.fresh().five_class
+			f.buildings.fire = 10
 			for role: Dictionary in Rules.book.roles.values():
 				var id := String(role.ids[team])
 				var member := Rules.member(id, 20)
-				member.five = Rules.profile(member, {"members": {}, "inventory": {}, "buildings": {"tent": 0}})
+				f.members[id] = Rules.development(20)
+				member.five = Rules.profile(member, f)
+				# Keep both parties fighting through the full 2x sample.
+				member.five.hp *= 100
 				party.append(id)
 				roster.append(member)
 			var stage := int(STAGES[team])

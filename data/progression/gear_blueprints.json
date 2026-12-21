@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "series": [
+    "atk",
+    "hp",
+    "armor",
+    "normal",
+    "skill",
+    "received"
+  ],
+  "cost": {
+    "normal": {
+      "iron": 6,
+      "hide": 3,
+      "dust": 1
+    },
+    "purple": {
+      "purple": 10
+    },
+    "gold": {
+      "gold_mat": 1
+    }
+  }
+}

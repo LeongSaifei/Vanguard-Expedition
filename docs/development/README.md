@@ -37,7 +37,7 @@ mkdir -p .local/build/macos
 
 ## 存档与 Windows 导出
 
-进度写入 `user://expedition_v1.json`（格式 v16）。普通操作等待约 1.5 秒合并保存，连续操作最多等待 10 秒。失焦时会尝试写入待保存进度，手动保存和退出则立即尝试写盘。写入会保留经校验的上一份主档作为 `.bak`。如遇损坏或升级异常，按 [存档损坏修复手册](#存档恢复) 排查。Windows 默认存档目录为 `%APPDATA%\Godot\app_userdata\远征旅团 · Expedition Guild\`，macOS 为 `~/Library/Application Support/Godot/app_userdata/远征旅团 · Expedition Guild/`。可以在 **设置 → 旅团档案** 点击「打开存档目录」、执行「导出存档… / 导入存档…」或从「旧档回溯」恢复最近一份新旅团备份。显示、帧率上限、独立置顶、主音量、界面微音效、自然环境音与历书偏好保存在同目录 `interface_settings.cfg`，可在设置页「恢复默认偏好」而不影响旅团存档。
+进度写入 `user://expedition_v1.json`（格式 v19）。普通操作等待约 1.5 秒合并保存，连续操作最多等待 10 秒。失焦时会尝试写入待保存进度，手动保存和退出则立即尝试写盘。写入会保留经校验的上一份主档作为 `.bak`。如遇损坏或升级异常，按 [存档损坏修复手册](#存档恢复) 排查。Windows 默认存档目录为 `%APPDATA%\Godot\app_userdata\远征旅团 · Expedition Guild\`，macOS 为 `~/Library/Application Support/Godot/app_userdata/远征旅团 · Expedition Guild/`。可以在 **设置 → 旅团档案** 点击「打开存档目录」、执行「导出存档… / 导入存档…」或从「旧档回溯」恢复最近一份新旅团备份。显示、帧率上限、独立置顶、主音量、界面微音效、自然环境音与历书偏好保存在同目录 `interface_settings.cfg`，可在设置页「恢复默认偏好」而不影响旅团存档。
 
 安装 Godot 同版本导出模板后，使用 `Windows Desktop` 预设：
 
@@ -57,7 +57,7 @@ godot --headless --path . --export-release 'Windows Desktop'
 
 | 文件 | 用途 |
 | --- | --- |
-| `expedition_v1.json` | 主存档，当前格式为 v17。 |
+| `expedition_v1.json` | 主存档，当前格式为 v19。 |
 | `expedition_v1.json.bak` | 写新主档前保留的上一份经校验主档。主档缺失或校验失败时可读取此副本。 |
 | `expedition_v1.json.write-lock` | 保存、重置、导入和恢复共用的短时写入锁。写入完成后清理，上次写入进程已退出时可由下一次写入回收。 |
 | `expedition_v1.json.damaged` | 主档存在且主档、备份均无法读取时，游戏尝试复制的原档。文件是否成功保留取决于实际复制结果。 |
@@ -94,7 +94,7 @@ Copy-Item -LiteralPath $dir -Destination "$dir.rescue-$stamp" -Recurse
 ## 修改存档结构
 
 - 更新 [SaveFormat](../../scripts/services/save_format.gd) 中的格式版本（如需升版）、[分段迁移](../../scripts/services/save_migrations/) 与适用的 [域校验器](../../scripts/services/save_validation/)。旧档缺省字段和新档初始状态都要经过同一现行校验。
-- 在 [存档样本](../../tests/fixtures/saves/README.md) 中维护具有历史结构的样本；使用真实读盘入口验证迁移、关键数值、再次写盘和重新载入。现有 v5–v16 样本由核心服务回归覆盖。
+- 在 [存档样本](../../tests/fixtures/saves/README.md) 中维护具有历史结构的样本；使用真实读盘入口验证迁移、关键数值、再次写盘和重新载入。现有 v5–v19 样本由核心服务回归覆盖。
 - 对未来版本保护、主档损坏回退及写入失败分别回归。所有验证使用隔离目录，操作方法见[检查与验收](testing.md)。
 
 ## 文档维护

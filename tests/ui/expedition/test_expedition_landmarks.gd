@@ -205,10 +205,25 @@ func run() -> void:
 	await click(page.start_button)
 	check((page._departing or provider._deploying) and not provider.run.active(),
 		"real pointer departure prepares the chosen map before combat")
+	# Cached art can finish loading before the first frame. Returning to the map
+	# then retains the deployment until the player explicitly cancels it.
+	var already_deployed: bool = provider._deploying
 	page.handle_back()
+	if already_deployed:
+		check(provider._deploying and not page.battle_running, "map navigation retains prepared deployment")
+		page.focus_team(provider.team)
+		await frames()
+		var cancel: Button = page.battle_layer.map_button
+		check(cancel.is_visible_in_tree() and not cancel.disabled, "deployment cancel is available")
+		if input_name == "native_mouse":
+			await click(cancel)
+		else:
+			# This artifact has FOCUS_NONE, so keyboard activation cannot target it.
+			cancel.pressed.emit()
+			await frames()
 	var starts_after_cancel := starts.size()
 	await create_timer(.25).timeout
-	check(not page._departing and starts.size() == starts_after_cancel and not provider.run.active(),
+	check(not page._departing and not provider._deploying and starts.size() == starts_after_cancel and not provider.run.active(),
 		"closing preparation or deployment prevents a delayed battle start")
 	Provider.Supplies.bind_stage(before, provider.team, Expedition.stage_id_at(6))
 	check(model.export_state()==before,"map selection only binds supplies, cancellation does not consume them")

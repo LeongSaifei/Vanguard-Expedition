@@ -304,7 +304,7 @@ func start_wave(setup: Dictionary, wave_index: int, options: Dictionary = {}) ->
 		if not profiles.is_empty():
 			class_combat = HeroKits.new()
 			class_combat.setup(self, profiles)
-			_monster_skills = CampaignSkills.new(class_combat, _terrain)
+			_monster_skills = CampaignSkills.new(class_combat, _terrain, str(setup.get("race_ability", "")))
 	_next_projectile_number = 1
 	_tick = 0
 	_time = 0.0
@@ -907,8 +907,12 @@ func _damage_amount(entry: Dictionary, target: Dictionary) -> float:
 	if _monster_skills != null and entry.kind == "arrow" and target.team == TEAM_BLUE and _monster_skills.deflects_arrow(target):
 		raw *= 0.55
 	var armor := maxf(0.0, float(target.get("armor", 0.0)) - float(source.get("armor_penetration", 0.0)))
+	var guarded := false
 	if entry.kind != "share" and raw > 0.0 and target.get("first_hit_guard", false):
-		raw *= 0.70
+		if class_combat != null and class_combat.progression:
+			guarded = true
+		else:
+			raw *= 0.70
 		target.first_hit_guard = false
 	var amount := raw
 	if entry.kind != "share":
@@ -921,11 +925,18 @@ func _damage_amount(entry: Dictionary, target: Dictionary) -> float:
 					effects.gain(source, float(source.get("release_energy", 0)))
 			var scaled := entry.duplicate()
 			scaled.amount = amount
+			if guarded:
+				scaled.first_hit_guard = true
 			amount = class_combat.mitigate(scaled, target)
 		else:
 			amount *= 100.0 / (100.0 + armor)
 		if not target.effects.is_empty():
 			amount = effects.redirect(self, target, entry, amount)
+		if class_combat != null and class_combat.progression:
+			var vs_shield := 1.0
+			if entry.kind in ["arrow", "melee", "fireball"] and source.get("kit_profile", {}).get("id") == "ranger4":
+				vs_shield = 1.35
+			amount = class_combat.strip(target, amount * vs_shield) / vs_shield
 	elif class_combat != null:
 		amount = class_combat.strip(target, amount)
 	if not target.effects.is_empty():

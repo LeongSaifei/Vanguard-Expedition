@@ -19,6 +19,7 @@ const RAIL_PAGE_SIZE := 6
 
 var _craft_mode := false
 var _rack: Array = []
+var _last_structure: Array = []
 var _rack_cap := 50
 var _rack_filter := "all" # "all" | "idle"
 var _recipes: Array = []
@@ -243,9 +244,14 @@ func present_state(data: Dictionary) -> void:
 	_danger_flare = 0.90 if _salvage_armed else 0.0
 	_heat_level = 0.50 if _can_strike else 0.15
 
-	_rebuild_rack_row(_rack_cap)
-	_rebuild_crest_rail()
-	_rebuild_craft_preview()
+	# Updating stock or price must not replace the active rack or roster buttons.
+	var structure := [_craft_mode, _rack, _rack_cap, _recipes, _equip_targets,
+		_selected_uid, _selected_recipe_id, _selected_item, _selected_recipe]
+	if structure != _last_structure:
+		_last_structure = structure.duplicate(true)
+		_rebuild_rack_row(_rack_cap)
+		_rebuild_crest_rail()
+		_rebuild_craft_preview()
 
 	if _craft_mode and not _selected_recipe.is_empty():
 		UI.set_copy(_slip_title, String(_selected_recipe.name))

@@ -79,7 +79,11 @@ func _timed(sim: RefCounted, source: Dictionary, target: Dictionary, spec: Dicti
 	var period := maxi(1, int(spec.get("period", 60)))
 	var limit := maxi(1, int(spec.get("limit", 1)))
 	if kind == "shield":
-		amount = ceilf(amount * Priest.aid_multiplier(source, target))
+		amount *= Priest.aid_multiplier(source, target)
+		if sim.class_combat != null and sim.class_combat.progression:
+			amount = sim.class_combat.amplify(source, target, amount, "skill", "shield")
+		else:
+			amount = ceilf(amount)
 		if spec.get("stack", false):
 			var layers := []
 			for layer: Dictionary in target.effects:
@@ -176,7 +180,12 @@ func _shift(sim: RefCounted, source: Dictionary, target: Dictionary, kind: Strin
 
 
 func _heal(sim: RefCounted, source: Dictionary, target: Dictionary, amount: float, kind: String) -> void:
-	var value := minf(target.max_hp - target.hp, ceilf(amount * Priest.aid_multiplier(source, target)))
+	amount *= Priest.aid_multiplier(source, target)
+	if sim.class_combat != null and sim.class_combat.progression:
+		amount = sim.class_combat.amplify(source, target, amount, "skill", "heal")
+	else:
+		amount = ceilf(amount)
+	var value := minf(target.max_hp - target.hp, amount)
 	if value > 0 and target.hp > 0:
 		target.hp += value
 		sim._emit(sim._tick, "heal", {"source_id":source.id, "target_id":target.id,
@@ -306,6 +315,11 @@ func _advance_effects(sim: RefCounted, tick: int) -> void:
 				e.next += e.period
 				if e.kind == "hot":
 					_heal(sim, source, unit, e.amount * e.stacks, "hot")
+				elif sim.class_combat != null and sim.class_combat.progression:
+					for stack in int(e.stacks):
+						if unit.hp <= 0:
+							break
+						_hit(sim, source, unit, e.amount, "dot")
 				else:
 					_hit(sim, source, unit, e.amount * e.stacks, "dot")
 			if tick >= e.until:

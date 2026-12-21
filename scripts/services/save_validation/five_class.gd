@@ -5,6 +5,11 @@ const EquipmentRules = preload("res://scripts/models/roster/equipment_rules.gd")
 const Aptitude = preload("res://scripts/models/roster/hero_aptitude.gd")
 const Format = preload("res://scripts/services/save_format.gd")
 
+const Income = preload("res://scripts/models/expedition/certificate_income.gd")
+const StageDrops = preload("res://scripts/models/expedition/stage_drops.gd")
+const Tavern = preload("res://scripts/models/roster/tavern.gd")
+
+
 static func register(domains: Dictionary) -> void:
 	domains[&"five_class"] = {"validate":validate_slice, "after":[&"roster",&"camp_economy",&"expedition"]}
 
@@ -93,7 +98,21 @@ static func validate_slice(source: Dictionary, result: Dictionary) -> bool:
 	if f.version < Rules.VERSION:
 		if not Rules.migrate_checked(result): return false
 	_integer_fields(result.five_class)
-	return true
+	if not _normalize_tavern(result.five_class): return false
+	if not preload("res://scripts/models/expedition/certificates.gd").valid(result.five_class): return false
+	# Selected contains every pending and best stage, including inactive history.
+	for team: String in result.five_class.get("certificates", {}):
+		for stage_id: String in result.five_class.certificates[team].selected:
+			if not Income.eligible(result, int(team), stage_id): return false
+	if f.has("conversion_receipt"):
+		if not f.conversion_receipt is String or f.conversion_receipt != "r6.1" or f.has("legacy_equipment_origin"): return false
+		if f.version != Rules.VERSION or not f.equipment.legacy_paid.is_empty(): return false
+	for field in ["team_books","team_gold"]:
+		if not f.has(field): continue
+		if not f[field] is Array or f[field].size() != 2: return false
+		for part: Variant in f[field]:
+			if typeof(part) not in [TYPE_FLOAT, TYPE_INT] or not is_finite(part) or part < 0 or part >= 1: return false
+	return preload("res://scripts/services/save_validation/progression.gd").normalize(result.five_class, result.roster)
 
 static func _valid_clock(f: Dictionary) -> bool:
 	if not f.get("clock") is Dictionary: return false
@@ -185,7 +204,7 @@ static func _valid_items(f: Dictionary) -> bool:
 			if uid=="": continue
 			if used.has(uid): return false
 			used[uid]=true
-	if f.inventory.size()-used.size()>60: return false
+	if f.inventory.size() - used.size() > preload("res://scripts/models/workshop/warehouse/gear_warehouse.gd").CAPACITY: return false
 	for uid in f.inventory:
 		if not uid is String or not uid.is_valid_int() or int(uid)<1 or int(uid)>f.serial: return false
 		var item: Variant=f.inventory[uid]
@@ -258,3 +277,43 @@ static func _integer_fields(f: Dictionary) -> void:
 		if not d.aptitude_pending.is_empty():
 			for stat: String in Aptitude.KEYS:
 				d.aptitude_pending.candidate[stat] = int(d.aptitude_pending.candidate[stat])
+
+
+static func _normalize_tavern(f: Dictionary) -> bool:
+	var waiting: Variant = f.get("waiting_recruits", [])
+	if not waiting is Array or waiting.size() > 8: return false
+	for job: Variant in waiting:
+		if not job is String or not Rules.book.roles.has(job): return false
+	if f.has("drops"):
+		if not StageDrops.valid(f.drops): return false
+		f.drops = StageDrops.restore(f.drops)
+	for member: Dictionary in f.members.values():
+		for flag in ["favorite","locked"]:
+			if not member.get(flag,false) is bool: return false
+		var paid: Variant = member.get("break_stones",{})
+		if not paid is Dictionary: return false
+		var gold := 0
+		for key: Variant in paid:
+			var index := StageDrops.TIERS.find(key)
+			if index < 0 or index >= member.breaks or not Format.whole(paid[key],1,1): return false
+			gold += int(Rules.book.breakthrough.gold[index])
+			paid[key] = 1
+		if not Format.whole(member.get("break_gold",0),gold,gold): return false
+		if member.has("break_gold"): member.break_gold = gold
+	if not f.has("tavern"): return true
+	var t: Variant = f.tavern
+	if not t is Dictionary or not t.get("offers") is Dictionary or t.offers.size() > 5: return false
+	if not Format.whole(t.get("at"),0,4102444800) or not Format.whole(t.get("free"),0,12): return false
+	if not Format.whole(t.get("serial"),5,Tavern.MAX_SERIAL): return false
+	for field in ["at","free","serial"]: t[field] = int(t[field])
+	var locks := 0
+	for key: Variant in t.offers:
+		if not key is String or str(key.to_int()) != key or key.to_int() < 1 or key.to_int() > t.serial: return false
+		var row: Variant = t.offers[key]
+		if not row is Dictionary or not row.get("locked") is bool or not Rules.book.heroes.has(row.get("origin")): return false
+		if not Format.whole(row.get("quality"),0,3) or not row.get("aptitude") is Dictionary: return false
+		row.quality = int(row.quality)
+		if not Aptitude.valid(row.quality,row.aptitude): return false
+		for stat in Aptitude.KEYS: row.aptitude[stat] = int(row.aptitude[stat])
+		if row.locked: locks += 1
+	return locks <= 2

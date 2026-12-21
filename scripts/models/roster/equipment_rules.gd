@@ -2,13 +2,15 @@ extends RefCounted
 ## Independent B1 equipment contract. Prices are provisional economy inputs.
 const SLOTS := ["weapon", "armor", "trinket"]
 const RAW := {"weapon":"iron", "armor":"hide", "trinket":"dust"}
-const FACTOR := {"weapon":6, "armor":3, "trinket":1}
+
 const LEGACY := [0, 2, 3]
 const MAX_RANK := 10
-const GOLD_MAX := [3000, 4500, 6000, 12000, 24000]
-const UNITS_MAX := [50, 75, 100, 200, 400]
-const BASE_GOLD := [30, 60, 100, 150, 200]
-const BASE_UNITS := [1, 2, 3, 4, 5]
+static var prices: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/progression/gear_prices.json"))
+static var FACTOR: Dictionary = prices.factor
+static var GOLD_MAX: Array = prices.gold_max
+static var UNITS_MAX: Array = prices.units_max
+static var BASE_GOLD: Array = prices.base_gold
+static var BASE_UNITS: Array = prices.base_units
 
 
 static func legacy_q(old: int) -> int:
@@ -32,12 +34,12 @@ static func _scale(value: int, rank: int) -> int:
 static func cumulative(slot: String, q: int, rank: int) -> Dictionary:
 	if not valid(slot, q, rank):
 		return {}
-	return {"gold": _scale(GOLD_MAX[q], rank), "material": _scale(UNITS_MAX[q], rank) * int(FACTOR[slot])}
+	return {"gold": _scale(int(GOLD_MAX[q]), rank), "material": _scale(int(UNITS_MAX[q]), rank) * int(FACTOR[slot])}
 
 
 static func _base(slot: String, q: int) -> Dictionary:
 	return {"gold": int(BASE_GOLD[q]), "material": int(BASE_UNITS[q]) * int(FACTOR[slot]),
-		"purple": 10 if q == 3 else 0, "gold_mat": 1 if q == 4 else 0}
+		"purple": int(prices.base_purple) if q == 3 else 0, "gold_mat": int(prices.base_gold_mat) if q == 4 else 0}
 
 
 static func craft_cost(slot: String, q: int) -> Dictionary:
@@ -55,13 +57,20 @@ static func enhance_cost(slot: String, q: int, rank: int) -> Dictionary:
 		"purple": 0, "gold_mat": 0}
 
 
-static func refund(slot: String, q: int, rank: int) -> Dictionary:
+static func standard_cost(slot: String, q: int, rank: int) -> Dictionary:
 	if not valid(slot, q, rank):
 		return {}
 	var amounts := _base(slot, q)
 	var invested := cumulative(slot, q, rank)
 	for key: String in amounts:
-		var total := int(amounts[key]) + int(invested.get(key, 0))
+		amounts[key] = int(amounts[key]) + int(invested.get(key, 0))
+	return amounts
+
+
+static func refund(slot: String, q: int, rank: int) -> Dictionary:
+	var amounts := standard_cost(slot, q, rank)
+	for key: String in amounts:
+		var total := int(amounts[key])
 		amounts[key] = ceili(9.0 * total / 10.0)
 	return amounts
 

@@ -582,10 +582,12 @@ func render(snapshot: Dictionary) -> void:
 
 
 func present(snapshot: Dictionary) -> void:
+	var refresh_grid: bool = _snapshot.is_empty() or _bag != snapshot.get("bag", {})
 	_snapshot = snapshot
 	_bag = snapshot.get("bag", {})
 	_refresh_categories()
-	_rebuild_grid()
+	if refresh_grid:
+		_rebuild_grid()
 	_rebuild_detail()
 	_refresh_ambient_desk_strip()
 	if _dragging:
@@ -594,6 +596,7 @@ func present(snapshot: Dictionary) -> void:
 
 func reset_session() -> void:
 	_cancel_drag()
+	_snapshot = {}
 	UIMotion.kill_tween(self, &"bag_drawer_slide")
 	UIMotion.kill_tween(self, &"bag_sand_flip")
 	active_category = "all"
@@ -829,6 +832,11 @@ func _is_drag_curio() -> bool:
 func _begin_drag(slot: Dictionary, local_pos: Vector2) -> void:
 	_dragging = true
 	_drag_slot = slot
+	# Programmatic drags may start without a preceding gui_input on the cell.
+	if not is_instance_valid(_press_cell):
+		var index := _filtered_slots.find(slot)
+		if index >= 0 and index < grid_container.get_child_count():
+			_press_cell = grid_container.get_child(index)
 	if _press_cell != null and is_instance_valid(_press_cell):
 		_press_cell.is_lifted = true
 		_press_cell.queue_redraw()
@@ -1118,6 +1126,8 @@ func _rebuild_grid() -> void:
 		cell.is_unseen = bool(s.get("unseen", false))
 		cell.is_selected = (skey == selected_key)
 		cell.is_lifted = _dragging and (skey == String(_drag_slot.get("key", "")))
+		if cell.is_lifted:
+			_press_cell = cell
 		cell.is_set_partner = (String(s.get("category", "")) in ["curios", "trinkets"]) and partner_ids.has(String(s.get("id", "")))
 		cell.motion_enabled = motion_enabled
 		var slot_copy := s

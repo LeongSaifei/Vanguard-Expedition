@@ -108,7 +108,12 @@ func heal_after_damage(sim: RefCounted, tick: int) -> void:
 		var state: Dictionary = _saturation.get(target_id, {})
 		var elapsed_seconds: float = float(tick - int(state.get("tick", tick))) * sim.STEP
 		var saturation := maxf(0.0, float(state.get("load", 0.0)) - SATURATION_DECAY * elapsed_seconds)
-		var base := float(priest.get("heal_base", HEAL)) * aid_multiplier(priest, target)
+		var base := float(priest.get("heal_base", HEAL))
+		if sim.class_combat != null and sim.class_combat.progression and sim.class_combat.profiles.has(id):
+			var profile: Dictionary = sim.class_combat.profiles[id]
+			base = priest.damage * float(profile.basic_heal_bp) / 10000.0
+			base = sim.class_combat.amplify(priest, target, base, "normal", "heal")
+		base *= aid_multiplier(priest, target)
 		var potential := ceilf(base / (1.0 + SATURATION_FACTOR * saturation))
 		if sim.class_combat != null and sim.class_combat.profiles.has(id):
 			potential = sim.class_combat.support_basic(priest, target, potential)

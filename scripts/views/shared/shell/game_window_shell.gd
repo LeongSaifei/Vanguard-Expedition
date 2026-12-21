@@ -140,13 +140,15 @@ static func management_polygon(window: Window, page: Rect2, tab: Rect2) -> Packe
 		Vector2(top[1].x, body[0].y), body[1], body[2], body[3]])
 
 
-static func sync_window_shape(view: Control) -> void:
+static func sync_window_shape(view: Control, panel_only := false) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	if is_instance_valid(view.management_window) and view.management_window.visible:
 		var mpad: Vector4i = view.window_mode.Layout.MANAGEMENT_SHADOW
 		var mrect := Rect2(Vector2(mpad.x, mpad.y), Vector2(view.window_mode.Layout.MANAGEMENT_SIZE))
 		view.management_window.mouse_passthrough_polygon = management_polygon(view.management_window, mrect, view.refs.home.get_global_rect())
+	if panel_only:
+		return
 	if is_instance_valid(view.seasonal_showcase_window) and view.seasonal_showcase_window.visible:
 		var spad: Vector4i = view.window_mode.Layout.SHOWCASE_SHADOW
 		var srect := Rect2(Vector2(spad.x, spad.y), Vector2(view.window_mode.Layout.SHOWCASE_SIZE))

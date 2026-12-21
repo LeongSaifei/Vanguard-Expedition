@@ -460,6 +460,7 @@ func _send(action: String, body: Dictionary) -> void:
 	var url := BASE + route + action
 	if action not in AUTH:
 		body.protocol = int(Race.RULES.data.protocol)
+		body.race_version = int(Race.RULES.data.race_version)
 	_pending = action
 	_sent_generation = _generation
 	_poll = 1.5
@@ -625,6 +626,8 @@ func _accept_room(next: Dictionary) -> void:
 		_stop()
 	if next.get("phase", "") != "done":
 		_room_lobby = false
+	if not next.is_empty() and not next.has("race_version"):
+		next.race_version = 1
 	_room = next
 	if _room.get("phase", "") == "plan" and _plan.is_empty():
 		_plan = _room.mine.duplicate(true) if _room.has("mine") else Race.default_plan(_room)
@@ -665,7 +668,7 @@ func _play(seat: int, live := false) -> void:
 		_feedback("invalid")
 		return
 	_battle = Race.Expedition.new()
-	var errors: Array = _battle.begin(team.stage, _room.heroes, team.roster, int(_room.seed), team.cells, team.slots)
+	var errors: Array = _battle.begin(team.stage, _room.heroes, team.roster, int(_room.seed), team.cells, team.slots, {}, {}, {}, team.race_ability)
 	if not errors.is_empty():
 		_stop()
 		_feedback("invalid")

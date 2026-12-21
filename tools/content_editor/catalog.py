@@ -2,6 +2,7 @@
 
 import base64
 import stages
+import progression
 import people
 import editorial
 import difflib
@@ -144,6 +145,8 @@ class Catalog:
         return h.hexdigest()
 
     def index(self, module=None):
+        if module == "progression":
+            return progression.index(self)
         if module is not None and module not in EDITOR_MODULES:
             raise ValueError("未知内容模块")
         self.refresh_icons()
@@ -260,6 +263,8 @@ class Catalog:
         module, key, value = req["module"], req["key"], req["value"]
         if not isinstance(value, dict) or not isinstance(key, str):
             raise ValueError("条目格式无效")
+        if module == "progression":
+            return progression.prepare(self, req)
         if module in editorial.MODULES:
             return editorial.prepare(self, req)
         if module in people.MODULES:

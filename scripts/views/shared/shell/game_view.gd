@@ -49,6 +49,9 @@ var music: CampMusic
 var ui_audio: Node
 var _resource_values := {}
 var presentation: Dictionary = {}
+var interaction_refresh: Node
+var facility_transition := preload("res://scripts/views/shared/rendering/facility_transition.gd").new()
+var facility_warmup := preload("res://scripts/views/shared/rendering/facility_warmup.gd").new()
 var _domain_rev: Dictionary = {}
 var _camp_clock_text := "12:00"
 var camp_progress := {"fraction": 0.0, "remaining": 0.0}
@@ -152,14 +155,11 @@ var _visual_catalog: Array = []
 func bind_snapshot_source(source: Callable) -> void:
 	_project_domains = source
 
-
 func refresh_battle_settlement() -> bool:
 	return PagePresenter.refresh_battle_settlement(self)
 
-
 func refresh_model_projection() -> void:
 	PagePresenter.refresh_shell(self)
-
 
 func render(snapshot: Dictionary) -> void:
 	render_model_snapshot(snapshot.duplicate(true), {})
@@ -198,7 +198,7 @@ func render_model_snapshot(snapshot: Dictionary, domain_rev: Dictionary) -> void
 			selected_visual = str(character_library.roles("Humans")[0].id)
 	if not presentation.members.has(selected_hero):
 		selected_hero = str(presentation.catalog[0].id) if not presentation.catalog.is_empty() else ""
-	_refresh()
+	_refresh(true)
 
 func update_progress(progress: Dictionary) -> void:
 	PagePresenter.update_progress(self, progress)
@@ -210,6 +210,8 @@ func _sync_dock_progress() -> void:
 
 func _ready() -> void:
 	_bind_scene()
+	interaction_refresh = preload("res://scripts/views/shared/shell/interaction_refresh.gd").new()
+	management_window.add_child(interaction_refresh)
 	management_window.set_meta(HoverPlacement.SURFACE, refs.management_surface)
 	get_tree().node_added.connect(_on_tooltip_node_added)
 	_build_extras()
@@ -244,6 +246,7 @@ func _ready() -> void:
 	pages.roster.bind_presentation(refs.roster_browser.cards, visual_members, character_library, ui_audio)
 	pages.roster.action_requested.connect(action_requested.emit)
 	_register_core_services()
+	facility_warmup.attach(self)
 	if ui_audio != null and ui_audio.has_method("warm_common_cues_async"):
 		ui_audio.warm_common_cues_async(_services().workers)
 	if not defer_secondary_pages:
@@ -251,7 +254,6 @@ func _ready() -> void:
 			_services().pages.mount_page(key)
 	_refresh()
 	_return_to_camp()
-
 
 func _services() -> AppServices:
 	if services != null:
@@ -262,7 +264,6 @@ func _services() -> AppServices:
 		_owns_services = true
 		AppServices.install(self, services)
 	return services
-
 
 func bind_services(app_services: AppServices) -> void:
 	if app_services == null:
@@ -276,19 +277,18 @@ func bind_services(app_services: AppServices) -> void:
 	_register_core_services()
 	_sync_camp_page_environment()
 
-
 func _on_tooltip_node_added(node: Node) -> void:
 	HoverPlacement.on_node_added(node, self)
 
-
 func _exit_tree() -> void:
+	facility_transition.cancel()
+	facility_warmup.close()
 	character_library.poll_prewarm(true)
 	if _owns_services:
 		services.dispose()
 		AppServices.uninstall(self)
 		services = null
 		_owns_services = false
-
 
 func _register_core_services() -> void:
 	var svc := _services()
@@ -494,7 +494,7 @@ func _bind_scene() -> void:
 	GameWindowShell.sync_return(self)
 	refs.camp_shortcut.pressed.connect(_toggle_navigate.bind("camp"))
 	for key in nav:
-		nav[key].pressed.connect(_toggle_navigate.bind(key))
+		nav[key].pressed.connect(facility_transition.request.bind(self, key))
 	if camp_dock.has_signal("storehouse_requested"):
 		camp_dock.storehouse_requested.connect(_open_storehouse_from_dock)
 	PagePresenter.bind_dock_signals(self)
@@ -525,7 +525,7 @@ func _bind_scene() -> void:
 	camp_dock.gui_input.connect(func(event):
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and not event.double_click and event.position.y < camp_dock.TOP and (modal == null or not modal.visible):
 			if not camp_dock.is_resource_strip_point(event.position):
-				window_mode.drag(get_window()))
+				window_mode.arm_drag())
 	expedition.team_status_changed.connect(camp_dock.set_expedition_team_status)
 	expedition.team_status_changed.connect(_on_expedition_team_status_celebration)
 	expedition.region_changed.connect(_sync_audio_context)
@@ -1270,6 +1270,7 @@ func _return_to_camp() -> void:
 	if modal != null and modal.visible:
 		dialog_window.grab_focus()
 		return
+	facility_transition.cancel()
 	var was_open := management_window.visible
 	_page_trail.clear()
 	_roster_drawer_pinned = false
@@ -1297,7 +1298,7 @@ func _make_dock_drag_handle(control: Control) -> void:
 	control.mouse_default_cursor_shape = Control.CURSOR_MOVE
 	control.gui_input.connect(func(event):
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-			window_mode.drag(get_window()))
+			window_mode.arm_drag())
 
 func _set_compact(enabled: bool) -> void:
 	GameWindowShell.set_compact(self, enabled)
@@ -1308,8 +1309,8 @@ func _sync_dock_mode() -> void:
 func _set_concealed(enabled: bool) -> void:
 	GameWindowShell.set_concealed(self, enabled)
 
-func _sync_window_shape() -> void:
-	GameWindowShell.sync_window_shape(self)
+func _sync_window_shape(panel_only := false) -> void:
+	GameWindowShell.sync_window_shape(self, panel_only)
 
 func _focus_dock() -> void:
 	GameWindowShell.focus_dock(self)
@@ -1540,6 +1541,7 @@ func _navigate(key: String, initial_volume := "", linked := false) -> void:
 		return
 	if modal.visible or _services().pages.mount_page(key) == null:
 		return
+	facility_transition.opened(key)
 	if key == "settings" and initial_volume == "account" and active_page == "pvp":
 		# An explicit login link always returns to its room, even after visiting settings earlier.
 		_page_trail.erase(key)
@@ -1582,7 +1584,7 @@ func _navigate(key: String, initial_volume := "", linked := false) -> void:
 		_present_page(key)
 	var registry := _services().pages
 	registry.open_page(key, page_changed)
-	_adapt_layout()
+	_adapt_layout(true)
 	window_mode.open_management(get_window(), management_window)
 	if key == "settings" and initial_volume == "account":
 		pages.settings.select_section(pages.settings.ACCOUNT_SECTION)
@@ -1637,13 +1639,17 @@ func _show_residence_detail(animate_drawer: bool) -> void:
 	SecondaryPages._show_residence_detail(self, animate_drawer)
 
 
-func _refresh() -> void:
+func _refresh(background := false) -> void:
 	if presentation.is_empty() or not refs.has("gold"):
 		return
 	PagePresenter.refresh_status(self)
-	if management_window.visible:
+	if management_window.visible and (not background or not interaction_refresh.postpone(_present_current)):
 		_present_page(active_page)
 	_animate_resource_changes()
+
+func _present_current() -> void:
+	if management_window.visible:
+		_present_page(active_page)
 
 
 func _present_page(key: String) -> void:
@@ -1656,14 +1662,7 @@ func _present_page(key: String) -> void:
 			var projection: Dictionary = _project_domains.call(extra)
 			frame = presentation.merged(projection.snapshot, true)
 			revisions = projection.revisions
-	registry.present_page(key, frame, revisions, {
-		"camp_progress": camp_progress,
-		"offline_reward": offline_reward,
-		"restore_available": restore_available,
-		"backup_info": backup_info,
-		"save_status": save_status,
-		"save_failed": save_failed,
-	})
+	registry.present_page(key, frame, revisions, PagePresenter.page_context(self))
 
 
 func _animate_resource_changes() -> void:
@@ -1756,6 +1755,7 @@ func tick_display(delta: float) -> void:
 	if _settlement_pending and _project_domains.is_valid() and (not management_window.visible or active_page != "expedition" or not expedition.battle_running):
 		refresh_model_projection()
 	character_library.poll_prewarm()
+	facility_warmup.tick(self)
 	window_mode.tick(delta)
 	if camp_dock != null:
 		camp_dock.advance_game_clock(delta)
@@ -1798,15 +1798,15 @@ var _empty_chrome_box := StyleBoxEmpty.new()
 func _apply_page_chrome(key: String, in_battle := false) -> void:
 	GameWindowShell.apply_page_chrome(self, key, in_battle)
 
-func _adapt_layout() -> void:
+func _adapt_layout(panel_only := false) -> void:
 	if not refs.has("roster_details"):
 		return
-	camp_dock.arrange()
-	call_deferred("_sync_window_shape")
+	if not panel_only: camp_dock.arrange()
+	call_deferred("_sync_window_shape", panel_only)
 	# A page can briefly raise the panel's minimum during a layout switch.
 	# Restore every edge after the visible page changes, including vertical bounds.
 	refs.management.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	refs.roster_browser.adapt_layout()
+	if not panel_only or active_page == "roster": refs.roster_browser.adapt_layout()
 
 func _input(event: InputEvent) -> void:
 	_handle_input(event, get_viewport())
@@ -1821,6 +1821,8 @@ func _handle_page_shortcuts(event: InputEventKey, viewport: Viewport) -> bool:
 
 func _handle_input(event: InputEvent, viewport: Viewport) -> void:
 	if event is InputEventMouseButton and event.pressed:
+		if event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
+			window_mode.window_press(viewport)
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_XBUTTON1:
 			if _handle_back_action(true):

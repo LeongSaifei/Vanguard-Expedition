@@ -1055,8 +1055,19 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 		"he03: same-template labels are distinct without exposing internal keys")
 	var gear_section := panel.content.find_child("Section_gear", true, false) as Button
 	if gear_section:
-		gear_section.pressed.emit()
+		gear_section.button_down.emit()
+		panel._dirty()
 		await tree.process_frame
+		await tree.process_frame
+		check.call(is_instance_valid(gear_section) and gear_section.is_inside_tree(), "section survives model refresh during press")
+		if is_instance_valid(gear_section):
+			gear_section.button_up.emit()
+			gear_section.pressed.emit()
+		await tree.process_frame
+		var current := panel.content.find_child("Section_gear", true, false) as Button
+		check.call(current != null and current.disabled and current.button_pressed and current.get_theme_stylebox("disabled") == current.get_theme_stylebox("normal"), "current section stays selected without press effects")
+		panel._section("gear")
+		check.call(is_instance_valid(current) and current.is_inside_tree(), "same section does not rebuild content")
 	var craft_a_btn: Button = null
 	for btn: Button in panel.content.find_children("*", "Button", true, false):
 		if String(btn.get_meta("growth_action", "")) == "five_craft":
@@ -1064,6 +1075,35 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 			break
 	check.call(craft_a_btn != null and String(craft_a_btn.get_meta("growth_target", "")).begins_with(uid_a + "@"),
 		"he03: gear craft action targets first individual uid")
+	# A footer button, a drag and a lost release must all use the same gate.
+	var probe := Button.new()
+	panel.content.add_child(probe)
+	probe.button_down.emit()
+	for i in 20:
+		panel._dirty(true)
+	await tree.process_frame
+	await tree.process_frame
+	check.call(is_instance_valid(probe) and panel.pending, "background bursts retain non-tab buttons")
+	if is_instance_valid(probe):
+		probe.button_up.emit()
+	for i in 3:
+		await tree.process_frame
+	check.call(not panel.pending and not is_instance_valid(probe), "cancelled click flushes the latest update")
+	var gate: Node = game.interaction_refresh
+	var mouse := InputEventMouseButton.new()
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	mouse.pressed = true
+	gate._window_event(mouse)
+	var calls := [0]
+	var callback := func() -> void: calls[0] += 1
+	for i in 20:
+		gate.postpone(callback)
+	await tree.process_frame
+	check.call(calls[0] == 0, "drag defers presentation")
+	gate._cancel_press()
+	for i in 3:
+		await tree.process_frame
+	check.call(calls[0] == 1, "lost focus releases one coalesced update")
 	var squad_section := panel.content.find_child("Section_squad", true, false) as Button
 	if squad_section:
 		squad_section.pressed.emit()
@@ -1127,18 +1167,12 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 	for btn: Button in panel.content.find_children("*", "Button", true, false):
 		if btn.text.contains("已有 2 人"):
 			market_owned_text = true
-	var market_pickers := panel.content.find_children("*", "OptionButton", true, false)
-	var template_count_ok := false
-	if market_pickers.size() >= 1:
-		var mp := market_pickers[0] as OptionButton
-		var seen := {}
-		var dupes := 0
-		for i in range(1, mp.item_count):
-			var txt := mp.get_item_text(i)
-			if seen.has(txt): dupes += 1
-			seen[txt] = true
-		template_count_ok = (mp.item_count == 26 and dupes == 0)
-	check.call(not market_has_star and template_count_ok, "he03: market has 25 unique templates and no star wording")
+	var offers := {}
+	for btn: Button in panel.content.find_children("*", "Button", true, false):
+		if btn.get_meta("growth_action", "") == "five_hire":
+			offers[btn.get_meta("growth_target")] = true
+	check.call(not market_has_star and offers.size() == 5 and offers.has_all(s.five_class.tavern.offers.keys()),
+		"he03: tavern exposes each of five stable offers once without star wording")
 	panel._open_candidate("cleric")
 	await tree.process_frame
 	check.call(panel.tab == 2 and panel.section == "acquire" and panel.recruit_id == "cleric",
@@ -1186,10 +1220,8 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 	for lbl: Label in panel.content.find_children("*", "Label", true, false):
 		if lbl.text.contains("200 / 200") or lbl.text.contains("名册已满"):
 			full_hint = true
-	panel._open_candidate("rogue")
-	await tree.process_frame
 	for btn: Button in panel.content.find_children("*", "Button", true, false):
-		if String(btn.get_meta("growth_action", "")) == "five_direct" and btn.disabled:
+		if String(btn.get_meta("growth_action", "")) == "five_hire" and btn.disabled:
 			direct_disabled = true
 	check.call(full_hint and direct_disabled, "he03: full 200-member roster shows count/full hint and disables recruit")
 	panel.tab = 3
@@ -1363,6 +1395,7 @@ func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, che
 
 	s.gold = 50000
 	s.metals = 5
+	s.five_class.drops.stones.break_1 = 1
 	panel._open_member(uid_b)
 	await tree.process_frame
 	var break_btn_on: Button = null
@@ -1683,6 +1716,7 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	f.handbooks = 500
 	s.gold = 50000
 	s.metals = 5
+	s.five_class.drops.stones.break_1 = 1
 	f.members[uid_a].quality = 0
 	f.members[uid_a].aptitude = {"hp": 4, "atk": 6, "def": 2}
 	f.members[uid_a].aptitude_revision = 0
@@ -1842,6 +1876,10 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	check.call(m_off != null and m_off.disabled and p_off != null and p_off.disabled
 		and m_rsn != null and m_rsn.text.contains("不足") and p_rsn != null and p_rsn.text.contains("不足"),
 		"he02: zero ticket/stone balances disable manual and promotion with clear reasons")
+	await tree.process_frame
+	check.call(m_rsn.get_parent() == m_off.get_parent().get_parent() and p_rsn.get_parent() == p_off.get_parent().get_parent()
+		and m_rsn.size.x > 100 and p_rsn.size.x > 100 and m_off.size.y < 60 and p_off.size.y < 60,
+		"insufficient materials use separate full-width lines without stretching buttons")
 
 	# 10) Pending comparison recovery across close, switch and reopen; never defaults on close
 	controller.captured.clear()
@@ -1851,6 +1889,24 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	f.members[uid_a].aptitude_revision = 1
 	panel._open_member(uid_a)
 	await tree.process_frame
+	var retry := panel.content.find_child("AptitudeRetryButton", true, false) as Button
+	check.call(retry != null and retry.disabled, "new white cap blocks retry even with a downgrade")
+	var sample: Dictionary = f.duplicate(true)
+	var member: Dictionary = sample.members[uid_a]
+	var before: Dictionary = sample.duplicate(true)
+	check.call(Reroll.transact(sample, uid_a, "retry", ["hp"], 1).code == "new_perfect" and sample == before, "protected retry preserves pending and tickets")
+	member.aptitude_pending.candidate = {"hp":4, "atk":7, "def":2}
+	check.call(Reroll.transact(sample, uid_a, "retry", ["hp"], 1).code == "strict_upgrade", "strict improvement blocks retry")
+	member.aptitude.hp = 8
+	member.aptitude_pending.candidate = {"hp":8, "atk":7, "def":1}
+	sample.aptitude_tickets = 1
+	before = sample.duplicate(true)
+	check.call(Reroll.transact(sample, uid_a, "retry", ["hp"], 1).code == "tickets" and sample == before, "unaffordable retry is atomic")
+	sample.aptitude_tickets = 5
+	check.call(Reroll.transact(sample, uid_a, "retry", ["hp"], 1).ok and sample.aptitude_tickets == 3
+		and member.aptitude.atk == 6 and member.aptitude_pending.candidate.hp == 8 and member.aptitude_revision == 2,
+		"existing locked cap permits paid retry from original values")
+	check.call(Reroll.transact(sample, uid_a, "retry", ["hp"], 1).code == "stale", "old retry cannot charge twice")
 	var pend_panel := panel.content.find_child("AptitudePendingPanel", true, false) as Control
 	var lock_tag := panel.content.find_child("AptitudePendingLock_hp", true, false) as Label
 	var delta_atk := panel.content.find_child("AptitudePendingDelta_atk", true, false) as Label
@@ -1955,6 +2011,16 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	detail._open_member("rogue")
 	await tree.process_frame
 	check.call(button.call("ManageToggle") == null and not button.call("AcceptButton").disabled, "reopened pending choice needs no toggle")
+	wallet.aptitude_tickets = 4
+	hero.aptitude_pending.candidate = original.duplicate()
+	detail._render()
+	await tree.process_frame
+	check.call(not button.call("RetryButton").disabled, "identical candidate can be retried")
+	button.call("RetryButton").pressed.emit()
+	await tree.process_frame
+	check.call(wallet.aptitude_tickets == 0 and hero.aptitude_revision == 2 and hero.aptitude == original
+		and hero.aptitude_pending.locks == ["hp","def"] and button.call("RetryButton").disabled,
+		"retry through real controller keeps locks, charges once and respects skip preference")
 	var next: Dictionary = hero.aptitude_pending.candidate.duplicate()
 	button.call("AcceptButton").pressed.emit()
 	await tree.process_frame

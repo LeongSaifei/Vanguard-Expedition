@@ -297,13 +297,11 @@ static func enemy_visual(stage_index: int, class_id: String, is_boss := false) -
 	return ExpeditionCatalog.enemy_visual(_campaign, stage_index, class_id, is_boss)
 
 
-## 这一关首领的名字。用 REGIONS 里已经写好的区域首领名
-## （古树守望者 / 琥珀石像 / 星陨看守者），不在这里另起一套。
+## 结算、关卡和图鉴共用魔物名。
 static func boss_title(stage_index: int) -> String:
 	if stage_index < 0 or stage_index >= total_stages():
 		return ""
-	var region := clampi(region_of(stage_index), 0, Data.REGIONS.size() - 1)
-	return String(Data.REGIONS[region].boss)
+	return CharacterNames.title(enemy_visual(stage_index, "tank", true))
 
 
 
@@ -692,7 +690,7 @@ func _tick_v2(delta: float) -> void:
 		close()
 
 
-func begin(stage_index: int, party: Array, roster: Array, random_seed := 0, custom_placements: Dictionary = {}, slots: Dictionary = {}, unit_mods: Dictionary = {}, supply_options: Dictionary = {}, fixed: Dictionary = {}) -> Array[String]:
+func begin(stage_index: int, party: Array, roster: Array, random_seed := 0, custom_placements: Dictionary = {}, slots: Dictionary = {}, unit_mods: Dictionary = {}, supply_options: Dictionary = {}, fixed: Dictionary = {}, race_ability: String = "") -> Array[String]:
 	close()
 	_stage = -1
 	_sim = null
@@ -746,7 +744,7 @@ func begin(stage_index: int, party: Array, roster: Array, random_seed := 0, cust
 	_codex_defeated.clear()
 	if CoreSwitch.enabled():
 		var cells := custom_placements if not custom_placements.is_empty() else smart_default_placements(stage_map, party, roster, slots)
-		_setup = V2Setup.build(stage_index, party, roster, random_seed, cells, slots, unit_mods, fixed)
+		_setup = V2Setup.build(stage_index, party, roster, random_seed, cells, slots, unit_mods, fixed, race_ability)
 		if not _setup.ok:
 			_stage = -1
 			return _setup.errors
@@ -1165,7 +1163,7 @@ func snapshot() -> Dictionary:
 		"stage_name": _stage_labels.name if _stage >= 0 else "",
 		"region": region_of(maxi(0, _stage)), "stage_no": stage_of(maxi(0, _stage)),
 		"duel": is_duel(_stage) if _stage >= 0 else false,
-		# 首领的名字（古树守望者 / 琥珀石像 / 星陨看守者），结算与 HUD 用它。
+		# 结算与战斗界面共用首领名。
 		"boss_title": boss_title(_stage) if _stage >= 0 else "",
 		# 波次进度条要的是"本波打了多少"，不是整关的总时长，所以把两个口径都放出来。
 		# 倒计时和进度条使用同一份单波时限。

@@ -228,6 +228,8 @@ func run(tree: SceneTree, check: Callable) -> void:
 			all_custom_audio = false
 			break
 	check.call(all_custom_audio, "forge audio: all forge buttons declare ui_custom_audio to prevent double-firing")
+	# Station previews above can still be on cooldown when the routing probe starts.
+	ui.ui_audio._last_play_by_kind.clear()
 	ui.ui_audio.clear_requested_log()
 	ui.pages.forge.stage.feedback_audio_requested.emit("hall_hover")
 	ui.pages.forge.sound_requested.emit("bellows_draw")

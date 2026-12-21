@@ -8,7 +8,7 @@
 <!-- GENERATED:BEGIN:api_services -->
 > 以下接口文档由 `python3 tools/sync_docs_generated.py` 直接解析源码强类型签名与 `##` 注释生成（共 **18** 份模块、**10** 个信号、**177** 个公开方法）；严禁手工修改生成区。
 
-跨系统基础设施均通过 `AppServices.of(self)` 获取，严禁 Autoload。持久化细分校验器（`scripts/services/save_validation/`，13 份）与版本迁移链（`scripts/services/save_migrations/`，4 份）由 `SaveStore` / `SaveSchema` 统一调度。
+跨系统基础设施均通过 `AppServices.of(self)` 获取，严禁 Autoload。持久化细分校验器（`scripts/services/save_validation/`，14 份）与版本迁移链（`scripts/services/save_migrations/`，5 份）由 `SaveStore` / `SaveSchema` 统一调度。
 
 ### `ActionRegistry` (`scripts/services/action_registry.gd`)
 

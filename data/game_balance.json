@@ -313,17 +313,6 @@
       }
     },
     {
-      "id": "forge_inscription_first",
-      "name": "这把刀姓我的",
-      "desc": "[[term:VERBS/inscribe]]并装备第 1 枚[[term:FORGE_STATIONS/inscriptions]]",
-      "kind": "forge_inscriptions_equipped",
-      "goal": 1,
-      "stage": 2,
-      "reward": {
-        "gold": 50
-      }
-    },
-    {
       "id": "break_first",
       "name": "上限被捅穿了",
       "desc": "首次完成[[term:VERBS/breakthrough]]",
@@ -475,17 +464,6 @@
       "stage": 3,
       "reward": {
         "gold": 2800
-      }
-    },
-    {
-      "id": "forge_oil_win",
-      "name": "全靠药油加持",
-      "desc": "[[term:VERBS/apply_oil]]战备[[term:FORGE_STATIONS/oils]]赢得 3 场[[term:PAGE_NAMES/expedition]]胜利",
-      "kind": "forge_oil_wins",
-      "goal": 3,
-      "stage": 3,
-      "reward": {
-        "wood": 45
       }
     },
     {

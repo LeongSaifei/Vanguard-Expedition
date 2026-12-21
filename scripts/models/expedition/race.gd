@@ -4,6 +4,7 @@ const Setup = preload("res://scripts/models/expedition/v2_setup.gd")
 const Expedition = Setup.Expedition
 const Five = Setup.Five
 const Sim = preload("res://scripts/battle_core/pve_v2/v2_sim.gd")
+const EquipmentRules = preload("res://scripts/models/roster/equipment_rules.gd")
 const RULES = preload("res://data/expedition/race.json")
 
 static func catalog() -> Dictionary:
@@ -34,13 +35,13 @@ static func make_team(ids: Array, gear: Dictionary) -> Dictionary:
 			if not (idx is float or idx is int) or int(idx) != idx or idx < 0 or idx >= 5 or indices.has(int(idx)):
 				return {}
 			indices.append(int(idx))
-	var f := {"members": {}, "inventory": {}, "buildings": {"tent": 0, "fire": 10}}
+	var f := {"members": {}, "inventory": {}, "buildings": {"fire": 10}}
 	var slots := {}
 	var roster := []
 	for i in ids.size():
 		var id: String = ids[i]
 		var role := Five.job(id)
-		if role.is_empty() or slots.has(id):
+		if not Five.book.heroes.has(id) or role.is_empty() or slots.has(id):
 			return {}
 		var m := Five.member(id, int(r.level))
 		var d := Five.development(int(r.level))
@@ -53,14 +54,75 @@ static func make_team(ids: Array, gear: Dictionary) -> Dictionary:
 			var style := int(r.gear[slot][int(gear[slot][i])])
 			if role == "cleric" and slot == "trinket" and style == 1:
 				return {}
-			f.inventory[item] = {"q": int(r.quality), "style": style}
+			var entry := {"slot": slot, "q": int(r.quality), "style": style,
+				"job": role if slot == "weapon" else "", "gift": false, "locked": false, "enhance": int(r.enhance)}
+			f.inventory[item] = entry
 			d.items[slot] = item
-			d.enhance[slot] = int(r.enhance)
 		f.members[id] = d
-		m.five = Five.profile(m, f)
+		var base_d := d.duplicate(true)
+		base_d.items = {"weapon": "", "armor": "", "trinket": ""}
+		var base_f := {"members": {id: base_d}, "inventory": {}, "buildings": {"fire": 10}}
+		m.five = _apply_race_star(m, f, Five.profile(m, base_f, false))
+		m.five["race_rules"] = true
 		roster.append(m)
 		slots[id] = {"visual": Five.book.heroes[id].character_id, "archetype": role}
 	return {"slots": slots, "roster": roster}
+
+static func _growth_factor(n: int, coefficients: Array) -> float:
+	return 1.0 + float(coefficients[0]) * n + float(coefficients[1]) * n * n
+
+static func _apply_race_star(m: Dictionary, f: Dictionary, p: Dictionary) -> Dictionary:
+	var id: String = m.id
+	var origin := Five.template_id(id)
+	var h: Dictionary = Five.book.heroes[origin]
+	var role := Five.job(id)
+	var d: Dictionary = f.members[id]
+	var n := int(m.level) - 1
+	var growth: Dictionary = Five.book.growth
+	var tier := Five.star(int(d.copies)) - 1
+	var star_bonus := 1.0 + float(growth.star[tier])
+	var hp_pct := 0.0
+	var attack_pct := 0.0
+	var armor_add := 0
+	var ti := 0.0
+	var wl := 0
+	var al := 0
+	var items: Dictionary = d.get("items", {})
+	var inventory: Dictionary = f.get("inventory", {})
+	for slot: String in Five.SLOTS:
+		var uid := String(items.get(slot, ""))
+		var item: Dictionary = inventory.get(uid, {})
+		p[slot] = int(item.get("style", -1)) if not item.is_empty() else -1
+		if item.is_empty():
+			continue
+		var q := int(item.get("q", -1))
+		var rank := int(item.get("enhance", 0))
+		var st := EquipmentRules.stats(slot, q, rank)
+		if st.is_empty():
+			continue
+		match slot:
+			"weapon":
+				attack_pct = float(st.attack_pct)
+				wl = rank
+			"armor":
+				hp_pct = float(st.hp_pct)
+				armor_add = int(st.armor_add)
+				al = rank
+			"trinket":
+				ti = float(st.ti)
+	p.items = items.duplicate()
+	p.wl = wl
+	p.al = al
+	p.ti = ti
+	var base_def := int(h.armor) + floori(n / 10.0) * int(Five.book.roles[role].armor_step)
+	p.def = base_def + armor_add
+	var interval := float(h.interval)
+	if int(p.get("trinket", -1)) == 1 and (role != "cleric" or not preload("res://scripts/models/expedition/core_switch.gd").enabled()):
+		interval /= 1.0 + ti / 100.0
+	p.interval = interval
+	p.hp = roundi(float(h.hp) * _growth_factor(n, growth.hp) * star_bonus * (1.0 + hp_pct))
+	p.atk = roundi(float(h.atk) * _growth_factor(n, growth.atk) * star_bonus * (1.0 + attack_pct))
+	return p
 
 static func default_plan(room: Dictionary) -> Dictionary:
 	var gear := {"weapon": [0,1,2,3,4], "armor": [0,1,2,3,4], "trinket": [0,1,2,3,4]}

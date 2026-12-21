@@ -1,0 +1,120 @@
+{
+  "classes": {
+    "rogue": {
+      "branches": [
+        "rogue.a",
+        "rogue.b"
+      ],
+      "common_nodes": {}
+    },
+    "knight": {
+      "branches": [
+        "knight.a",
+        "knight.b"
+      ],
+      "common_nodes": {}
+    },
+    "mage": {
+      "branches": [
+        "mage.a",
+        "mage.b"
+      ],
+      "common_nodes": {}
+    },
+    "cleric": {
+      "branches": [
+        "cleric.a",
+        "cleric.b"
+      ],
+      "common_nodes": {}
+    },
+    "ranger": {
+      "branches": [
+        "ranger.a",
+        "ranger.b"
+      ],
+      "common_nodes": {}
+    }
+  },
+  "legacy_templates": {
+    "rogue": "",
+    "s7": "",
+    "rogue3": "",
+    "rogue4": "",
+    "rogue5": "",
+    "knight": "",
+    "s8": "",
+    "knight3": "",
+    "knight4": "",
+    "knight5": "",
+    "mage": "mage",
+    "s9": "mage",
+    "mage3": "mage",
+    "mage4": "mage",
+    "mage5": "mage",
+    "cleric": "cleric",
+    "s10": "cleric",
+    "cleric3": "cleric",
+    "cleric4": "cleric",
+    "cleric5": "cleric",
+    "ranger": "ranger",
+    "s11": "ranger",
+    "ranger3": "ranger",
+    "ranger4": "ranger",
+    "ranger5": "ranger"
+  },
+  "respec_cost": {
+    "gold": 100,
+    "iron": 1
+  },
+  "kits": {
+    "rogue": {
+      "handler": "rogue"
+    },
+    "rogue.a": {
+      "handler": "s7"
+    },
+    "rogue.b": {
+      "handler": "rogue5"
+    },
+    "knight": {
+      "handler": "knight"
+    },
+    "knight.a": {
+      "handler": "s8"
+    },
+    "knight.b": {
+      "handler": "knight4"
+    },
+    "mage": {
+      "handler": "mage"
+    },
+    "mage.a": {
+      "handler": "s9"
+    },
+    "mage.b": {
+      "handler": "mage4"
+    },
+    "cleric": {
+      "handler": "cleric",
+      "heal_bp": 7500
+    },
+    "cleric.a": {
+      "handler": "s10",
+      "heal_bp": 7500
+    },
+    "cleric.b": {
+      "handler": "cleric4",
+      "heal_bp": 7500
+    },
+    "ranger": {
+      "handler": "ranger"
+    },
+    "ranger.a": {
+      "handler": "s11"
+    },
+    "ranger.b": {
+      "handler": "ranger3"
+    }
+  }
+}

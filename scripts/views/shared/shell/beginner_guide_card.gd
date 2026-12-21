@@ -43,6 +43,7 @@ func setup(controller: RefCounted, view: Control, app_services: AppServices = nu
 	_services = app_services if app_services != null else AppServices.of(view)
 	layer = 7
 	_build_ui()
+	_controller.model.changed.connect(_on_model_changed)
 	_services.bus.action_executed.connect(_on_action_executed)
 	_services.bus.page_navigated.connect(_on_page_navigated)
 	_controller.session_reset.connect(_reset)
@@ -64,7 +65,7 @@ func setup(controller: RefCounted, view: Control, app_services: AppServices = nu
 	_page.battle_layer.battle_view.pinned_unit_changed.connect(_on_pinned)
 	_page.battle_layer.deploy_bench_row.child_order_changed.connect(_schedule)
 	for control: Control in [_page.map_view, _page.chapter_popup, _page.dual_roster,
-			_page.formation, _page.supply_slip, _page.oil_slip]:
+			_page.formation, _page.supply_slip]:
 		control.visibility_changed.connect(_schedule)
 	refresh()
 
@@ -180,6 +181,14 @@ func _set_collapsed(value: bool) -> void:
 	refresh()
 
 
+# Passive progress can change milestones without a UI action.
+func _on_model_changed() -> void:
+	var updated := BeginnerGuide.evaluate_state(_controller.model.state)
+	if updated != _summary:
+		_summary = updated
+		_schedule()
+
+
 func refresh() -> void:
 	_summary = BeginnerGuide.evaluate_state(_controller.model.state)
 	_schedule()
@@ -205,7 +214,7 @@ func _present() -> void:
 		return
 	if not on_map and (_lesson.is_empty() or _growth == null or not _growth.routes_enabled):
 		return
-	for popup: Control in [_page.chapter_popup, _page.dual_roster, _page.formation, _page.supply_slip, _page.oil_slip]:
+	for popup: Control in [_page.chapter_popup, _page.dual_roster, _page.formation, _page.supply_slip]:
 		if popup.is_visible_in_tree():
 			return
 	var deploying: bool = _page.battle_layer.is_deploying()
@@ -402,9 +411,6 @@ func _guide_roster() -> bool:
 		return _tip(_field("Section_skills"), GameText.interface("beginner_guide.skills"))
 	if not _done("roster"):
 		return _tip(_field("Skill_ult"), GameText.interface("beginner_guide.ultimate"))
-	var upgrade := _action_button("five_" + str(_growth.skill))
-	if upgrade != null and not upgrade.disabled:
-		return _tip(upgrade, GameText.interface("beginner_guide.skill_ready"), _next_lesson())
 	return _tip(_field("SkillDescription"), GameText.interface("beginner_guide.skill_seen"), _next_lesson())
 
 
@@ -582,7 +588,10 @@ func _on_primary_pressed() -> void:
 	_host._navigate(routes[destination], "", true)
 	_lesson = destination
 	if destination == "roster" and not _host.presentation.members.get(_host.selected_hero, {}).get("owned", false):
-		_host._select_hero(_controller.model.state.roster[0].id)
+		for member in _controller.model.state.roster:
+			if _host.presentation.members.get(member.id, {}).get("owned", false):
+				_host._select_hero(member.id)
+				break
 	_schedule()
 
 

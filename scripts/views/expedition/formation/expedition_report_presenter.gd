@@ -603,6 +603,24 @@ static func _focus_settlement(host: Control) -> void:
 		host.settle_map_button.grab_focus()
 
 
+## 生成结算战报的养成奖励短签（旅团手札 / 上阵者经验 / 资质洗练符 / 升品石）；各自为 0 或缺失时不产出空项。
+static func progression_reward_tags(data: Dictionary) -> Array[String]:
+	var tags: Array[String] = []
+	var handbooks := int(data.get("handbooks", 0))
+	var xp := int(data.get("xp", 0))
+	var tickets := int(data.get("aptitude_tickets", 0))
+	var stones := int(data.get("promotion_stones", 0))
+	if handbooks > 0:
+		tags.append(GameText.five_class("reward.handbooks") % handbooks)
+	if xp > 0:
+		tags.append(GameText.five_class("reward.xp") % xp)
+	if tickets > 0:
+		tags.append(GameText.five_class("reward.aptitude_tickets") % tickets)
+	if stones > 0:
+		tags.append(GameText.five_class("reward.promotion_stones") % stones)
+	return tags
+
+
 static func _show_settlement(host: Control, data: Dictionary) -> void:
 	var won  := bool(data.get("won", false))
 	host._last_won = won
@@ -649,15 +667,10 @@ static func _show_settlement(host: Control, data: Dictionary) -> void:
 			shared += float(row.get("shared", 0))
 		if casts > 0 or absorbed > 0 or shared > 0:
 			b_tags.append(GameText.battle_ui("expedition_report_presenter.effects") % [casts, roundi(absorbed), roundi(shared)])
-		if int(data.get("xp", 0)) > 0:
-			b_tags.append(GameText.five_class("reward.xp") % int(data.xp))
-		if bool(data.get("oil_drop", false)):
-			b_tags.append(GameText.five_class("battle.oil").strip_edges())
+		var prog_tags := progression_reward_tags(data)
+		b_tags.append_array(prog_tags)
 		if bool(data.get("fortune_used", false)):
 			b_tags.append(GameText.battle_ui("expedition_report_presenter.show_settlement_2"))
-		var oil_u: Dictionary = data.get("oil_used", {}) if data.get("oil_used") is Dictionary else {}
-		if bool(oil_u.get("drum_protected", false)):
-			b_tags.append(GameText.battle_ui("expedition_report_presenter.show_settlement_4"))
 		if int(data.get("drop_count", 0)) > 0:
 			b_tags.append(GameText.battle_ui("expedition_report_presenter.show_settlement_6") % int(data.drop_count))
 		if host.settle_bonus_lbl != null:
@@ -665,7 +678,7 @@ static func _show_settlement(host: Control, data: Dictionary) -> void:
 			host.settle_bonus_lbl.set_description(CopyFormat.join_meta(b_tags))
 		if first:
 			UI.set_copy(host.settle_note, GameText.battle_ui("expedition_report_presenter.show_settlement.host_settle_note_text") if int(data.get("metals_overflow", 0)) > 0 else GameText.battle_ui("expedition_report_presenter.show_settlement.host_settle_note_text_2"))
-		elif int(data.get("xp", 0)) > 0:
+		elif not prog_tags.is_empty():
 			UI.set_copy(host.settle_note, "")
 		else:
 			var pct  := int(round(float(data.get("rate", 1.0)) * 100.0))
@@ -677,6 +690,18 @@ static func _show_settlement(host: Control, data: Dictionary) -> void:
 	# 首捷横批已明示首通且未溢出秘银时，不再在卷首重复露出「首通」二字（仍保留 text 供测试与悬停读取）
 	var hide_dup_first  := won and first and int(data.get("metals_overflow", 0)) <= 0
 	host.settle_note.visible = (not host.settle_note.text.is_empty()) and (not hide_dup_first)
+	var certification: Dictionary = data.get("certification", {})
+	if data.get("background", false):
+		UI.set_copy(host.settle_note, GameText.battle_ui("certificate.display"))
+		host.settle_note.show()
+	elif not certification.is_empty():
+		var key := "certificate.enabled" if certification.get("enabled", false) else "certificate.saved"
+		if certification.get("pending", false):
+			key = "certificate.pending"
+		elif not certification.ok:
+			key = "certificate.conflict"
+		UI.set_copy(host.settle_note, GameText.battle_ui(key))
+		host.settle_note.show()
 	_populate_settlement_stats(host, ustats, won)
 	var delay  := int(round(float(data.get("delay", 0.0))))
 	var auto  := bool(data.get("auto", false))

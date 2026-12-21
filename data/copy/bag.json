@@ -18,6 +18,5 @@
   "mithril_note": "用于[[term:VERBS/breakthrough]]、重选[[term:VERBS/spec]]和[[term:VERBS/awaken]]。不可买卖。",
   "material_usage_note": "可去[[term:PAGE_NAMES/forge]][[term:VERBS/smelt]]，或去[[term:PAGE_NAMES/shop]][[term:VERBS/sell]]。",
   "oil_apply_hint": "为队伍[[term:VERBS/apply_oil]][[term:FORGE_STATIONS/oils]]。获胜才扣次数。",
-  "oil_protect_inactive": "[[term:VERBS/use]][[term:ITEMS/war_drum_order]]保护[[term:FORGE_STATIONS/oils]]次数",
   "curio_display_guide_fmt": "展出最多 %d 件珍玩可获加成。当季加成翻倍，展出时保留最后 1 件。"
 }

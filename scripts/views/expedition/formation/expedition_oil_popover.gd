@@ -137,27 +137,17 @@ func set_motion_enabled(enabled: bool) -> void:
 	_motion_enabled = enabled
 
 
-func present(forge_snap: Dictionary, selected_team: int) -> void:
+func present(_forge_snap: Dictionary, selected_team: int) -> void:
+	## 9.1 已切断远征侧药油入口：保留节点与兼容签名，不展示油剂行也不读取 team_oils。
 	_selected_team = clampi(selected_team, 0, TEAM_COLORS.size() - 1)
 	team_icon.texture = UIIcons.team_banner(_selected_team, 20)
 	var tname := Glossary.team_name(_selected_team)
 	UI.set_copy(title_label, GameText.battle_ui("expedition_oil_popover.present.title_label_text") % tname)
 	UI.set_ink(title_label, TEAM_COLORS[_selected_team])
-
-	var team_oils: Array = forge_snap.get("team_oils", [])
-	var cur: Dictionary = team_oils[_selected_team] if _selected_team < team_oils.size() else {}
-	var active_id := String(cur.get("id", ""))
-	var active_charges := int(cur.get("charges", 0))
-
 	for child in rows_box.get_children():
 		rows_box.remove_child(child)
 		child.queue_free()
-
-	var oils: Array = forge_snap.get("oils", [])
-	for raw in oils:
-		if not raw is Dictionary:
-			continue
-		rows_box.add_child(_build_oil_row(raw, active_id, active_charges))
+	visible = false
 	queue_redraw()
 
 
@@ -328,21 +318,9 @@ func _build_oil_row(entry: Dictionary, active_id: String, active_charges: int) -
 	return btn
 
 
-func open_above(anchor_ctrl: Control, forge_snap: Dictionary, selected_team: int) -> void:
-	present(forge_snap, selected_team)
-	visible = true
-	reset_size()
-	call_deferred("_place_above", anchor_ctrl)
-	if _open_tween != null:
-		_open_tween.kill()
-		_open_tween = null
-	if _motion_enabled and is_inside_tree():
-		sound_requested.emit("scroll_unfurl", -18.0)
-		modulate.a = 0.0
-		_open_tween = TweenSlots.restart_tween(self, &"open_tween").set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		_open_tween.tween_property(self, "modulate:a", 1.0, 0.14)
-	else:
-		modulate.a = 1.0
+func open_above(_anchor_ctrl: Control, _forge_snap: Dictionary, _selected_team: int) -> void:
+	## 9.1 已切断远征侧药油入口：不弹出油笺。
+	close()
 
 
 func _place_above(anchor_ctrl: Control) -> void:

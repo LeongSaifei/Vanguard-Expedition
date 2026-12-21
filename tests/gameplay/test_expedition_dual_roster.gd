@@ -12,6 +12,10 @@ const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
 const MainShell = preload("res://scripts/main.gd")
 const BagShop = preload("res://scripts/models/workshop/bag_shop.gd")
 const Supplies = preload("res://scripts/models/expedition/expedition_supplies.gd")
+const FiveModel = preload("res://scripts/models/roster/five_class_model.gd")
+const FiveRules = preload("res://scripts/models/roster/five_class_rules.gd")
+const PartyRules = preload("res://scripts/models/roster/party_roster_rules.gd")
+const V2Setup = preload("res://scripts/models/expedition/v2_setup.gd")
 
 var checks := 0
 var failures := 0
@@ -241,28 +245,16 @@ func _run() -> void:
 	# Esc 收起点将卷
 	check(page.handle_back() and not page.dual_roster.visible, "ui: Esc / handle_back cleanly closes dual roster scroll")
 
-	# 极简竖排和纸药油浮笺校验
+	# 极简竖排和纸药油浮笺已在 9.1 切断远征侧入口：钮隐藏禁用、点击不弹浮层
+	check(not page.oil_button.visible and page.oil_button.disabled, "ui: 9.1 hides and disables expedition oil button")
 	page.oil_button.pressed.emit()
-	await _frames(3)
-	check(page.oil_slip != null and page.oil_slip.visible, "ui: clicking oil button opens frameless vertical washi oil slip")
-	check(page.oil_slip.rows_box.get_child_count() == 4, "ui: oil slip displays all 4 vertical oil flask rows")
-	var whet_row: Button = page.oil_slip.rows_box.get_node("OilRow_whetstone")
-	check(whet_row != null and not whet_row.disabled, "ui: stocked oil row is clickable")
-	var stocked: Label = whet_row.find_child("OilStock", true, false)
-	check(stocked.text == "持 1" and whet_row.find_child("OilStatus", true, false) == null,
-		"ui: inventory is labeled when there is no active oil")
-	whet_row.pressed.emit()
-	await _frames(3)
-	check(not page.oil_slip.visible, "ui: applying oil closes slip smoothly")
-	check(page._oil_pill_label.text.contains("余") and page._oil_pill_icon.texture == UIIcons.item_at("oil_whetstone", 24) and page._oil_active_dot.visible, "ui: active oil swaps top icon to colored pixel flask and shows remaining charges below")
+	await _frames(2)
+	check(page.oil_slip != null and not page.oil_slip.visible, "ui: 9.1 oil button press never opens oil slip on expedition")
 
 	page._apply_region_ui_theme(2, true)
 	var dark_ink: Color = page._active_ui_theme().ink
 	check(page._active_ui_theme().dark and page._team_captions[0].get_theme_color("font_color") == dark_ink and page._team_captions[1].get_theme_color("font_color") == dark_ink,
 		"ui: idle team captions follow the map palette even without a new battle snapshot")
-	check(page._oil_pill_icon.texture == UIIcons.item_at("oil_whetstone", 24, &"dark") and page._oil_pill_icon.texture.get_meta("icon_surface", &"") == &"dark_color",
-		"ui: active oil uses the shared colored dark-surface item icon")
-	check(String(page.oil_button.get("artifact_variant")) == "whetstone" and int(page.oil_button.get("pip_count")) > 0 and pill_buttons.all(func(button: Button): return is_equal_approx(button.size.y, 62.0)), "ui: oil activation tints ceramic flask glaze with charge pips and preserves tabletop alignment")
 	page._apply_region_ui_theme(0, true)
 
 	# 点击地图空白折收右上素笺密函，重选地标再次展开
@@ -272,54 +264,6 @@ func _run() -> void:
 	page.map_view.location_requested.emit(Expedition.stage_id_at(0))
 	await _frames(2)
 	check(page.war_letter.visible, "ui: selecting a landmark smoothly unfolds WarLetter again")
-
-	# 再次打开药油浮笺后 Esc 收起
-	page.oil_button.pressed.emit()
-	await _frames(2)
-	whet_row = page.oil_slip.rows_box.get_node("OilRow_whetstone")
-	var remaining: Label = whet_row.find_child("OilStatus", true, false)
-	var empty_stock: Label = whet_row.find_child("OilStock", true, false)
-	var wax_row: Button = page.oil_slip.rows_box.get_node("OilRow_ironwax")
-	var replace: Label = wax_row.find_child("OilStatus", true, false)
-	var wax_stock: Label = wax_row.find_child("OilStock", true, false)
-	var empty_row: Button = page.oil_slip.rows_box.get_node("OilRow_windbalm")
-	var inactive_stock: Label = empty_row.find_child("OilStock", true, false)
-	var forge_link: Button = page.oil_slip.forge_link_button
-	check(remaining.text == "余 %d 场" % model.snapshot().forge.team_oils[0].charges
-		and UI.copy_ink(remaining) == UI.GREEN and empty_stock.text == "持 0",
-		"ui: the active row shows remaining wins in green")
-	check(replace.text == "替换" and replace.get_theme_color("font_color") == UI.SEAL
-		and wax_stock.text == "持 2"
-		and empty_row.find_child("OilStatus", true, false) == null,
-		"ui: available alternatives show the red replacement status")
-	for oil_status: Label in [remaining, replace]:
-		var oil_name: Label = oil_status.get_parent().get_node("OilName")
-		var name_bounds := oil_name.get_global_rect()
-		var status_bounds := oil_status.get_global_rect()
-		check(absf(status_bounds.get_center().y - name_bounds.get_center().y) <= 1.0
-			and oil_status.get_theme_font_size("font_size") == oil_name.get_theme_font_size("font_size")
-			and oil_status.get_theme_font("font") != oil_name.get_theme_font("font"),
-			"ui: oil status shares the name line and font size with distinct typography")
-	for stock: Label in [empty_stock, wax_stock, inactive_stock]:
-		var stock_bounds: Rect2 = stock.get_global_rect()
-		var detail_line := stock.get_parent()
-		var effect: Label = detail_line.get_node("OilEffect")
-		var upper_status := detail_line.get_parent().find_child("OilStatus", true, false) as Label
-		check(is_equal_approx(stock_bounds.end.x, empty_stock.get_global_rect().end.x)
-			and absf(stock_bounds.get_center().y - effect.get_global_rect().get_center().y) <= 1.0
-			and (upper_status == null or is_equal_approx(upper_status.get_global_rect().end.x, stock_bounds.end.x))
-			and stock.get_theme_font_size("font_size") == effect.get_theme_font_size("font_size")
-			and UI.copy_ink(stock) == UI.copy_ink(empty_stock),
-			"ui: gray inventory aligns with effect text and shares the status right edge")
-	check(forge_link.text == "锻造坊"
-		and forge_link.global_position.x > page.oil_slip.title_label.global_position.x
-		and forge_link.global_position.y < whet_row.global_position.y, "ui: the forge link sits in the top right")
-	check(page.handle_back() and not page.oil_slip.visible, "ui: Esc cleanly dismisses oil slip")
-	var forge_requests: Array[String] = []
-	page.forge_workshop_requested.connect(func(station: String): forge_requests.append(station))
-	page.oil_button.pressed.emit()
-	forge_link.pressed.emit()
-	check(forge_requests == ["oils"] and not page.oil_slip.visible, "ui: the relocated forge button still opens the oil station")
 
 	# 选中空乙队点出征自动打开点将卷
 	model.state.party_b = []
@@ -424,6 +368,7 @@ func _run() -> void:
 		"confirming retreat from pause returns to the map and unlocks the team without battle rewards")
 	await _check_deployment_bench(model, page, prov_a)
 	await _check_batch_b_regressions(model, page, prov_a, prov_b, controller)
+	await _check_individual_identity_chain(page.dual_roster)
 	page.battle_layer.set_snapshot({"phase": "deploy", "team": 1, "stage_name": Expedition.stage_name_at(0)})
 	check(page.battle_layer.team_flag.texture == UIIcons.team_banner(1, 24),
 		"ui: Team B deployment shows the Team B flag before combat")
@@ -712,10 +657,10 @@ func _check_batch_b_regressions(model: Model, page: Control, prov_a: Provider, p
 	shell.expedition_providers = [prov_a, prov_b]
 	prov_a.request_stage(Expedition.stage_id_at(0))
 	await _frames(2)
-	BagShop.add_item(model.state, Supplies.MEDKIT, 1)
+	BagShop.add_item(model.state, Supplies.BENTO, 1)
 	shell._on_gameplay_action("shop_buy_daily", "0", &"bag_shop", {"ok": true})
 	await _frames(2)
-	var sup_owned: int = int(page.team_prep.get(0, {}).get("supplies", {}).get("owned", {}).get(Supplies.MEDKIT, 0))
+	var sup_owned: int = int(page.team_prep.get(0, {}).get("supplies", {}).get("owned", {}).get(Supplies.BENTO, 0))
 	check(sup_owned >= 1 and page.supply_prep_button.visible,
 		"#85: Main._on_gameplay_action refreshes expedition supplies after shop_buy_daily")
 
@@ -730,16 +675,11 @@ func _check_batch_b_regressions(model: Model, page: Control, prov_a: Provider, p
 		"#58: ExpeditionDualRoster hides feedback when reduced-motion timer fires")
 	dual.set_motion_enabled(true)
 
-	# #91: ExpeditionOilPopover disables full-charge active oil row even with stock > 0
-	model.state.forge.oils["whetstone"] = 2
-	model.state.forge.oils["ironwax"] = 2
-	model.execute("forge_apply_oil", "whetstone@0")
+	# #91: 9.1 远征侧已切断药油浮层，present 不再生成药油行且保持隐藏
 	var oil_snap: Dictionary = model.snapshot().forge
 	page.oil_slip.present(oil_snap, 0)
-	var row_whet := page.oil_slip.rows_box.get_node_or_null("OilRow_whetstone") as Button
-	var row_wax := page.oil_slip.rows_box.get_node_or_null("OilRow_ironwax") as Button
-	check(row_whet != null and row_whet.disabled and row_wax != null and not row_wax.disabled,
-		"#91: ExpeditionOilPopover disables full-charge active oil row while keeping other oils clickable")
+	check(page.oil_slip.rows_box.get_child_count() == 0 and not page.oil_slip.visible,
+		"#91: 9.1 ExpeditionOilPopover renders no oil rows and stays hidden")
 	model.state.party = ["knight", "ranger", "mage"]
 	shell._on_gameplay_action("party_assign", "mage@0@2", &"roster", {"ok": true})
 	await _frames(2)
@@ -837,6 +777,140 @@ func _check_paladin_contact() -> void:
 			break
 	check(published.preparing and published.release, "double speed publishes windup and release separately")
 	provider.reset_session()
+
+
+func _check_individual_identity_chain(dual_roster: Control) -> void:
+	var five := FiveModel.new()
+	var s: Dictionary = five.state
+	var f: Dictionary = s.five_class
+	s.camp = 10
+	f.buildings.fire = 10
+	var a := FiveRules.add_individual(s, "cleric")
+	var b := FiveRules.add_individual(s, "cleric")
+	var c := FiveRules.add_individual(s, "cleric")
+	check(not a.is_empty() and not b.is_empty() and not c.is_empty()
+		and a != b and b != c and a != c
+		and FiveRules.template_id(a) == "cleric"
+		and FiveRules.template_id(b) == "cleric"
+		and FiveRules.template_id(c) == "cleric",
+		"9.2: three same-template individuals get distinct stable uids")
+	var member_a: Dictionary = five.member_by_id(a)
+	var member_b: Dictionary = five.member_by_id(b)
+	member_a.level = 5
+	member_b.level = 3
+	var w_uid := FiveRules.new_item(f, "weapon", 0, 1, "cleric")
+	f.inventory[w_uid].enhance = 2
+	f.members[a].items.weapon = w_uid
+	f.members[a].guard = b
+	s.party = [a, b]
+	s.party_b = [c]
+	five.sync_profiles()
+
+	check(five.party_of(0) == [a, b] and five.party_of(1) == [c],
+		"9.2: Team A accepts two same-template individuals while Team B holds a third")
+	check(not PartyRules.can_join(five, 1, a).ok and not PartyRules.can_join(five, 0, c).ok,
+		"9.2: same individual cannot belong to both teams simultaneously")
+
+	# Team lock preserves individual checks
+	five.set_expedition_party_locked(0, true)
+	check(not bool(five.execute("party_assign", "%s@1@-1" % a).ok)
+		and not bool(five.execute("party_assign", "%s@-1@-1" % a).ok),
+		"9.2: locked Team A blocks moving or removing individual A")
+	five.set_expedition_party_locked(0, false)
+
+	# Cross-team transfer and swap keep distinct individuals
+	var move_res := five.execute("party_assign", "%s@1@0" % a)
+	check(bool(move_res.ok) and five.party_of(0) == [c, b] and five.party_of(1) == [a],
+		"9.2: cross-team swap exchanges same-template individuals by uid")
+	var swap_back := five.execute("party_assign", "%s@0@0" % a)
+	check(bool(swap_back.ok) and five.party_of(0) == [a, b] and five.party_of(1) == [c],
+		"9.2: cross-team swap restores Team A [a, b] and Team B [c]")
+
+	# Distinct cells and formation save/restore roundtrip (dynamic uids not dropped by Data.SLOTS)
+	var map_data := Expedition.map_of(0)
+	var map_id := String(map_data.get("id", "camp_road"))
+	var defaults := Expedition.smart_default_placements(map_data, [a, b], s.roster, s.slots)
+	check(defaults.size() == 2 and defaults.has(a) and defaults.has(b) and defaults[a] != defaults[b],
+		"9.2: same-template individuals get distinct default deployment cells")
+	var all_cells: Array = Expedition.deployable_cells(map_data).all
+	var cell_a: Vector2i = defaults[a]
+	var cell_b: Vector2i = defaults[b]
+	var cell_c: Vector2i = all_cells[all_cells.size() - 1]
+	PartyRules.set_formation_for_map(five, map_id, {a: cell_a, b: cell_b, c: cell_c})
+	var loaded_form := PartyRules.formation_for_map(five.state, map_id)
+	check(loaded_form.get(a) == cell_a and loaded_form.get(b) == cell_b and loaded_form.get(c) == cell_c,
+		"9.2: formation_for_map retains dynamic individual keys without dropping them")
+
+	var saved := SaveStore.validate(JSON.parse_string(JSON.stringify(five.export_state())))
+	check(not saved.is_empty(), "9.2: dual-roster save with same-template individuals validates")
+	if not saved.is_empty():
+		var restored := FiveModel.new()
+		restored.restore_state(saved)
+		var rform := PartyRules.formation_for_map(restored.state, map_id)
+		check(restored.party_of(0) == [a, b] and restored.party_of(1) == [c]
+			and rform.get(a) == cell_a and rform.get(b) == cell_b and rform.get(c) == cell_c
+			and int(restored.member_by_id(a).level) == 5 and int(restored.member_by_id(b).level) == 3,
+			"9.2: save/restore roundtrip preserves teams, formation cells, and distinct levels")
+
+	# Real V2Setup.build verification: p0/p1 <-> uid, kit_profile.id == template, member_id == uid, guard_id == p1
+	var setup := V2Setup.build(0, [a, b], s.roster, 7, {a: cell_a, b: cell_b}, s.slots, {})
+	check(bool(setup.get("ok", false)) and setup.placements.size() == 2,
+		"9.2: V2Setup.build accepts two same-template individuals on distinct cells")
+	if bool(setup.get("ok", false)) and setup.placements.size() == 2:
+		var p0: Dictionary = setup.placements[0]
+		var p1: Dictionary = setup.placements[1]
+		var kp0: Dictionary = p0.stats.get("kit_profile", {})
+		var kp1: Dictionary = p1.stats.get("kit_profile", {})
+		check(p0.id == "p0" and p0.hero_id == a and p1.id == "p1" and p1.hero_id == b,
+			"9.2: battle unit ids p0/p1 map 1:1 to individual uids")
+		check(kp0.get("id", "") == "cleric" and kp0.get("member_id", "") == a and kp0.get("template_id", "") == "cleric"
+			and kp1.get("id", "") == "cleric" and kp1.get("member_id", "") == b and kp1.get("template_id", "") == "cleric",
+			"9.2: kit_profile.id stays template while member_id points to target individual")
+		check(String(p0.stats.get("guard_id", "")) == "p1",
+			"9.2: guard target resolves by individual uid to battle unit p1")
+		check(float(p0.stats.damage) > float(p1.stats.damage) and float(p0.stats.heal_base) > float(p1.stats.heal_base),
+			"9.2: equipped/higher-level individual carries distinct battle stats and heal_base")
+	check(not bool(V2Setup.build(0, [a, a], s.roster, 7, {a: cell_a, b: cell_b}, s.slots, {}).get("ok", false)),
+		"9.2: V2Setup.build rejects deploying the same individual twice")
+
+	# Dual roster UI: same-template tiles distinct + >25 reserve members remain accessible
+	dual_roster._render_sig = ""
+	dual_roster.present(five.snapshot(), 0)
+	await _frames(2)
+	var camp0_ids: Array[String] = []
+	for child in dual_roster.camp_slots_rows[0].get_children():
+		if child.get("hero_id") != null and not String(child.hero_id).is_empty():
+			camp0_ids.append(String(child.hero_id))
+	var camp1_ids: Array[String] = []
+	for child in dual_roster.camp_slots_rows[1].get_children():
+		if child.get("hero_id") != null and not String(child.hero_id).is_empty():
+			camp1_ids.append(String(child.hero_id))
+	check(camp0_ids == [a, b] and camp1_ids == [c],
+		"9.2: dual roster UI displays both same-template Team A tiles and Team B tile without dedup")
+	check(bool(dual_roster._eval_local_assign(a, 0, 1).get("ok", false))
+		and bool(dual_roster._eval_local_assign(a, 1, 0).get("ok", false)),
+		"9.2: dual roster UI allows reordering/swapping same-template individuals")
+
+	var extra_ids: Array[String] = []
+	for _i in 26:
+		var uid := FiveRules.add_individual(s, "rogue")
+		if not uid.is_empty():
+			extra_ids.append(uid)
+	five.sync_profiles()
+	dual_roster._render_sig = ""
+	dual_roster.present(five.snapshot(), 0)
+	await _frames(2)
+	var reserve_ids: Array[String] = []
+	for child in dual_roster.reserve_row.get_children():
+		if child.get("hero_id") != null:
+			reserve_ids.append(String(child.hero_id))
+	var all_reserve_present := true
+	for uid in extra_ids:
+		if not reserve_ids.has(uid):
+			all_reserve_present = false
+			break
+	check(extra_ids.size() == 26 and reserve_ids.size() >= 26 and all_reserve_present and dual_roster.reserve_scroller.visible,
+		"9.2: reserve bench exposes >25 individuals inside horizontal scroller without truncation")
 
 
 func _actor_in(units: Array, id: String) -> Dictionary:

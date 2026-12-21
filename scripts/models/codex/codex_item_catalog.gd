@@ -1,7 +1,7 @@
 extends RefCounted
 ## 「器物卷」全仓物品图鉴目录与状态投影适配器（Codex 7.0）
 ## 商品从 BagShop 定义生成，资材及锻件补充各自的专属条目。
-## 运行时直接读取 presentation.bag / presentation.forge / presentation.material_rows 实时推导
+## 运行时直接读取 presentation.bag / presentation.material_rows 实时推导
 ## 「持有（owned）/ 曾得（discovered）/ 未拥（unowned）」三阶收录态与当前持有数、估值、来源线索。
 
 const BagShop = preload("res://scripts/models/workshop/bag_shop.gd")
@@ -12,7 +12,7 @@ const Glossary = preload("res://scripts/contracts/glossary.gd")
 const CopyCatalog = preload("res://scripts/contracts/copy_catalog.gd")
 const CampNpcFestivals = preload("res://scripts/models/neighbors/camp_npc_festivals.gd")
 
-const CATEGORY_ORDER := ["all", "materials", "supplies", "gifts", "trinkets", "curios", "spoils", "gear"]
+const CATEGORY_ORDER := ["all", "materials", "supplies", "gifts", "trinkets", "curios", "spoils"]
 static var CATEGORY_LABELS: Dictionary = preload("res://scripts/contracts/glossary.gd").resolve_copy_data(preload("res://data/copy/labels/codex_ui.json").data["codex_item_catalog.category_labels"])
 static var SEASON_NAMES: Array = preload("res://scripts/contracts/glossary.gd").resolve_copy_data(preload("res://data/copy/labels/codex_ui.json").data["codex_item_catalog.season_names"])
 
@@ -61,23 +61,6 @@ static var _materials := [
 const GameplayCatalog = preload("res://scripts/models/gameplay_catalog.gd")
 
 
-static func _gear_entries() -> Array:
-	var entries := []
-	for section: String in ["inscriptions", "oils"]:
-		var inscription := section == "inscriptions"
-		for row: Dictionary in GameplayCatalog.table("forge_workshop", section, []):
-			var id := ("ins_" if inscription else "oil_") + String(row.id)
-			var camp := int(row.get("camp", 2))
-			var entry := {
-				"id": id, "icon_id": id, "name": row.name, "category": "gear", "camp": camp,
-				"kind": "inscription" if inscription else "oil",
-				"rarity": "rare" if camp >= 2 else "uncommon", "jump": "forge",
-				"source": row.codex_source, "short": row.codex_short, "desc": row.desc,
-			}
-			entry["forge_kind" if inscription else "oil_id"] = row.id
-			entries.append(entry)
-	return entries
-
 
 static var _catalog: Array = []
 static var CATALOG: Array:
@@ -91,7 +74,6 @@ static var CATALOG: Array:
 				entry.merge({"kind": "item", "icon_id": String(item.get("icon_id", item.id)), "jump": item.codex_jump,
 					"source": item.codex_source, "short": item.codex_short}, true)
 				_catalog.append(entry)
-			_catalog.append_array(_gear_entries())
 		return _catalog
 
 
@@ -101,9 +83,6 @@ static func total_count() -> int:
 
 static func resolve_entries(presentation: Dictionary) -> Array[Dictionary]:
 	var bag: Dictionary = presentation.get("bag", {})
-	var forge: Dictionary = presentation.get("forge", {})
-
-	# 1. Build live lookup maps from BagShop.snapshot_bag(), ForgeWorkshop.snapshot(), and base presentation
 	var slot_by_id := {}
 	var discovered_map := {}
 	for d_id in bag.get("discovered", []):
@@ -111,47 +90,8 @@ static func resolve_entries(presentation: Dictionary) -> Array[Dictionary]:
 	for s_id in bag.get("seasonal_discovered_ids", []):
 		discovered_map[String(s_id)] = true
 
-	var ins_counts := {}
-	var ins_max_tier := {}
-	var ins_owners := {}
-	for sl in bag.get("slots", []):
-		var slot: Dictionary = sl
-		var skind := String(slot.get("kind", ""))
-		var sid := String(slot.get("id", ""))
-		if skind == "inscription":
-			ins_counts[sid] = int(ins_counts.get(sid, 0)) + 1
-			ins_max_tier[sid] = maxi(int(ins_max_tier.get(sid, 0)), int(slot.get("tier", 1)))
-			var own := String(slot.get("owner_name", ""))
-			if not own.is_empty() and not ins_owners.has(sid):
-				ins_owners[sid] = own
-		elif skind == "oil":
-			slot_by_id["oil_" + sid] = slot
-		else:
-			slot_by_id[sid] = slot
-
-	# Also read ForgeWorkshop snapshot directly (covers equipped/rack inscriptions and active team oils)
-	for ins in forge.get("rack", []):
-		var row: Dictionary = ins
-		var kind := String(row.get("kind", ""))
-		if not ins_counts.has(kind):
-			ins_counts[kind] = 0
-		if bag.is_empty():
-			ins_counts[kind] = int(ins_counts.get(kind, 0)) + 1
-		ins_max_tier[kind] = maxi(int(ins_max_tier.get(kind, 0)), int(row.get("tier", 1)))
-		var own := String(row.get("owner_name", ""))
-		if not own.is_empty() and not ins_owners.has(kind):
-			ins_owners[kind] = own
-
-	var oil_stocks := {}
-	for oil in forge.get("oils", []):
-		var orow: Dictionary = oil
-		var oid := String(orow.get("id", ""))
-		oil_stocks[oid] = maxi(int(oil_stocks.get(oid, 0)), int(orow.get("stock", 0)))
-	for toil in forge.get("team_oils", []):
-		var trow: Dictionary = toil
-		var oid := String(trow.get("id", ""))
-		if not oid.is_empty() and int(trow.get("charges", 0)) > 0:
-			discovered_map["oil_" + oid] = true
+	for slot: Dictionary in bag.get("slots", []):
+		slot_by_id[String(slot.get("id", ""))] = slot
 
 	# Fallback material quantities from base GameModel.snapshot() (works even without bag_shop)
 	var base_mats := {
@@ -212,20 +152,6 @@ static func resolve_entries(presentation: Dictionary) -> Array[Dictionary]:
 				if bool(spec.get("displayable", false)):
 					meta_parts.append(GameText.codex_ui("codex_v10.meta.displayable"))
 				extra_meta = CopyFormat.join_meta(meta_parts)
-		elif kind == "inscription":
-			var fkind := String(spec.get("forge_kind", ""))
-			qty = int(ins_counts.get(fkind, 0))
-			var mt := int(ins_max_tier.get(fkind, 0))
-			if mt > 0:
-				var romans: Array[String] = ["Ⅰ", "Ⅱ", "Ⅲ"]
-				extra_meta = GameText.codex_ui("codex_item_catalog.resolve_entries.extra_meta") % romans[clampi(mt - 1, 0, 2)]
-				if ins_owners.has(fkind):
-					extra_meta += GameText.codex_ui("codex_item_catalog.resolve_entries") % String(ins_owners[fkind])
-		elif kind == "oil":
-			var oid := String(spec.get("oil_id", ""))
-			qty = int(oil_stocks.get(oid, 0))
-			if slot_by_id.has(cid):
-				qty = maxi(qty, int((slot_by_id[cid] as Dictionary).get("qty", 0)))
 			discovered = discovered_map.has(cid)
 
 		var state := CodexContract.STATE_OWNED if qty > 0 else (CodexContract.STATE_DISCOVERED if discovered else CodexContract.STATE_UNOWNED)

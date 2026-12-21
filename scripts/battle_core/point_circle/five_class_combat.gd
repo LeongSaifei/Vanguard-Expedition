@@ -1,6 +1,9 @@
 extends RefCounted
 ## 在固定战斗时钟内结算角色命中、技能、护盾及控制。
 const CATALOG = preload("res://data/five_class.json")
+const CombatMath = preload("res://scripts/battle_core/progression/combat_math.gd")
+const NO_GEAR := {}
+const SECONDARY := ["extra", "dot", "share", "ult_follow", "basic_splash", "splash", "ult_splash"]
 const HZ := 60
 var units := {}
 var actors := {}
@@ -12,6 +15,8 @@ var hits := []
 var now := 0
 var terrain: RefCounted
 var bosses := {}
+var progression := false
+var _gear_by_unit := {}
 var external_clock := false
 var report_support: Callable
 
@@ -19,6 +24,10 @@ func bind_wave(bodies: Dictionary, party_profiles: Dictionary) -> void:
 	var old:=units
 	units=bodies
 	profiles=party_profiles
+	_gear_by_unit.clear()
+	if progression:
+		for id in profiles:
+			_gear_by_unit[id] = profiles[id].get("gear_effects", NO_GEAR)
 	effects.clear()
 	shields.clear()
 	delayed.clear()
@@ -65,7 +74,8 @@ func reach(u: Dictionary) -> Array:
 
 func guard(u: Dictionary) -> Dictionary:
 	for f in near(u,true):
-		if f.id!=u.id and profiles.get(f.id,{}).get("id","")==profiles[u.id].guard: return f
+		var target: Dictionary = profiles.get(f.id, {})
+		if f.id != u.id and not target.is_empty() and target.get("member_id", target.id) == profiles[u.id].guard: return f
 	if profiles[u.id].id in ["s8","cleric4"]:
 		var friends := allies(u).filter(func(f): return f.id != u.id)
 		for friend: Dictionary in friends:
@@ -110,7 +120,7 @@ func shield(u: Dictionary,v: Dictionary,amount: float,t: float,kind: String) -> 
 	if v.hp<=0: return
 	var p: Dictionary=profiles.get(u.id,{})
 	if p.get("id","")=="knight5" and passive(u) and ratio(v)<0.5: amount+=0.02*u.max_hp
-	amount*=aid_mult(u,v)
+	amount = amplify(u, v, amount, "skill", "shield") * aid_mult(u,v)
 	if not shields.has(v.id): shields[v.id]=[]
 	var key:=String(u.id)+kind
 	for s in shields[v.id].duplicate():
@@ -121,14 +131,22 @@ func shield(u: Dictionary,v: Dictionary,amount: float,t: float,kind: String) -> 
 	if amount>0: shields[v.id].append({"key":key,"amount":amount,"until":now+roundi(t*HZ),"u":u.id,"kind":kind})
 	shields[v.id].sort_custom(func(a,b):return a.until<b.until)
 
+func amplify(u: Dictionary, v: Dictionary, amount: float, channel: String, effect: String,
+		amplified := false) -> float:
+	if not progression:
+		return amount
+	return CombatMath.amount(amount, _gear_by_unit.get(u.id, NO_GEAR), _gear_by_unit.get(v.id, NO_GEAR),
+		channel, effect, amplified)
+
+
 func aid_mult(u: Dictionary,v: Dictionary) -> float:
 	var p:Dictionary=profiles.get(u.id,{})
 	var out:=1.0+float(p.get("ti",0))/100.0 if p.get("trinket",-1)==2 else 1.0
 	return out*(1.1 if u.id!=v.id and profiles.get(v.id,{}).get("armor",-1)==2 else 1.0)
 
-func heal(u: Dictionary,v: Dictionary,amount: float,store := false) -> float:
+func heal(u: Dictionary,v: Dictionary,amount: float,store := false, channel := "skill", amplified := false) -> float:
 	if v.hp<=0: return 0
-	amount*=aid_mult(u,v)
+	amount = amplify(u, v, amount, channel, "heal", amplified) * aid_mult(u,v)
 	var actual:=minf(amount,v.max_hp-v.hp)
 	v.hp+=actual
 	if store and passive(u) and profiles[u.id].id=="cleric":
@@ -256,10 +274,6 @@ func before_skills() -> void:
 				strike(u,v,ev.amount+(55 if same and ev.extra=="last" and passive(u) else 0),"ult_follow")
 				if not same: actors[u.id].arrow_target=""
 			"thaw": tag(v,"chill",2,0.35)
-	if not external_clock and now==8*HZ and not profiles.is_empty():
-		var u:Dictionary=units[profiles.keys()[0]]
-		var friends:=allies(u)
-		if profiles[u.id].tent>0 and not friends.is_empty(): heal(friends[0],friends[0],friends[0].max_hp*float(CATALOG.data.camp_progression.tent_pct[int(profiles[u.id].tent)])/100.0)
 
 func tick_skills() -> void:
 	for id in profiles:
@@ -640,13 +654,18 @@ func basic_pct(u: Dictionary,v: Dictionary) -> float:
 				v.next_release_tick+=15
 				if v.phase=="windup": v.release_tick+=15
 			if passive(u) and get_tag(v,"silence",false) and cooldown(u,"silenced_"+String(v.id),2): x+=25
+	var follow_kind := "basic_splash" if progression else "extra"
 	if p.job=="ranger":
 		if p.paths[0]==1 and int(a.streak)%3==0: x+=25
 		if p.paths[0]==2 and changed and cooldown(u,"turn_talent",3): x+=30
-		if p.weapon==0 and int(a.streak)%3==0: strike(u,v,30)
-		if p.weapon==1 and changed and cooldown(u,"turn_weapon",3): strike(u,v,42)
-	if p.job=="rogue" and p.weapon==0 and third: strike(u,v,30)
+		if p.weapon==0 and int(a.streak)%3==0: strike(u,v,30,follow_kind)
+		if p.weapon==1 and changed and cooldown(u,"turn_weapon",3): strike(u,v,42,follow_kind)
+	if p.job=="rogue" and p.weapon==0 and third: strike(u,v,30,follow_kind)
 	return x
+
+func _reduce(multiplier: float, reduction: float) -> float:
+	return multiplier - reduction if progression else multiplier * (1.0 - reduction)
+
 
 func mitigate(entry: Dictionary,v: Dictionary) -> float:
 	var u:Dictionary=units[entry.source_id]
@@ -656,10 +675,11 @@ func mitigate(entry: Dictionary,v: Dictionary) -> float:
 	var kind:String=entry.kind
 	var basic:=kind in ["arrow","melee","fireball"]
 	var direct:=kind not in ["extra","dot","share"]
+	if progression and kind in SECONDARY:
+		direct = false
 	if kind=="share": return strip(v,amount)
 	if basic and not p.is_empty(): amount=amount*basic_pct(u,v)/100.0
 	if not p.is_empty():
-		if (basic or kind=="basic_splash") and p.get("oil",false): amount*=1.06
 		if kind=="tech":
 			if p.paths[0]==1 and p.job in ["rogue","mage"]: amount*=1.12
 			if p.job=="mage" and p.weapon==0: amount*=1.12
@@ -672,20 +692,30 @@ func mitigate(entry: Dictionary,v: Dictionary) -> float:
 	if external_clock: armor=float(v.get("armor",0))
 	if get_tag(v,"thorns")!=null: armor+=20
 	if t.get("job","")=="rogue" and t.paths[0]==2 and now<=6*HZ: armor+=10
-	amount*=100.0/(100.0+maxf(0,armor-float(get_tag(v,"breach",0))-float(u.get("armor_penetration",0))))
-	if not t.is_empty() and direct:
+	var penetration := float(get_tag(v,"breach",0)) + float(u.get("armor_penetration",0))
+	if progression:
+		var channel := "normal" if basic or kind == "basic_splash" else "skill"
+		if kind in ["environment", "boss_aura"]:
+			channel = "environment"
+		amount = CombatMath.after_armor(amount, armor, penetration)
+		amount = amplify(u, v, amount, entry.get("channel", channel), "damage", entry.get("amplified", false))
+		if amount <= 0:
+			return 0.0
+	else:
+		amount*=100.0/(100.0+maxf(0,armor-penetration))
+	if not t.is_empty() and (direct or progression):
 		var a:Dictionary=actors[v.id]
-		var mult:=1.0
+		var mult := 0.70 if progression and entry.get("first_hit_guard", false) else 1.0
 		if not external_clock and t.armor==0 and not a.get("hit_once",false):
-			mult*=0.7
+			mult = _reduce(mult, 0.30)
 			a.hit_once=true
-		if basic and t.job=="knight" and t.paths[0]==1: mult*=0.92
-		if get_tag(v,"wall",false): mult*=0.85
+		if basic and t.job=="knight" and t.paths[0]==1: mult = _reduce(mult, 0.08)
+		if get_tag(v,"wall",false): mult = _reduce(mult, 0.15)
 		if basic and get_tag(v,"leapguard",false):
 			clear_tag(v,"leapguard")
-			mult*=0.7
-		if get_tag(v,"stance")!=null:
-			mult*=0.65
+			mult = _reduce(mult, 0.30)
+		if direct and get_tag(v,"stance")!=null:
+			mult = _reduce(mult, 0.35)
 			# Keep the counter's damage category. Only this extra is a skill hit.
 			if u.hp>0:
 				strike(v,u,float(get_tag(v,"stance")),"extra")
@@ -701,22 +731,25 @@ func mitigate(entry: Dictionary,v: Dictionary) -> float:
 			tag(v,"repeat"+String(u.id),3)
 			if a.get("blocks",0)>0 and get_tag(v,"blocks")!=null:
 				a.blocks-=1
-				mult*=0.7
+				mult = _reduce(mult, 0.30)
 				strike(v,u,get_tag(v,"blocks"))
-		if get_tag(v,"thorns")!=null and a.get("thorns",0)>0:
+		if direct and get_tag(v,"thorns")!=null and a.get("thorns",0)>0:
 			a.thorns-=1
 			strike(v,u,get_tag(v,"thorns"))
-		amount*=maxf(0.4,mult)
+		amount *= maxf(1.0 - CombatMath.REDUCTION_CAP_BP / 10000.0 if progression else 0.4, mult)
 	var share:Variant=get_tag(v,"share")
-	if direct and share is Dictionary and units[share.source].hp>0:
-		var diverted:=amount*float(share.fraction)
+	if (direct or progression) and share is Dictionary and units[share.source].hp>0:
+		var diverted := amount * clampf(float(share.fraction), 0.0, 1.0)
 		amount-=diverted
 		if diverted > 0 and report_support.is_valid(): report_support.call("share", share.source, v.id, "guard", diverted)
 		hits.append({"source_id":u.id,"target_id":share.source,"amount":diverted,"position":units[share.source].position,"kind":"share"})
 		var protector:Dictionary=units[share.source]
-		if passive(protector) and not get_tag(v,"shared",false):
+		if direct and passive(protector) and not get_tag(v,"shared",false):
 			v.next_release_tick-=24
 			tag(v,"shared",4)
+	if progression:
+		# The V2 guard effect must redirect before either shield pool is stripped.
+		return amount
 	var vs_shield:=1.35 if basic and p.get("id","")=="ranger4" else 1.0
 	var actual:=strip(v,amount*vs_shield)/vs_shield
 	entry.actual=minf(actual,v.hp)
@@ -727,19 +760,23 @@ func after_damage(entry: Dictionary,v: Dictionary,damage: float) -> void:
 	var p:Dictionary=profiles.get(u.id,{})
 	var dealt:=float(entry.get("actual",0))
 	var basic:bool=entry.kind in ["arrow","melee","fireball"]
+	# Only a marked stance counter can grant the legacy weapon's single cleave.
+	# Its children have no such marker and cannot trigger another effect.
+	if progression and entry.kind in SECONDARY and not entry.get("stance_counter", false):
+		return
 	if not p.is_empty() and u.hp>0:
 		# Rogue skills have one primary hit. Splash and weapon extras never chain.
 		if damage>0 and p.job=="rogue" and p.weapon==1 and (entry.kind=="tech" or entry.get("stance_counter",false)):
 			for enemy in neighbors(v,1): strike(u,enemy,42)
 		if p.id=="ranger4" and passive(u) and entry.get("shield_check",false) and shield_total(v)<=0 and cooldown(u,"shatter"+String(v.id),5): tag(v,"breach",3,10)
-		if p.id=="rogue3" and entry.kind=="tech": heal(u,u,0.25*dealt)
+		if p.id=="rogue3" and entry.kind=="tech": heal(u,u,0.25*dealt,false,"lifesteal")
 		if p.id=="cleric5" and (basic or entry.kind in ["tech","ult"]):
 			var fraction:=0.35 if basic else (0.50 if entry.kind=="tech" else 0.65)
 			var first:=true
 			for f in allies(u).slice(0,2 if entry.kind=="ult" else 1):
 				var amount:=dealt*fraction*(1.15 if passive(u) and f.target_id==v.id else 1.0)
 				if entry.kind=="tech" and p.paths[0]==1: amount*=1.12
-				if heal(u,f,amount)>0 and first and entry.kind=="tech" and p.weapon==0: shield(u,f,0.3*u.damage,3,"weapon")
+				if heal(u,f,amount,false,"skill",true)>0 and first and entry.kind=="tech" and p.weapon==0: shield(u,f,0.3*u.damage,3,"weapon")
 				first=false
 		if v.hp<=0 and p.id=="ranger5":
 			if entry.kind=="tech":
@@ -758,4 +795,4 @@ func after_damage(entry: Dictionary,v: Dictionary,damage: float) -> void:
 		if cooldown(h,"rescue",4):
 			var spent:=minf(actors[id].reserve,v.max_hp-v.hp)
 			actors[id].reserve-=spent
-			heal(h,v,spent)
+			heal(h,v,spent,false,"skill",true)

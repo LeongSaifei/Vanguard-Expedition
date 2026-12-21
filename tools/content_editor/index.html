@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/bootstrap.css" />
     <link rel="stylesheet" href="/editor.css" />
     <script type="module" src="/editor.js"></script>
+    <script type="module" src="/progression.js"></script>
   </head>
   <body>
     <header class="navbar appbar">
@@ -21,6 +22,7 @@
       <nav class="modules" aria-label="内容模块">
         <div class="nav nav-pills module-group">
           <div class="module-label">世界</div>
+          <button class="nav-link" id="progression-open" type="button">养成配置</button>
           <button class="nav-link" data-tab="stages" type="button">远征关卡</button>
           <button class="nav-link" data-tab="humans" type="button">人物</button>
           <button class="nav-link" data-tab="monsters" type="button">魔物</button>
@@ -101,6 +103,21 @@
       <div class="dialogfoot">
         <button class="btn btn-outline-secondary" id="review-latest" type="button" hidden>打开磁盘版本</button>
         <button class="btn btn-outline-secondary" id="back" type="button">返回编辑</button>
+      </div>
+    </dialog>
+    <dialog id="progression-dialog" class="rounded border-0 shadow p-4" style="width:min(960px,95vw)">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <strong>养成配置</strong>
+        <select class="form-select w-auto" aria-label="配置文件"></select>
+        <button type="button" class="btn btn-outline-secondary ms-auto" data-close>关闭</button>
+      </div>
+      <p>可同时修改多个文件。预览时一并检查职业、技能、材料和关卡引用。关闭后本页保留草稿。</p>
+      <textarea class="form-control font-monospace" style="height:42vh" aria-label="配置正文" spellcheck="false"></textarea>
+      <pre style="max-height:18vh;overflow:auto" aria-live="polite"></pre>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-secondary" data-reset>重新载入</button>
+        <button type="button" class="btn btn-secondary ms-auto" data-preview>校验并预览</button>
+        <button type="button" class="btn btn-primary" data-save disabled>保存变更</button>
       </div>
     </dialog>
   </body>

@@ -1385,18 +1385,13 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed:
 		var pos: Vector2 = event.position
 		_last_mouse_pos = pos
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			if _wheel_ready():
-				if current_floor < floors.size() - 1:
-					go_to_floor(current_floor + 1, true)
-				elif floors.size() > 1:
-					feedback_audio_requested.emit("locked_thud")
-			accept_event()
-			return
-		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			if _wheel_ready():
-				if current_floor > 0:
-					go_to_floor(current_floor - 1, true)
+				var next := current_floor + (1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+				if next >= 0 and next < floors.size():
+					go_to_floor(next, true)
+					# Loading a floor can take longer than the debounce window.
+					_last_wheel_ms = Time.get_ticks_msec()
 				elif floors.size() > 1:
 					feedback_audio_requested.emit("locked_thud")
 			accept_event()

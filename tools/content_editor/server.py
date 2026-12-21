@@ -103,6 +103,7 @@ class Editor(BaseHTTPRequestHandler):
             "/handoff.js": (HERE / "handoff.js", "text/javascript"),
             "/people.js": (HERE / "people.js", "text/javascript"),
             "/stages.js": (HERE / "stages.js", "text/javascript"),
+            "/progression.js": (HERE / "progression.js", "text/javascript"),
             "/editor.js": (HERE / "editor.js", "text/javascript"),
             "/dom.js": (HERE / "dom.js", "text/javascript"),
             "/editor.css": (HERE / "editor.css", "text/css"),
@@ -124,7 +125,8 @@ class Editor(BaseHTTPRequestHandler):
             return self.reply(403, {"error": "请求来源无效"})
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= 100000:
+            limit = 512000 if self.path in ("/api/save", "/api/preview") else 100000
+            if not 0 < length <= limit:
                 raise ValueError("请求大小无效")
             req = json.loads(self.rfile.read(length))
             if self.path == "/api/editor-session":

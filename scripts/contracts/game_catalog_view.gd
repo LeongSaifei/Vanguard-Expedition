@@ -64,6 +64,14 @@ static func material_name(mat_id: String) -> String:
 	return _GameData.material_name(mat_id)
 
 
+## Only structural fields are used to prepare unbound, hidden cards.
+static func achievement_slots() -> Array:
+	var slots := []
+	for entry: Dictionary in _GameData.ACHIEVEMENTS:
+		slots.append({"id": entry.id, "stage": int(entry.get("stage", 1)), "name": "", "desc": ""})
+	return slots
+
+
 static func achievement_stages() -> Array:
 	return _GameData.ACHIEVEMENT_STAGES
 

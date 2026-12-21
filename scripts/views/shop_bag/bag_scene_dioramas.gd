@@ -946,10 +946,6 @@ class DeskStillLifeStage extends Control:
 			props.append({"id": "fortune_omamori", "col": Color("b83a2c"), "accent": Color("f0cb72"), "n": int(charms.get("fortune_wins", 0)), "shape": "omamori"})
 		if int(charms.get("edict_wins", 0)) > 0:
 			props.append({"id": "swift_edict", "col": Color("8d5c2a"), "accent": Color("f6df98"), "n": int(charms.get("edict_wins", 0)), "shape": "scroll"})
-		if int(charms.get("drum_wins", 0)) > 0:
-			props.append({"id": "war_drum_order", "col": Color("9a2e24"), "accent": Color("f4e6c8"), "n": int(charms.get("drum_wins", 0)), "shape": "drum"})
-		if int(charms.get("temper_ready", 0)) > 0:
-			props.append({"id": "temper_sand", "col": Color("476a6e"), "accent": Color("f0cb78"), "n": int(charms.get("temper_ready", 0)), "shape": "bowl"})
 
 		var fc: Font = Typography.CAPTION
 		var px := 108.0 if rain_rate > 0.2 else 94.0

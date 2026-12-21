@@ -664,14 +664,11 @@ class ScrollTable extends ForgeCloseupBase:
 
 	const ScrollBlueprint = preload("res://scripts/views/forge/forge_scroll_blueprint.gd")
 	const DOCTRINE_ICONS := {
-		"tempering": "forge",
 		"smelting": "smelt",
-		"engraving": "inscription",
-		"provisions": "oil",
 	}
 
 	var _docs: Array = []
-	var _selected_id := "tempering"
+	var _selected_id := "smelting"
 	var _selected_doc := {}
 	var _can_research := false
 	var _is_maxed := false

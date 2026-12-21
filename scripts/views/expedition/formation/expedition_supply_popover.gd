@@ -20,7 +20,6 @@ signal closed
 const TEAM_COLORS: Array[Color] = [Color("b43726"), Color("2e5673")]
 const SLIP_WIDTH := 364.0
 const ITEM_DEFS := [
-	{"id": "field_medkit", "field": "medkit"},
 	{"id": "hanami_bento", "field": "bento"},
 ]
 
@@ -204,7 +203,7 @@ func _build_row(item_id: String, stage_id: String, active: bool, avail_qty: int,
 	UI.Typography.apply(sub, &"caption", 11)
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UI.set_ink(sub, Color("e4caa0") if active else UI.MUTED)
-	var prep_note := GameText.interface("expedition_supplies.prepared_field_medkit") if item_id == "field_medkit" else GameText.interface("expedition_supplies.prepared_hanami_bento")
+	var prep_note := GameText.interface("expedition_supplies.prepared_hanami_bento")
 	UI.set_copy(sub, GameText.interface("expedition_supplies.festival_required") if (festival_blocked and not active) else prep_note)
 	info.add_child(sub)
 

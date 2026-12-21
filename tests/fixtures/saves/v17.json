@@ -5,6 +5,10 @@
 	"camp_hub": {
 		"caravan_bought": [],
 		"caravan_day": 0,
+		"guide_dismissed": false,
+		"guide_reward_claimed": false,
+		"guide_social_visited": false,
+		"guide_workshop_done": false,
 		"ritual_day": 0,
 		"ritual_id": ""
 	},

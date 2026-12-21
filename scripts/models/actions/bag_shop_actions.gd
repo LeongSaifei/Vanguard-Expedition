@@ -78,12 +78,7 @@ static func availability(model: RefCounted, action: String, raw_id: String) -> D
 				elif not BagShop.can_credit_sale(state, qty * BagShop.material_sell_price(state, id)):
 					reason = GameText.interface("trade.quantity_unavailable")
 		"shop_sell_inscription":
-			var uid := int(id) if id.is_valid_int() else -1
-			var ins := ForgeWorkshop.inscription_by_uid(state, uid)
-			if ins.is_empty():
-				code = &"bag_shop.inscription_missing"
-			elif not String(ins.get("owner", "")).is_empty():
-				code = &"bag_shop.inscription_equipped"
+			code = &"bag_shop.inscription_missing"
 		"shop_sell_curios_all":
 			var has_dup := false
 			for entry: Dictionary in BagShop.curio_defs():

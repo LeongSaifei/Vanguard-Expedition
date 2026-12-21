@@ -2,6 +2,10 @@
   "description": "Path prefix -> runtime QA gates mapping used by `python3 tools/run_qa.py --changed`.",
   "rules": [
     {
+      "prefixes": ["scripts/models/expedition/certificate", "scripts/views/residence/certificate_panel.gd", "tests/gameplay/test_certificate_display.gd", "scripts/models/actions/certificate", "tests/gameplay/test_certificates.gd", "tests/test_certificate_income.gd", "tests/gameplay/test_progression_copy.gd", "scripts/services/save_migrations/progression_copy.gd", "tests/gameplay/test_tavern.gd", "tests/gameplay/test_stage_drops.gd", "scripts/models/expedition/stage_drops.gd", "scripts/models/expedition/drop_settlement.gd", "scripts/models/workshop/warehouse/", "tests/gameplay/test_talents.gd", "tests/gameplay/test_warehouse.gd", "tests/gameplay/test_progression_", "data/progression/", "scripts/models/roster/", "scripts/models/actions/progression_transactions.gd", "scripts/models/actions/five_class_actions.gd", "scripts/models/workshop/gear_", "scripts/services/save_validation/progression.gd", "tests/gameplay/test_gear_", "tests/gameplay/test_progression_transactions.gd", "tests/test_career_rules.gd"],
+      "gates": ["progression_journey", "certificate_display", "certificates", "certificate_income", "progression_copy", "tavern", "stage_drops", "test_compile_all", "test_core_services", "test_expedition_dual_roster", "test_perf_budget", "test_font_coverage", "gear_effects", "gear_recipes", "career_rules", "progression_transactions", "member_identity", "warehouse", "talents", "progression_combat", "progression_round2", "gear_workshop_ui", "career_tree_ui", "progression_battle"]
+    },
+    {
       "prefixes": ["project.godot", "scripts/services/", "scripts/contracts/", "scripts/main.gd"],
       "gates": ["test_compile_all", "test_core_services", "test_perf_budget"]
     },
@@ -15,7 +19,7 @@
     },
     {
       "prefixes": ["scripts/views/camp/", "scripts/views/residence/"],
-      "gates": ["test_compile_all", "test_camp_management_ui", "test_offline_receipt", "test_font_coverage"]
+      "gates": ["gear_workshop_ui", "career_tree_ui", "test_compile_all", "test_camp_management_ui", "test_offline_receipt", "test_font_coverage"]
     },
     {
       "prefixes": ["scripts/views/shared/settings", "scripts/views/shared/window_layout", "scripts/views/shared/floating_status"],
@@ -27,7 +31,7 @@
     },
     {
       "prefixes": ["scripts/battle_core/", "scripts/battle_art/"],
-      "gates": ["test_compile_all", "test_expedition_dual_roster", "test_battle_effects", "test_combat_camera_tracking"]
+      "gates": ["progression_battle", "progression_combat", "test_compile_all", "test_expedition_dual_roster", "test_battle_effects", "test_combat_camera_tracking"]
     },
     {
       "prefixes": ["scenes/"],

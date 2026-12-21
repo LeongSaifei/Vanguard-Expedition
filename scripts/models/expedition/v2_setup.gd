@@ -26,13 +26,12 @@ static func _stats(member: Dictionary, arch: String, mods: Dictionary) -> Dictio
 	if member.has("five"):
 		var p: Dictionary = member.five
 		var stats := {"hp": float(p.hp), "damage": float(p.atk), "armor": float(p.def),
-			"range": float(p.range), "attack_interval": float(p.interval), "oil": bool(mods.get("five_oil", false))}
+			"range": float(p.range), "attack_interval": float(p.interval)}
 		var energy: Array = Five.book.roles[arch].energy
 		var bonus := float(p.ti) if p.get("trinket", -1) == 0 else 0.0
 		stats["initial_energy"] = int(energy[0]) + bonus
 		stats["release_energy"] = int(energy[1])
 		stats["energy_rate"] = int(energy[2])
-		stats["tent_level"] = int(p.get("tent", 0))
 		match int(p.get("armor", -1)):
 			0: stats["first_hit_guard"] = true
 			1: stats["low_hp_regen"] = true
@@ -40,7 +39,7 @@ static func _stats(member: Dictionary, arch: String, mods: Dictionary) -> Dictio
 		if arch == "cleric":
 			if p.get("trinket", -1) == 2:
 				stats["aid_given_pct"] = float(p.get("ti", 0))
-			stats.heal_base = Priest.HEAL * float(p.atk) / float(Five.book.heroes[member.id].atk)
+			stats.heal_base = Priest.HEAL * float(p.atk) / float(Five.book.heroes[Five.template_id(member.id)].atk)
 			stats.attack_interval = Priest.INTERVAL
 		return stats
 	# Pre-five-class saves use their original growth values, without effective-HP conversion.
@@ -100,6 +99,13 @@ static func build(stage_index: int, party: Array, roster: Array, random_seed: in
 		var profile: Dictionary = Expedition._member(roster, player.hero_id).get("five", {})
 		if not profile.is_empty():
 			player.stats["kit_profile"] = profile.duplicate(true)
+			if not profile.get("race_rules", false):
+				var kit: Dictionary = player.stats.kit_profile
+				kit.progression_v2 = true
+				kit.gear_effects = kit.get("gear_effects", {})
+				if kit.get("job") == "cleric" and not kit.has("basic_heal_bp"):
+					var template := Five.template_id(player.hero_id)
+					kit.basic_heal_bp = roundi(Priest.HEAL * 10000.0 / float(Five.book.heroes[template].atk))
 		var ally := party.find(profile.get("guard", ""))
 		if ally >= 0:
 			player.stats["guard_id"] = players[ally].id

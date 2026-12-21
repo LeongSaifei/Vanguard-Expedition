@@ -17,4 +17,8 @@ static func upgrade(raw: Dictionary) -> Dictionary:
 		migrated.camp_production = Format.CAMP_PRODUCTION_DEFAULT.duplicate()
 	if int(migrated.version) == 16:
 		migrated.version = 17
+	if int(migrated.version) == 17:
+		migrated.version = 18
+	if int(migrated.version) == 18:
+		migrated.version = 19
 	return migrated

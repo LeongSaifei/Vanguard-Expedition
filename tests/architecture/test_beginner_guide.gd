@@ -28,6 +28,7 @@ func _check(cond: bool, label: String) -> void:
 
 
 func _run() -> void:
+	_test_class_progression()
 	_test_fresh_progression_and_reward()
 	_test_veteran_auto_hide()
 	_test_dismiss_and_save_roundtrip()
@@ -131,6 +132,8 @@ func _test_management(guide: GuideCard, game: Controller, growth: CanvasLayer) -
 	var model: ClassModel = game.model
 	game._switch_session(model.initial_state(), "")
 	model.five_victory(0, 1, 0, false)
+	# v14 white weapons need less iron than the first-clear grant. Exercise the shortage path explicitly.
+	model.state.materials.iron = 0
 	view._navigate("expedition")
 	guide._set_collapsed(false)
 	await _settle_ui()
@@ -174,8 +177,14 @@ func _test_management(guide: GuideCard, game: Controller, growth: CanvasLayer) -
 	_check(model.state.camp == 2 and model.state.wood == 140, "the player's click pays normal camp costs once")
 	await _follow(guide, guide._primary_btn)
 	await _follow(guide, equipment)
-	await _follow(guide, guide._action_button("five_craft"))
-	_check(guide._done("workshop") and model.state.materials.iron == 12 and model.state.gold == 0, "normal weapon recipe consumes the first-clear gold and required iron")
+	var craft := guide._action_button("five_craft")
+	var offer: Dictionary = craft.get_meta("growth_offer")
+	var before_gold := int(model.state.gold)
+	var before_iron := int(model.state.materials.iron)
+	_check(offer.ok and offer.cost > 0 and offer.materials.iron > 0, "white weapon shows a payable gold and iron quote")
+	await _follow(guide, craft)
+	_check(guide._done("workshop") and model.state.materials.iron == before_iron - offer.materials.iron
+		and model.state.gold == before_gold - offer.cost, "crafting deducts exactly the displayed v14 weapon price")
 	await _follow(guide, guide._action_button("five_wear"))
 	_check_target(guide, guide._action_button("five_enhance"), "wearing the new weapon reveals enhancement requirements")
 	await _follow(guide, guide._primary_btn)
@@ -267,3 +276,92 @@ func _test_dismiss_and_save_roundtrip() -> void:
 	for suffix in ["", ".bak", ".tmp", ".damaged"]:
 		if FileAccess.file_exists(path + suffix):
 			DirAccess.remove_absolute(path + suffix)
+
+
+func _parity(model: RefCounted, step: int, expected: bool, label: String) -> void:
+	var summary := BeginnerGuide.evaluate_state(model.state)
+	_check(summary.steps[step].done == expected, label)
+	_check(BeginnerGuide.evaluate_snapshot(model.snapshot()) == summary, label + " snapshot parity")
+
+
+func _test_class_progression() -> void:
+	const Classes = preload("res://scripts/models/roster/five_class_model.gd")
+	var model := Classes.new()
+	var state: Dictionary = model.state
+	_parity(model, 3, false, "empty smelt job is not workshop activity")
+	_check(not BeginnerGuide.evaluate_snapshot({"forge":{"smelt_job":{}},"inventory":{"items":{"loot":1}}}).steps[3].done, "loot alone is not a purchase")
+	state.gold = 50000
+	state.materials.iron = 500
+	var uid := Classes.Rules.add_individual(state, "rogue")
+	model.sync_profiles()
+	var request := uid + "@weapon@0"
+	_check(model.availability("five_craft", request).ok, "craft quote")
+	_parity(model, 3, false, "craft quote does not count")
+	var crafted := model.execute("five_craft", request)
+	_check(crafted.ok, "real craft")
+	_parity(model, 3, true, "successful craft counts")
+	if not crafted.ok: return
+	_check(model.execute("five_wear", uid + "@weapon@" + str(crafted.uid)).ok, "equip individual")
+	_parity(model, 1, false, "wear without enhancement")
+	var enhance_req := uid + "@weapon@" + str(crafted.uid)
+	_check(not model.execute("five_enhance", uid + "@weapon").ok, "enhancement without uid rejected")
+	var saved_gold := int(state.gold)
+	state.gold = 0
+	_check(not model.execute("five_enhance", enhance_req).ok, "enhancement without gold rejected")
+	_parity(model, 1, false, "rejected action grants no progress")
+	state.gold = saved_gold
+	_check(model.execute("five_enhance", enhance_req).ok, "enhance individual at Lv 1 without level gate")
+	_parity(model, 1, true, "enhanced individual")
+	# Formal roster step checks enhanced items in five_class.inventory (equipped or unequipped), not old member slots.
+	var inv_only_state := {"five_class": {"inventory": {str(crafted.uid): {"enhance": 1}}}}
+	_check(BeginnerGuide.evaluate_state(inv_only_state).steps[1].done, "equipped or bagged enhanced item satisfies state path")
+	_check(BeginnerGuide.evaluate_snapshot(inv_only_state).steps[1].done, "enhanced item in inventory satisfies snapshot path")
+	var old_slot_only := {"five_class": {"members": {uid: {"enhance": {"weapon": 4}}}}}
+	_check(not BeginnerGuide.evaluate_state(old_slot_only).steps[1].done, "legacy member slot enhance alone does not satisfy state path")
+	_check(not BeginnerGuide.evaluate_snapshot(old_slot_only).steps[1].done, "legacy member slot enhance alone does not satisfy snapshot path")
+	var old_snap_member := {"members": {uid: {"member": {"level": 1, "gear": 0, "five": {"enhance": {"weapon": 4}}}}}}
+	_check(not BeginnerGuide.evaluate_snapshot(old_snap_member).steps[1].done, "snapshot member.five.enhance alone does not satisfy roster step")
+	# Unequipping an enhanced item into inventory keeps roster progression satisfied on both paths.
+	var bagged_model := Classes.new()
+	var bagged_uid := Classes.Rules.add_individual(bagged_model.state, "rogue")
+	bagged_model.state.five_class.inventory["bag_enh"] = {"slot": "weapon", "job": "rogue", "q": 0, "style": 0, "enhance": 1}
+	_check(BeginnerGuide.evaluate_state(bagged_model.state).steps[1].done, "unequipped enhanced item in bag satisfies state path")
+	_check(BeginnerGuide.evaluate_snapshot({"five_class": {"inventory": bagged_model.state.five_class.inventory}}).steps[1].done, "unequipped enhanced item in bag satisfies snapshot path")
+	bagged_model.state.five_class.members[bagged_uid].enhance = {"weapon":4,"armor":0,"trinket":0}
+	bagged_model.state.five_class.inventory.erase("bag_enh")
+	_check(not BeginnerGuide.evaluate_state(bagged_model.state).steps[1].done, "removing enhanced item and leaving legacy member slot keeps step incomplete")
+	var raw := model.export_state()
+	var restored := SaveStore.validate(JSON.parse_string(JSON.stringify(raw)))
+	_check(not restored.is_empty() and restored.camp_hub.guide_workshop_done, "workshop completion survives save")
+	raw.camp_hub.erase("guide_workshop_done")
+	var older := SaveStore.validate(raw)
+	_check(not older.is_empty() and not older.camp_hub.guide_workshop_done, "old save defaults missing flag")
+	raw.camp_hub.guide_workshop_done = 1
+	_check(SaveStore.validate(raw).is_empty(), "reject invalid guide flag")
+	var next := Classes.new()
+	_parity(next, 1, false, "no stale roster step")
+	next.grant_team_xp(0, 85)
+	next.sync_profiles()
+	_parity(next, 1, false, "automatic level up does not teach skills")
+	next.state.materials.iron = 24
+	_check(next.execute("five_exchange", "iron@dust").ok, "enqueue exchange")
+	_parity(next, 3, false, "queued conversion is not a delivery")
+	next.tick(Classes.Rules.exchange_seconds(1) + 1.0)
+	_parity(next, 3, true, "conversion delivered")
+	var shop := Classes.new()
+	_parity(shop, 3, false, "fresh shop")
+	shop.state.shop.stats.bought_total = 1
+	_parity(shop, 3, true, "shop purchase invalidates cached guide")
+	shop.state.cleared.append(Classes.Rules.Data.stage_id(0, 1))
+	_parity(shop, 0, true, "first clear invalidates cached guide")
+	shop.state.cleared.append(Classes.Rules.Data.stage_id(0, 2))
+	_parity(shop, 1, false, "second clear does not skip skills")
+	_check(shop.execute("beginner_guide_visit", "roster").ok, "visit skills")
+	_parity(shop, 1, true, "viewing skills advances both paths")
+	shop.state.camp = 2
+	shop.state.five_class.buildings.fire = 2
+	_parity(shop, 2, true, "camp upgrade")
+	_check(shop.execute("beginner_guide_visit", "").ok, "visit social")
+	_parity(shop, 4, true, "social visit")
+	_check(shop.execute("beginner_guide_claim", "").ok, "class model claims gift")
+	_check(not shop.execute("beginner_guide_claim", "").ok, "class model cannot reclaim")

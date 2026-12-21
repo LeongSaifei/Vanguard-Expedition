@@ -215,10 +215,8 @@
 | `ITEMS/artisan_crate` | 材料箱 |
 | `ITEMS/reroll_talisman` | 天赋洗练符 |
 | `ITEMS/swift_edict` | 寻宝符 |
-| `ITEMS/temper_sand` | 刀铭省料砂 |
 | `ITEMS/weather_incense` | 祈材线香 |
 | `ITEMS/recruit_invite` | 招贤帖 |
-| `ITEMS/war_drum_order` | 护油战鼓 |
 | `ITEMS/uji_tea_box` | 茶叶礼盒 |
 | `ITEMS/wagashi_box` | 点心礼盒 |
 | `ITEMS/whetstone_gift` | 磨刀石 |
@@ -450,7 +448,6 @@
 | `ITEMS/souvenir_pit_meteor_knocker` | 烬城陨石门环 |
 | `ITEMS/rumor_valley_map_edict` | 岩谷改图令 |
 | `ITEMS/treasure_pit_abyss_seal` | 烬城无间印玺 |
-| `ITEMS/field_medkit` | 救伤药包 |
 | `ITEMS/merchant_order_tag` | 行商货签 |
 | `ITEMS/hanami_bento` | 花见食盒 |
 | `ITEMS/regional_wind_pressed_fern` | 风林压雾蕨 |

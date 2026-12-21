@@ -28,6 +28,7 @@ func run(tree: SceneTree, check: Callable) -> void:
 	_save_round_trip(check)
 	_migrates_v4(check)
 	_migrates_v6(check)
+	_five_class_independent_recruit(check)
 	await _panel_is_mounted(tree, check)
 
 
@@ -302,6 +303,107 @@ func _save_round_trip(check: Callable) -> void:
 			same_jobs = false
 	check.call(same_jobs, "save: every member keeps the job he was rolled with")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(store.path))
+
+
+## 五职业 9.2 招募交易与独立入队：验证真实 execute 连招同模板、原子拒绝、满员与存读档。
+func _five_class_independent_recruit(check: Callable) -> void:
+	const FiveModel = preload("res://scripts/models/roster/five_class_model.gd")
+	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+	var model := FiveModel.new()
+	var s: Dictionary = model.state
+	var f: Dictionary = s.five_class
+	s.cleared = [Data.stage_id(0, 1), Data.stage_id(0, 2)]
+	s.gold = 50000
+	s.roster[0].level = 10
+	f.buildings.tavern = 2
+	f.shop = ["knight", "mage"]
+	model.sync_profiles()
+	var before_rogue: Dictionary = model.member_by_id("rogue").duplicate(true)
+	var before_cleric: Dictionary = model.member_by_id("cleric").duplicate(true)
+	var before_serial := int(f.member_serial)
+	var projected := model.class_candidate_profile("knight")
+	var quote1 := model.availability("five_first", "knight")
+	check.call(bool(quote1.ok) and int(quote1.cost) == int(Rules.book.market.first) and int(f.member_serial) == before_serial,
+		"five_recruit: first quote is pure and uses first price")
+	var gold := int(s.gold)
+	var r1 := model.execute("five_first", "knight")
+	check.call(bool(r1.ok) and String(r1.get("template_id", "")) == "knight" and String(r1.get("member_id", "")) != "knight" and Rules.template_id(String(r1.get("member_id", ""))) == "knight",
+		"five_recruit: first recruit allocates an independent member id")
+	check.call(int(s.gold) == gold - int(Rules.book.market.first) and bool(f.first_used) and f.shop == ["knight", "mage"],
+		"five_recruit: first recruit deducts first price without consuming shop slot")
+	var m1 := model.member_by_id(String(r1.member_id))
+	check.call(int(m1.level) == 1 and int(f.members[r1.member_id].xp) == 0 and m1.level == projected.level and int(f.members[r1.member_id].copies) == 1,
+		"five_recruit: first recruit starts at level 1 without extra copies")
+	# 模拟同模板成员在远征锁定中：购买新个体不应被拦截，也不得改动原出战者。
+	s.party = ["rogue", "cleric", String(r1.member_id)]
+	model.set_expedition_party_locked(0, true)
+	gold = int(s.gold)
+	var r2 := model.execute("five_buy", "knight")
+	check.call(bool(r2.ok) and String(r2.get("template_id", "")) == "knight" and String(r2.get("member_id", "")) != String(r1.member_id),
+		"five_recruit: shop repeat recruit succeeds while same template is locked on expedition")
+	check.call(int(s.gold) == gold - int(Rules.book.market.repeat) and f.shop == ["", "mage"],
+		"five_recruit: shop repeat recruit charges repeat price and consumes matching slot")
+	var m2 := model.member_by_id(String(r2.member_id))
+	check.call(int(m2.level) == 1 and int(f.members[r2.member_id].xp) == 0 and int(f.members[r2.member_id].copies) == 1,
+		"five_recruit: shop repeat recruit stays an independent level-1 one-copy member")
+	# 重复点击已售出货位必须原子拒绝。
+	gold = int(s.gold)
+	var dup := model.execute("five_buy", "knight")
+	check.call(not bool(dup.ok) and String(dup.code) == "five.sold" and int(s.gold) == gold and s.roster.size() == 4,
+		"five_recruit: duplicate buy on consumed shop slot is rejected atomically")
+	# 指定招募不得错误消耗普通货位。
+	f.shop = ["knight", "mage"]
+	var discount := int(Rules.book.camp_progression.direct_discount_pct[int(f.buildings.tavern)])
+	var direct_cost := roundi(int(Rules.book.market.direct) * (100 - discount) / 100.0)
+	gold = int(s.gold)
+	var r3 := model.execute("five_direct", "knight")
+	check.call(bool(r3.ok) and String(r3.get("template_id", "")) == "knight" and String(r3.get("member_id", "")) not in [String(r1.member_id), String(r2.member_id)],
+		"five_recruit: direct recruit allocates a third distinct individual")
+	check.call(int(s.gold) == gold - direct_cost and f.shop == ["knight", "mage"],
+		"five_recruit: direct recruit charges direct price and preserves ordinary shop slot")
+	check.call(model.member_by_id("rogue").level == before_rogue.level and model.member_by_id("cleric").level == before_cleric.level and int(f.members["rogue"].copies) == 1 and int(f.members["cleric"].copies) == 1,
+		"five_recruit: starting legacy members stay untouched with original keys")
+	# 原子拒绝：个体 ID 当作模板、资费不足、序号耗尽。
+	var before_snap := JSON.stringify(model.export_state())
+	var bad_id := model.execute("five_direct", String(r1.member_id))
+	check.call(not bool(bad_id.ok) and String(bad_id.code) == "five.pool" and JSON.stringify(model.export_state()) == before_snap,
+		"five_recruit: individual member id is rejected as a template atomically")
+	s.gold = 100
+	var broke := model.execute("five_direct", "knight")
+	check.call(not bool(broke.ok) and String(broke.code) == "five.resources" and int(s.gold) == 100 and s.roster.size() == 5,
+		"five_recruit: insufficient gold is rejected atomically")
+	s.gold = 50000
+	var saved_serial := int(f.member_serial)
+	f.member_serial = Rules.MAX_MEMBER_SERIAL
+	var exhausted := model.execute("five_direct", "knight")
+	check.call(not bool(exhausted.ok) and String(exhausted.code) == "five.identity_limit" and int(s.gold) == 50000 and s.roster.size() == 5 and f.shop == ["knight", "mage"],
+		"five_recruit: exhausted serial is rejected atomically")
+	f.member_serial = saved_serial
+	# 199 -> 200 -> 拒绝。
+	while s.roster.size() < 199:
+		if Rules.add_individual(s, "rogue").is_empty():
+			break
+	check.call(s.roster.size() == 199, "five_recruit: roster fills to 199 before boundary recruit")
+	gold = int(s.gold)
+	var r200 := model.execute("five_direct", "knight")
+	check.call(bool(r200.ok) and s.roster.size() == 200 and int(s.gold) == gold - direct_cost,
+		"five_recruit: 200th member can be recruited")
+	var at_cap := JSON.stringify(model.export_state())
+	var r201 := model.execute("five_direct", "knight")
+	check.call(not bool(r201.ok) and String(r201.code) == "five.roster_full" and r201.reason == GameText.five_class("market.roster_full") and JSON.stringify(model.export_state()) == at_cap,
+		"five_recruit: 201st member is rejected atomically")
+	# 存读档往返。
+	var round_trip := SaveStore.validate(JSON.parse_string(JSON.stringify(model.export_state())))
+	check.call(not round_trip.is_empty(), "five_recruit: 200-member state validates after JSON round trip")
+	if not round_trip.is_empty():
+		var restored := FiveModel.new()
+		restored.restore_state(round_trip)
+		check.call(restored.state.roster.size() == 200 and bool(restored.state.five_class.first_used),
+			"five_recruit: restored save preserves roster count and first_used")
+		check.call(not restored.member_by_id(String(r1.member_id)).is_empty() and not restored.member_by_id(String(r2.member_id)).is_empty() and not restored.member_by_id(String(r3.member_id)).is_empty(),
+			"five_recruit: restored save preserves all three recruited individuals")
+		check.call(not restored.member_by_id("rogue").is_empty() and not restored.member_by_id("cleric").is_empty(),
+			"five_recruit: restored save preserves legacy starting keys")
 
 
 ## v4 老档：没有 slots / archetype，迁移之后必须补成恒等映射，而不是把档判坏。

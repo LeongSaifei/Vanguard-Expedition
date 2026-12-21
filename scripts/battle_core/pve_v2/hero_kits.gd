@@ -6,13 +6,15 @@ var owner_ref: WeakRef
 func setup(sim: RefCounted, party: Dictionary) -> void:
 	owner_ref = weakref(sim)
 	external_clock = true
+	for profile: Dictionary in party.values():
+		if profile.get("progression_v2", false):
+			progression = true
+			break
 	report_support = _report_support
 	terrain = sim._terrain
 	for unit: Dictionary in sim._units:
 		if unit.get("is_boss", false) or unit.has("boss"):
 			bosses[unit.id] = true
-	for id in party:
-		party[id].oil = sim._units_by_id[id].get("oil", false)
 	bind_wave(sim._units_by_id, party)
 	for id in party:
 		units[id].next_release_tick = 0
@@ -46,6 +48,12 @@ func finish_actions() -> void:
 func gain(_unit: Dictionary) -> void:
 	# V2 credits confirmed basic hits in the damage resolver.
 	pass
+
+
+func passive(unit: Dictionary) -> bool:
+	if progression and profiles.has(unit.id) and profiles[unit.id].has("branch_passive"):
+		return profiles[unit.id].branch_passive
+	return super.passive(unit)
 
 
 func constrained(unit: Dictionary) -> bool:
@@ -86,8 +94,8 @@ func cleanse(unit: Dictionary, patient: Dictionary) -> void:
 	super.cleanse(unit, patient)
 
 
-func heal(unit: Dictionary, patient: Dictionary, amount: float, store := false) -> float:
-	var actual := super.heal(unit, patient, amount, store)
+func heal(unit: Dictionary, patient: Dictionary, amount: float, store := false, channel := "skill", amplified := false) -> float:
+	var actual := super.heal(unit, patient, amount, store, channel, amplified)
 	if actual > 0:
 		var sim: RefCounted = owner_ref.get_ref()
 		sim._emit(sim._tick, "heal", {"source_id":unit.id, "target_id":patient.id,
@@ -131,6 +139,15 @@ func _announce(unit: Dictionary, target: Dictionary, friends: Array, slot: Strin
 
 
 func cast_tech(unit: Dictionary, target: Dictionary, friends: Array) -> void:
+	var profile: Dictionary = profiles[unit.id]
+	if profile.has("cast_haste"):
+		var actor: Dictionary = actors[unit.id]
+		actor.skill_at = now + roundi((actor.skill_at - now) * (1.0 - profile.cast_haste))
+	if profile.has("cast_energy"):
+		unit.energy = minf(100, unit.energy + profile.cast_energy)
+	if profile.has("double_cast") or profile.has("area_cast"):
+		_special_tech(unit, target, friends, profile)
+		return
 	_announce(unit, target, friends, "tech")
 	if profiles[unit.id].id == "cleric5":
 		var amount: float = unit.damage * rate(unit, "tech") * 0.005 * _focus_bonus(unit, friends[0])
@@ -139,6 +156,30 @@ func cast_tech(unit: Dictionary, target: Dictionary, friends: Array) -> void:
 			shield(unit, friends[0], unit.damage * 0.3, 3, "weapon")
 		return
 	super.cast_tech(unit, target, friends)
+
+
+func _special_tech(unit: Dictionary, target: Dictionary, friends: Array, profile: Dictionary) -> void:
+	var dual := profile.has("double_cast")
+	var factor := float(profile.get("double_cast", profile.get("area_cast", 0)))
+	var recipients := friends.slice(0, 3)
+	if profile.job == "knight" and dual:
+		recipients = [unit]
+	elif profile.job == "cleric" and dual:
+		recipients = [friends[0], friends[0]]
+	elif profile.job not in ["knight", "cleric"]:
+		recipients = [target, target] if dual else [target] + neighbors(target, 2)
+	unit.cooldowns.tech = actors[unit.id].skill_at
+	var sim: RefCounted = owner_ref.get_ref()
+	sim.effects._notify(sim, "cast", unit.id, recipients[0].id, "tech", 0)
+	for i in recipients.size():
+		var patient: Dictionary = recipients[i]
+		match profile.job:
+			"cleric": heal(unit, patient, unit.damage * factor)
+			"knight": shield(unit, patient, unit.damage * factor * (2 if dual else 1), 4, "tech")
+			_: strike(unit, patient, factor * 100, "tech" if i == 0 else "splash")
+		if profile.has("tech_followup") and (not dual or i == 0):
+			var effect: Dictionary = profile.tech_followup
+			tag(patient, effect.tag, effect.seconds, effect.amount)
 
 
 func cast_ult(unit: Dictionary, target: Dictionary, friends: Array, options: Array) -> void:

@@ -28,7 +28,6 @@
   "material_unsellable": "这种材料不可[[term:VERBS/sell]]",
   "keepsake_received_fmt": "已收下 %s 的信物“%s”。",
   "recruit_invite_used_fmt": "[[term:ITEMS/recruit_invite]]已[[term:VERBS/use]]。“%s”带着[[term:TALENT_TIERS/great]]天赋来访。",
-  "war_drum_used_fmt": "已[[term:VERBS/use]][[term:ITEMS/war_drum_order]]，接下来 %d 场[[term:PAGE_NAMES/expedition]]胜利不扣[[term:FORGE_STATIONS/oils]]次数。",
   "no_caravan_today": "今日没有[[term:SHOP_STATIONS/caravan]]",
   "curio_only_display": "只能展出珍玩",
   "curio_use_hint": "珍玩可摆上展台，也可到[[term:PAGE_NAMES/shop]][[term:VERBS/sell]]。"

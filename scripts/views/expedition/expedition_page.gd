@@ -38,6 +38,7 @@ const DeploymentCard = preload("res://scripts/views/expedition/formation/expedit
 const MAP_OVERLAY_Z = Specs.MAP_OVERLAY_Z
 const Library=preload("res://scripts/views/shared/characters/character_library.gd")
 signal stage_selection_requested
+signal certificates_requested
 signal training_requested(command: String, args: Dictionary)
 var training_panel: TrainingPanel
 var training_button: Button
@@ -263,6 +264,16 @@ func _ready() -> void:
 	preparation_row.add_child(training_button)
 	preparation_row.move_child(training_button, start_button.get_index())
 	training_button.pressed.connect(_open_training)
+	for row: Control in [preparation_row, battle_layer.corner_left_row]:
+		var entry := Button.new()
+		entry.name = "CertificateEntry"
+		UI.set_copy(entry, GameText.battle_ui("certificate.title"))
+		UI.style_cedar_slip_button(entry, 16, 8)
+		entry.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(entry)
+		if row == preparation_row:
+			row.move_child(entry, training_button.get_index())
+		entry.pressed.connect(certificates_requested.emit)
 	_ambient_audio = ExpeditionAmbientAudio.new()
 	_ambient_audio.name = "ExpeditionAmbientAudio"
 	add_child(_ambient_audio)
@@ -270,6 +281,54 @@ func _ready() -> void:
 	resized.connect(_arrange);visibility_changed.connect(_on_page_visibility_changed)
 	get_window().visibility_changed.connect(_on_page_visibility_changed)
 	_arrange();_refresh_buttons();_sync_ambient_audio()
+
+
+func refresh_certificate_display(context: Dictionary) -> void:
+	var overlay := arena_host.get_node_or_null("CertificateOverlay")
+	if overlay == null:
+		return
+	var display: Button = overlay.find_child("WatchCertificates", true, false)
+	UI.set_copy(display, GameText.battle_ui("certificate.leave" if context.showing else "certificate.watch"))
+	display.disabled = not (context.available or context.showing)
+
+
+func open_certificates(context: Dictionary, send: Callable, toggle: Callable) -> void:
+	if arena_host.has_node("CertificateOverlay"):
+		return
+	var overlay := PanelContainer.new()
+	overlay.name = "CertificateOverlay"
+	overlay.z_index = MAP_OVERLAY_Z + 8
+	arena_host.add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var column := VBoxContainer.new()
+	overlay.add_child(column)
+	var controls := HBoxContainer.new()
+	column.add_child(controls)
+	var close := Button.new()
+	close.name = "CloseCertificates"
+	UI.set_copy(close, GameText.battle_ui("certificate.back"))
+	UI.style_cedar_slip_button(close, 16, 8)
+	controls.add_child(close)
+	close.pressed.connect(overlay.queue_free)
+	var display := Button.new()
+	display.name = "WatchCertificates"
+	UI.style_cedar_slip_button(display, 16, 8)
+	controls.add_child(display)
+	refresh_certificate_display(context)
+	display.pressed.connect(func() -> void:
+		if toggle.call():
+			overlay.queue_free()
+		else:
+			UI.set_copy(display, GameText.battle_ui("certificate.unavailable")))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(scroll)
+	var panel := preload("res://scripts/views/residence/certificate_panel.gd").new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.custom_minimum_size.x = 650
+	scroll.add_child(panel)
+	panel.setup(context.model, context.team, send)
+	close.grab_focus()
 
 
 func _open_training() -> void:

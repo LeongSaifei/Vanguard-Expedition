@@ -19,7 +19,7 @@
 
 ## 等级与技能为什么这样定
 
-每人升满累计需要 231561 经验。前 50 关首通共 26000 经验，后 50 关另给 6000 经验。首次通关后每小时 100 经验，受每日产出额度限制。每队当天重刷 w 胜时，累计经验为 floor(300 × w / (w + 60))。首通不计入 w。技能每阶固定提高端点差值的四分之一，后两阶涨价，给突破和装备留出选择空间。
+每人升满累计需要 1000000 经验。前 50 关首通共 26000 经验，后 50 关另给 6000 经验。上述首通经验均为共享手札。首次通关后按下文分档生产。每队当天重刷 w 胜时，累计经验为 floor(300 × w / (w + 60))。首通不计入 w。技能每阶固定提高端点差值的四分之一，后两阶涨价，给突破和装备留出选择空间。
 
 ![单体、群体伤害和有效治疗](curves/idle-reference.png)
 
@@ -31,3 +31,118 @@
 | 《云顶之弈》13.23 商店与经验 | 7 级每格出四费卡的概率为 10%，8 级为 18%；升 7／8／9／10 级分别需 36／48／80／84 经验。[官方版本说明](https://teamfighttactics.leagueoflegends.com/en-sg/news/game-updates/teamfight-tactics-patch-13-23-notes/) | 招募所扩容增加可见候选数，保留指定招募。 |
 | 《多多自走棋》独角兽 | 治疗每 1.5 秒结算，单次最多三名友军、每人 25 点，持续 11 秒。[官方棋子页](https://ac.dragonest.com/zh-cn/charactor/detail/16eaba5e231) | 群疗单独规定目标数、每跳数值、时点；用实际补回的生命和单救对照。 |
 | 《云顶之弈》10.19 装备 | 石像鬼石板甲按锁定持有者的敌人数提供双抗，每敌人各加 12；朔极之矛按普攻回复固定 5 法力。[官方版本说明](https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-10-19-notes/) | 同槽通过触发条件区分用途。开场能量改变第一次大招时间，持续普攻改变整场出手次数。 |
+
+## 9.2 个体身份及存档契约
+
+五职业存档外层保持 v17，内层现已升至 `five_class.version = 10`（9.2 阶段为 `five_class.version = 9`）。通用 v17 夹具仍覆盖没有五职业块的旧档，带职业块的 v8/v9 迁移与 v10 往返由 [身份专项](../../../tests/gameplay/test_member_identity.gd) 构造并验证。已有成员键、阵型和装备归属不重排，v8 的结算时钟与 v9 的 `member_serial` 不重置。旧份数不展开成新人。原始通用名册和竞速模板保持各自规则。
+
+| 数据 | 使用的键 | 约束 |
+|---|---|---|
+| 名册、队伍、阵型、训练、守护、培养和装备归属 | member.id | 同一人全团只占一个出战位，多个同模板个体可同队 |
+| 商店、图鉴、技能、职业变体 | Rules.template_id(member.id) | 25 个模板。禁止按姓名或立绘反查 |
+| 成员战斗档案 | five.member_id 为个体，five.template_id 为来源模板 | five.id 兼容旧技能表，仍为模板。局内 p0 等编号仅在当场有效 |
+| 序号 | five_class.member_serial | 独立于装备 serial。只增不减，达到上界拒绝分配 |
+
+现有模板键作为历史个体键继续有效。新个体使用单调序号和不可变来源模板组成的键，调用方只经 FiveClassRules 解析。转职或改名不能重写此键。模板槽保留给招募预览，新增成员有独立槽位和培养字典。class_roster_ids() 返回模板，class_snapshot_ids() 另含新个体，snapshot().members 按个体键查询，catalog 只列模板。
+
+报价调用 Rules.next_member_id(state, template_id)，空字符串表示不能分配。通过全部交易校验后才可调用 Rules.add_individual(state, template_id)。该方法以 1 级、0 经验创建成员并返回新键，不扣款、不消耗货位、不发信号。动作层负责一次性完成交易、sync_profiles() 和变更通知。名册上限 200，不改变两队出战上限。9.2.1 的三个招募动作已统一返回 member_id 和 template_id。商店预览使用 class_candidate_profile，档案仍按成员键读取。满员、无效模板、编号耗尽分别返回 five.roster_full、five.pool、five.identity_limit。
+
+## 9.3 个体资质生成与存档
+
+`five_class.version = 10` 为每位真实个体在 `five_class.members[uid]` 保存三项资质字段，外层 `SaveStore.CURRENT_VERSION` 维持 17：
+
+| 字段 | 结构与约束 |
+|---|---|
+| `quality` | 整数 `0..4`（白／绿／蓝／紫／金），对应单条上限 `8 / 11 / 14 / 17 / 20`，未指定品质暂用白（`0`） |
+| `aptitude` | 恰含 `hp`（体质）、`atk`（力量）、`def`（坚韧）三键；各自独立等概率整数 `1..cap(quality)`，无总和限制 |
+| `aptitude_pending` | 平时 `{}`；待选态仅允许 `{kind, candidate, locks}`：`kind` 为 `"manual"` 或 `"promotion"`，`locks` 为普通数组（非 `PackedStringArray`）。`"manual"` 允许 `0..2` 个不重复合法键且锁值与当前相同；`"promotion"` 禁止上锁、要求 `quality >= 1` 且当前 `aptitude` 符合 `quality - 1` 上限 |
+
+静态模块 `scripts/models/roster/hero_aptitude.gd`（无 `class_name`）提供 `cap(quality)`、`roll(quality, rng)` 与 `valid(quality, values)`。仅在真实个体 UID 落地后初始化（`fresh`、`add_individual`、`upgrade_legacy` 与旧档迁移）；`recruit_draft`、商店预览与竞速模板不抽值、不扰动全局随机流。旧档迁移（v8/v9 → v10）保留既有 `clock`、`member_serial`、UID、队伍与装备，并用存档 `seed` 与个体 UID 确定性初始化资质并忽略旧版中混入的未校验资质字段（缺 `seed` 回退为 `0`）。`Rules.profile()` 仅投影 `quality`、`aptitude_cap` 与当前 `aptitude` 副本，剔除 `aptitude_pending`，通过 HeroAttributes.panel 将三项资质各计入一次基础百分比。V2 读取该面板，待选值不参与计算。
+
+## 9.5 共享手札产出、训练场与追赶退场
+
+本节记录 `five_class v11` 共享手札结算的数值配置、实测产率、天数换算假设。共用升级、曲线与迁移实现保持基线不变。
+
+### 产出配置与公式
+
+配置集中于 `data/five_class.json` 的 `income.handbooks`，可按后续平衡替换 `specialty_stages`、`hourly` 与比例：
+
+| 字段 | 当前值 | 含义 |
+| --- | --- | --- |
+| `hourly` | `[500, 2500, 12500]` | 分段 `band 0 / 1 / 2` 的基准手札产率（训练场 `Lv 0`、双普通队合计，手札/有效小时） |
+| `passive_pct` | `70` | 常驻部分占比；按历史最高主线进度 `state.unlocked` 对应分段与训练场等级计算，全旅团仅计一次，无需驻人 |
+| `normal_team_pct` | `15` | 非空队伍派遣至普通关时的增量占比（按目标关所在分段计算） |
+| `specialty_team_pct` | `40` | 训练场 0 级时的特产关派遣增量占比（空队、未派遣均为 `0`） |
+| `training_bonus_pct` | `5` | 训练场每级对**常驻部分**的加成百分比（`Lv 0` 为 `1.0×`，`Lv 10` 为 `1.5×`，普通关派遣增量保持固定） |
+| `specialty_stages` | `[5]` | 每 5 关中第 5 关视为特产关 |
+| `personal_hourly` | `[10, 45, 220]` | 每名上阵成员的个人自然经验/有效小时（按双队满编 10 人试算约占总经验 15%，不按每人发全团额度） |
+
+每队特产比普通关多产目标关卡同档、同训练等级双普通总量的 25%。常驻部分只发一次。同档双特产、混刷分别为双普通的 1.5、1.25 倍。个人自然经验仅发给已派遣成员。每天连续运行 24 小时折算 13.5 有效小时，后期满训练场双普通集中养一人约需 4.39 天。
+
+- **有效时间与尾数**：`_credit_production()` 沿用 `_effective_seconds()` 的跨日、`fullHours = 10` 与超额 `slow = 25%` 边界（不改动通用经济规则）。生产尾数保存在 `f.handbook_fraction`，与个人时钟 `f.clock.xp`、满级溢出半点 `f.handbook_half` 分离；跨日分段与存档往返不丢量。
+- **个人经验占比核算**：典型双队满编 10 人在 `band 2` 双普通下，个人自然经验合计 `220 × 10 = 2200`/有效小时，对比共享手札 `12500`/有效小时，占比为 `2200 / (12500 + 2200) = 14.97%`（约 15%）；`band 0 / 1` 在满编 10 人下分别为 `100 / 600 = 16.7%` 与 `450 / 2950 = 15.3%`。
+- **首通与重刷契约**：`five_reward()` 与 `five_victory()` 均同时返回 `xp` 与 `handbooks` 两键。首通（含回程 `region >= REGIONS_PER_ACT`）直接发放表值一份到手札池（不乘人数，`xp = 0`）；重刷保留少量个人自然经验经 `Rules.grant_natural_xp()` 入账（`handbooks = 0`），仅 `Lv 100` 溢出按 50% 回流。预览不写状态；金币、木材、材料、掉落、成就与通知次数保持不变。
+- **追赶与后备退场**：移除新人 80% 补级、90%/95% 追赶与后备分成；`Rules.recruit_level()` 返 `1`，`recruit_draft()` 与 `add_individual()` 均为 `Lv 1`、`0` 经验，已有成员不回退。`catchup_target_xp()`、`training_xp_share()`、`resolve_xp_grant()` 保留兼容签名但不再产出追赶或训练分成；旧 `f.training` 与 `f.clock.bench` 字段保持可读但不再生产。
+
+### 实测产率与天数换算假设
+
+来自 `tests/gameplay/test_member_identity.gd`的 `HANDBOOK_TABLE`：
+
+| 场景（分段 / 训练场等级 / 派遣） | 常驻/有效小时 | 派遣增量/有效小时 | 合计/有效小时 | 折算 10h/日 | 1 人满级（100 万） | 5 人满级（500 万） | 10 人满级（1000 万） |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 前期 `band 0` / `Lv 0` / 双普通 | 350 | 75 + 75 | 500 | 5,000 | — | — | — |
+| 中期 `band 1` / `Lv 0` / 双普通 | 1,750 | 375 + 375 | 2,500 | 25,000 | — | — | — |
+| 后期 `band 2` / `Lv 0` / 空队或未派遣 | 8,750 | 0 | 8,750 | 87,500 | 11.4 天 | 57.1 天 | 114.3 天 |
+| 后期 `band 2` / `Lv 0` / 双普通 | 8,750 | 1,875 + 1,875 | 12,500 | 125,000 | 8.0 天 | 40.0 天 | 80.0 天 |
+| 后期 `band 2` / `Lv 0` / 混刷 | 8,750 | 1,875 + 5,000 | 15,625 | 156,250 | 6.4 天 | 32.0 天 | 64.0 天 |
+| 后期 `band 2` / `Lv 0` / 双特产 | 8,750 | 5,000 + 5,000 | 18,750 | 187,500 | 5.3 天 | 26.7 天 | 53.3 天 |
+| 后期 `band 2` / `Lv 10` / 双普通 | 13,125 | 1,875 + 1,875 | 16,875 | 168,750 | 5.9 天 | 29.6 天 | 59.3 天 |
+| 后期 `band 2` / `Lv 10` / 双特产 | 13,125 | 6,093.75 + 6,093.75 | 25,312.5 | 253,125 | 4.0 天 | 19.8 天 | 39.5 天 |
+
+> 上表天数仅按“已处于后期 `band 2`、每日固定 10 个满额有效小时（如 2h 在线 + 8h 离线）、全部手札集中投入且不计突破/金币/材料门槛与前期爬坡”的稳态口径折算；真实新档从头推进至全队满级需更久，不宣称 3～5 天毕业。超过 10h/日的部分受现有 `slow = 25%` 限制，每多 1 实际小时仅增 `0.25` 有效小时。
+
+## 9.6 资质洗练符与升品石试算投放
+
+本节记录 `9.6` 的**可调整试算配置**，仅用于验证升品与资质洗练的可达性与对账闭环，后续可根据实测节奏调整，不改动通用金币、木材、材料或经验规则。
+
+### 试算配置（`data/five_class.json` 的 `income.aptitude`）
+
+| 字段 | 试算值 | 含义 |
+| --- | ---: | --- |
+| `first_clear_tickets` | `4` | 全局第 1 关及每第 `first_clear_interval` 关首通发放的资质洗练符 |
+| `first_clear_stones` | `1` | 全局第 1 关及每第 `first_clear_interval` 关首通发放的升品石 |
+| `first_clear_interval` | `5` | 首通投放间隔（全局关卡编号 `1, 5, 10, …, 50, 55, …, 100`；回程第 51 关为 0） |
+| `daily_first_repeat_tickets` | `12` | 两队合计每日（UTC 日）首次重刷胜利发放的资质洗练符 |
+| `daily_first_repeat_stones` | `1` | 两队合计每日（UTC 日）首次重刷胜利发放的升品石 |
+
+- **触发与防重**：每日重刷奖励沿用现有 UTC 日与 `clock.wins[0] + clock.wins[1] == 0`（本次入账前）判定，不新增存档字段；首通不消耗重刷名额。旧档不追补，已通关玩家可通过重刷获得每日额度。败北、离线纯时间与预览均不发奖；惨胜照胜利结算。
+- **对账与封顶**：`_settlement`、`five_reward`、`five_victory` 与战报统一使用与 `five_class` 同名的 `aptitude_tickets`、`promotion_stones` 非负整数字段。入账遵守 `Rules.BALANCE_CAP`，封顶时仅展示实际所得；零值不展示，旧缺字段按 `0` 处理。若预览与结算之间另一队已领取当日重刷奖励，以实时结算为准。
+
+### 首通（一次性）与 7 天重刷（持续来源）核算
+
+| 来源类别 | 资质洗练符 | 升品石 | 按锁两项（4 符/次）可洗次数 | 说明 |
+| --- | ---: | ---: | ---: | --- |
+| 首通：前 50 关（第 1、5、10…50 关，共 11 关） | 44 | 11 | 11 次 | 一次性 |
+| 首通：回程 51～100 关（第 55、60…100 关，共 10 关） | 40 | 10 | 10 次 | 一次性（第 51 关不发） |
+| 首通合计（100 关） | 84 | 21 | 21 次 | 一次性，旧档不追补 |
+| 持续：每日首次重刷（单日） | 12 | 1 | 3 次 | 两队合计每日 1 次 |
+| 持续：连续 7 天每天重刷 | 84 | 7 | 21 次 | 可重复持续来源 |
+
+> 单名英雄从白升至金依次消耗 `1 + 2 + 4 + 8 = 15` 枚升品石。前 50 关首通（11 石）叠加连续 7 天每日重刷（7 石）共 18 石，可在试算下覆盖 1 名英雄升至金品并余 3 石；普通洗练锁 0 / 1 / 2 项依次消耗 1 / 2 / 4 符，7 天每日重刷所得 84 符对应不锁 84 次、锁 1 项 42 次或锁 2 项 21 次。
+
+## 9.7A 制作、强化、升品与分解账务
+
+`five_class_actions.gd` 通过 `EquipmentLedger` 维护单件装备实付账务，强化与返还均以装备本身为准：
+
+- **实付记账**：仅 `five_craft`、`five_enhance`、`five_upgrade` 扣费成功后调用 `Ledger.record()`，记录实扣金币（含当时锻造坊折扣）和已乘部位系数的实扣材料（铁 6／皮 3／尘 1）。预览与失败均不补字段或改账。换款、穿戴、卸下、锁定不入账。
+- **赠装口径**：`five_gift` 新件初始化 `enhance = 0`、`paid_gold = 0`、`paid_material = 0`；后续自费强化或升品照常入账。赠装现允许分解，零投入件可主动确认并以 `{gold: 0, material: 0}` 返还。
+- **三段强化与升品**：`five_enhance` 正式参数改为 `id@slot@uid`，拒绝缺 `uid` 的旧双段请求与非当前穿戴件；强化只写 `item.enhance`，不写旧 `d.enhance[slot]`。`five_upgrade` 检查 `Ledger.level(item)` 并保留强化等级与历史累计投入。
+- **全额分解与溢出保护**：`five_salvage` 报价与执行共用 `Ledger.refund(item)` 并统一返回 `result.refund`（`{gold, material}`），移除旧 `salvage_pct` 比例公式。先校验锁定、未穿戴、归属、出征与 `Ledger.fits()`，金币或对应材料任一溢出均整笔拒绝（`five.refund_overflow`），不删件、不截断、不重复返还。
+
+## 9.7B.1 五品质交易、钱包与回收对账
+
+`five_class_actions.gd` 与 `five_class_model.gd` 统一切换至 `equipment_rules.gd`（`E`），不再读取或记录 `paid_gold` / `paid_material`：
+
+- **统一报价与无门槛强化**：`five_craft`（仅开放白装 `q = 0`）、`five_enhance`（五品质 `0..4`，强化 `0..10`）与 `five_salvage` 全程以 `E.craft_cost` / `E.enhance_cost` / `E.refund` 为唯一口径。取消强化的角色等级、锻造坊等级、品质强化上限与锻造坊折扣门槛；保留穿戴、职业、牧师饰品限制、出征、锁定、60 格容量、装备 UID 与严格字段数校验。
+- **退场升品与临时换款**：`five_upgrade` 保留注册以识别旧请求，始终无副作用拒绝（`five.retired`）。`five_style` 仅对蓝（`q = 2`）与紫（`q = 3`）临时保留，其中紫装仍要求锻造坊 IV；改款费用不计入回收。赠装关卡 `5/15/25/35/45` 按 `E.gift_q` 映射为 `0/0/2/2/3`。
+- **四项同形回收与钱包溢出保护**：`five_salvage` 预览与执行及 `class_snapshot().gear_refunds[uid]` 均返回 `{gold, material, purple, gold_mat}` 四键字典，同部位、同品质、同强化等级不论来源（制作、掉落夹具或赠品）均同额返还。返还同时校验金币、部位原料、`equipment.wallet.purple` 与 `equipment.wallet.gold_mat` 四项余额上限，任一溢出均整笔拒绝（`five.refund_overflow`），不删件、不截断。`equipment.legacy_paid` 仅由存档层维护，不因分解读取、移除或支付；快照深拷贝全部新字段且不写入默认值。

@@ -1,5 +1,5 @@
 {
   "craft_inscription_ledger_fmt": "[[term:VERBS/inscribe]][[term:FORGE_STATIONS/inscriptions]] %s",
   "locked_inscriptions": "扩建[[term:CAMPFIRE_NAME]]后，可用两种材料[[term:VERBS/inscribe]][[term:FORGE_STATIONS/inscriptions]]。所有成员都能装卸，最高可[[term:VERBS/refine]]到 Ⅲ 阶。",
-  "locked_doctrines": "扩建[[term:CAMPFIRE_NAME]]后，可[[term:VERBS/research]] 4 项工坊[[term:FORGE_STATIONS/doctrines]]，永久增强[[term:DOCTRINES/tempering]]、[[term:FORGE_STATIONS/smelt]]、[[term:FORGE_STATIONS/inscriptions]]和[[term:FORGE_STATIONS/oils]]效果。"
+  "locked_doctrines": "扩建[[term:CAMPFIRE_NAME]]后，可[[term:VERBS/research]][[term:DOCTRINES/smelting]]，永久优化[[term:FORGE_STATIONS/smelt]]汇率并提升专属材料产出。"
 }

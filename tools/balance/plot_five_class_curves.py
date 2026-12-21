@@ -79,8 +79,10 @@ def value(key, slot, level, rank, index=0):
 
 def verify():
     assert len(STATS) == len(set(NAMES.values())) == 25
-    assert len(XP) == 99 and XP_SUM[-1] == 231561
-    assert sum(map(sum, BLD.values())) == 481700
+    assert len(XP) == 99 and XP_SUM[-1] == 1000000
+    assert [XP_SUM[i-1] for i in (20,40,60,80,90)] == [2000,12500,50000,200000,450000]
+    assert all(a < b for a,b in zip(XP,XP[1:]))
+    assert sum(map(sum, BLD.values())) == 386000
     for row in BLD.values():
         assert all(b - a <= c - b for a, b, c in zip(row, row[1:], row[2:]))
     assert len(BLD["营火"]) == 30 and all(len(row) == 10 for name, row in BLD.items() if name != "营火")

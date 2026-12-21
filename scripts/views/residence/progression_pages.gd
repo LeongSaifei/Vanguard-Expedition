@@ -1,0 +1,117 @@
+extends RefCounted
+## Route requests from the current member and bind confirmations to the displayed revision.
+const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
+
+
+# The purse is independent of these pages. Keep the live controls only when
+# their data stayed unchanged. Legacy recipes and level offers display balances.
+static func can_reuse(panel: Variant, next: Dictionary) -> bool:
+	if panel.tab != 0 or panel.section not in ["skills", "squad", "talents", "gear"]:
+		return false
+	if panel.section == "gear" and panel._gear_mode != "modern":
+		return false
+	var prev: Dictionary = panel.state
+	if not prev.has("five_class") or not next.roster.has(panel.selected):
+		return false
+	for key: String in ["roster", "party", "party_b", "party_cap", "core_enabled", "unlocked", "cleared"]:
+		if prev.get(key) != next.get(key):
+			return false
+	var old: Dictionary = prev.five_class
+	var fresh: Dictionary = next.five_class
+	for key: String in ["members", "inventory", "equipment", "progression", "buildings", "certificates", "assignments"]:
+		if old.get(key) != fresh.get(key):
+			return false
+	return true
+
+
+static func command(request: Dictionary, panel: Variant, uid: String, revision: int, apply: bool) -> Dictionary:
+	var op := str(request.get("action", ""))
+	if uid != panel.selected:
+		return {"ok": false, "reason": "stale"}
+	if not apply and op == "page":
+		return panel.model.class_warehouse_page(request.get("filters", {}), int(request.get("page", 0)))
+	if not apply and op == "compare":
+		return panel.model.class_gear_comparison(request.get("id", ""))
+	var action := "five_progression"
+	var payload := request.duplicate(true)
+	payload.expected_revision = revision
+	if op in ["career", "talents"]:
+		payload.target_uid = uid
+	var raw := JSON.stringify(payload)
+	if op in ["five_wear", "five_remove", "five_lock"]:
+		action = op
+		raw = request.get("id", "")
+		if raw.get_slice("@", 0) != uid:
+			return {"ok": false, "reason": "member"}
+		if revision != int(panel.model.state.five_class.get("progression", {}).get("revision", 0)):
+			return {"ok": false, "reason": "stale"}
+	if not apply:
+		return panel.model.availability(action, raw)
+	var result: Dictionary = panel.game.perform(action, raw)
+	if result.ok and op in ["career", "talents"]:
+		panel._career_ui.erase(uid)
+	panel.status.show()
+	UI.set_copy(panel.status, GameText.five_class("progression.updated" if result.ok else "progression.stale"))
+	panel._dirty(true)
+	return result
+
+
+static func gear(panel: Variant, parent: Control) -> void:
+	var info: Dictionary = panel.model.class_workshop_data(panel.selected)
+	# Craft completes the guide flag before its wear and enhance steps.
+	if panel._gear_mode.is_empty():
+		panel._gear_mode = "modern" if info.guided else "legacy"
+	var modern: bool = panel._gear_mode == "modern"
+	var switch: Button = panel._button(parent, GameText.five_class("progression.legacy" if modern else "progression.gear"),
+		panel._switch_workshop.bind("legacy" if modern else "modern"))
+	switch.name = "SwitchWorkshop"
+	if modern:
+		if not panel._gear_ui.has(panel.selected):
+			panel._gear_ui[panel.selected] = {}
+		var snap: Dictionary = panel.state.duplicate()
+		snap.merge(info, true)
+		snap.ui = panel._gear_ui[panel.selected]
+		var workshop := preload("res://scripts/views/residence/gear/gear_workshop.gd").new()
+		workshop.name = "GearWorkshop"
+		parent.add_child(workshop)
+		workshop.setup(snap, command.bind(panel, panel.selected, int(info.revision), false),
+			command.bind(panel, panel.selected, int(info.revision), true))
+		return
+	panel._legacy_gear(parent)
+
+
+static func career_editor(panel: Variant, parent: Control, id: String) -> void:
+	var data: Dictionary = panel.model.class_career_data(id)
+	if data.get("pending_class", false):
+		panel._text(parent, GameText.five_class("progression.pending_class"))
+	elif not data.is_empty():
+		if not panel._career_ui.has(id):
+			panel._career_ui[id] = {}
+		data.ui = panel._career_ui[id]
+		var career := preload("res://scripts/views/residence/career/career_tree.gd").new()
+		career.name = "CareerTree"
+		parent.add_child(career)
+		career.confirmed.connect(command.bind(panel, id, int(data.revision), true))
+		career.setup(id, data, command.bind(panel, id, int(data.revision), false))
+
+static func drop_panel(panel: Variant, parent: Control) -> void:
+	panel._text(parent, GameText.five_class("drop.instructions"))
+	var bar: Control = panel._row(parent)
+	panel._button(bar, GameText.five_class("drop.travel"), panel._travel_to_expedition).name = "DropExpedition"
+	for team in 2:
+		var button: Button = panel._button(bar, GameText.five_class("drop.team0") if team == 0 else GameText.five_class("drop.team1"), choose_team.bind(panel, team))
+		button.disabled = team == panel.drop_team
+	if int(panel.state.five_class.assignments[panel.drop_team]) < 0:
+		panel._text(parent, GameText.five_class("drop.inactive"))
+	var view := preload("res://scripts/views/residence/stage_drop_panel.gd").new()
+	parent.add_child(view)
+	view.setup(panel.model.class_drop_data(panel.drop_team), panel._use.bind(GameText.five_class("drop.updated")))
+	var records := preload("res://scripts/views/residence/certificate_panel.gd").new()
+	records.name = "IdleRecords"
+	parent.add_child(records)
+	records.setup(panel.model, panel.drop_team, panel.game.perform)
+
+
+static func choose_team(panel: Variant, team: int) -> void:
+	panel.drop_team = team
+	panel._render()

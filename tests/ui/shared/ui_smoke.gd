@@ -396,7 +396,13 @@ func click(button: Control, wait_after := true, hover_only := false, local_point
 		if native_display:
 			if attempt > 0:
 				button.get_window().grab_focus()
-				_place_pointer(viewport, position + Vector2(2, 0))
+				# A newly shown native child can miss WM_MOUSE_ENTER. Leave and
+				# re-enter it before retrying the same logical hit test.
+				var retry := position + Vector2(2, 0)
+				if hovered == null and viewport is Window and attempt % 2 == 1:
+					var desktop := DisplayServer.screen_get_position(viewport.current_screen)
+					retry.x = -24.0 if viewport.position.x > desktop.x + 32 else viewport.get_visible_rect().size.x + 24.0
+				_place_pointer(viewport, retry)
 				await frame()
 			_place_pointer(viewport, position)
 			await ui.get_tree().create_timer(0.08).timeout
@@ -907,7 +913,23 @@ func _test_floating() -> void:
 	drag_press.pressed = true
 	drag_press.position = Vector2(4, 4)
 	ui.camp_dock.gui_input.emit(drag_press)
+	var origin: Vector2i = ui.window_mode._press_at
+	ui.window_mode.update_drag(origin + Vector2i(5, 0), true)
+	ui.window_mode.update_drag(origin, false)
+	check(drag_targets.is_empty() and ui.window_mode.dock_anchored, "click and jitter keep camp anchored")
+	ui.camp_dock.gui_input.emit(drag_press)
+	ui.window_mode.update_drag(ui.window_mode._press_at + Vector2i(6, 0), true)
 	check(drag_targets.size() == 1 and drag_targets[0] == window and not ui.window_mode.dock_anchored, "empty dock header routes native drag to the resident window")
+	ui.window_mode.update_drag(origin, false)
+	check(ui.window_mode.dock_anchored, "release at screen bottom snaps back")
+	ui.camp_dock.gui_input.emit(drag_press)
+	ui.window_mode.update_drag(ui.window_mode._press_at + Vector2i(0, -8), true)
+	window.position.y -= 80
+	ui.window_mode.update_drag(origin, false)
+	check(not ui.window_mode.dock_anchored, "release away from bottom keeps free mode")
+	ui.camp_dock.gui_input.emit(drag_press)
+	check(ui.window_mode._dragging and drag_targets.size() == 3, "free dock starts native drag immediately")
+	ui.window_mode.update_drag(origin, false)
 	check(ui.camp_dock.tooltip_text.is_empty(), "dock header has no drag instruction tooltip")
 	check(ui.camp_dock._system_menu_btn.position.x > ui.nav.expedition.get_global_rect().end.x, "window controls stay to the right of camp facilities")
 	await _test_exit_failure(ui.refs.quit)
@@ -946,7 +968,7 @@ func _test_floating() -> void:
 	check_layout("floating idle")
 	await capture("ui-floating-idle.png")
 	await click(ui.floating_status)
-	check(drag_targets.size() == 2 and drag_targets[1] == window, "floating card background routes whole-card drag smoothly")
+	check(drag_targets.size() == 4 and drag_targets[3] == window, "floating card background routes whole-card drag smoothly")
 	await _test_exit_failure(ui.floating_status.quit_button)
 	window.position = ui.WindowMode.Layout.clamp_position(window.position + Vector2i(-70, -50), window.size, usable)
 	var moved_floating := window.position
@@ -1102,7 +1124,7 @@ func _test_concealed() -> void:
 	var preferences: Dictionary = ui.window_mode.export_dock_preferences()
 	check(preferences.concealed and preferences.positions.camp == original_position, "hiding preserves the scene's position in preferences")
 	# 恢复入口在托盘上：这里直接触发托盘那条信号，等价于点图标。
-	ui.window_mode.indicator.pressed.emit()
+	ui.window_mode.indicator.pressed.emit(MOUSE_BUTTON_LEFT, DisplayServer.mouse_get_position())
 	await frame()
 	var restore_deadline := Time.get_ticks_msec() + 2000
 	while (window.mode != Window.MODE_WINDOWED or window.position != original_position or window.size != original_size) and Time.get_ticks_msec() < restore_deadline:
@@ -1118,7 +1140,7 @@ func _test_concealed() -> void:
 	else:
 		await _wait_minimized(window)
 		check(ui.window_mode.concealed and window.mode == Window.MODE_MINIMIZED, "a saved hidden mode boots straight into the tray")
-	ui.window_mode.indicator.pressed.emit()
+	ui.window_mode.indicator.pressed.emit(MOUSE_BUTTON_LEFT, DisplayServer.mouse_get_position())
 	await frame()
 	check_layout("scene strip")
 	await capture("ui-camp-strip.png")

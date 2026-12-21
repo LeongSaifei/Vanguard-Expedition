@@ -22,6 +22,7 @@ func run(_tree: SceneTree, check: Callable) -> void:
 	_test_oils_and_expedition_consumption(check)
 	_test_spouse_decree_and_override_combat(check)
 	_test_achievements_and_save_v12(check)
+	_test_he01_contract_and_power_parity(check)
 
 
 func _test_unlocks_and_smelt(check: Callable) -> void:
@@ -30,12 +31,14 @@ func _test_unlocks_and_smelt(check: Callable) -> void:
 	model.state.wood = 40
 	model.state.materials["iron"] = 10
 
-	# Lv.1: 熔炉与基础油膏开放；刀铭（Lv.2）与研造（Lv.3）锁定
+	# He01: 仅保留熔炉转料与 smelting 技艺；刀铭、三项废弃技艺、四种共用战备油全部拒止
 	check.call(model.availability("forge_smelt", "wood@iron@1").ok, "forge: smelter is available at camp Lv.1")
-	check.call(not model.availability("forge_craft_inscription", "ironwall").ok, "forge: inscriptions are gated until camp Lv.2")
-	check.call(not model.availability("forge_research", "tempering").ok, "forge: doctrines are gated until camp Lv.3")
-	check.call(model.availability("forge_brew_oil", "whetstone").ok, "forge: basic battle oil is available at camp Lv.1")
-	check.call(not model.availability("forge_brew_oil", "windbalm").ok, "forge: advanced battle oil is gated until camp Lv.2")
+	check.call(not model.availability("forge_craft_inscription", "ironwall").ok, "forge: inscriptions are retired")
+	check.call(not model.availability("forge_research", "tempering").ok, "forge: tempering doctrine is retired")
+	check.call(not model.availability("forge_research", "engraving").ok, "forge: engraving doctrine is retired")
+	check.call(not model.availability("forge_research", "provisions").ok, "forge: provisions doctrine is retired")
+	check.call(not model.availability("forge_brew_oil", "whetstone").ok, "forge: basic battle oil is retired")
+	check.call(not model.availability("forge_brew_oil", "windbalm").ok, "forge: advanced battle oil is retired")
 
 	# 秘银严禁参与熔炉转料
 	check.call(not model.availability("forge_smelt", "wood@metals@1").ok, "forge: smelter forbids transmuting into mithril")
@@ -218,23 +221,15 @@ func _test_smelt_timing_and_cancel(check: Callable) -> void:
 func _test_temper_payment(check: Callable) -> void:
 	var model := Model.new()
 	model.state.camp = 8
-	model.state.gold = 0
+	model.state.gold = 20000
 	model.state.wood = 500
 	for mat in model.state.materials:
 		model.state.materials[mat] = 500
 	model.state.inventory.charms.temper_ready = 2
-	check.call(not model.forge_craft_inscription("ironwall") and model.state.inventory.charms.temper_ready == 2,
-		"forge: failed craft preserves temper charges")
-	model.state.gold = 20000
-	check.call(model.forge_craft_inscription("ironwall") and model.state.inventory.charms.temper_ready == 1,
-		"forge: paid craft consumes one temper charge")
-	var uid := int(model.state.forge.inscriptions[0].uid)
-	model.state.gold = 0
-	check.call(not model.forge_upgrade_inscription(uid) and model.state.inventory.charms.temper_ready == 1,
-		"forge: failed upgrade preserves the remaining temper charge")
-	model.state.gold = 20000
-	check.call(model.forge_upgrade_inscription(uid) and model.state.inventory.charms.temper_ready == 0,
-		"forge: paid upgrade consumes the remaining temper charge")
+	check.call(not model.forge_craft_inscription("ironwall") and model.state.inventory.charms.temper_ready == 2 and int(model.state.gold) == 20000,
+		"forge: retired inscription craft rejects without spending gold or temper charges")
+	check.call(not model.forge_upgrade_inscription(1) and model.state.inventory.charms.temper_ready == 2 and int(model.state.gold) == 20000,
+		"forge: retired inscription upgrade rejects without spending gold or temper charges")
 
 
 func _test_inscriptions_and_combat_mapping(check: Callable) -> void:
@@ -245,58 +240,29 @@ func _test_inscriptions_and_combat_mapping(check: Callable) -> void:
 	for mk in ["iron", "hide", "dust", "ash", "amber"]:
 		model.state.materials[mk] = 500
 
-	# 基准战斗属性（无刀铭）
 	var knight := model.member_by_id("knight")
 	var ranger := model.member_by_id("ranger")
 	var base_knight_def := StatMapper.definition("knight", knight, model.combat_mods_for("knight"))
 	var base_ranger_def := StatMapper.definition("ranger", ranger, model.combat_mods_for("ranger"))
 
-	# 铸造「铁壁铭」与「穿云铭」
-	check.call(model.execute("forge_craft_inscription", "ironwall").ok, "forge: crafts ironwall inscription")
-	check.call(model.execute("forge_craft_inscription", "farshot").ok, "forge: crafts farshot inscription")
-	var snap := model.snapshot()
-	check.call((snap.forge.rack as Array).size() == 2, "forge: crafted inscriptions appear on the workshop rack")
-	var uid_wall := int(snap.forge.rack[0].uid)
-	var uid_far := int(snap.forge.rack[1].uid)
+	check.call(not model.execute("forge_craft_inscription", "ironwall").ok, "forge: retired craft_inscription rejects")
+	check.call(not model.execute("forge_equip_inscription", "1@knight").ok, "forge: retired equip_inscription rejects")
+	check.call(not model.execute("forge_unequip_inscription", "1").ok, "forge: retired unequip_inscription rejects")
+	check.call(not model.execute("forge_upgrade_inscription", "1").ok, "forge: retired upgrade_inscription rejects")
+	check.call(not model.execute("forge_salvage_inscription", "1").ok, "forge: retired salvage_inscription rejects")
+	check.call(int(model.state.gold) == 20000 and model.snapshot().forge.rack.is_empty(),
+		"forge: retired inscription actions spend zero gold and keep rack empty")
 
-	# 装配到铁卫与神射手
-	check.call(model.execute("forge_equip_inscription", "%d@knight" % uid_wall).ok, "forge: equips ironwall onto knight")
-	check.call(model.execute("forge_equip_inscription", "%d@ranger" % uid_far).ok, "forge: equips farshot onto ranger")
-
-	var buff_knight_def := StatMapper.definition("knight", knight, model.combat_mods_for("knight"))
-	var buff_ranger_def := StatMapper.definition("ranger", ranger, model.combat_mods_for("ranger"))
-	check.call(float(buff_knight_def.hp) > float(base_knight_def.hp) * 1.07,
-		"forge: ironwall inscription raises knight effective HP via hp_mult + armor")
-	check.call(float(buff_ranger_def.range) > float(base_ranger_def.range) + 0.25 and float(buff_ranger_def.damage) > float(base_ranger_def.damage),
-		"forge: farshot inscription extends ranger native range and damage")
-
-	# 精锻至 Ⅱ 阶并确认数值再次提升
-	check.call(model.execute("forge_upgrade_inscription", str(uid_wall)).ok, "forge: upgrades ironwall to tier II")
-	var t2_knight_def := StatMapper.definition("knight", knight, model.combat_mods_for("knight"))
-	check.call(float(t2_knight_def.hp) > float(buff_knight_def.hp), "forge: tier II inscription further raises effective HP")
-
-	# 出征锁定保护：锁定一队（含 knight）后禁止拆装/精锻
-	model.set_expedition_party_locked(0, true)
-	check.call(not model.execute("forge_equip_inscription", "%d@" % uid_wall).ok,
-		"forge: cannot unequip inscription while owner's team is on expedition")
-	var locked_unequip := model.availability("forge_unequip_inscription", str(uid_wall))
-	check.call(not locked_unequip.ok and locked_unequip.code == &"forge.owner_locked",
-		"forge #92: forge_unequip_inscription respects expedition lock")
-	check.call(not model.execute("forge_upgrade_inscription", str(uid_wall)).ok,
-		"forge: cannot upgrade inscription while owner's team is on expedition")
-	model.set_expedition_party_locked(0, false)
-
-	# 已装配时禁止熔毁；经契约动作 forge_unequip_inscription 卸下后可熔毁并按 50% 返料
-	check.call(not model.execute("forge_salvage_inscription", str(uid_wall)).ok,
-		"forge: cannot salvage equipped inscription")
-	var unequip_res := model.execute("forge_unequip_inscription", str(uid_wall))
-	check.call(unequip_res.ok and String(ForgeWorkshop.inscription_by_uid(model.state, uid_wall).get("owner", "")) == "",
-		"forge #92: forge_unequip_inscription unequips inscription cleanly")
-	check.call(not model.availability("forge_unequip_inscription", str(uid_wall)).ok,
-		"forge #92: forge_unequip_inscription rejects already-unequipped inscription")
-	var iron_pre := model.material_amount("iron")
-	check.call(model.execute("forge_salvage_inscription", str(uid_wall)).ok, "forge: salvages unequipped inscription")
-	check.call(model.material_amount("iron") > iron_pre, "forge: salvaging refunds materials")
+	# Legacy saved inscriptions must not alter combat stats
+	model.state.forge.inscriptions = [
+		{"uid": 1, "kind": "ironwall", "tier": 3, "owner": "knight"},
+		{"uid": 2, "kind": "farshot", "tier": 3, "owner": "ranger"},
+	]
+	var after_knight_def := StatMapper.definition("knight", knight, model.combat_mods_for("knight"))
+	var after_ranger_def := StatMapper.definition("ranger", ranger, model.combat_mods_for("ranger"))
+	check.call(is_equal_approx(float(after_knight_def.hp), float(base_knight_def.hp))
+		and is_equal_approx(float(after_ranger_def.range), float(base_ranger_def.range)),
+		"forge: legacy inscriptions never grant combat bonuses")
 
 
 func _test_doctrines_and_genzo_discount(check: Callable) -> void:
@@ -307,36 +273,36 @@ func _test_doctrines_and_genzo_discount(check: Callable) -> void:
 	for mk in ["iron", "hide", "dust", "ash", "amber"]:
 		model.state.materials[mk] = 800
 
-	# 铁匠源藏情谊折扣：Lv.0 (0%) vs Lv.5 (-20%)
-	var base_cost := int(ForgeWorkshop.inscription_cost(model.state, "vow", 1).gold)
+	# 铁匠源藏情谊折扣：Lv.0 (0%) vs Lv.5 (-20%) on smelting doctrine
+	var base_cost := int(ForgeWorkshop.doctrine_cost(model.state, "smelting", 0).gold)
 	model.state.npc_bonds.entries[ForgeWorkshop.GENZO_NPC_ID] = {"met": true, "bond": 300, "talks": 1, "gifts": 1, "stories": 1}
-	var disc_cost := int(ForgeWorkshop.inscription_cost(model.state, "vow", 1).gold)
+	var disc_cost := int(ForgeWorkshop.doctrine_cost(model.state, "smelting", 0).gold)
 	check.call(ForgeWorkshop.genzo_bond_level(model.state) == 5 and disc_cost < base_cost,
 		"forge: blacksmith Genzo bond Lv.5 grants workshop gold discount")
 
-	# 研造「百炼淬火」Lv.2 → 强化金币折扣 + 强化战力增幅
+	# 废弃技艺不可研究，且不折扣个人装备强化
 	var knight := model.member_by_id("knight")
 	knight.gear = 5
 	var gear_gold_0 := ForgeWorkshop.gear_gold_cost_for(model.state, knight)
-	var hp_before := float(Data.stats_precise(knight, model.combat_mods_for("knight")).hp)
-	check.call(model.execute("forge_research", "tempering").ok and model.execute("forge_research", "tempering").ok,
-		"forge: researches tempering doctrine to Lv.2")
-	var gear_gold_2 := ForgeWorkshop.gear_gold_cost_for(model.state, knight)
-	var hp_after := float(Data.stats_precise(knight, model.combat_mods_for("knight")).hp)
-	check.call(gear_gold_2 < gear_gold_0 and hp_after > hp_before,
-		"forge: tempering doctrine discounts gear gold and amplifies gear stats")
+	check.call(not model.execute("forge_research", "tempering").ok, "forge: tempering doctrine cannot be researched")
+	check.call(not model.execute("forge_research", "engraving").ok, "forge: engraving doctrine cannot be researched")
+	check.call(not model.execute("forge_research", "provisions").ok, "forge: provisions doctrine cannot be researched")
+	check.call(ForgeWorkshop.gear_gold_cost_for(model.state, knight) == gear_gold_0,
+		"forge: personal gear gold cost unchanged without tempering doctrine")
+	check.call(ForgeWorkshop.oil_charges_per_bottle(model.state) == 0,
+		"forge: retired provisions doctrine yields 0 oil charges per bottle")
 
 	var offer: Dictionary = model.snapshot().members.knight.actions.forge
 	var gold_before := int(model.state.gold)
 	var material := Data.forge_material(knight)
 	var material_before := model.material_amount(material)
 	check.call(offer.ok and model.execute("forge", "knight") == offer,
-		"gear: the residence preview and upgrade action return the same discounted quote")
+		"gear: the residence preview and upgrade action return the same quote")
 	check.call(model.state.gold == gold_before - int(offer.gold_cost)
 		and model.material_amount(material) == material_before - int(offer.cost),
 		"gear: the upgrade debits the gold and class material shown in the residence")
 
-	# 研造「精炉提纯」Lv.2 → 专属料互转优化为 3 换 2，且离线专属料提速
+	# 保留「熔炉提纯」Lv.2 → 专属料互转优化为 3 换 2，且离线专属料提速
 	check.call(model.execute("forge_research", "smelting").ok and model.execute("forge_research", "smelting").ok,
 		"forge: researches smelting doctrine to Lv.2")
 	var quote := ForgeWorkshop.smelt_quote(model.state, "iron", "hide", 1)
@@ -344,13 +310,6 @@ func _test_doctrines_and_genzo_discount(check: Callable) -> void:
 		"forge: smelting Lv.2 improves specialty->specialty ratio to 3:2")
 	check.call(ForgeWorkshop.specialty_material_mult(model.state) > 1.15,
 		"forge: smelting Lv.2 boosts camp specialty material production")
-
-	# 研造「战备司库」Lv.2 → 每瓶油膏生效胜场由 3 场升至 4 场
-	check.call(ForgeWorkshop.oil_charges_per_bottle(model.state) == 3, "forge: default battle oil lasts 3 wins")
-	check.call(model.execute("forge_research", "provisions").ok and model.execute("forge_research", "provisions").ok,
-		"forge: researches provisions doctrine to Lv.2")
-	check.call(ForgeWorkshop.oil_charges_per_bottle(model.state) == 4,
-		"forge: provisions Lv.2 extends oil duration to 4 wins")
 
 
 func _test_oils_and_expedition_consumption(check: Callable) -> void:
@@ -361,78 +320,19 @@ func _test_oils_and_expedition_consumption(check: Callable) -> void:
 	for mk in ["iron", "hide", "dust", "ash", "amber"]:
 		model.state.materials[mk] = 200
 
-	# 熬制并涂抹给一队，验证战斗映射生效
-	check.call(model.execute("forge_brew_oil", "whetstone").ok, "forge: brews whetstone battle oil")
-	check.call(model.execute("forge_apply_oil", "whetstone@0").ok, "forge: applies whetstone oil to team 0")
-	var no_oil_dmg := float(StatMapper.definition("knight", model.member_by_id("knight"), model.combat_mods_for("knight", 1)).damage)
-	var oiled_dmg := float(StatMapper.definition("knight", model.member_by_id("knight"), model.combat_mods_for("knight", 0)).damage)
-	check.call(oiled_dmg > no_oil_dmg * 1.10, "forge: battle oil amplifies only the coated team's combat damage")
-
-	# 真实通过 ExpeditionProvider 跑一次撤退（不扣次）与一次胜利（扣 1 次）
-	var prov := Provider.new(model, 0)
-	prov.auto_repeat = false
-	prov.request_stage(Expedition.stage_id_at(0))
-	prov.request_start()
-	check.call(prov.run.active(), "forge: expedition starts with oiled team")
-	check.call(not model.execute("forge_apply_oil", "whetstone@0").ok, "forge: cannot re-coat team during active expedition")
-	prov.abort_run()
-	check.call(int(ForgeWorkshop.team_oil_state(model.state, 0).charges) == 3,
-		"forge: aborting expedition does not consume battle oil charges")
-
-	# 强化队伍后打通第 1 关，验证胜场扣 1 次且记录 oil_wins
-	for m in model.state.roster:
-		m.level = 6
-		m.gear = 3
-	prov.request_start()
-	prov.auto_repeat = true
-	var commits := []
-	var capture_commit := func() -> void:
-		if not prov.run.active():
-			commits.append([
-				model.expedition_cleared(Expedition.stage_id_at(0)),
-				int(ForgeWorkshop.team_oil_state(model.state, 0).charges),
-				prov.team_phase() == Provider.TeamPhase.COUNTDOWN,
-				model.expedition_party_locked(0),
-			])
-	model.changed.connect(capture_commit)
-	var guard := 0
-	while prov.run.active() and guard < 4000:
-		prov.tick(0.05)
-		guard += 1
-	model.changed.disconnect(capture_commit)
-	check.call(commits == [[true, 2, true, true]], "forge: terminal frame commits clear, oil and countdown together")
-	prov.return_to_map()
-	check.call(int(ForgeWorkshop.team_oil_state(model.state, 0).charges) == 2,
-		"forge: expedition victory consumes exactly 1 oil charge")
-	check.call(int(model.state.forge.stats.oil_wins) == 1,
-		"forge: expedition victory with oil increments oil_wins stat")
-
-	# 零存瓶一键现熬并涂抹至二队（原子扣费 + 立即获得胜场次数且库存不虚增）
-	var stock_before := int(model.state.forge.oils.get("ironwax", 0))
-	var gold_before := int(model.state.gold)
-	check.call(model.execute("forge_brew_and_apply_oil", "ironwax@1").ok,
-		"forge: 1-click brew-and-apply oil succeeds when stock is 0")
-	check.call(int(model.state.forge.oils.get("ironwax", 0)) == stock_before and int(model.state.gold) < gold_before,
-		"forge: 1-click brew-and-apply deducts gold without leaving leftover bottle")
-	check.call(String(ForgeWorkshop.team_oil_state(model.state, 1).id) == "ironwax" and int(ForgeWorkshop.team_oil_state(model.state, 1).charges) == 3,
-		"forge: 1-click brew-and-apply coats team 2 immediately with full win charges")
-
-	# Issue #91: 同款战备药油已满场次时禁止重复涂抹或直熬抹旗
-	var gold_full := int(model.state.gold)
-	var dup_brew_apply := model.execute("forge_brew_and_apply_oil", "ironwax@1")
-	check.call(not dup_brew_apply.ok and dup_brew_apply.code == &"forge.oil_already_full" and int(model.state.gold) == gold_full,
-		"forge #91: brew-and-apply rejects re-coating same full-charge oil without spending gold")
-	check.call(model.execute("forge_brew_oil", "ironwax").ok, "forge #91: brewing spare ironwax bottle into stock succeeds")
-	var stock_full := int(model.state.forge.oils.get("ironwax", 0))
-	var dup_apply := model.execute("forge_apply_oil", "ironwax@1")
-	check.call(not dup_apply.ok and dup_apply.code == &"forge.oil_already_full" and int(model.state.forge.oils.get("ironwax", 0)) == stock_full,
-		"forge #91: apply_oil rejects re-coating same full-charge oil without destroying stock")
-	# 允许换涂不同药油，也允许消耗 1 场后补满同款药油
-	check.call(model.availability("forge_brew_and_apply_oil", "whetstone@1").ok,
-		"forge #91: switching to a different oil remains allowed even at full charges")
-	model.consume_team_oil(1)
-	check.call(model.execute("forge_apply_oil", "ironwax@1").ok and int(ForgeWorkshop.team_oil_state(model.state, 1).charges) == 3,
-		"forge #91: topping up same oil after losing a charge remains allowed")
+	check.call(not model.execute("forge_brew_oil", "whetstone").ok, "forge: brew_oil rejected")
+	check.call(not model.execute("forge_apply_oil", "whetstone@0").ok, "forge: apply_oil rejected")
+	check.call(not model.execute("forge_brew_and_apply_oil", "ironwax@1").ok, "forge: brew_and_apply_oil rejected")
+	check.call(int(model.state.gold) == 5000, "forge: retired oil actions spend zero gold")
+	model.state.forge.team_oils = [{"id": "whetstone", "charges": 3}, {"id": "ironwax", "charges": 3}]
+	check.call(String(ForgeWorkshop.team_oil_state(model.state, 0).id) == ""
+		and int(ForgeWorkshop.team_oil_state(model.state, 0).charges) == 0,
+		"forge: legacy team_oils return safe empty state")
+	check.call(model.consume_team_oil(0).is_empty(),
+		"forge: consume_team_oil is a safe no-op bridge")
+	var d0 := float(StatMapper.definition("knight", model.member_by_id("knight"), model.combat_mods_for("knight", 0)).damage)
+	var d1 := float(StatMapper.definition("knight", model.member_by_id("knight"), model.combat_mods_for("knight", 1)).damage)
+	check.call(is_equal_approx(d0, d1), "forge: legacy team_oils do not modify combat damage")
 
 
 func _test_spouse_decree_and_override_combat(check: Callable) -> void:
@@ -474,15 +374,10 @@ func _test_spouse_decree_and_override_combat(check: Callable) -> void:
 		and float(grace_def.attack_interval) < float(base_def.attack_interval),
 		"forge #38: grace spouse increases real hp by +6% and speeds up attack_interval by +5%")
 
-	# Issue #61: expedition_class overrides preserve range_add and receive ember no_aoe_atk_pct when melee.
+	# Legacy inscriptions do not affect expedition_class overrides either.
 	var ov_model := Model.new()
 	ov_model.state.camp = 8
-	ov_model.state.gold = 30000
-	ov_model.state.wood = 800
-	for mk: String in ["iron", "hide", "dust", "ash", "amber"]:
-		ov_model.state.materials[mk] = 800
 	const PALADIN := "Humans/Knight/Paladin"
-	const BULWARK := "Humans/Knight/Bulwark"
 	const BANNERET := "Humans/Knight/Banneret"
 	const ARCHON := "Humans/Warlock/Archon"
 	ov_model.state.slots["knight"] = {"archetype": "knight", "name": "誓卫", "visual": PALADIN}
@@ -496,23 +391,10 @@ func _test_spouse_decree_and_override_combat(check: Callable) -> void:
 		{"uid": 102, "kind": "ember", "tier": 3, "owner": "cleric"},
 	]
 	var pal_mods := ov_model.combat_mods_for("knight", -1)
-	var pal_def := StatMapper.expedition_definition("knight", ov_model.member_by_id("knight"), PALADIN, pal_mods)
-	var bul_def := StatMapper.expedition_definition("knight", ov_model.member_by_id("knight"), BULWARK, pal_mods)
-	check.call(is_equal_approx(float(pal_def.range), 1.35) and is_equal_approx(float(pal_def.range), float(bul_def.range)),
-		"forge #61: tank-overridden Paladin retains farshot range_add matching Bulwark")
-
-	var ban_mods := ov_model.combat_mods_for("cleric", -1)
 	var arch_mods := ForgeWorkshop.combat_mods_for(ov_model.state, "cleric", "cleric", -1, ARCHON)
-	var ban_def := StatMapper.expedition_definition("cleric", ov_model.member_by_id("cleric"), BANNERET, ban_mods)
-	var arch_def := StatMapper.expedition_definition("cleric", ov_model.member_by_id("cleric"), ARCHON, arch_mods)
-	var snap_cleric: Dictionary = ov_model.snapshot().members["cleric"]
-	check.call(is_equal_approx(float(ban_mods.aoe_radius_add), 0.0)
-		and float(ban_mods.atk_mult) > float(arch_mods.atk_mult) * 1.059
-		and float(ban_def.aoe_radius) == 0.0
-		and float(ban_def.damage) > float(arch_def.damage) * 1.059
-		and float(arch_def.aoe_radius) > 0.8 + 0.44
-		and is_equal_approx(float(snap_cleric.forge_mods.atk_mult), float(ban_mods.atk_mult)),
-		"forge #61: tank-overridden cleric receives ember no_aoe_atk_pct fallback while ranged cleric keeps aoe_radius_add")
+	check.call(is_equal_approx(float(pal_mods.get("range_add", 0.0)), 0.0)
+		and is_equal_approx(float(arch_mods.get("aoe_radius_add", 0.0)), 0.0),
+		"forge: legacy inscriptions do not alter overridden unit stats")
 
 
 func _test_achievements_and_save_v12(check: Callable) -> void:
@@ -524,23 +406,15 @@ func _test_achievements_and_save_v12(check: Callable) -> void:
 		model.state.materials[mk] = 800
 
 	model.execute("forge_smelt", "wood@iron@1")
-	model.execute("forge_craft_inscription", "ironwall")
-	var uid := int(model.snapshot().forge.rack[0].uid)
-	model.execute("forge_equip_inscription", "%d@knight" % uid)
 	for _i in 5:
-		model.execute("forge_research", "tempering")
-	model.execute("forge_brew_oil", "whetstone")
-	model.execute("forge_apply_oil", "whetstone@0")
-	for _j in 3:
-		model.consume_team_oil(0)
+		model.execute("forge_research", "smelting")
 
 	check.call(model.state.achievements.has("forge_smelt_first"), "forge achievement: forge_smelt_first unlocks")
-	check.call(model.state.achievements.has("forge_inscription_first"), "forge achievement: forge_inscription_first unlocks")
 	check.call(model.state.achievements.has("forge_doctrine_5"), "forge achievement: forge_doctrine_5 unlocks")
-	check.call(model.state.achievements.has("forge_oil_win"), "forge achievement: forge_oil_win unlocks")
 
-	# SaveStore v12 往返校验
+	# Legacy forge save data still validates cleanly via SaveStore
 	var exported := model.export_state()
+	exported.forge.inscriptions = [{"uid": 1, "kind": "ironwall", "tier": 1, "owner": "knight"}]
 	var validated := SaveStore.validate(exported)
 	check.call(not validated.is_empty() and int(validated.version) == SaveStore.CURRENT_VERSION and (validated.forge.inscriptions as Array).size() == 1,
 		"save v12: valid forge state round-trips cleanly")
@@ -549,15 +423,6 @@ func _test_achievements_and_save_v12(check: Callable) -> void:
 	var bad_dup := exported.duplicate(true)
 	bad_dup.forge.inscriptions.append({"uid": 999, "kind": "vow", "tier": 1, "owner": "knight"})
 	check.call(SaveStore.validate(bad_dup).is_empty(), "save v12: rejects duplicate inscription owner")
-	model.restore_state(bad_dup)
-	var targets: Array = ForgeWorkshop.snapshot(model).equip_targets
-	check.call(targets[0].id == "knight" and targets[0].inscription_uid == uid,
-		"forge: direct restore displays the first rack entry for a repeated owner")
-	var orphan := exported.duplicate(true)
-	orphan.forge.inscriptions[0].owner = "s12"
-	model.restore_state(orphan)
-	check.call(model.state.forge.inscriptions[0].owner == "" and orphan.forge.inscriptions[0].owner == "s12"
-		and SaveStore.validate(orphan).is_empty(), "forge: restore unassigns an absent owner on the model copy")
 
 	# 篡改拦截：非法研造键或越界阶数必须拒绝
 	var bad_tier := exported.duplicate(true)
@@ -571,3 +436,45 @@ func _test_achievements_and_save_v12(check: Callable) -> void:
 	var migrated := SaveStore.validate(v11)
 	check.call(not migrated.is_empty() and int(migrated.version) == SaveStore.CURRENT_VERSION and migrated.has("forge"),
 		"save v12: v11 save migrates seamlessly with default forge block")
+
+
+func _test_he01_contract_and_power_parity(check: Callable) -> void:
+	const ForgeContract = preload("res://scripts/contracts/forge_contract.gd")
+	var model := Model.new()
+	model.state.camp = 10
+	model.state.forge.next_uid = 2
+	model.state.forge.inscriptions = [{"uid": 1, "kind": "ironwall", "tier": 3, "owner": "knight"}]
+	model.state.forge.doctrines = {"tempering": 5, "smelting": 0, "engraving": 5, "provisions": 5}
+	model.state.forge.oils = {"whetstone": 3, "ironwax": 2, "windbalm": 1, "vermilion": 1}
+	model.state.forge.team_oils = [{"id": "whetstone", "charges": 5}, {"id": "vermilion", "charges": 5}]
+
+	var baseline := Model.new()
+	baseline.state.camp = 10
+	var knight := model.member_by_id("knight")
+	var b_knight := baseline.member_by_id("knight")
+	var mods := ForgeWorkshop.combat_mods_for(model.state, "knight", "knight", 0)
+	check.call(
+		StatMapper.power("knight", knight, mods) == StatMapper.power("knight", b_knight, ForgeWorkshop.combat_mods_for(baseline.state, "knight", "knight", 0)),
+		"he01: legacy inscription/doctrine/oil inventory adds zero power"
+	)
+	check.call(ForgeWorkshop.doctrine_total(model.state) == 0,
+		"he01: doctrine_total ignores retired doctrines")
+	check.call(ForgeWorkshop.equipped_inscription_count(model.state) == 0
+		and ForgeWorkshop.member_inscription_snapshot(model.state, "knight", "knight").is_empty(),
+		"he01: inscription queries return empty for legacy data")
+	check.call(ForgeWorkshop.engraving_power_mult(model.state) == 1.0
+		and ForgeWorkshop.salvage_rate(model.state) == 0.0
+		and ForgeWorkshop.provisions_power_mult(model.state) == 1.0,
+		"he01: retired doctrine multiplier helpers return neutral values")
+
+	var snap := ForgeWorkshop.snapshot(model)
+	var errs := ForgeContract.validate_snapshot(snap)
+	check.call(errs.is_empty(), "he01: ForgeContract.validate_snapshot passes: " + ", ".join(errs))
+	check.call((snap.rack as Array).is_empty() and (snap.recipes as Array).is_empty() and (snap.oils as Array).is_empty(),
+		"he01: snapshot omits retired rack, recipes, and oils")
+	check.call((snap.doctrines as Array).size() == 1 and String(snap.doctrines[0].id) == "smelting",
+		"he01: snapshot doctrines contains only smelting")
+	check.call(ForgeContract.VALID_STATIONS == ["smelt", "doctrines"],
+		"he01: ForgeContract.VALID_STATIONS contains only smelt and doctrines")
+	check.call(not bool(snap.unlocks.inscriptions) and not bool(snap.unlocks.oils),
+		"he01: snapshot unlocks disable inscriptions and oils")

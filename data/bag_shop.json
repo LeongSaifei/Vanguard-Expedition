@@ -114,24 +114,6 @@
       "desc": "接下来 3 场胜利，每场多得 2 份专属材料，珍玩掉率翻倍。"
     },
     {
-      "id": "temper_sand",
-      "category": "supplies",
-      "rarity": "rare",
-      "camp": 2,
-      "staple": true,
-      "buy_base": 176,
-      "sell_base": 72,
-      "use_kind": "temper_forge",
-      "use_label": "使用省料砂",
-      "short": "下次[[term:VERBS/inscribe]]或[[term:VERBS/refine]]，专属材料减半",
-      "codex_source": "[[term:PAGE_NAMES/shop]]常备 [[term:CAMPFIRE_NAME]] [[level:2]]",
-      "codex_short": "下次[[term:VERBS/inscribe]]或[[term:VERBS/refine]]，专属材料减半（最多 3 次）",
-      "codex_jump": "forge",
-      "codex_order": 6,
-      "name": "刀铭省料砂",
-      "desc": "下次[[term:VERBS/inscribe]]或[[term:VERBS/refine]][[term:FORGE_STATIONS/inscriptions]]时，专属材料用量减半。最多存 3 次。"
-    },
-    {
       "id": "weather_incense",
       "category": "supplies",
       "rarity": "uncommon",
@@ -167,24 +149,6 @@
       "codex_order": 8,
       "name": "招贤帖",
       "desc": "换一批来访者，至少一人有“[[term:TALENT_TIERS/great]]”或更好的天赋。不花[[term:RESOURCES/gold]]，不占免费换批机会。"
-    },
-    {
-      "id": "war_drum_order",
-      "category": "supplies",
-      "rarity": "rare",
-      "camp": 2,
-      "staple": true,
-      "buy_base": 168,
-      "sell_base": 68,
-      "use_kind": "charm_drum",
-      "use_label": "保护[[term:FORGE_STATIONS/oils]]",
-      "short": "3 场胜利不扣[[term:FORGE_STATIONS/oils]]次数",
-      "codex_source": "[[term:PAGE_NAMES/shop]]常备 [[term:CAMPFIRE_NAME]] [[level:2]]",
-      "codex_short": "3 场胜利不扣[[term:FORGE_STATIONS/oils]]次数",
-      "codex_jump": "expedition",
-      "codex_order": 9,
-      "name": "护油战鼓",
-      "desc": "接下来 3 场胜利不扣[[term:FORGE_STATIONS/oils]]次数，最多累积 9 场。"
     },
     {
       "id": "uji_tea_box",
@@ -1948,7 +1912,7 @@
       "codex_jump": "shop",
       "codex_order": 12,
       "name": "驱寒姜汤",
-      "desc": "热气腾腾的姜蜜暖汤。立即收取 15 分钟[[term:SETTLEMENT_NAME]]产出并附 2 场护油战鼓；雪天、寒霜或寒潮饮用收益额外 +40%。"
+      "desc": "热气腾腾的姜蜜暖汤。立即收取 15 分钟[[term:SETTLEMENT_NAME]]产出；雪天、寒霜或寒潮饮用收益额外 +40%。"
     },
     {
       "id": "stargaze_lantern",
@@ -6151,25 +6115,6 @@
       },
       "name": "烬城无间印玺",
       "desc": "[[term:CHARACTERS/Monsters/Inferno/PitLord]]盖在旧地图背面的印玺，落印处会显出另一道门。"
-    },
-    {
-      "id": "field_medkit",
-      "category": "supplies",
-      "rarity": "rare",
-      "camp": 2,
-      "staple": false,
-      "buy_base": 196,
-      "sell_base": 82,
-      "use_kind": "prepare_medkit",
-      "use_label": "编入[[term:PAGE_NAMES/expedition]]行装",
-      "short": "整关首位倒下成员以 30% 生命复起",
-      "codex_source": "[[term:PAGE_NAMES/shop]]特惠补给 [[term:REGIONS/1]]起首领概率掉落",
-      "codex_short": "每队同关预备 1 件，实际救起首位倒下成员时才消耗",
-      "codex_jump": "expedition",
-      "codex_order": 1061,
-      "icon_id": "items/expedition_supplies/field_medkit",
-      "name": "救伤药包",
-      "desc": "整关首位倒下的己方成员以 30% 最大生命复起，跨波不重置。实际救援时消耗 1 件；未触发或撤退不消耗。"
     },
     {
       "id": "merchant_order_tag",

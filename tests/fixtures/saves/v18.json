@@ -1,0 +1,350 @@
+{
+	"achievements": [],
+	"auto_advance": true,
+	"camp": 4,
+	"camp_hub": {
+		"caravan_bought": [],
+		"caravan_day": 0,
+		"guide_dismissed": false,
+		"guide_reward_claimed": false,
+		"guide_social_visited": false,
+		"guide_workshop_done": false,
+		"ritual_day": 0,
+		"ritual_id": ""
+	},
+	"camp_production": {
+		"camp": 12.5,
+		"gold_bonus": 0.25,
+		"material_bonus": 0.5,
+		"material_cycles": 1,
+		"wood_bonus": 0.375
+	},
+	"cleared": [],
+	"codex": {
+		"claimed_milestones": [],
+		"humans": {
+			"Humans/Knight/Bulwark": {
+				"recruited": true,
+				"unread": false
+			},
+			"Humans/Knight/Paladin": {
+				"recruited": true,
+				"unread": false
+			},
+			"Humans/Ranger/Marksman": {
+				"recruited": true,
+				"unread": false
+			}
+		},
+		"monsters": {},
+		"neighbors": {}
+	},
+	"created_at": 1730505600,
+	"daily_logs": {},
+	"first_play_date": "2024-11-02",
+	"forge": {
+		"doctrines": {
+			"engraving": 0,
+			"provisions": 0,
+			"smelting": 0,
+			"tempering": 1
+		},
+		"inscriptions": [],
+		"next_uid": 1,
+		"oils": {
+			"ironwax": 0,
+			"vermilion": 0,
+			"whetstone": 0,
+			"windbalm": 0
+		},
+		"stats": {
+			"inscriptions_forged": 0,
+			"oil_wins": 0,
+			"oils_brewed": 0,
+			"smelts": 0
+		},
+		"team_oils": [
+			{
+				"charges": 0,
+				"id": ""
+			},
+			{
+				"charges": 0,
+				"id": ""
+			}
+		]
+	},
+	"formations": {},
+	"game_seconds": 400.0,
+	"gold": 1252,
+	"inventory": {
+		"charms": {
+			"drum_wins": 0,
+			"edict_wins": 0,
+			"fortune_wins": 0,
+			"temper_ready": 0
+		},
+		"discovered": [
+			"makie_inro"
+		],
+		"displayed_curios": [
+			"makie_inro"
+		],
+		"items": {
+			"makie_inro": 2
+		},
+		"locked_items": [
+			"makie_inro"
+		],
+		"stats": {
+			"curios_found": 0,
+			"used_total": 0
+		},
+		"unseen": []
+	},
+	"last_seen": 1730592000,
+	"lobby_rolled": 0,
+	"materials": {
+		"amber": 0,
+		"ash": 0,
+		"dust": 0,
+		"hide": 0,
+		"iron": 12
+	},
+	"metal_clock": 0.0,
+	"metals": 2,
+	"mutual_wins": 0,
+	"npc_bonds": {
+		"charm_day": 0,
+		"charm_npc_id": "",
+		"daily_tokens_day": 1,
+		"daily_tokens_used": 0,
+		"dilemma_day": 1,
+		"dilemmas_done": [],
+		"entries": {},
+		"equipped_keepsakes": [],
+		"favors_done": 0,
+		"keepsakes": [],
+		"news_day": 0,
+		"news_kind": "",
+		"rumor_day": 1,
+		"rumor_used": 0,
+		"seen_pairs": [],
+		"tea_parties": 0,
+		"tea_party_day": 0,
+		"tea_spirit_day": 1,
+		"tea_spirit_used": 0,
+		"venue_visits": 0,
+		"welcomed_tiers": [
+			1
+		]
+	},
+	"party": [
+		"knight",
+		"ranger"
+	],
+	"party_b": [
+		"cleric"
+	],
+	"pending_achievement_rewards": [],
+	"progress": {},
+	"region": 0,
+	"roster": [
+		{
+			"archetype": "knight",
+			"awakened": false,
+			"broken": false,
+			"gear": 2,
+			"id": "knight",
+			"level": 5,
+			"spec": "",
+			"talent": {
+				"atk": 0.97,
+				"hp": 1.0,
+				"spd": 0.97
+			}
+		},
+		{
+			"archetype": "ranger",
+			"awakened": false,
+			"broken": false,
+			"gear": 0,
+			"id": "ranger",
+			"level": 1,
+			"spec": "",
+			"talent": {
+				"atk": 0.97,
+				"hp": 1.0,
+				"spd": 0.97
+			}
+		},
+		{
+			"archetype": "cleric",
+			"awakened": false,
+			"broken": false,
+			"gear": 0,
+			"id": "cleric",
+			"level": 1,
+			"spec": "",
+			"talent": {
+				"atk": 1.0,
+				"hp": 0.97,
+				"spd": 0.97
+			}
+		}
+	],
+	"seed": 0,
+	"shop": {
+		"day": 0,
+		"offers": [],
+		"restock_count": 0,
+		"stats": {
+			"bought_total": 0,
+			"gold_earned": 0,
+			"gold_spent": 0,
+			"sold_total": 0
+		}
+	},
+	"slots": {
+		"cleric": {
+			"archetype": "cleric",
+			"name": "祈师",
+			"visual": "Humans/Knight/Paladin"
+		},
+		"knight": {
+			"archetype": "knight",
+			"name": "重卫",
+			"visual": "Humans/Knight/Bulwark"
+		},
+		"mage": {
+			"archetype": "mage",
+			"name": "术师",
+			"visual": "Humans/Warlock/Sorcerer"
+		},
+		"ranger": {
+			"archetype": "ranger",
+			"name": "弓侍",
+			"visual": "Humans/Ranger/Marksman"
+		},
+		"rogue": {
+			"archetype": "rogue",
+			"name": "暗忍",
+			"visual": "Humans/Assassin/Assassin"
+		},
+		"s10": {
+			"archetype": "mage",
+			"name": "火炎术士",
+			"visual": "Humans/Warlock/Pyromancer"
+		},
+		"s11": {
+			"archetype": "rogue",
+			"name": "决斗家",
+			"visual": "Humans/Assassin/Duelist"
+		},
+		"s12": {
+			"archetype": "warden",
+			"name": "重骑",
+			"visual": "Humans/Knight/Cavalry"
+		},
+		"s7": {
+			"archetype": "knight",
+			"name": "禁卫",
+			"visual": "Humans/Knight/Guardian"
+		},
+		"s8": {
+			"archetype": "ranger",
+			"name": "狙击手",
+			"visual": "Humans/Ranger/Sharpshooter"
+		},
+		"s9": {
+			"archetype": "cleric",
+			"name": "异端审判",
+			"visual": "Humans/Knight/Inquisitor"
+		},
+		"warden": {
+			"archetype": "warden",
+			"name": "统帅",
+			"visual": "Humans/Knight/Commander"
+		}
+	},
+	"stage": 1,
+	"talent_free_at": 0,
+	"talents": {
+		"cleric": {
+			"atk": 1.0,
+			"attempt": 0,
+			"hp": 0.97,
+			"spd": 0.97
+		},
+		"knight": {
+			"atk": 0.97,
+			"attempt": 0,
+			"hp": 1.0,
+			"spd": 0.97
+		},
+		"mage": {
+			"atk": 1.0,
+			"attempt": 0,
+			"hp": 1.0,
+			"spd": 0.97
+		},
+		"ranger": {
+			"atk": 0.97,
+			"attempt": 0,
+			"hp": 1.0,
+			"spd": 0.97
+		},
+		"rogue": {
+			"atk": 1.0,
+			"attempt": 0,
+			"hp": 1.0,
+			"spd": 0.97
+		},
+		"s10": {
+			"atk": 1.0,
+			"attempt": 0,
+			"hp": 1.0,
+			"spd": 0.97
+		},
+		"s11": {
+			"atk": 0.97,
+			"attempt": 0,
+			"hp": 1.0,
+			"spd": 1.0
+		},
+		"s12": {
+			"atk": 1.0,
+			"attempt": 0,
+			"hp": 0.97,
+			"spd": 0.97
+		},
+		"s7": {
+			"atk": 0.97,
+			"attempt": 0,
+			"hp": 0.97,
+			"spd": 1.0
+		},
+		"s8": {
+			"atk": 1.0,
+			"attempt": 0,
+			"hp": 1.0,
+			"spd": 0.97
+		},
+		"s9": {
+			"atk": 0.97,
+			"attempt": 0,
+			"hp": 1.0,
+			"spd": 1.0
+		},
+		"warden": {
+			"atk": 0.97,
+			"attempt": 0,
+			"hp": 1.0,
+			"spd": 1.0
+		}
+	},
+	"unlocked": 0,
+	"version": 18,
+	"wins": 0,
+	"wood": 76
+}

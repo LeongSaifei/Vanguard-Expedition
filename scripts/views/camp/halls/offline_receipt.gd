@@ -252,7 +252,7 @@ func present(reward: Dictionary) -> void:
 	status.visible = false
 
 	# Restrained single-line footer: active camp bonuses (spouse / keepsakes / festival / decree) and/or 8h cap notice.
-	var cap_sec := GameCatalogView.offline_cap_seconds()
+	var cap_sec := int(reward.get("cap_seconds", GameCatalogView.offline_cap_seconds()))
 	var capped := has_rewards and seconds >= cap_sec
 	var footer_parts: Array[String] = []
 	if has_rewards and not _bonus_tags.is_empty():

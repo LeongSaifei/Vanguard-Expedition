@@ -165,8 +165,6 @@ const HeroKits = preload("res://scripts/battle_core/pve_v2/hero_kits.gd")
 const Effects = preload("res://scripts/battle_core/pve_v2/v2_effects.gd")
 var effects: Effects
 var _expedition := false
-var _tent_tick := -1
-var _tent_level := 0
 var _regen_units: Array[Dictionary] = []
 var _blocking_bosses := 0
 
@@ -286,14 +284,10 @@ func start_wave(setup: Dictionary, wave_index: int, options: Dictionary = {}) ->
 	if effects != null:
 		effects.bind(new_units)
 	_regen_units.clear()
-	_tent_level = 0
 	var priests: Array[Dictionary] = []
 	for unit in new_units:
-		if _expedition and unit.team == TEAM_RED:
-			_tent_level = maxi(_tent_level, int(unit.get("tent_level", 0)))
 		if unit["class_id"] == Priest.ID:
 			priests.append(unit)
-	_tent_tick = _ticks_for_seconds(8.0) - 1 if _tent_level > 0 else -1
 	_healers = Priest.new(priests) if not priests.is_empty() else null
 	_artillery = artillery
 	_units_by_id = {}
@@ -555,7 +549,7 @@ func _simulate_tick(tick: int) -> void:
 		_flush_skills(tick)
 		class_combat.finish_actions()
 		_flush_skills(tick)
-	if tick == _tent_tick or not _regen_units.is_empty():
+	if not _regen_units.is_empty():
 		_resolve_recovery(tick)
 	if _healers != null:
 		_healers.heal_after_damage(self, tick)
@@ -912,11 +906,13 @@ func _damage_amount(entry: Dictionary, target: Dictionary) -> float:
 	var raw := float(entry.amount)
 	if _monster_skills != null and entry.kind == "arrow" and target.team == TEAM_BLUE and _monster_skills.deflects_arrow(target):
 		raw *= 0.55
-	if class_combat == null and source.team == TEAM_RED and source.get("oil", false) and entry.kind in ["melee", "arrow", "fireball"]:
-		raw *= 1.06
 	var armor := maxf(0.0, float(target.get("armor", 0.0)) - float(source.get("armor_penetration", 0.0)))
+	var guarded := false
 	if entry.kind != "share" and raw > 0.0 and target.get("first_hit_guard", false):
-		raw *= 0.70
+		if class_combat != null and class_combat.progression:
+			guarded = true
+		else:
+			raw *= 0.70
 		target.first_hit_guard = false
 	var amount := raw
 	if entry.kind != "share":
@@ -929,11 +925,18 @@ func _damage_amount(entry: Dictionary, target: Dictionary) -> float:
 					effects.gain(source, float(source.get("release_energy", 0)))
 			var scaled := entry.duplicate()
 			scaled.amount = amount
+			if guarded:
+				scaled.first_hit_guard = true
 			amount = class_combat.mitigate(scaled, target)
 		else:
 			amount *= 100.0 / (100.0 + armor)
 		if not target.effects.is_empty():
 			amount = effects.redirect(self, target, entry, amount)
+		if class_combat != null and class_combat.progression:
+			var vs_shield := 1.0
+			if entry.kind in ["arrow", "melee", "fireball"] and source.get("kit_profile", {}).get("id") == "ranger4":
+				vs_shield = 1.35
+			amount = class_combat.strip(target, amount * vs_shield) / vs_shield
 	elif class_combat != null:
 		amount = class_combat.strip(target, amount)
 	if not target.effects.is_empty():
@@ -968,17 +971,6 @@ func _resolve_recovery(tick: int) -> void:
 			unit.regen_tick += _ticks_for_seconds(2.0)
 		if unit.hp <= 0 or unit.regen_left <= 0:
 			_regen_units.remove_at(index)
-	if tick != _tent_tick:
-		return
-	_tent_tick = -1
-	var patient := {}
-	for unit in _units:
-		if unit.team != TEAM_RED or unit.hp <= 0 or unit.hp >= unit.max_hp:
-			continue
-		if patient.is_empty() or unit.hp * patient.max_hp < patient.hp * unit.max_hp:
-			patient = unit
-	if not patient.is_empty():
-		_recover(patient, int(HeroKits.CATALOG.data.camp_progression.tent_pct[_tent_level]), tick, "camp_tent")
 
 
 func _apply_direct_damage(pending: Array, tick: int) -> void:

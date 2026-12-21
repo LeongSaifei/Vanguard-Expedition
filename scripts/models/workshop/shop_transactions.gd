@@ -26,8 +26,7 @@ static func buy_daily(model: RefCounted, slot_idx: int, count := 1) -> bool:
 		Rewards.grant(model, {"materials": {target_id: qty}}, "shop", {"record_daily": false, "record_ledger": false, "check_achievements": false})
 		label = "%s ×%d" % [Data.material_name(target_id), qty]
 	elif kind == "oil":
-		Rewards.grant(model, {"oils": {target_id: qty}}, "shop", {"record_daily": false, "record_ledger": false, "check_achievements": false})
-		label = String(ForgeWorkshop.oil_def(target_id).get("name", target_id))
+		return false
 	else:
 		Rewards.grant(model, {"items": {target_id: qty}}, "shop", {"record_daily": false, "record_ledger": false, "check_achievements": false})
 		label = String(BagShop.item_def(target_id).get("name", target_id))
@@ -113,23 +112,8 @@ static func sell_material(model: RefCounted, mat_id: String, qty := 1) -> bool:
 		GameText.interface("shop_transactions.sell_material_2") % [Data.material_name(mat_id), count, payout])
 
 
-static func sell_inscription(model: RefCounted, uid: int) -> bool:
-	var state: Dictionary = model.state
-	var item := ForgeWorkshop.inscription_by_uid(state, uid)
-	if item.is_empty() or not String(item.get("owner", "")).is_empty():
-		return false
-	var tier := int(item.tier)
-	var name := ForgeWorkshop.inscription_label(item)
-	var payout := BagShop.inscription_sell_price(state, tier)
-	var forge := ForgeWorkshop.ensure_state(state)
-	var inscriptions: Array = forge.inscriptions
-	for i in inscriptions.size():
-		if int(inscriptions[i].uid) == uid:
-			inscriptions.remove_at(i)
-			break
-	return _settle_sale(model, 1, payout,
-		GameText.interface("shop_transactions.sell_inscription") % name,
-		CopyCatalog.FEEDBACK["sell_inscription_fmt"] % [name, payout])
+static func sell_inscription(_model: RefCounted, _uid: int) -> bool:
+	return false
 
 
 static func sell_curios_all(model: RefCounted) -> bool:

@@ -24,7 +24,8 @@ func _run() -> void:
 	var controller := Controller.new(page, status)
 	var providers := [Provider.new(model, 0), Provider.new(model, 1)]
 	model.state = Rules.fresh()
-	model.state.camp = 3
+	model.state.camp = 10
+	model.state.five_class.buildings.fire = 10
 	model.state.unlocked = 4
 	model.state.roster.clear()
 	for team in 2:
@@ -34,6 +35,7 @@ func _run() -> void:
 			var member := Rules.member(id, 20)
 			model.state.five_class.members[id] = Rules.development(20)
 			member.five = Rules.profile(member, model.state.five_class)
+			member.five.hp *= 100
 			model.state.roster.append(member)
 			party.append(id)
 		model.state[model.party_key(team)] = party
@@ -46,7 +48,7 @@ func _run() -> void:
 			provider._start_with_placements(provider._saved_placements_for_stage())
 			provider.set_playback_speed(speed)
 			if not provider.run.active():
-				push_error("Battle setup rejected")
+				push_error("Battle setup rejected: %s" % provider._formation_gate(provider._saved_placements_for_stage()))
 				quit(1)
 				return
 		page._show_team_view(0)

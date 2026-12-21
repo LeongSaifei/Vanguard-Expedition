@@ -44,13 +44,19 @@ static func slot_profile(hero: Dictionary, talent: Dictionary, unlock: Dictionar
 
 
 ## 旧档可能缺少天赋表或成员天赋，首次访问时按原批次补齐。
+static func preview_talent(state: Dictionary, id: String) -> Dictionary:
+	if state.talents.has(id): return state.talents[id]
+	var entry := {"attempt": 0}
+	entry.merge(roll_talent(state, id, 0, int(state.camp)), true)
+	return entry
+
+
 static func talent_of(model: RefCounted, id: String) -> Dictionary:
 	var state: Dictionary = model.state
 	if not state.get("talents", null) is Dictionary:
 		state["talents"] = {}
 	if not state.talents.has(id):
-		state.talents[id] = {"attempt": 0}
-		state.talents[id].merge(roll_talent(state, id, 0, int(state.camp)), true)
+		state.talents[id] = preview_talent(state, id)
 	var entry: Dictionary = state.talents[id]
 	var member: Dictionary = model.member_by_id(id)
 	if not member.is_empty() and not member.has("talent"):

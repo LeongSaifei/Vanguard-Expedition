@@ -15,7 +15,7 @@
 | 掉落配置版本 / 判定范围 | Schema v4 / `stage_victory_each_spawn` | `data/expedition/drops.json` |
 | 普通魔物 / 首领掉落配置 | **40** 种普通魔物 / **10** 种首领 | `normal_enemies` · `bosses` |
 | 区域共享拾遗 | **10** 个区域（每区 3 档） | `regional` |
-| 物品目录 / 战利品总数 | 总计 **274** 件物品（其中 `spoils` **180** 件） | `data/bag_shop.json` |
+| 物品目录 / 战利品总数 | 总计 **271** 件物品（其中 `spoils` **180** 件） | `data/bag_shop.json` |
 <!-- GENERATED:END:expedition_drops_summary -->
 
 - 100 个正式关卡胜利后，对本关实际击败的每个敌方出场单位分别建立一组三条独立掉落；同种魔物跨波次或同波多只也逐个判定，三条互不占位，因此可同场获得多件。
@@ -239,16 +239,12 @@
 | 通用补给 | 点心礼盒<br>`wagashi_box` | 10 | 风林 | Lv 1 | 1 | 46 |
 | 通用补给 | 招财符<br>`fortune_omamori` | 8 | 风林 | Lv 1 | 1 | 54 |
 | 通用补给 | 材料箱<br>`artisan_crate` | 8 | 秋原 | Lv 2 | 1 | 76 |
-| 通用补给 | 刀铭省料砂<br>`temper_sand` | 7 | 秋原 | Lv 2 | 1 | 72 |
 | 通用补给 | 加速沙漏<br>`sandglass` | 6 | 秋原 | Lv 1 | 1 | 58 |
 | 首领可用物品 | 寻宝符<br>`swift_edict` | 18 | 古迹 | Lv 3 | 1 | 92 |
-| 首领可用物品 | 护油战鼓<br>`war_drum_order` | 18 | 秋原 | Lv 2 | 1 | 68 |
 | 首领可用物品 | 招贤帖<br>`recruit_invite` | 16 | 风林 | Lv 1 | 1 | 62 |
 | 首领可用物品 | 加速沙漏<br>`sandglass` | 16 | 风林 | Lv 1 | 1 | 58 |
 | 首领可用物品 | 材料箱<br>`artisan_crate` | 14 | 秋原 | Lv 2 | 1 | 76 |
 | 首领可用物品 | 招财符<br>`fortune_omamori` | 10 | 风林 | Lv 1 | 1 | 54 |
-| 首领可用物品 | 刀铭省料砂<br>`temper_sand` | 8 | 秋原 | Lv 2 | 1 | 72 |
-| 首领可用物品 | 救伤药包<br>`field_medkit` | 12 | 秋原 | Lv 2 | 1 | 82 |
 | 首领可用物品 | 行商货签<br>`merchant_order_tag` | 12 | 风林 | Lv 1 | 1 | 64 |
 | 首领可用物品 | 花见食盒<br>`hanami_bento` | 12 | 风林 | Lv 1 | 1 | 60 |
 
@@ -285,23 +281,22 @@ ExpeditionDrops.clear_cache()
 
 ## 8. 三种功能物品（现行规则）
 
-三件物品均为 `category: "supplies"`、`staple: false`，可出现在商铺特惠补给席及首领可用物品池。统一入口为 `bag_use`；预备只写状态，实际生效点才扣库存。预备中的物品参与寄售预留与跨队余量校验，不能卖掉或被两队同时占用最后一件。
+9.1 起已移除 `field_medkit`（救伤药包）的获取、准备、预占、使用、复活请求与结算，并切断共用药油与五职业油在远征侧的传递、扣次、掉落展示与快照引用。现保留 `merchant_order_tag` 与 `hanami_bento` 两件功能物品，均为 `category: "supplies"`、`staple: false`，可出现在商铺特惠补给席及首领可用物品池。统一入口为 `bag_use`；预备只写状态，实际生效点才扣库存。预备中的物品参与寄售预留与跨队余量校验，不能卖掉或被两队同时占用最后一件。
 
 | 物品 | ID | 买入基价 | 寄售基价 | 预备入口与效果 | 实际消耗点 |
 | --- | --- | ---: | ---: | --- | --- |
-| 救伤药包 | `field_medkit` | 196 | 82 | 远征案台「行装」和纸浮签，每队同关预备 1 件；整关首位倒下的红方成员以 30% 最大生命复起 | 收到实际 `revive` 才扣 1；跨波不重置，触发后战败不返还，未触发与撤退不扣 |
 | 行商货签 | `merchant_order_tag` | 156 | 64 | 商铺特惠摊木札挂签，指定下次摇铃补货或次日刷新时中间两席全摆 `supplies` 或 `gifts`，材料包与珍玩席保留 | 下一次实际生成特惠货架时扣 1；下订、取消、只读快照和报价不扣，不接集市 |
 | 花见食盒 | `hanami_bento` | 148 | 60 | 节庆期间的远征行装浮签；记录队伍、关卡和 `occasion_id`，胜利且结算时仍为同一节庆才共宴 | 胜利共宴成立时扣 1；失败、撤退、超时、换节庆或节庆结束不扣，每个节庆日最多一次 |
 
 ### 模型与界面接口
 
-`scripts/models/expedition/expedition_supplies.gd` 提供 `gate()` / `apply()` 给 `bag_use`，以及 `preparation_snapshot()`、`medkit_options()`、`consume_medkit()`、`consume_bento()`、`order_for()` / `consume_order()`、`reserved_qty()` 和 `available_qty()`。预备存在 `inventory.expedition_prep` 的两队记录中；货签订单存在 `shop.order.category`。主场景在成功的 `bag_use` 后调用两队的 `ExpeditionProvider.refresh_preparation()`，让行装浮签立即读取最新预备状态；浮签不直接修改模型。
+`scripts/models/expedition/expedition_supplies.gd` 提供 `gate()` / `apply()` 给 `bag_use`，以及 `preparation_snapshot()`、`consume_bento()`、`order_for()` / `consume_order()`、`reserved_qty()` 和 `available_qty()`；旧的 `medkit_options()` / `consume_medkit()` 仅保留最小兼容签名（返回空、不扣物、不复活）。预备存在 `inventory.expedition_prep` 的两队记录中（旧档中的 `medkit` 与 `field_medkit` 在读档校验时自动剔除）；货签订单存在 `shop.order.category`。主场景在成功的 `bag_use` 后调用两队的 `ExpeditionProvider.refresh_preparation()`，让行装浮签立即读取最新预备状态；浮签不直接修改模型。
 
-救援参数通过 `Expedition.begin(..., supply_options)` 进入战斗内核；内核发出 `revive` 后 Provider 才扣库存，并立即关闭后续波次的救援参数。
+`ExpeditionDrops` 在 `entries_for_stage()` 与 `validate()` 中过滤已移除的 `field_medkit`（`data/expedition/drops.json` 仍待集成人同步删除条目）。战斗核心的通用复活、技能复活及 `supply_options` 历史模拟参数仍保留。
 
 花见共宴由 `scripts/models/expedition/expedition_feast.gd` 在胜利结算中核对当前节庆与每日记录，写入 `camp_hub.last_feast` 和 `feast_seq`。参与者只取当前庭院在场邻里和现有节庆对白，不执行 `dialogue.reward`，不改变情谊。庭院可见且没有室内抽屉时复用现有庆典、气泡和提示；结算笺的 `settlement.feast` 携带同一份记录。
 
-三枚 `items/expedition_supplies/<物品ID>` 图标登记于 `assets/icons/items/expedition_supplies/pack.json`；180 件战利品均已完成 16×16 像素网格双倍精修图集，回归入口为 `tests/gameplay/test_expedition_supplies.gd`。
+现行 `items/expedition_supplies/<物品ID>` 图标登记于 `assets/icons/items/expedition_supplies/pack.json`；180 件战利品均已完成 16×16 像素网格双倍精修图集，回归入口为 `tests/gameplay/test_expedition_supplies.gd` 与 `tests/gameplay/test_he02_expedition_cleanup.gd`。
 
 ## 9. 验收重点
 

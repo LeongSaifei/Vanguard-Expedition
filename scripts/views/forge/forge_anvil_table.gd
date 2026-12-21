@@ -8,7 +8,6 @@ signal craft_mode_toggled(to_craft: bool)
 signal anvil_struck
 signal equip_toggled(uid: int, member_id: String)
 signal salvage_pressed
-signal temper_sand_requested
 
 const Glossary = preload("res://scripts/contracts/glossary.gd")
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
@@ -20,6 +19,7 @@ const RAIL_PAGE_SIZE := 6
 
 var _craft_mode := false
 var _rack: Array = []
+var _last_structure: Array = []
 var _rack_cap := 50
 var _rack_filter := "all" # "all" | "idle"
 var _recipes: Array = []
@@ -32,8 +32,6 @@ var _can_strike := false
 var _can_salvage := false
 var _salvage_armed := false
 var _strike_label := ""
-var _temper_ready := 0
-var _sand_qty := 0
 var _quench_weather := false
 var _selected_peg_ref: Control
 
@@ -46,7 +44,6 @@ var _rack_left_btn: Button
 var _rack_right_btn: Button
 var _anvil_btn: Button
 var _hearth_btn: Button
-var _sand_btn: Button
 var _quench_badge: Control
 var _crest_header: HBoxContainer
 var _crest_filter_btns := {}
@@ -243,15 +240,18 @@ func present_state(data: Dictionary) -> void:
 	_can_salvage = bool(data.can_salvage)
 	_salvage_armed = bool(data.salvage_armed)
 	_strike_label = String(data.strike_label)
-	_temper_ready = int(data.temper_ready)
-	_sand_qty = int(data.sand_qty)
 	_quench_weather = bool(data.get("quench_weather", false))
 	_danger_flare = 0.90 if _salvage_armed else 0.0
 	_heat_level = 0.50 if _can_strike else 0.15
 
-	_rebuild_rack_row(_rack_cap)
-	_rebuild_crest_rail()
-	_rebuild_craft_preview()
+	# Updating stock or price must not replace the active rack or roster buttons.
+	var structure := [_craft_mode, _rack, _rack_cap, _recipes, _equip_targets,
+		_selected_uid, _selected_recipe_id, _selected_item, _selected_recipe]
+	if structure != _last_structure:
+		_last_structure = structure.duplicate(true)
+		_rebuild_rack_row(_rack_cap)
+		_rebuild_crest_rail()
+		_rebuild_craft_preview()
 
 	if _craft_mode and not _selected_recipe.is_empty():
 		UI.set_copy(_slip_title, String(_selected_recipe.name))
@@ -268,10 +268,6 @@ func present_state(data: Dictionary) -> void:
 	UI.set_copy(_reason_lbl, reason)
 	_reason_lbl.visible = not reason.is_empty()
 
-	_sand_btn.visible = (_temper_ready > 0 or _sand_qty > 0) and bool(data.can_sand)
-	_sand_btn.disabled = _sand_qty <= 0
-	_sand_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if _sand_qty > 0 else Control.CURSOR_ARROW
-	_sand_btn.queue_redraw()
 	if _quench_badge != null:
 		_quench_badge.visible = _quench_weather
 		_quench_badge.queue_redraw()
@@ -393,18 +389,6 @@ func _build_table() -> void:
 		_anvil_btn.queue_redraw())
 	add_child(_anvil_btn)
 
-	# Right Quenching Bucket Temper-Sand Pouch & Quench-Weather Diegetic Vapor Tag
-	_sand_btn = Button.new()
-	_sand_btn.name = "SprinkleTemperSandButton"
-	_sand_btn.position = Vector2(852, 354)
-	_sand_btn.size = Vector2(204, 146)
-	_sand_btn.visible = false
-	prep_hit_button(_sand_btn)
-	_sand_btn.draw.connect(_draw_sand_pouch)
-	_sand_btn.pressed.connect(func():
-		if _sand_qty > 0:
-			temper_sand_requested.emit())
-	add_child(_sand_btn)
 
 	_quench_badge = Control.new()
 	_quench_badge.name = "QuenchWeatherBadge"
@@ -1354,27 +1338,6 @@ func _draw_hearth_overlay() -> void:
 		_hearth_btn.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 1.5), Color("ff8c6b", 0.75) if _salvage_armed else Color("d4a468", 0.35 if _can_salvage else 0.15))
 		var col := Color("fff2d8") if _salvage_armed else (Color("ffd8a8") if (_can_salvage and hov) else Color("e8c49c", 0.92 if _can_salvage else 0.45))
 		Typography.draw_text(_hearth_btn, fh, Vector2(roundf((w - tsz.x) * 0.5), h - 17.0), txt, 13, col)
-
-
-func _draw_sand_pouch() -> void:
-	var w := _sand_btn.size.x
-	var h := _sand_btn.size.y
-	var hov := _sand_btn.is_hovered()
-	var y_off := 16.0 if _quench_weather else 0.0
-	if hov or _temper_ready > 0:
-		ShopCraftChrome.draw_soft_glow(_sand_btn, Vector2(w * 0.5, h * 0.45 + y_off * 0.5), 48.0, Color(0.95, 0.76, 0.34, 0.28 if _temper_ready > 0 else 0.16))
-	var tex: Texture2D = UIIcons.item_at("temper_sand", 36)
-	if tex != null:
-		_sand_btn.draw_texture_rect(tex, Rect2(roundf(w * 0.5 - 18.0), 36.0 + y_off, 36.0, 36.0), false)
-	var fc := Typography.CAPTION
-	if fc != null:
-		var t := (GameText.forge_ui("forge_anvil.sand_active") % _temper_ready) if _temper_ready > 0 else (GameText.forge_ui("forge_anvil.sand_use") % _sand_qty)
-		var tsz := Typography.text_size(fc, t, 11)
-		var pw := maxf(tsz.x + 18.0, 96.0)
-		var pr := Rect2(roundf((w - pw) * 0.5), h - 34.0, pw, 20.0)
-		_sand_btn.draw_rect(pr, Color(0.08, 0.05, 0.03, 0.80))
-		_sand_btn.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 1.5), Color("e8c468", 0.55 if _temper_ready > 0 else 0.28))
-		Typography.draw_text(_sand_btn, fc, Vector2(roundf((w - tsz.x) * 0.5), h - 20.0), t, 11, Color("fae098") if _temper_ready > 0 else Color("dfd0b4"))
 
 
 func _draw_quench_weather_badge() -> void:

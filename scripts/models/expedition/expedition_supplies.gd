@@ -7,14 +7,14 @@ const Expedition = preload("res://scripts/models/expedition/expedition.gd")
 const MEDKIT := "field_medkit"
 const ORDER := "merchant_order_tag"
 const BENTO := "hanami_bento"
-const SUPPLY_IDS := [MEDKIT, ORDER, BENTO]
+const SUPPLY_IDS := [ORDER, BENTO]
 const ORDER_CATEGORIES := ["supplies", "gifts"]
 
 
 static func default_preparations() -> Array:
 	return [
-		{"stage": "", "medkit": false, "bento": ""},
-		{"stage": "", "medkit": false, "bento": ""},
+		{"stage": "", "bento": ""},
+		{"stage": "", "bento": ""},
 	]
 
 
@@ -30,14 +30,14 @@ static func ensure_state(state: Dictionary) -> Dictionary:
 		inv["expedition_prep"] = default_preparations()
 	var rows: Array = inv.expedition_prep
 	while rows.size() < 2:
-		rows.append({"stage": "", "medkit": false, "bento": ""})
+		rows.append({"stage": "", "bento": ""})
 	for i in mini(rows.size(), 2):
 		if not rows[i] is Dictionary:
-			rows[i] = {"stage": "", "medkit": false, "bento": ""}
+			rows[i] = {"stage": "", "bento": ""}
 		var row: Dictionary = rows[i]
 		row["stage"] = String(row.get("stage", ""))
-		row["medkit"] = bool(row.get("medkit", false))
 		row["bento"] = String(row.get("bento", ""))
+		row.erase("medkit")
 		row.erase("scout")
 	return inv
 
@@ -65,7 +65,7 @@ static func prep_for(state: Dictionary, team: int, stage_id: String) -> Dictiona
 		return {}
 	var row: Dictionary = ensure_state(state).expedition_prep[team]
 	if String(row.get("stage", "")) != stage_id or Expedition.index_of_id(stage_id) < 0:
-		return {"stage": stage_id, "medkit": false, "bento": ""}
+		return {"stage": stage_id, "bento": ""}
 	return row
 
 
@@ -76,7 +76,7 @@ static func bind_stage(state: Dictionary, team: int, stage_id: String) -> void:
 	var row: Dictionary = inv.expedition_prep[team]
 	if String(row.get("stage", "")) == stage_id:
 		return
-	inv.expedition_prep[team] = {"stage": stage_id, "medkit": false, "bento": ""}
+	inv.expedition_prep[team] = {"stage": stage_id, "bento": ""}
 
 
 static func _context(model: RefCounted) -> Dictionary:
@@ -106,6 +106,8 @@ static func gate(model: RefCounted, item_id: String, target: String) -> Dictiona
 		if order_for(state).is_empty() and available_qty(state, ORDER) <= 0:
 			return {"reason": GameText.interface("expedition_supplies.already_reserved")}
 		return {}
+	if item_id == MEDKIT:
+		return {"reason": GameText.interface("expedition_supplies.stage_target")}
 	var parsed := _parse_team_stage(target)
 	if parsed.is_empty():
 		return {"reason": GameText.interface("expedition_supplies.stage_target")}
@@ -134,6 +136,8 @@ static func apply(model: RefCounted, item_id: String, target: String) -> Diction
 		shop["order"] = {"category": target}
 		var order_note := GameText.interface("expedition_supplies.order_note_supplies") if target == "supplies" else GameText.interface("expedition_supplies.order_note_gifts")
 		return {"ok": true, "used": 0, "note": order_note}
+	if item_id == MEDKIT:
+		return {"ok": false, "used": 0, "reason": GameText.interface("expedition_supplies.stage_target")}
 	var parsed := _parse_team_stage(target)
 	if parsed.is_empty():
 		return {"ok": false, "reason": GameText.interface("expedition_supplies.stage_target")}
@@ -146,37 +150,25 @@ static func apply(model: RefCounted, item_id: String, target: String) -> Diction
 		bind_stage(state, team, stage_id)
 	var row: Dictionary = inv.expedition_prep[team]
 	if bool(parsed.cancel):
-		match item_id:
-			MEDKIT: row["medkit"] = false
-			BENTO: row["bento"] = ""
+		if item_id == BENTO:
+			row["bento"] = ""
 		return {"ok": true, "used": 0, "note": GameText.interface("expedition_supplies.cancelled")}
 	row["stage"] = String(parsed.stage_id)
 	var note := ""
-	match item_id:
-		MEDKIT:
-			row["medkit"] = true
-			note = GameText.interface("expedition_supplies.prepared_field_medkit")
-		BENTO:
-			row["bento"] = String(_context(model).get("occasion_id", ""))
-			note = GameText.interface("expedition_supplies.prepared_hanami_bento")
+	if item_id == BENTO:
+		row["bento"] = String(_context(model).get("occasion_id", ""))
+		note = GameText.interface("expedition_supplies.prepared_hanami_bento")
 	return {"ok": true, "used": 0, "note": note}
 
 
-static func medkit_options(state: Dictionary, team: int, stage_id: String) -> Dictionary:
-	var row := prep_for(state, team, stage_id)
-	if not bool(row.get("medkit", false)) or _qty(state, MEDKIT) <= 0:
-		return {}
-	return {"rescue_red": true, "rescue_fraction": 0.30}
+## 9.1 已移除急救包：保留最小兼容签名供旧调用方编译，始终无效果且不扣物。
+static func medkit_options(_state: Dictionary, _team: int, _stage_id: String) -> Dictionary:
+	return {}
 
 
-static func consume_medkit(state: Dictionary, team: int, stage_id: String, revives: Array) -> Dictionary:
-	if revives.is_empty():
-		return {}
-	var row := prep_for(state, team, stage_id)
-	if not bool(row.get("medkit", false)) or not _consume(state, MEDKIT):
-		return {}
-	row["medkit"] = false
-	return {"unit_id": String(revives[0].get("unit_id", "")), "wave": int(revives[0].get("wave", 0)) + 1}
+## 9.1 已移除急救包：保留最小兼容签名供旧调用方编译，始终不消耗、不复活。
+static func consume_medkit(_state: Dictionary, _team: int, _stage_id: String, _revives: Array) -> Dictionary:
+	return {}
 
 
 static func bento_occasion(state: Dictionary, team: int, stage_id: String) -> String:
@@ -203,9 +195,7 @@ static func reserved_qty(state: Dictionary, item_id: String, ignore_team := -1) 
 		var raw: Variant = inv.expedition_prep[i]
 		if not raw is Dictionary:
 			continue
-		if item_id == MEDKIT and bool(raw.get("medkit", false)):
-			reserved += 1
-		elif item_id == BENTO and not String(raw.get("bento", "")).is_empty():
+		if item_id == BENTO and not String(raw.get("bento", "")).is_empty():
 			reserved += 1
 	if item_id == ORDER and not order_for(state).is_empty():
 		reserved += 1
@@ -243,13 +233,11 @@ static func preparation_snapshot(model: RefCounted, team: int, stage_id: String)
 	var festival := String(ctx.get("occasion_kind", "")) == "festival" and not String(ctx.get("occasion_id", "")).is_empty()
 	return {
 		"team": team, "stage_id": stage_id,
-		"medkit": bool(row.get("medkit", false)),
 		"bento": not String(row.get("bento", "")).is_empty(),
 		"bento_occasion": String(row.get("bento", "")),
 		"festival": festival, "occasion_name": String(ctx.get("occasion_name", "")),
-		"owned": {MEDKIT: _qty(state, MEDKIT), BENTO: _qty(state, BENTO)},
+		"owned": {BENTO: _qty(state, BENTO)},
 		"available": {
-			MEDKIT: available_qty(state, MEDKIT, team),
 			BENTO: available_qty(state, BENTO, team),
 		},
 	}

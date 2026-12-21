@@ -582,6 +582,13 @@ func _test_background_save() -> void:
 	svc.workers.wait(task)
 	check(store.accept_autosave(writer) == OK and store.read_runs() == [{"team": "A"}],
 		"background saves publish resume records matching the committed snapshot")
+	var protected_store := SaveStore.new(path)
+	protected_store.writable = false
+	protected_store.warning = "protected during write"
+	protected_store.accept_autosave(writer)
+	check(not protected_store.writable and protected_store.warning == "protected during write"
+		and protected_store.write(model.export_state()) != OK,
+		"accepting an earlier writer cannot lift newer save protection")
 	if FileAccess.file_exists(path + ".runs"):
 		DirAccess.remove_absolute(path + ".runs")
 	var before := FileAccess.get_file_as_bytes(path)
@@ -932,7 +939,6 @@ func _test_warm_runtime_paths() -> void:
 
 func _test_snapshot_projections() -> void:
 	var model := Model.new()
-	model.state.forge.team_oils[0] = {"id": "whetstone", "charges": 2}
 	var shell := model.project_domains(["common", "clock"])
 	check(shell.snapshot.has("camp") and shell.snapshot.has("game_seconds")
 		and not shell.snapshot.has("codex") and not shell.revisions.has("codex"), "shell projection leaves unrelated domains unbuilt")
@@ -959,8 +965,8 @@ func _test_snapshot_projections() -> void:
 		"editing a candidate in a snapshot preserves the independent member sheet")
 	check(snapshot.bag == Model.BagShop.snapshot_bag(model), "combined and standalone bag projections agree")
 	check(snapshot.shop == Model.BagShop.snapshot_shop(model), "combined and standalone shop projections agree")
-	snapshot.bag.team_oils[0].charges = 0
-	check(snapshot.forge.team_oils[0].charges == 2 and model.state.forge.team_oils[0].charges == 2,
+	snapshot.bag.targets[0].name = ""
+	check(not String(snapshot.forge.equip_targets[0].name).is_empty() and not String(model.hero_of(model.state.roster[0].id).name).is_empty(),
 		"bag projection edits stay isolated from forge and live state")
 
 	for row: Dictionary in snapshot.members.values():
@@ -1018,11 +1024,10 @@ func _test_resource_projections() -> void:
 
 func _test_snapshot_revisions() -> void:
 	var model := Model.new()
-	model.state.forge.team_oils[0] = {"id": "whetstone", "charges": 2}
 	var initial := model.snapshot()
 	var revisions := model.snapshot_revisions()
-	initial.bag.team_oils[0].charges = 0
-	check(model.snapshot().bag.team_oils[0].charges == 2 and model.snapshot_revisions() == revisions,
+	initial.bag.targets[0].name = ""
+	check(not String(model.snapshot().bag.targets[0].name).is_empty() and model.snapshot_revisions() == revisions,
 		"cached projections stay detached and identical snapshots keep their revisions")
 
 	model.state.game_seconds += 1.0
@@ -1035,7 +1040,7 @@ func _test_snapshot_revisions() -> void:
 	model.set_expedition_party_locked(0, true)
 	var locked := model.snapshot()
 	var locked_revisions := model.snapshot_revisions()
-	check(locked.forge.team_oils[0].locked and locked_revisions.forge > clock_revisions.forge
+	check(locked.forge.equip_targets[0].locked and locked_revisions.forge > clock_revisions.forge
 		and locked_revisions.bag > clock_revisions.bag and locked_revisions.neighbors == clock_revisions.neighbors,
 		"runtime expedition locks refresh forge and its dependent bag projection")
 
@@ -1387,10 +1392,10 @@ func _test_modifier_and_reward_pipeline() -> void:
 	forge.team_oils[0] = {"id": "ironwax", "charges": 2}
 	var profile := Forge.combat_profile(model.state, id, model.archetype_of(id), 0)
 	var without_oil: Dictionary = model.combat_mods_for(id, -1)
-	check(profile.entries.size() > 1 and profile.totals != without_oil and not model.snapshot().members[id].modifier_entries.is_empty(),
-		"combat terms are traceable and team oils remain scoped to the expedition")
-	check(Forge.inscription_effect_text(model.state, "ember", 3, "knight").contains("+27%"),
-		"inscription text reflects multiplicative attack stacking")
+	check(profile.totals == without_oil and profile.entries == model.snapshot().members[id].modifier_entries,
+		"legacy oil state cannot modify stats or traceable modifiers")
+	check(Forge.inscription_effect_text(model.state, "ember", 3, "knight").is_empty(),
+		"retired inscriptions expose no attack bonus")
 	var mods := {id: profile.totals}
 	var deploy := Expedition.preview_deployment_snapshot(0, [id], model.state.roster, {}, model.state.slots, {}, mods)
 	var battle := Expedition.new()

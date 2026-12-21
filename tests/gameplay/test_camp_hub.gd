@@ -137,15 +137,14 @@ func _test_caravan_and_ritual_model(check: Callable) -> void:
 func _test_occasion_previews(check: Callable) -> void:
 	var model := Model.new()
 	model.set_camp_calendar_context({"day": 15, "occasion_id": "caravan_market"})
-	# At camp level 1 the curio is always an oil, so both capacity and payment can block it.
+	# Early caravans retain a specialty-material offer instead of the retired oil.
 	var offer := CampHub.find_caravan_offer(model.state, 15, true, "curio")
-	var oil_id := String(offer.reward.oil_id)
+	check.call(not offer.reward.has("oil_id") and CampHub.SPECIALTY_MATS.has(offer.reward.keys()[0]), "CampHub: material curio replaces retired oils")
 	model.state.gold = 0
-	model.state.forge.oils[oil_id] = CampHub.ForgeWorkshop.OIL_STOCK_CAP
 	var before := model.export_state()
 	var preview := model.availability(CampContract.ACTION_CARAVAN_BUY, "curio")
-	check.call(not preview.ok and preview.reason == "药油库存已满" and preview.gold_cost == offer.cost.gold,
-		"CampHub: a full oil shelf takes priority over missing gold and retains the quoted price")
+	check.call(not preview.ok and not String(preview.reason).is_empty() and preview.gold_cost == offer.cost.gold,
+		"CampHub: unaffordable material offer remains quoted")
 	check.call(model.execute(CampContract.ACTION_CARAVAN_BUY, "curio") == preview and model.export_state() == before,
 		"CampHub: a blocked purchase preserves the quote, inventory and daily limit")
 

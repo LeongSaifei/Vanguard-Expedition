@@ -44,8 +44,8 @@
     },
     "achievements": {
       "atlases": {
-        "50": "fcfd29b1333bf5fa9303d23dd3cfdf0cb2a973bae95d262140289481d71cd11d",
-        "64": "2856d1be06fdc9d5f8f4a590b987acf4900317287ac00b2c01780132c1820752"
+        "50": "48e0182a494fa57ab3f5fb1eba012e0b0971c9d9670d35f882b9d36b9970898c",
+        "64": "123548d05d018ce7dcfa2361f29a6d5b4f31c8823c702e87776cf2055f3ec6d2"
       },
       "cells": {
         "achievements/all_clear": [
@@ -152,176 +152,168 @@
           1,
           3
         ],
-        "achievements/forge_inscription_first": [
-          2,
-          3
-        ],
-        "achievements/forge_oil_win": [
-          3,
-          3
-        ],
         "achievements/forge_smelt_first": [
-          4,
+          2,
           3
         ],
         "achievements/four_seasons": [
-          5,
+          3,
           3
         ],
         "achievements/full_party": [
-          6,
+          4,
           3
         ],
         "achievements/full_roster": [
-          7,
+          5,
           3
         ],
         "achievements/full_year": [
-          0,
-          4
+          6,
+          3
         ],
         "achievements/gambler": [
-          1,
-          4
+          7,
+          3
         ],
         "achievements/gear_10": [
-          2,
+          0,
           4
         ],
         "achievements/gear_5": [
-          3,
+          1,
           4
         ],
         "achievements/gold_10000": [
-          4,
+          2,
           4
         ],
         "achievements/hearth_keeper": [
-          5,
+          3,
           4
         ],
         "achievements/hoarder": [
-          6,
+          4,
           4
         ],
         "achievements/level_10": [
-          7,
+          5,
           4
         ],
         "achievements/level_20": [
-          0,
-          5
+          6,
+          4
         ],
         "achievements/level_5": [
-          1,
-          5
+          7,
+          4
         ],
         "achievements/lone_wolf": [
-          2,
+          0,
           5
         ],
         "achievements/minimalist": [
-          3,
+          1,
           5
         ],
         "achievements/moonlit_battle": [
-          4,
+          2,
           5
         ],
         "achievements/mutual": [
-          5,
+          3,
           5
         ],
         "achievements/npc_best_friend": [
-          6,
+          4,
           5
         ],
         "achievements/npc_festival_spirit": [
-          7,
+          5,
           5
         ],
         "achievements/npc_first_greet": [
-          0,
-          6
+          6,
+          5
         ],
         "achievements/npc_meet_all": [
-          1,
-          6
+          7,
+          5
         ],
         "achievements/npc_peacemaker": [
-          2,
+          0,
           6
         ],
         "achievements/npc_pet_whisperer": [
-          3,
+          1,
           6
         ],
         "achievements/npc_red_thread": [
-          4,
+          2,
           6
         ],
         "achievements/npc_story_keeper": [
-          5,
+          3,
           6
         ],
         "achievements/npc_stroll_buddy": [
-          6,
+          4,
           6
         ],
         "achievements/npc_trinket_collector": [
-          7,
+          5,
           6
         ],
         "achievements/peerless": [
-          0,
-          7
+          6,
+          6
         ],
         "achievements/seasonal_items_4": [
-          1,
-          7
+          7,
+          6
         ],
         "achievements/seasonal_items_all": [
-          2,
+          0,
           7
         ],
         "achievements/solar_terms_24": [
-          3,
+          1,
           7
         ],
         "achievements/solar_terms_6": [
-          4,
+          2,
           7
         ],
         "achievements/solstice_battle": [
-          5,
+          3,
           7
         ],
         "achievements/spec_all": [
-          6,
+          4,
           7
         ],
         "achievements/spec_first": [
-          7,
+          5,
           7
         ],
         "achievements/spell_battle": [
+          6,
+          7
+        ],
+        "achievements/storm_battle": [
+          7,
+          7
+        ],
+        "achievements/synoptic_spells_all": [
           0,
           8
         ],
-        "achievements/storm_battle": [
+        "achievements/weather_12": [
           1,
           8
         ],
-        "achievements/synoptic_spells_all": [
-          2,
-          8
-        ],
-        "achievements/weather_12": [
-          3,
-          8
-        ],
         "achievements/weather_6": [
-          4,
+          2,
           8
         ]
       },
@@ -1778,8 +1770,6 @@
     "achievements/first_party.png": "38b805aa4a984bd92962cbc0bd9845832af635b742ab18c088f8c80c8e007fae",
     "achievements/forge_doctrine_5.png": "a9101621808e553e9156a33b36d3b516239cad21e66bc06e24c4f890b187d3b1",
     "achievements/forge_first.png": "3cb7de9c791c736b3ea2ababf05f16ebbcb7d10d4c6c8ccc6e8797889caf2e01",
-    "achievements/forge_inscription_first.png": "9e5f7857e18bd0d281c3662142342ec7cdc96724d8bdd4f21ab2f4e8fa619d96",
-    "achievements/forge_oil_win.png": "bb35e9bc3e40ccd7c6f67b39a4280b257409e5c79de31b25f6d52f9115bbba6a",
     "achievements/forge_smelt_first.png": "885318723030054f19fe6f820ae667704d7dcdab904e35036ee8d166011d83e1",
     "achievements/four_seasons.png": "da542f0705e140be0e910665919e9557d537718a4afd24c2aac2f090fb0f13eb",
     "achievements/full_party.png": "9b3e7ffbadfeff86adfaefc59a4e708e706067a7da8da6f479d7db59bdbd655a",
@@ -1795,7 +1785,7 @@
     "achievements/level_20.png": "fc124a2d8ee7b24d2654574662ae4a74c831109b8e6c549ae7f1bdd23bae8381",
     "achievements/level_5.png": "6b58fe40b54a922a5494937424f90764ebc06c82e3bad765ffe068252d4a3f42",
     "achievements/lone_wolf.png": "02f1c0ad32a9055243e2dd5786490fd96c4a58b30fa2a54c48cce1b8333bf844",
-    "achievements/manifest.json": "bd26ec7547ad3b68518c9e421b84bb3b1d4ec1a9088b4b47d6fb211bcf8bb7c4",
+    "achievements/manifest.json": "5087d7e3c4b2af8b45e382deca3a6969719278426159be7e8cb3398c82020abd",
     "achievements/minimalist.png": "8e06033139219db2f4b44c12454ddc03890206b753d85fd2a61e0c1293150be6",
     "achievements/moonlit_battle.png": "c76dc49bca937a6e64bc165b77d06cca333287ceeb3c518fb11548b13dd350b9",
     "achievements/mutual.png": "8220ae643c0ad8e12841d8fe228590a4bf7eadd9c64a8709d94f5bcf82bec6df",

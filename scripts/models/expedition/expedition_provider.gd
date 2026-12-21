@@ -9,12 +9,12 @@ extends "res://scripts/contracts/expedition_module.gd"
 ##
 ## 这一层不写任何战斗规则，也不改数值公式。
 
+const Certificates = preload("res://scripts/models/expedition/certificates.gd")
 const RegionProgression = preload("res://scripts/models/expedition/region_progression.gd")
 const Expedition = preload("res://scripts/models/expedition/expedition.gd")
 const Data = preload("res://scripts/models/game_data.gd")
 const StatMapper = preload("res://scripts/models/roster/stat_mapper.gd")
 const Names = preload("res://scripts/models/roster/character_names.gd")
-const ForgeWorkshop = preload("res://scripts/models/workshop/forge_workshop.gd")
 const Glossary = preload("res://scripts/contracts/glossary.gd")
 const Supplies = preload("res://scripts/models/expedition/expedition_supplies.gd")
 const Feast = preload("res://scripts/models/expedition/expedition_feast.gd")
@@ -94,7 +94,7 @@ func team_phase() -> TeamPhase:
 
 ## ok 表示本队占着此关，reason 可直接告诉另一队为什么不能进入。
 func occupies_stage(index: int) -> Dictionary:
-	if index >= 0 and index == stage_index:
+	if index >= 0 and index == stage_index and not _background:
 		match team_phase():
 			TeamPhase.DEPLOYMENT:
 				return {"ok": true, "reason": GameText.battle_ui("expedition_provider.peer_deploying") % _team_label()}
@@ -161,8 +161,23 @@ func is_available() -> bool:
 	return true
 
 
+## 是否包含五职业养成奖励字段（兼容仅有手札、个人经验或资质资源）。
+static func has_five_reward_fields(payout: Dictionary) -> bool:
+	return payout.has("xp") or payout.has("handbooks") or payout.has("aptitude_tickets") or payout.has("promotion_stones")
+
+
+## 提取结算奖励中的个人经验、旅团手札与资质资源，缺省或非正值归零（手札不按人数相乘）。
+static func reward_progression_fields(payout: Dictionary) -> Dictionary:
+	return {
+		"xp": maxi(0, int(payout.get("xp", 0))),
+		"handbooks": maxi(0, int(payout.get("handbooks", 0))),
+		"aptitude_tickets": maxi(0, int(payout.get("aptitude_tickets", 0))),
+		"promotion_stones": maxi(0, int(payout.get("promotion_stones", 0))),
+	}
+
+
 func _payout(first: bool) -> Dictionary:
-	if model.state.has("five_class"): return model.five_reward(Expedition.region_of(stage_index),Expedition.stage_of(stage_index),first,-1,team)
+	if model.state.has("five_class"): return model.challenge_preview(Expedition.region_of(stage_index),Expedition.stage_of(stage_index),first,-1,team)
 	return Expedition.reward_for(stage_index,first)
 
 
@@ -182,7 +197,8 @@ func preparation() -> Dictionary:
 	if cleared:
 		# 已经通关过：首通那一档已经领走了，这里只说"再打能给多少"，免得和结算面板打架。
 		reward_text = GameText.battle_ui("expedition_provider.preparation.reward_text_2") % [int(payout.gold), int(payout.wood)]
-	if payout.has("xp"): reward_text = model.five_reward_text(payout)
+	if has_five_reward_fields(payout) and model.has_method("five_reward_text"):
+		reward_text = model.five_reward_text(payout)
 	var stage_text := GameText.battle_ui("expedition_provider.preparation.stage_text") % [
 		Expedition.stage_name_at(stage_index), String(Data.REGIONS[region].name),
 		Expedition.wave_count(stage_index), reward_text]
@@ -212,6 +228,8 @@ func preparation() -> Dictionary:
 ## 不挂之后两道门都真的会咬人：把第 1 关刷四遍能凑满进度，但只有一个追随者，
 ## 决斗还是锁着 —— "原地刷钱刷出 Boss"这条路被堵死。
 func _stage_gate(index: int) -> Dictionary:
+	if team == 1 and model.state.has("five_class") and model.has_method("second_squad_open") and not model.second_squad_open():
+		return {"ok": false, "reason": GameText.five_class("drop.squad_locked")}
 	if index < 0 or index >= Expedition.total_stages():
 		return {"ok": false, "reason": GameText.battle_ui("expedition_provider.stage_gate.reason")}
 	# 一关同时只归一队。同一帧两队结算会把首通判给先结算的那队，
@@ -272,7 +290,7 @@ func map_presentation() -> Dictionary:
 	for i in Expedition.total_stages():
 		var cleared: bool = model.expedition_cleared(Expedition.stage_id_at(i))
 		var entry := Expedition.map_location(i, cleared)
-		if model.state.has("five_class"): entry.reward = model.five_reward(Expedition.region_of(i),Expedition.stage_of(i),not cleared,-1,team)
+		if model.state.has("five_class"): entry.reward = model.challenge_preview(Expedition.region_of(i),Expedition.stage_of(i),not cleared,-1,team)
 		var stage_gate := _stage_gate(i)
 		var gate := stage_gate if selection.ok else selection
 		var assignment: Dictionary = assignments.get(i, {})
@@ -356,14 +374,14 @@ func _incomplete() -> Dictionary:
 	return {"ok": false, "reason": GameText.battle_ui("expedition_provider.incomplete")}
 
 
-func _party_gate(party: Array) -> Dictionary:
+func _party_gate(party: Array, background := false) -> Dictionary:
 	var cap: int = model.party_cap()
 	if party.size() > cap:
 		return {"ok": false, "reason": GameText.battle_ui("expedition_provider.over_capacity") % [_team_label(), party.size(), cap]}
 	var other: Array = model.party_of(1 - team)
 	var seen := {}
 	for id: String in party:
-		if other.has(id):
+		if not background and other.has(id):
 			return {"ok": false, "reason": GameText.interface("party_roster_rules.check_join_capacity.reason") % Glossary.team_name(1 - team)}
 		if seen.has(id) or model.member_by_id(id).is_empty():
 			return _incomplete()
@@ -371,9 +389,9 @@ func _party_gate(party: Array) -> Dictionary:
 	return {"ok": true, "reason": ""}
 
 
-func _formation_gate(cells: Dictionary) -> Dictionary:
-	var party := _party_ids()
-	var gate := _party_gate(party)
+func _formation_gate(cells: Dictionary, background := false) -> Dictionary:
+	var party := cells.keys() if background else _party_ids()
+	var gate := _party_gate(party, background)
 	if not gate.ok:
 		return gate
 	if party.is_empty() or party.size() != cells.size():
@@ -724,6 +742,33 @@ func redeploy_current() -> void:
 	request_deploy()
 
 
+func certificate_view() -> Dictionary:
+	if not model.state.has("five_class"):
+		return {}
+	return {"team": team, "model": model, "showing": _background and team_phase() != TeamPhase.IDLE,
+		"available": team_phase() == TeamPhase.IDLE and not Certificates.active(model.state.five_class, team).is_empty()}
+
+
+func show_background() -> bool:
+	if not certificate_view().get("available", false):
+		return false
+	var cert := Certificates.active(model.state.five_class, team)
+	var index := int(cert.index)
+	if team == 1 and not model.second_squad_open():
+		return false
+	var cells := {}
+	for uid: String in cert.cells:
+		var xy: Array = cert.cells[uid]
+		cells[uid] = Vector2i(int(xy[0]), int(xy[1]))
+	var previous := stage_index
+	stage_index = index
+	if not _formation_gate(cells, true).ok:
+		stage_index = previous
+		return false
+	_start_with_placements(cells, true)
+	return run.active()
+
+
 func request_start() -> void:
 	var gate := can_start(stage_index)
 	if not gate.ok:
@@ -738,20 +783,25 @@ func _team_combat_modifiers(party: Array) -> Dictionary:
 	var unit_mods := {}
 	if model.has_method("combat_mods_for"):
 		for hero_id in party:
-			unit_mods[String(hero_id)] = model.combat_mods_for(String(hero_id), team)
+			var raw: Variant = model.combat_mods_for(String(hero_id), team)
+			var clean: Dictionary = (raw as Dictionary).duplicate(true) if raw is Dictionary else {}
+			clean.erase("five_oil")
+			unit_mods[String(hero_id)] = clean
 	return unit_mods
 
-func _start_with_placements(placements: Dictionary) -> void:
-	if not _formation_gate(placements).ok:
+var _background := false
+var _opening: Dictionary = {}
+
+
+func _start_with_placements(placements: Dictionary, background := false) -> void:
+	if not _formation_gate(placements, background).ok:
 		_emit_preparation()
 		return
-	var party := _party_ids()
+	var party := placements.keys() if background else _party_ids()
 	var unit_mods := _team_combat_modifiers(party)
 	var slots: Dictionary = model.state.get("slots", {})
-	var stage_id := Expedition.stage_id_at(stage_index)
-	var supply_options := Supplies.medkit_options(model.state, team, stage_id)
 	var startup := Time.get_ticks_usec()
-	var errors := run.begin(stage_index, party, model.state.roster, _seed, placements, slots, unit_mods, supply_options, _fixed_for_stage())
+	var errors := run.begin(stage_index, party, model.state.roster, _seed, placements, slots, unit_mods, {}, _fixed_for_stage())
 	startup_us = Time.get_ticks_usec() - startup
 	_seed += 1
 	if not errors.is_empty():
@@ -782,9 +832,12 @@ func _start_with_placements(placements: Dictionary) -> void:
 	_run_codex_seen.clear()
 	_run_codex_defeated.clear()
 	_sync_codex_events()
-	_combat_roster = roster_line()
-	model.set_expedition_party_locked(team, true)
-	if model.state.has("five_class"): model.dispatch(team,stage_index)
+	_combat_roster = roster_line(party)
+	model.set_expedition_party_locked(team, not background)
+	_background = background
+	_opening = {}
+	if model.state.has("five_class") and not background:
+		_opening = Certificates.freeze(model.state.five_class, stage_index, placements)
 	var opening := _decorate_snapshot(run.snapshot())
 	battle_changed.emit(opening)
 	# 开战之后必须重推一次地图：这一关（以及"这一队的其他关"）从此不可点。
@@ -799,12 +852,21 @@ func checkpoint() -> Dictionary:
 		return {}
 	return {"team": team, "stage": stage_index, "id": Expedition.stage_id_at(stage_index),
 		"seed": _seed - 1, "speed": playback_speed, "paused": paused, "auto": auto_repeat,
+		"background": _background, "opening": _opening.duplicate(true),
 		"delay": _repeat_clock, "next": _settle_advance, "cursor": cursor}
 
 
 func resume_checkpoint(record: Dictionary) -> bool:
 	var index := int(record.stage)
-	if not can_start(index).ok or index != int(model.state.five_class.assignments[team]):
+	var display: bool = record.get("background", true)
+	if not display and not can_start(index).ok:
+		return false
+	var current := Certificates.active(model.state.five_class, team)
+	if display and current.get("index", -1) != index:
+		return false
+	_background = display
+	_opening = record.get("opening", {}).duplicate(true)
+	if not _background and not Certificates.valid_opening(_opening, index):
 		return false
 	stage_index = index
 	_seed = int(record.seed)
@@ -816,11 +878,21 @@ func resume_checkpoint(record: Dictionary) -> bool:
 		_seed += 1
 		_repeat_clock = float(record.delay)
 		_settle_advance = record.next
-		model.set_expedition_party_locked(team, true)
+		model.set_expedition_party_locked(team, not _background)
 		_emit_map()
 		_emit_preparation()
 		return true
-	_start_with_placements(_saved_placements_for_stage())
+	var saved := _opening
+	var placements := _saved_placements_for_stage()
+	if _background:
+		placements.clear()
+		for uid: String in current.cells:
+			var xy: Array = current.cells[uid]
+			placements[uid] = Vector2i(int(xy[0]), int(xy[1]))
+	if not _background and Certificates.cells_of(placements) != Certificates.cells_of(saved.cells):
+		return false
+	_start_with_placements(placements, _background)
+	_opening = saved
 	if not run.active() or not run.restore_cursor(record.cursor):
 		_stop()
 		battle_changed.emit({})
@@ -843,7 +915,7 @@ func toggle_pause() -> void:
 
 func set_playback_speed(speed: float) -> void:
 	var clamped := 2.0 if speed >= 1.5 else 1.0
-	if is_equal_approx(playback_speed, clamped):
+	if _background or is_equal_approx(playback_speed, clamped):
 		return
 	playback_speed = clamped
 	if _deploying:
@@ -856,7 +928,8 @@ func _decorate_snapshot(snap: Dictionary) -> Dictionary:
 		return snap
 	snap["progress"] = _fraction(snap)
 	snap["paused"] = paused
-	snap["playback_speed"] = playback_speed
+	snap["background"] = _background
+	snap["playback_speed"] = 1.0 if _background else playback_speed
 	snap["encounter_id"] = _encounter_id
 	if _display_names.is_empty():
 		var stats: Dictionary = snap.get("unit_stats", {})
@@ -873,6 +946,12 @@ func _decorate_snapshot(snap: Dictionary) -> Dictionary:
 func tick(delta: float) -> void:
 	board_submit_us = 0
 	adapt_us = 0
+	if _background and Certificates.active(model.state.five_class, team).get("index", -1) != stage_index:
+		_stop()
+		battle_changed.emit({})
+		_emit_map()
+		_emit_preparation()
+		return
 	if not run.active():
 		if _repeat_clock > 0.0:
 			_repeat_clock -= delta
@@ -883,7 +962,7 @@ func tick(delta: float) -> void:
 		return
 	if paused:
 		return
-	var scaled := delta * clampf(playback_speed, 1.0, 2.0)
+	var scaled := delta if _background else delta * clampf(playback_speed, 1.0, 2.0)
 	run.tick(scaled)
 	if not run.runtime_error.is_empty():
 		if _logger != null:
@@ -894,11 +973,7 @@ func tick(delta: float) -> void:
 		_emit_preparation()
 		model.notify_message(GameText.battle_ui("expedition.core_failed"))
 		return
-	var revives := run.drain_revives()
-	var rescue := Supplies.consume_medkit(model.state, team, Expedition.stage_id_at(stage_index), revives)
-	if not rescue.is_empty():
-		model.notify_message(GameText.battle_ui("expedition_provider.medkit_used"))
-		model.notify_changed()
+	run.drain_revives()
 	if run.finished():
 		_settle(_decorate_snapshot(run.snapshot()))
 		return
@@ -954,7 +1029,15 @@ func _finish_countdown() -> void:
 	if _settle_advance and next < Expedition.total_stages() and bool(_stage_gate(next).get("ok", false)):
 		settle_next()
 		return
-	settle_retry()
+	if model.state.has("five_class"):
+		var current := Certificates.active(model.state.five_class, team)
+		if current.get("index", -1) != stage_index:
+			return_to_map()
+			return
+		if not show_background():
+			return_to_map()
+	else:
+		settle_retry()
 
 
 ## 中止正在进行的远征：丢掉这一场、不发奖励、立刻回地图，可以直接改选别的关。
@@ -981,7 +1064,8 @@ func abort_run() -> bool:
 ## 只重置运行态，不发信号（abort / 换关两条路共用）。
 func _stop() -> void:
 	run.close()
-	if model.state.has("five_class"): model.dispatch(team,-1)
+	_background = false
+	_opening = {}
 	run = Expedition.new()
 	_deploying = false
 	_deploy_cells.clear()
@@ -1070,27 +1154,35 @@ func _settle(snap: Dictionary) -> void:
 	var stage := Expedition.stage_of(stage_index)
 	var stage_id := Expedition.stage_id_at(stage_index)
 	# 首通判定放在发奖之前：拿到 payout 之后 grant 会把这一关写进「已通关」。
-	var first: bool = won and not model.expedition_cleared(stage_id)
-	var payout: Dictionary = _payout(first) if won else {"gold": 0, "wood": 0, "metals": 0}
+	var certified: bool = model.state.has("five_class")
+	var first: bool = won and not _background and not model.expedition_cleared(stage_id)
+	var certification := {}
+	if certified and won and not _background and not _opening.is_empty():
+		certification = Certificates.record(model.state.five_class, team, _opening, seconds)
+		certification["enabled"] = Certificates.active(model.state.five_class, team).get("stage_id") == stage_id
+		if Certificates.active(model.state.five_class, team).get("stage_id") == stage_id:
+			model.dispatch(team, stage_index)
+	var payout: Dictionary = _payout(first) if won and (first or not certified) else {"gold": 0, "wood": 0, "metals": 0}
 	# 同归于尽也算赢（对面清空了），但要把代价带到结算文案里。
 	var mutual := won and bool(snap.get("mutual", false))
 	var unlocked_before := int(model.state.unlocked)
 	var followers_before := int(model.followers())
 	var unlock_notice := ""
-	var oil_used := {}
 	var feast_used := {}
 	var next_index := stage_index + 1
 	var has_next := false
 	if won:
 		var credited: Dictionary
-		if model.state.has("five_class"):
+		if certified and not first:
+			credited = {} if _background else model.claim_daily_challenge(team)
+		elif certified:
 			credited = model.five_victory(region,stage,team,mutual)
 		else:
 			credited = model.grant_expedition_reward(int(payout.gold), int(payout.wood), int(payout.metals),region,stage,mutual)
 		payout.merge(credited, true)
-		if model.has_method("consume_team_oil"):
-			oil_used = model.consume_team_oil(team)
-		feast_used = Feast.settle(model, team, stage_id)
+		payout.erase("oil_drop")
+		if first or not certified:
+			feast_used = Feast.settle(model, team, stage_id)
 		has_next = bool(_stage_gate(next_index).ok)
 		if int(model.state.unlocked) > unlocked_before and int(model.state.unlocked) < Data.REGIONS.size():
 			unlock_notice = GameText.battle_ui("expedition_provider.settle.unlock_notice") % String(Data.REGIONS[int(model.state.unlocked)].name)
@@ -1103,9 +1195,8 @@ func _settle(snap: Dictionary) -> void:
 			loot += GameText.battle_ui("expedition_provider.settle") % int(payout.metals)
 		if int(payout.get("metals_overflow", 0)) > 0:
 			loot += GameText.battle_ui("expedition_provider.settle_2")
-		if payout.has("xp"):
+		if has_five_reward_fields(payout) and model.has_method("five_reward_text"):
 			loot = model.five_reward_text(payout)
-			if payout.get("oil_drop",false): loot += GameText.five_class("battle.oil")
 		var hint := GameText.battle_ui("expedition_provider.settle_3") if auto_repeat else GameText.battle_ui("expedition_provider.settle_4")
 		if first and has_next:
 			hint = GameText.battle_ui("expedition_provider.settle.deploy_next")
@@ -1154,17 +1245,21 @@ func _settle(snap: Dictionary) -> void:
 	for visual in _run_codex_seen:
 		if not _run_codex_defeated.has(visual):
 			codex_updates.append({"id": visual, "name": Names.title(visual), "kind": "seen"})
-	var repeat_delay := REPEAT_DELAY if won and auto_repeat else 0.0
+	var repeat_delay := REPEAT_DELAY if (won or _background) and auto_repeat else 0.0
 	snap["stage_name"] = _stage_name()
+	var progression := reward_progression_fields(payout) if won else {"xp": 0, "handbooks": 0, "aptitude_tickets": 0, "promotion_stones": 0}
 	snap["reward"] = payout.duplicate(true) if won else {}
 	if won:
 		snap["reward"]["first_clear"] = first
-	snap["settlement"] = {"won": won, "stage": _stage_name(), "stage_id": stage_id,
+	snap["settlement"] = {"won": won, "background": _background, "certification": certification, "stage": _stage_name(), "stage_id": stage_id,
 		"mutual": mutual, "defeat_reason": str(snap.get("defeat_reason", "")),
 		"waves": int(snap.get("waves", 0)), "wave": int(snap.get("wave", 0)) + 1,
 		"seconds": int(round(seconds)), "gold": int(payout.gold), "wood": int(payout.wood),
 		"metals": int(payout.metals), "metals_overflow": int(payout.get("metals_overflow", 0)),
-		"xp": int(payout.get("xp", 0)), "oil_drop": bool(payout.get("oil_drop", false)),
+		"xp": int(progression.xp),
+		"handbooks": int(progression.handbooks),
+		"aptitude_tickets": int(progression.aptitude_tickets),
+		"promotion_stones": int(progression.promotion_stones),
 		"materials": payout.get("materials", {}), "items": payout.get("items", {}),
 		"first_clear": first, "auto": repeat_delay > 0.0,
 		"unlock_notice": unlock_notice, "unit_stats": unit_stats,
@@ -1177,7 +1272,6 @@ func _settle(snap: Dictionary) -> void:
 		"has_next": won and has_next,
 		"next_label": Expedition.stage_name_at(next_index) if has_next else "",
 		"codex_new": codex_updates,
-		"oil_used": oil_used,
 		"feast": feast_used,
 		"curio_id": String(payout.get("curio_id", "")),
 		"curio_name": String(payout.get("curio_name", "")),
@@ -1195,8 +1289,7 @@ func _settle(snap: Dictionary) -> void:
 	_settle_advance = won and first and has_next
 	_countdown_shown = int(ceilf(repeat_delay))
 	_repeat_clock = repeat_delay
-	if _repeat_clock<=0 and model.state.has("five_class"): model.dispatch(team,-1)
-	model.set_expedition_party_locked(team, _repeat_clock > 0.0)
+	model.set_expedition_party_locked(team, not _background and _repeat_clock > 0.0)
 	_last_snap = _decorate_snapshot(snap)
 	model.notify_changed()
 	publishing_settlement = true
@@ -1233,9 +1326,9 @@ func _party_ids() -> Array:
 
 ## 战场顶部那行"这一场谁在打"。职业按本局映射取 —— 队伍里存的是槽位号，
 ## 拿 id 当职业会显示成"knight 打 knight"，之前踩过一次。
-func roster_line() -> Array:
+func roster_line(party: Array = []) -> Array:
 	var rows: Array = []
-	for id in _party_ids():
+	for id in (_party_ids() if party.is_empty() else party):
 		var hero: Dictionary = model.hero_of(String(id))
 		if hero.is_empty():
 			continue
@@ -1243,13 +1336,12 @@ func roster_line() -> Array:
 	return rows
 
 
-## 给战场快照盖上"这是哪一队、谁在打、生效油膏"。界面只读这些字段，不再自己查模型。
+## 给战场快照盖上"这是哪一队、谁在打"。界面只读这些字段，不再自己查模型。
 func _decorate(snap: Dictionary) -> void:
 	snap["team"] = team
 	snap["team_label"] = _team_label()
 	snap["dual_active"] = _dual_active()
 	snap["roster_line"] = _combat_roster.duplicate(true)
-	snap["active_oil"] = ForgeWorkshop.team_oil_state(model.state, team) if model != null else {}
 
 
 func _team_text() -> String:

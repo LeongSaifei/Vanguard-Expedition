@@ -42,11 +42,8 @@ static func build(model: RefCounted, cache: Cache, domains: Array = DOMAINS, sin
 	var locks: Dictionary = model._expedition_party_locks
 	var forge := {}
 	if "forge" in domains or "bag" in domains or "shop" in domains:
-		var inventory: Variant = state.get("inventory")
-		var charms: Variant = inventory.get("charms") if inventory is Dictionary else null
-		var tempered := charms is Dictionary and int(charms.get("temper_ready", 0)) > 0
 		var quench_weather := bool(Data.Calendar.context_of(model).get("quench_weather", false))
-		forge = cache.read("forge", _inputs(state, FORGE, [actions, locks, tempered, quench_weather]),
+		forge = cache.read("forge", _inputs(state, FORGE, [actions, locks, quench_weather]),
 			func() -> Dictionary: return {"forge": ForgeWorkshop.snapshot(model)})
 	var snapshot := {}
 	if "common" in domains:
@@ -99,6 +96,8 @@ static func build(model: RefCounted, cache: Cache, domains: Array = DOMAINS, sin
 				return {"camp_npcs": neighbors}))
 	if "hub" in domains:
 		snapshot.merge(cache.read("hub", _inputs(state, HUB, [day, actions, locks, model.camp_calendar_context,
+			state.get("cleared", []).size(), state.get("wins", 0), state.get("shop", {}).get("stats", {}).get("bought_total", 0),
+			state.get("forge", {}).get("stats", {}).get("smelts", 0), not state.get("forge", {}).get("smelt_job", {}).is_empty(),
 			model._last_expedition_spoils_seq, model._last_expedition_spoils]), func() -> Dictionary:
 				return {"camp_hub": CampHub.snapshot(model, model.camp_calendar_context,
 					model._last_expedition_spoils_seq, model._last_expedition_spoils)}))
@@ -168,7 +167,8 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 	var cap := Data.level_cap(camp)
 
 	var market_rows := {}
-	var slot_ids: Array = model.class_roster_ids() if model.state.has("five_class") else Data.SLOTS
+	var templates: Array = model.class_roster_ids() if state.has("five_class") else []
+	var slot_ids: Array = model.class_snapshot_ids() if model.state.has("five_class") else Data.SLOTS
 	# Currency changes affect offers, but do not change equipment or combat modifiers.
 	var equipment := cache.read("roster_equipment", _inputs(state,
 		["roster", "slots", "forge", "npc_bonds", "camp_hub", "camp"], [slot_ids]),
@@ -180,7 +180,7 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 			continue
 		var archetype := String(hero.archetype)
 		var member: Dictionary = model.member_by_id(id)
-		var talent: Dictionary = model.talent_of(id)
+		var talent := Recruitment.preview_talent(state, id)
 		var gate := Data.unlock_state(archetype, state.roster, camp)
 		if model.state.has("five_class"):
 			var design: Dictionary = model.class_hall_entry(id)
@@ -190,7 +190,7 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 			gate = design.gate
 		var profile := Recruitment.slot_profile(hero, talent, gate, recruit_cost)
 		if state.has("five_class"):
-			market_rows[id] = profile
+			if id in templates: market_rows[id] = profile
 		elif member.is_empty():
 			lobby.append(profile)
 		var display: Dictionary = member if not member.is_empty() else {
@@ -214,10 +214,9 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 			})
 		var spec_id := String(display.get("spec", ""))
 		var mat_id := Data.forge_material(display)
-		catalog.append(hero)
+		if templates.is_empty() or id in templates: catalog.append(hero)
 		var combat_profile: Dictionary = equipment.get(id, {})
 		var member_mods: Dictionary = combat_profile.get("totals", {})
-		var inscription_snap: Dictionary = combat_profile.get("inscription", {})
 		var stats := cache.read("stats/" + id, [archetype, display, member_mods], _build_stats.bind(archetype, display, member_mods))
 		members[id] = {
 			"hero": hero, "slot": id, "archetype": archetype,
@@ -233,7 +232,6 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 			"talent_refresh": model.availability("talent", id),
 			"power": stats.power,
 			"forge_mods": member_mods, "modifier_entries": combat_profile.get("entries", []),
-			"inscription": inscription_snap,
 			"broken": bool(display.get("broken", false)),
 			"awakened": bool(display.get("awakened", false)),
 			"spec": spec_id,
@@ -277,7 +275,6 @@ static func _build_equipment(model: RefCounted, slots: Array) -> Dictionary:
 		var archetype := String(hero.archetype)
 		var visual_id := String(hero.get("visual_id", ""))
 		var profile := ForgeWorkshop.combat_profile(state, id, archetype, -1, visual_id)
-		profile.inscription = ForgeWorkshop.member_inscription_snapshot(state, id, archetype, visual_id)
 		result[id] = profile
 	return result
 
@@ -337,7 +334,7 @@ static func _build_common(model: RefCounted, camp: int) -> Dictionary:
 		"teams": model.teams_snapshot(),
 		"party_limit": model.party_cap(), "party_limit_max": Data.PARTY_LIMIT,
 		"party_next_camp": Data.next_tier_camp(camp, model.party_cap(), Data.PARTY_LIMIT, Data.PARTY_STEP),
-		"roster_limit": model.roster_cap(), "roster_limit_max": Data.ROSTER_LIMIT,
+		"roster_limit": model.roster_cap(), "roster_limit_max": model.roster_cap() if state.has("five_class") else Data.ROSTER_LIMIT,
 		"roster_next_camp": Data.next_tier_camp(camp, model.roster_cap(), Data.ROSTER_LIMIT, Data.ROSTER_STEP),
 		"residence_slots_per_floor": Data.RESIDENCE_SLOTS_PER_FLOOR,
 		"residence_floors_unlocked": Data.residence_unlocked_floors(camp),

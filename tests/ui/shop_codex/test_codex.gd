@@ -553,17 +553,17 @@ func _test_ui_and_links(tree: SceneTree, check: Callable) -> void:
 	check.call(page.active_volume == CodexContract.VOLUME_ALMANAC,
 		"codex ui: pressing Q steps backward cleanly across all 6 volumes")
 
-	# 器物卷（物品图鉴）全套断言：41 件物品、32x32 图标、持有/曾得/未拥三阶、品类与拥有态筛选、跨页定位与防抖
+	# 器物卷（物品图鉴）全套断言：现役物品、32x32 图标、持有/曾得/未拥三阶、品类与拥有态筛选、跨页定位与防抖
 	var ItemCatalog = load("res://scripts/models/codex/codex_item_catalog.gd")
 	var ItemIcons = load("res://scripts/views/shared/icons/item_icons.gd")
-	var all_item_icons_ok: bool = (ItemCatalog.total_count() == preload("res://scripts/models/workshop/bag_shop.gd").ITEMS.size() + 17)
+	var all_item_icons_ok: bool = (ItemCatalog.total_count() == preload("res://scripts/models/workshop/bag_shop.gd").ITEMS.size() + 7)
 	for item_spec in ItemCatalog.CATALOG:
 		var itex: Texture2D = ItemIcons.texture(String(item_spec.icon_id))
 		if itex == null or itex.get_size() != Vector2(32, 32):
 			all_item_icons_ok = false
 			break
-	check.call(all_item_icons_ok and ItemIcons.has_icon("ins_poise") and ItemIcons.has_icon("ins_vow"),
-		"codex items: all 45 catalog items resolve crisp 32x32 pixel icons including ins_poise and ins_vow")
+	check.call(all_item_icons_ok,
+		"codex items: all bag items and seven materials have 32x32 icons")
 	var item_snap := model.snapshot()
 	item_snap["wood"] = 120
 	item_snap["bag"] = {
@@ -577,6 +577,16 @@ func _test_ui_and_links(tree: SceneTree, check: Callable) -> void:
 		"discovered": ["sandglass", "celadon_censer", "timber_bundle"],
 		"seasonal_discovered_ids": ["sakura_mochi"],
 	}
+	var resolved_ids := {}
+	for entry: Dictionary in ItemCatalog.resolve_entries(item_snap):
+		resolved_ids[entry.id] = true
+	var complete: bool = resolved_ids.size() == ItemCatalog.total_count()
+	for material in ["wood", "iron", "hide", "dust", "ash", "amber", "metal"]:
+		complete = complete and resolved_ids.has(material)
+	for item: Dictionary in preload("res://scripts/models/workshop/bag_shop.gd").ITEMS:
+		complete = complete and resolved_ids.has(item.id)
+	check.call(complete and not ItemCatalog.CATEGORY_ORDER.has("gear"),
+		"codex items: legacy slots cannot add obsolete items or an empty gear tab")
 	page.render(item_snap)
 	page.open_item_codex("item:sandglass")
 	await tree.process_frame
@@ -596,7 +606,7 @@ func _test_ui_and_links(tree: SceneTree, check: Callable) -> void:
 	var unowned_only_count: int = page.items_spread._visible_entries.size()
 	page.items_spread._cycle_ownership_filter()
 	check.call(owned_only_count > 0 and unowned_only_count > 0 and owned_only_count + unowned_only_count == ItemCatalog.total_count(),
-		"codex items: ownership filter cleanly partitions all 45 items into owned/collected and unowned subsets")
+		"codex items: ownership filter cleanly partitions all catalog items into owned/collected and unowned subsets")
 	page.items_spread.category_buttons["curios"].pressed.emit()
 	var expected_curios: int = preload("res://scripts/models/workshop/bag_shop.gd").ITEMS.filter(func(it): return String((it as Dictionary).get("category", "")) == "curios").size()
 	check.call(page.items_spread._visible_entries.size() == expected_curios and expected_curios >= 14,

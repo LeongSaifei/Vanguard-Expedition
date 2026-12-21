@@ -47,7 +47,7 @@ var checks := 0
 const CampaignSetup = preload("res://scripts/models/expedition/v2_setup.gd")
 const CampaignSim = preload("res://scripts/battle_core/pve_v2/v2_sim.gd")
 const Five = CampaignSetup.Five
-## Fixed progression budgets used in the enemy atlas, not entry requirements.
+## Fixed reference levels for the campaign, not entry requirements.
 const REFERENCE_LEVELS := [
 	1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39,
 	41, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 65, 67, 69, 70, 72, 74, 76,
@@ -58,11 +58,12 @@ const REFERENCE_LEVELS := [
 	94, 95, 95, 95, 96, 96, 96, 96, 97, 97,
 	97, 97, 98, 98, 98, 98, 99, 99, 99, 100,
 ]
-## First stage using [equipment quality, enhancement, copies, skill rank].
+## First stage using [gear quality, enhancement, hero quality, promoted crew count].
+## Keep white/blue/purple gear and +0..+6. Promotions can use repeat rewards.
 const REFERENCE_LOADOUTS := {
-	1: [-1, 0, 1, 1], 7: [0, 0, 1, 1], 11: [0, 1, 1, 2], 16: [1, 2, 1, 2],
-	21: [1, 2, 3, 3], 29: [1, 3, 3, 3], 35: [2, 4, 3, 4], 42: [2, 4, 9, 4],
-	51: [2, 5, 9, 4], 91: [2, 6, 9, 4],
+	1: [-1, 0, 0, 0], 5: [-1, 0, 1, 2], 7: [0, 0, 1, 2], 10: [0, 0, 1, 3],
+	11: [0, 1, 1, 5], 16: [2, 2, 1, 5], 21: [2, 2, 2, 5], 29: [2, 3, 2, 5],
+	35: [3, 4, 3, 5], 51: [3, 5, 3, 5], 91: [3, 6, 3, 5],
 }
 
 func _initialize() -> void:
@@ -1339,9 +1340,9 @@ func _test_achievements() -> void:
 	for mk in ["iron", "hide", "dust", "ash", "amber"]:
 		forge_model.state.materials[mk] = 200000
 	check(forge_model.forge_smelt("wood", "iron", 1) and forge_model.state.achievements.has("forge_smelt_first"), "achievement: direct forge_smelt immediately unlocks 回炉重造")
-	check(forge_model.forge_craft_inscription("ironwall") and forge_model.forge_equip_inscription(1, "knight") and forge_model.state.achievements.has("forge_inscription_first"), "achievement: direct forge_equip_inscription immediately unlocks 这把刀姓我的")
+	check(not forge_model.forge_craft_inscription("ironwall") and not forge_model.state.achievements.has("forge_inscription_first"), "achievement: retired inscription action grants no achievement")
 	for _i in range(5):
-		forge_model.forge_research("tempering")
+		forge_model.forge_research("smelting")
 	check(forge_model.state.achievements.has("forge_doctrine_5"), "achievement: direct forge_research immediately unlocks 工坊卷王")
 
 	# Legacy stage IDs ("r1_s5" etc.) must canonicalize consistently across duel & all_clear checks.
@@ -1721,20 +1722,17 @@ func _test_expedition_ladder() -> void:
 		var fire := Five.fire_cap(state)
 		check(level <= Five.level_cap(fire, 4) and size <= int(Five.book.camp_progression.party_slots[fire - 1]),
 			"ladder: stage %d party and level are reachable before clearing" % number)
-		var roster := _reference_roster(state, crew, level, rows)
-		var passed := _campaign_clear(stage, crew, roster, state.slots, split)
+		# Keep the original split-formation losses with legacy gear at the same quality and rank.
 		if alternatives.has(number):
-			check(not passed, "ladder: split deployment is vulnerable on stage %d" % number)
-			if number in [74, 82, 83, 84, 88, 89, 99, 100]:
-				crew[1] = "cleric4"
-			if number == 89:
-				crew[4] = "s11"
-			if number == 100:
-				crew[4] = "s10"
-			var change_trinkets: bool = number in [55, 60, 65, 70] or crew[1] == "cleric4"
-			roster = _reference_roster(state, crew, level, rows, change_trinkets, number == 74)
-			passed = _campaign_clear(stage, crew, roster, state.slots, alternatives[number])
-		check(passed, "ladder: stage %d clears at reference cost with %d members" % [number, size])
+			var legacy := _reference_roster(state, crew, level, rows, false)
+			check(not _campaign_clear(stage, crew, legacy, state.slots, split),
+				"ladder: split deployment with legacy gear is vulnerable on stage %d" % number)
+		var roster := _reference_roster(state, crew, level, rows)
+		if number in [15, 90, 100]:
+			check(not _campaign_clear(stage, crew, roster, state.slots, center),
+				"ladder: center deployment loses with the same series gear on stage %d" % number)
+		var passed := _campaign_clear(stage, crew, roster, state.slots, alternatives.get(number, split))
+		check(passed, "ladder: stage %d clears at reference level with %d members" % [number, size])
 		check(is_equal_approx(Expedition.wave_limit(stage), 250.0), "legacy wave budget %d" % number)
 		if Expedition.is_duel(stage):
 			var art := Expedition.boss_visual(stage)
@@ -1746,35 +1744,54 @@ func _test_expedition_ladder() -> void:
 						previous_hp = enemy.hp
 
 
-func _reference_roster(state: Dictionary, crew: Array, level: int, rows: Array, change_trinkets := false, change_armor := false) -> Array:
+func _reference_roster(state: Dictionary, crew: Array, level: int, rows: Array, series := true) -> Array:
 	var f: Dictionary = state.five_class
 	f.buildings.fire = Five.fire_cap(state)
-	f.buildings.tent = 0
 	var roster := []
 	for id: String in crew:
 		var m := Five.member(id, level)
 		var d := Five.development(level)
-		d.copies = rows[2]
-		for key in ["tech", "ult"]:
-			var thresholds: Array = Five.book.skill[key].levels
-			d[key] = mini(rows[3], thresholds.filter(func(t: float) -> bool: return level >= t).size())
-		for i in Five.talent_count(level):
-			d.paths[i] = 1
+		d.merge(Five.Career.initial(d, id, Five.job(id)))
+		d.quality = rows[2] if crew.find(id) < rows[3] else 0
+		var mid := ceili(Five.Aptitude.cap(d.quality) / 2.0)
+		d.aptitude = {"hp": mid, "atk": mid, "def": mid}
+		d.aptitude_pending = {}
+		if d.quality >= 2:
+			var branches := Five.Career.branches(d.base_class_id, Five.Career.DATA.data)
+			d.branch_id = branches[1 if Five.job(id) in ["cleric", "ranger"] else 0]
+			d.has_specialized = true
+			d.career_revision = 1
+		if d.quality >= 1:
+			_reference_talents(d, level)
 		if rows[0] >= 0:
 			for slot in Five.SLOTS:
-				var item: String = id + "_" + slot
-				var style := 0
-				if slot == "trinket" and change_trinkets:
-					style = 2 if Five.job(id) == "cleric" else 1
-				if slot == "armor" and change_armor:
-					style = 2
-				f.inventory[item] = {"style": style, "q": rows[0]}
-				d.items[slot] = item
-				d.enhance[slot] = rows[1]
+				var uid := Five.new_item(f, slot, 0, rows[0], Five.job(id))
+				d.items[slot] = uid
+				f.inventory[uid].enhance = rows[1]
+				if series:
+					f.inventory[uid].merge({"series": "atk", "affix": {}})
 		f.members[id] = d
 		m.five = Five.profile(m, f)
 		roster.append(m)
 	return roster
+
+
+func _reference_talents(d: Dictionary, level: int) -> void:
+	d.level = level
+	var points := Five.Career.TalentTree.total(d)
+	for tree in [d.base_class_id, d.branch_id]:
+		if tree == "":
+			continue
+		for stat in ["force", "life"]:
+			for i in 3:
+				if points <= 0:
+					break
+				var rank := mini(3, points)
+				d.talent_ranks[tree + "." + stat + str(i)] = rank
+				points -= rank
+	var plan := preload("res://scripts/models/roster/career/talent_rules.gd").repair(d)
+	check(plan.ok and plan.refund_points == 0, "ladder: legal talent allocation for %s at level %d" % [d.base_class_id, level])
+	d.erase("level")
 
 
 func _campaign_clear(stage: int, crew: Array, roster: Array, slots: Dictionary, positions: Array) -> bool:
@@ -2876,7 +2893,9 @@ func _test_progression_saves() -> void:
 	model.five_victory(0, 1, 0, false)
 	var first_gold := int(model.state.gold)
 	model.five_victory(0, 1, 0, false)
-	check(first_gold == 300 and model.state.gold == first_gold and model.state.wins == 2 and model.state.materials.iron == 30, "first-clear reward settles once")
+	var workshop := ClassModel.StageDrops.first_clear(1)
+	check(first_gold == 300 + workshop.gold and model.state.gold == first_gold and model.state.wins == 2
+		and model.state.materials.iron == 30 + workshop.iron and model.state.five_class.drops.stones.break_1 == 1, "first-clear base and workshop rewards settle once")
 	var saved := SaveStore.validate(model.export_state())
 	check(saved.has("five_class"), "class progression round-trips through the production save schema")
 	if saved.has("five_class"):
@@ -2894,6 +2913,383 @@ func _test_progression_saves() -> void:
 	_test_talent_payment()
 	_test_exchange_queue()
 	_test_spoil_gifts()
+	_test_handbook_study_actions()
+	_test_aptitude_actions()
+	_test_equipment_ledger()
+
+func _test_aptitude_actions() -> void:
+	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
+	const Rules = ClassModel.Rules
+	const Ops = ClassModel.Operations
+	const Reroll = preload("res://scripts/models/roster/aptitude_reroll.gd")
+	const Aptitude = preload("res://scripts/models/roster/hero_aptitude.gd")
+	var model := ClassModel.new()
+	check("five_aptitude" in Ops.ACTIONS, "he01: five_aptitude registered in ACTIONS")
+	# 同模板双个体隔离：新招出的 rogue 分身使用独立 UID，且不会回退到模板。
+	model.state.gold = 20000
+	model.state.five_class.buildings.tavern = 2
+	model.state.cleared.append(Data.stage_id(0, 1))
+	model.state.cleared.append(Data.stage_id(0, 2))
+	var hired := model.execute("five_direct", "rogue")
+	check(hired.ok and String(hired.member_id) != "rogue", "he01: distinct rogue UID recruited")
+	var twin_id := String(hired.member_id)
+	var mage_hire := model.execute("five_direct", "mage")
+	var mage_uid := String(mage_hire.member_id)
+	check(mage_hire.ok and mage_uid != "mage", "he01: distinct mage UID recruited")
+	var f: Dictionary = model.state.five_class
+	var base_m := model.member_by_id("rogue")
+	var base_d: Dictionary = f.members["rogue"]
+	var twin_m := model.member_by_id(twin_id)
+	var twin_d: Dictionary = f.members[twin_id]
+	# 初始固定资质便于精确校验属性生效时点与锁定保留。
+	base_d.quality = 0
+	base_d.aptitude = {"hp": 2, "atk": 3, "def": 4}
+	base_d.aptitude_pending = {}
+	base_d.aptitude_revision = 0
+	base_d.promotion_spent = 0
+	twin_d.quality = 0
+	twin_d.aptitude = {"hp": 5, "atk": 6, "def": 7}
+	twin_d.aptitude_pending = {}
+	twin_d.aptitude_revision = 0
+	twin_d.promotion_spent = 0
+	f.aptitude_tickets = 10
+	f.promotion_stones = 20
+	model.sync_profiles()
+	var twin_panel_before: Dictionary = twin_m.five.duplicate(true)
+	var base_panel_before: Dictionary = base_m.five.duplicate(true)
+	var twin_snapshot_before: Dictionary = twin_d.duplicate(true)
+	# 非法参数、越界、前导零、模板回退与非法操作。
+	var bad_args: Array[String] = [
+		"", "rogue", "rogue@manual", "rogue@manual@0", "rogue@manual@0@0@extra",
+		"rogue@unknown@0@0", "rogue@manual@-1@0", "rogue@manual@-0@0", "rogue@manual@+0@0",
+		"rogue@manual@00@0", "rogue@manual@01@0", "rogue@manual@ 0@0", "rogue@manual@0 @0",
+		"rogue@manual@0.0@0", "rogue@manual@999999999999999999999@0",
+		"rogue@manual@0@-1", "rogue@manual@0@+1", "rogue@manual@0@00", "rogue@manual@0@01",
+		"rogue@manual@0@7", "rogue@manual@0@ 1", "rogue@manual@0@1 ", "rogue@manual@0@abc",
+		"rogue@promotion@0@1", "rogue@keep@0@1", "rogue@accept@0@2",
+		"mage@manual@0@0", "invalid@manual@0@0", "u999_rogue@manual@0@0", "@manual@0@0",
+	]
+	var changed_hits := [0]
+	var on_change := func() -> void: changed_hits[0] += 1
+	model.changed.connect(on_change)
+	var all_bad_ok := true
+	for raw_arg: String in bad_args:
+		if model.availability("five_aptitude", raw_arg).ok or model.execute("five_aptitude", raw_arg).ok:
+			all_bad_ok = false
+			push_error("he01: unexpectedly accepted bad arg: " + raw_arg)
+			break
+	check(all_bad_ok and int(f.aptitude_tickets) == 10 and int(f.promotion_stones) == 20
+		and int(base_d.aptitude_revision) == 0 and int(changed_hits[0]) == 0,
+		"he01: malformed args, mask 7, non-manual locks, and template fallback rejected cleanly")
+	# 出征保护：甲队锁定期间不可洗练/升品/确认，且不扣费不改状态。
+	model.set_expedition_party_locked(0, true)
+	changed_hits[0] = 0
+	var busy_offer := model.availability("five_aptitude", "rogue@manual@0@0")
+	var busy_exec := model.execute("five_aptitude", "rogue@manual@0@0")
+	check(not busy_offer.ok and busy_offer.code == "five.busy"
+		and not busy_exec.ok and busy_exec.code == "five.busy"
+		and int(f.aptitude_tickets) == 10 and int(base_d.aptitude_revision) == 0
+		and int(changed_hits[0]) == 0,
+		"he01: expedition lock blocks five_aptitude without mutating state")
+	model.set_expedition_party_locked(0, false)
+	# 报价纯净无副作用，且覆盖 0/1/2 锁价格 1/2/4 与顺序。
+	changed_hits[0] = 0
+	var expected_costs := {0: 1, 1: 2, 2: 2, 3: 4, 4: 2, 5: 4, 6: 4}
+	var quotes_ok := true
+	for mask: int in expected_costs:
+		var q := model.availability("five_aptitude", "rogue@manual@0@" + str(mask))
+		if not q.ok or not q.has("aptitude") or int(q.aptitude.tickets) != int(expected_costs[mask]) or int(q.aptitude.stones) != 0:
+			quotes_ok = false
+			break
+	check(quotes_ok and int(f.aptitude_tickets) == 10 and int(base_d.aptitude_revision) == 0
+		and base_d.aptitude_pending.is_empty() and int(changed_hits[0]) == 0,
+		"he01: availability quotes 0/1/2 locks purely with ticket costs 1/2/4")
+	# 余额不足：返回 ok=false、code=five.tickets 且附带价格，不扣费不改序号。
+	f.aptitude_tickets = 3
+	var short_t := model.execute("five_aptitude", "rogue@manual@0@3")
+	check(not short_t.ok and short_t.code == "five.tickets" and short_t.has("aptitude")
+		and int(short_t.aptitude.tickets) == 4 and int(f.aptitude_tickets) == 3
+		and int(base_d.aptitude_revision) == 0 and base_d.aptitude_pending.is_empty(),
+		"he01: insufficient tickets fails with price and preserves state")
+	f.aptitude_tickets = 10
+	# 执行 2 锁（mask=5 -> hp+def），扣 4 符，通知 1 次，待选不入战斗投影。
+	changed_hits[0] = 0
+	var roll_res := model.execute("five_aptitude", "rogue@manual@0@5")
+	check(roll_res.ok and roll_res.has("aptitude") and int(roll_res.aptitude.tickets) == 4
+		and int(roll_res.aptitude.revision) == 1 and int(f.aptitude_tickets) == 6
+		and int(base_d.aptitude_revision) == 1 and int(changed_hits[0]) == 1
+		and base_d.aptitude_pending.locks == ["hp", "def"]
+		and int(base_d.aptitude_pending.candidate.hp) == 2
+		and int(base_d.aptitude_pending.candidate.def) == 4,
+		"he01: manual reroll mask 5 locks hp and def in order, charges 4 tickets, and notifies once")
+	check(not base_m.five.has("aptitude_pending") and not base_m.five.has("aptitude_revision")
+		and not base_m.five.has("promotion_spent")
+		and base_m.five.aptitude == {"hp": 2, "atk": 3, "def": 4}
+		and int(base_m.five.hp) == int(base_panel_before.hp)
+		and int(base_m.five.atk) == int(base_panel_before.atk)
+		and int(base_m.five.def) == int(base_panel_before.def),
+		"he01: pending candidate does not affect combat projection until accepted")
+	check(twin_d == twin_snapshot_before and twin_m.five == twin_panel_before, "he01: same-template twin unaffected by rogue reroll")
+	# 待选互斥与旧序号重放拒绝。
+	var stale_res := model.execute("five_aptitude", "rogue@manual@0@0")
+	var dup_res := model.execute("five_aptitude", "rogue@manual@1@0")
+	var bad_keep := model.execute("five_aptitude", "rogue@keep@0@0")
+	check(not stale_res.ok and stale_res.code == "five.stale"
+		and not dup_res.ok and dup_res.code == "five.pending_exists"
+		and not bad_keep.ok and bad_keep.code == "five.stale"
+		and int(f.aptitude_tickets) == 6 and int(base_d.aptitude_revision) == 1,
+		"he01: stale revision replay and overlapping reroll rejected without charging")
+	# 跨读档：已付费待选保留，不可重复扣款，可继续选择。
+	var saved_pending: Dictionary = base_d.aptitude_pending.duplicate(true)
+	var reloaded := SaveStore.validate(JSON.parse_string(JSON.stringify(model.export_state())))
+	check(not reloaded.is_empty(), "he01: save with paid pending validates cleanly")
+	if not reloaded.is_empty():
+		var fresh_model := ClassModel.new()
+		fresh_model.restore_state(reloaded)
+		var rf: Dictionary = fresh_model.state.five_class
+		var rd: Dictionary = rf.members["rogue"]
+		check(int(rf.aptitude_tickets) == 6 and int(rd.aptitude_revision) == 1
+			and rd.aptitude_pending == saved_pending,
+			"he01: reload preserves tickets, revision, and paid pending")
+		check(not fresh_model.execute("five_aptitude", "rogue@manual@1@0").ok
+			and int(rf.aptitude_tickets) == 6,
+			"he01: reload cannot double-charge while pending exists")
+		var kept := fresh_model.execute("five_aptitude", "rogue@keep@1@0")
+		check(kept.ok and rd.aptitude_pending.is_empty() and int(rd.aptitude_revision) == 1
+			and rd.aptitude == {"hp": 2, "atk": 3, "def": 4} and int(rf.aptitude_tickets) == 6,
+			"he01: keep after reload clears pending without refunding or changing revision")
+	# 当前模型手动采用新候选（验证属性生效时点）。
+	base_d.aptitude_pending.candidate = {"hp": 2, "atk": 8, "def": 4}
+	changed_hits[0] = 0
+	var acc := model.execute("five_aptitude", "rogue@accept@1@0")
+	check(acc.ok and base_d.aptitude_pending.is_empty() and int(base_d.aptitude_revision) == 1
+		and base_d.aptitude == {"hp": 2, "atk": 8, "def": 4}
+		and int(base_m.five.atk) > int(base_panel_before.atk) and int(changed_hits[0]) == 1,
+		"he01: accept applies candidate to combat projection immediately and notifies once")
+	# 升品逐档 1/2/4/8 石，零符亦可升品；保留旧资质不降品质不退款。
+	f.aptitude_tickets = 0
+	f.promotion_stones = 0
+	var short_s := model.execute("five_aptitude", "rogue@promotion@1@0")
+	check(not short_s.ok and short_s.code == "five.stones" and short_s.has("aptitude")
+		and int(short_s.aptitude.stones) == 1 and int(base_d.quality) == 0
+		and int(base_d.promotion_spent) == 0,
+		"he01: insufficient stones fails with price and preserves quality")
+	f.promotion_stones = 15
+	var spent_total := 0
+	var rev := 1
+	var stone_costs: Array[int] = [1, 2, 4, 8]
+	for q_step in stone_costs.size():
+		var price_s := stone_costs[q_step]
+		var prev_apt: Dictionary = base_d.aptitude.duplicate(true)
+		var p_res := model.execute("five_aptitude", "rogue@promotion@%d@0" % rev)
+		rev += 1
+		spent_total += price_s
+		check(p_res.ok and int(p_res.aptitude.stones) == price_s and int(p_res.aptitude.tickets) == 0
+			and int(base_d.quality) == q_step + 1 and int(base_m.five.quality) == q_step + 1
+			and int(base_m.five.aptitude_cap) == Aptitude.cap(q_step + 1)
+			and int(base_d.promotion_spent) == spent_total
+			and base_d.aptitude == prev_apt
+			and String(base_d.aptitude_pending.kind) == "promotion"
+			and base_d.aptitude_pending.locks.is_empty(),
+			"he01: promotion step %d costs %d stones, 0 tickets, raises quality immediately" % [q_step + 1, price_s])
+		var k_res := model.execute("five_aptitude", "rogue@keep@%d@0" % rev)
+		check(k_res.ok and int(base_d.quality) == q_step + 1 and int(base_d.promotion_spent) == spent_total
+			and base_d.aptitude == prev_apt and base_d.aptitude_pending.is_empty(),
+			"he01: keep after promotion keeps new quality and spent stones")
+	check(int(f.promotion_stones) == 0 and int(base_d.promotion_spent) == 15 and int(base_d.quality) == 4,
+		"he01: total promotion stones 1+2+4+8 recorded in promotion_spent")
+	var max_q := model.execute("five_aptitude", "rogue@promotion@%d@0" % rev)
+	check(not max_q.ok and max_q.code == "five.max_quality",
+		"he01: gold quality rejects further promotion")
+	# 突破与手札升级不改候选、品质、序号和投入账本。
+	f.aptitude_tickets = 5
+	var pend_res := model.execute("five_aptitude", "rogue@manual@%d@0" % rev)
+	rev += 1
+	check(pend_res.ok and not base_d.aptitude_pending.is_empty(), "he01: pending created before study/break")
+	var before_pend: Dictionary = base_d.aptitude_pending.duplicate(true)
+	var before_apt: Dictionary = base_d.aptitude.duplicate(true)
+	f.handbooks = Rules.total_xp(25)
+	model.state.camp = 5
+	f.buildings.fire = 5
+	model.state.gold = 50000
+	model.state.metals = 2
+	model.state.five_class.drops.stones.break_1 = 1
+	check(model.execute("five_study", "rogue@0").ok and model.execute("five_break", "rogue").ok,
+		"he01: study and breakthrough succeed with pending aptitude")
+	check(base_d.aptitude_pending == before_pend and base_d.aptitude == before_apt
+		and int(base_d.quality) == 4 and int(base_d.aptitude_revision) == rev
+		and int(base_d.promotion_spent) == 15,
+		"he01: study and breakthrough never mutate aptitude, quality, pending, or spent")
+	# 旧档兼容：revision=0 且已有 pending 仍可保留或采用。
+	twin_d.quality = 1
+	twin_d.aptitude = {"hp": 4, "atk": 4, "def": 4}
+	twin_d.aptitude_pending = {"kind": "manual", "candidate": {"hp": 7, "atk": 4, "def": 4}, "locks": ["atk", "def"]}
+	twin_d.aptitude_revision = 0
+	var legacy_acc := model.execute("five_aptitude", twin_id + "@accept@0@0")
+	check(legacy_acc.ok and twin_d.aptitude_pending.is_empty()
+		and twin_d.aptitude == {"hp": 7, "atk": 4, "def": 4} and int(twin_d.aptitude_revision) == 0,
+		"he01: legacy pending at revision 0 can still be accepted")
+	model.changed.disconnect(on_change)
+	# 旧版无 five_class 存档拒绝 five_aptitude。
+	var legacy_save := SaveStore.validate(JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/saves/v16.json")))
+	var legacy_model := ClassModel.new()
+	legacy_model.restore_state(legacy_save)
+	check(not legacy_model.availability("five_aptitude", "rogue@manual@0@0").ok
+		and not legacy_model.execute("five_aptitude", "rogue@manual@0@0").ok,
+		"he01: legacy save without five_class rejects five_aptitude")
+	# 确认 Reroll 常量与文档契约一致。
+	check(Reroll.TICKET_COSTS == [1, 2, 4] and Reroll.STONE_COSTS == [1, 2, 4, 8],
+		"he01: reroll cost tables match spec")
+
+func _test_handbook_study_actions() -> void:
+	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
+	const Rules = ClassModel.Rules
+	const Ops = ClassModel.Operations
+	var model := ClassModel.new()
+	check("five_study" in Ops.ACTIONS, "he02: five_study registered in ACTIONS")
+	for retired_action: String in ["five_train", "five_untrain"]:
+		check(retired_action not in Ops.ACTIONS, "he02: retired action removed from ACTIONS: " + retired_action)
+	# 同模板不同 UID，不要求上阵；拒绝模板回退与无效 UID。
+	model.state.gold = 20000
+	model.state.five_class.buildings.tavern = 2
+	var hired := model.execute("five_direct", "rogue")
+	check(hired.ok and String(hired.member_id) != "rogue", "he02: distinct rogue UID recruited")
+	var twin_id := String(hired.member_id)
+	check(twin_id not in model.state.party and twin_id not in model.state.party_b, "he02: twin starts off-party")
+	# 清空旧池后准备手札；报价无副作用，执行只通知一次且不扣金币。
+	var f: Dictionary = model.state.five_class
+	var twin_m := model.member_by_id(twin_id)
+	var twin_d: Dictionary = f.members[twin_id]
+	var base_m := model.member_by_id("rogue")
+	var base_d: Dictionary = f.members["rogue"]
+	var need_lv2 := int(Rules.book.xp[0])
+	var gold_before := int(model.state.gold)
+	Rules.credit_handbooks(f, need_lv2 - 1)
+	var short_offer := model.availability("five_study", twin_id + "@2")
+	var short_exec := model.execute("five_study", twin_id + "@2")
+	check(not short_offer.ok and not short_exec.ok and int(twin_m.level) == 1 and int(f.handbooks) == need_lv2 - 1 and int(twin_d.handbooks_spent) == 0,
+		"he02: insufficient balance for one level rejects without mutation")
+	# 刚好够升 1 级，报价无副作用且不扣金币。
+	Rules.credit_handbooks(f, 1)
+	var changed_hits := [0]
+	var on_change := func() -> void: changed_hits[0] += 1
+	model.changed.connect(on_change)
+	var q_ok := model.availability("five_study", twin_id + "@2")
+	check(q_ok.ok and q_ok.has("study") and int(q_ok.study.target) == 2 and int(q_ok.study.cost) == need_lv2
+		and int(q_ok.cost) == 0 and int(f.handbooks) == need_lv2 and int(twin_m.level) == 1 and int(changed_hits[0]) == 0,
+		"he02: study quote is pure and returns study sub-dictionary")
+	var r_ok := model.execute("five_study", twin_id + "@2")
+	check(r_ok.ok and r_ok.has("study") and int(r_ok.study.target) == 2 and int(r_ok.study.cost) == need_lv2
+		and int(twin_m.level) == 2 and int(base_m.level) == 1 and int(f.handbooks) == 0
+		and int(twin_d.handbooks_spent) == need_lv2 and int(base_d.handbooks_spent) == 0
+		and int(model.state.gold) == gold_before and int(changed_hits[0]) == 1,
+		"he02: study upgrades only target UID off-party, spends no gold, and notifies once")
+	model.changed.disconnect(on_change)
+	# 重复目标拒绝。
+	var repeat_res := model.execute("five_study", twin_id + "@2")
+	check(not repeat_res.ok and int(twin_m.level) == 2 and int(twin_d.handbooks_spent) == need_lv2,
+		"he02: repeated target level rejected without mutation")
+	# 无效格式、冒名与模板回退。
+	model.state.cleared.append(Data.stage_id(0, 1))
+	model.state.cleared.append(Data.stage_id(0, 2))
+	var mage_hire := model.execute("five_direct", "mage")
+	if mage_hire.ok:
+		var mage_uid := String(mage_hire.member_id)
+		check(not model.execute("five_study", "mage@2").ok and int(model.member_by_id(mage_uid).level) == 1,
+			"he02: template id never falls back to owned individual UID")
+	var bad_args: Array[String] = [
+		"rogue", "rogue@", "rogue@-1", "rogue@-0", "rogue@+2", "rogue@ 2", "rogue@2 ",
+		"rogue@2.0", "rogue@abc", "rogue@02", "rogue@00", "rogue@2@1", "rogue@101",
+		"rogue@999999", "invalid@2", "u999_rogue@2", "@2", "",
+	]
+	Rules.credit_handbooks(f, 5000)
+	var before_bad_pool := int(f.handbooks)
+	var all_bad_rejected := true
+	for raw_arg: String in bad_args:
+		if model.availability("five_study", raw_arg).ok or model.execute("five_study", raw_arg).ok:
+			all_bad_rejected = false
+			break
+	check(all_bad_rejected and int(f.handbooks) == before_bad_pool and int(base_m.level) == 1,
+		"he02: invalid study formats, spoofed UIDs, and out-of-range targets rejected")
+	# 部分可达与过期报价后余额变化。
+	var cost_2_to_4 := int(Rules.book.xp[1]) + int(Rules.book.xp[2])
+	var cost_2_to_5 := cost_2_to_4 + int(Rules.book.xp[3])
+	f.handbooks = cost_2_to_5
+	var stale_offer := model.availability("five_study", twin_id + "@10")
+	check(stale_offer.ok and int(stale_offer.study.requested) == 10 and int(stale_offer.study.target) == 5,
+		"he02: partial reach quote targets highest affordable level under requested goal")
+	# 模拟报价后余额减少，执行必须按实时余额重算。
+	f.handbooks = cost_2_to_4
+	var requoted := model.execute("five_study", twin_id + "@10")
+	check(requoted.ok and int(requoted.study.requested) == 10 and int(requoted.study.target) == 4
+		and int(requoted.study.cost) == cost_2_to_4 and int(twin_m.level) == 4 and int(f.handbooks) == 0,
+		"he02: stale quote recomputes against live balance on execute")
+	var drained_exec := model.execute("five_study", twin_id + "@10")
+	check(not drained_exec.ok and int(twin_m.level) == 4,
+		"he02: stale quote after pool drained fails cleanly")
+	# 双上限：营火上限与个人突破上限，target=0 不自动突破。
+	f.handbooks = Rules.total_xp(100)
+	model.state.camp = 1
+	f.buildings.fire = 1
+	var fire_cap := Rules.level_cap(1, 0)
+	check(not model.availability("five_study", "rogue@" + str(fire_cap + 1)).ok,
+		"he02: study rejects target above fire cap")
+	var max_fire := model.execute("five_study", "rogue@0")
+	check(max_fire.ok and int(base_m.level) == fire_cap and int(base_d.breaks) == 0,
+		"he02: target 0 stops at fire cap without auto-breakthrough")
+	model.state.camp = 5
+	f.buildings.fire = 5
+	var personal_cap := Rules.level_cap(5, 0)
+	check(not model.availability("five_study", "rogue@" + str(personal_cap + 1)).ok,
+		"he02: study rejects target above personal breakthrough cap")
+	if int(base_m.level) < personal_cap:
+		var max_personal := model.execute("five_study", "rogue@0")
+		check(max_personal.ok and int(base_m.level) == personal_cap and int(base_d.breaks) == 0,
+			"he02: target 0 stops at personal breakthrough cap without auto-breakthrough")
+	# 突破预览：副本模拟释放储存经验，不改状态，且与真实执行一致。
+	base_d.xp = Rules.total_xp(30) - Rules.total_xp(20)
+	model.state.gold = 50000
+	model.state.metals = 2
+	model.state.five_class.drops.stones.break_1 = 1
+	var bp_level := int(base_m.level)
+	var bp_xp := int(base_d.xp)
+	var bp_breaks := int(base_d.breaks)
+	var bp_gold := int(model.state.gold)
+	var bp_metals := int(model.state.metals)
+	var bp_offer := model.availability("five_break", "rogue")
+	check(bp_offer.ok and bp_offer.has("after_level") and int(bp_offer.after_level) == 30
+		and int(base_m.level) == bp_level and int(base_d.xp) == bp_xp and int(base_d.breaks) == bp_breaks
+		and int(model.state.gold) == bp_gold and int(model.state.metals) == bp_metals,
+		"he02: five_break preview simulates released XP as after_level without side effects")
+	var bp_exec := model.execute("five_break", "rogue")
+	check(bp_exec.ok and int(base_m.level) == int(bp_offer.after_level) and int(base_d.breaks) == bp_breaks + 1,
+		"he02: five_break execution matches previewed after_level")
+	# 存档重载保留手札池与成员 handbooks_spent 账本。
+	var saved_pool := int(f.handbooks)
+	var saved_spent := int(base_d.handbooks_spent)
+	var reloaded := SaveStore.validate(JSON.parse_string(JSON.stringify(model.export_state())))
+	check(not reloaded.is_empty(), "he02: save round-trip validates handbook ledger")
+	if not reloaded.is_empty():
+		var fresh_model := ClassModel.new()
+		fresh_model.restore_state(reloaded)
+		check(int(fresh_model.state.five_class.handbooks) == saved_pool
+			and int(fresh_model.state.five_class.members.rogue.handbooks_spent) == saved_spent,
+			"he02: reload preserves handbooks pool and member handbooks_spent")
+	# 退役动作：five_train / five_untrain 拒绝且不改状态，训练建筑仍可升级。
+	model.state.wood = 5000
+	model.state.five_class.training = {"rogue": 0}
+	var tr_before: Dictionary = model.state.five_class.training.duplicate(true)
+	for pair: Array in [["five_train", twin_id + "@0"], ["five_untrain", "rogue"]]:
+		var act := String(pair[0])
+		var arg := String(pair[1])
+		check(not model.availability(act, arg).ok and not model.execute(act, arg).ok
+			and not Ops.offer(model, act, arg).ok and not Ops.perform(model, act, arg).ok
+			and not Ops.resolve(model, act, arg, true).ok,
+			"he02: retired training action rejected everywhere: " + act)
+	check(model.state.five_class.training == tr_before, "he02: retired training actions leave state unchanged")
+	check(model.availability("five_build", "training").ok and model.execute("five_build", "training").ok
+		and int(model.state.five_class.buildings.training) == 1,
+		"he02: training building remains upgradable after retiring training actions")
 
 func _test_spoil_gifts() -> void:
 	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
@@ -2991,7 +3387,7 @@ func _test_class_camp_progression() -> void:
 	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
 	var model := ClassModel.new()
 	model.state.gold = 500000
-	model.state.wood = 481700
+	model.state.wood = 386000
 	for resource in ["iron","hide","dust"]: model.state.materials[resource] = 4000
 	var member := model.member_by_id("rogue")
 	var development: Dictionary = model.state.five_class.members.rogue
@@ -3001,7 +3397,7 @@ func _test_class_camp_progression() -> void:
 	for i in 26: seats.append(5)
 	check(prices.size() == 29 and seats.size() == 29, "camp curve covers 30 levels")
 	check(ClassModel.Rules.book.buildings.fire.size() == 31 and ClassModel.Rules.building_max("fire") == 30, "camp cap restored to 30")
-	for facility: String in ["tavern","forge","training","tent"]:
+	for facility: String in ["tavern","forge","training"]:
 		check(ClassModel.Rules.building_max(facility) == 10, "workshop cap is 10")
 		var row: Array = ClassModel.Rules.book.buildings[facility]
 		var previous_step := 0
@@ -3017,7 +3413,7 @@ func _test_class_camp_progression() -> void:
 		fire_step = step
 	check(model.availability("five_build","training").code == "five.fire", "training requires fire III")
 	check(model.availability("five_build","forge").code == "five.fire", "blue forge requires fire IV")
-	model.grant_team_xp(0, 231561)
+	model.grant_team_xp(0, ClassModel.Rules.total_xp(100))
 	check(member.level == 20 and development.xp > 0, "bank experience at first cap")
 	var craft := model.execute("five_craft", "rogue@weapon@0")
 	var weapon := "rogue@weapon@" + String(craft.uid)
@@ -3030,44 +3426,133 @@ func _test_class_camp_progression() -> void:
 			if stage_id not in model.state.cleared: model.state.cleared.append(stage_id)
 		check(model.availability("five_build","fire").wood == prices[i], "fire upgrade price")
 		check(model.execute("five_build","fire").ok and model.party_cap() == seats[i], "party capacity")
-		for facility: String in ["training","tavern","forge","tent"]:
+		for facility: String in ["training","tavern","forge"]:
 			while model.availability("five_build",facility).ok:
 				check(model.execute("five_build",facility).ok, "facility upgrade")
 		if i == 2:
-			check(buildings.forge == 2 and not model.execute("five_upgrade",weapon).ok, "blue requires +2")
-			for j in 2: check(model.execute("five_enhance","rogue@weapon").ok, "white slot enhancement")
-			check(model.execute("five_upgrade",weapon).ok and not model.execute("five_upgrade",weapon).ok, "blue quality")
+			check(buildings.forge == 2 and not model.execute("five_upgrade",weapon).ok, "five_upgrade retired at forge II")
+			for j in 2: check(model.execute("five_enhance",weapon).ok, "white weapon enhancement without level gate")
+			check(not model.execute("five_upgrade",weapon).ok and model.availability("five_upgrade",weapon).code == "five.retired", "five_upgrade remains retired")
 		if i == 4:
-			check(buildings.forge == 3 and model.availability("five_enhance","rogue@weapon").code == "five.level", "level gate")
+			check(buildings.forge == 3 and model.availability("five_enhance",weapon).ok, "enhance has no hero level gate")
 			development.copies = 2
-			check(not model.execute("five_direct","rogue").ok, "second star requires level 25")
+			model.sync_profiles()
+			var old_profile: Dictionary = member.five.duplicate(true)
+			var before_buy := int(model.state.gold)
+			var quoted := model.availability("five_direct","rogue")
+			var hired := model.execute("five_direct","rogue")
+			check(hired.ok and hired.member_id != member.id and before_buy - model.state.gold == quoted.cost, "repeat hire below level 25 spends the quoted amount")
+			check(member.five == old_profile and development.copies == 2, "legacy copies no longer upgrade the owner")
 			model.state.metals = 0
+			model.state.five_class.drops.stones.break_1 = 0
 			var dust_before := int(model.state.materials.dust)
 			var gold_before := int(model.state.gold)
-			check(not model.execute("five_break","rogue").ok and model.state.gold == gold_before and model.state.materials.dust == dust_before, "breakthrough: insufficient mithril preserves balances")
+			check(not model.execute("five_break","rogue").ok and model.state.gold == gold_before and model.state.materials.dust == dust_before, "breakthrough: insufficient breakthrough stone preserves balances")
 			model.state.metals = 4
 			for next_level: int in [40,60,80,100]:
 				var metal_before := int(model.state.metals)
+				var tier_key := "break_%d" % (int(next_level / 20) - 1)
+				model.state.five_class.drops.stones[tier_key] = 1
 				var price_before := int(model.state.gold)
 				var offer := model.availability("five_break","rogue")
-				check(offer.ok and offer.materials.get("metals") == 1 and not offer.materials.has("dust") and model.state.metals == metal_before, "breakthrough: quote requires one mithril and gold")
-				check(model.execute("five_break","rogue").ok and member.level == next_level and model.state.metals == metal_before - 1 and model.state.gold == price_before - int(offer.cost) and model.state.materials.dust == dust_before, "breakthrough: pay one mithril and release earned XP")
+				check(offer.ok and offer.get("stone") == tier_key and model.state.five_class.drops.stones[tier_key] == 1 and not offer.materials.has("dust") and model.state.metals == metal_before, "breakthrough: quote requires one tier stone and gold")
+				check(model.execute("five_break","rogue").ok and member.level == next_level and model.state.metals == metal_before and model.state.five_class.drops.stones[tier_key] == 0 and model.state.gold == price_before - int(offer.cost) and model.state.materials.dust == dust_before, "breakthrough: pay one tier stone and release earned XP")
 				if next_level == 40:
-					check(model.execute("five_direct","rogue").ok, "second star")
 					development.copies = 8
-					check(not model.execute("five_direct","rogue").ok, "third star requires level 65")
-			check(model.execute("five_direct","rogue").ok and member.five.copies == 9, "third star")
-			for skill in ["five_tech","five_ult"]:
-				for rank in 4: check(model.execute(skill,"rogue").ok, "paid skill rank")
-				check(not model.execute(skill,"rogue").ok, "skill capped")
-			for j in 2: check(model.execute("five_enhance","rogue@weapon").ok, "blue slot enhancement")
-			check(model.execute("five_upgrade",weapon).ok, "purple quality")
-			check(model.execute("five_enhance","rogue@weapon").ok and model.availability("five_enhance","rogue@weapon").code == "five.forge", "forge V gate")
-			check(not model.execute("five_style",weapon+"@gold").ok, "purple style gate")
+					var prior := development.duplicate(true)
+					var expected := model.class_candidate_profile("rogue")
+					var extra := model.execute("five_direct","rogue")
+					check(extra.ok and model.member_by_id(extra.member_id).level == expected.level and expected.weapon == -1, "repeat below 65 gets fresh gear and catch-up level")
+					check(development == prior and model.member_by_id(extra.member_id).five.weapon == -1, "hire leaves equipment and old copies intact")
+			var max_gold := int(model.state.gold)
+			var max_metals := int(model.state.metals)
+			var max_offer := model.availability("five_break","rogue")
+			check(not max_offer.ok and max_offer.code == "five.max" and not model.execute("five_break","rogue").ok and model.state.gold == max_gold and model.state.metals == max_metals, "breakthrough: maxed member rejects without charge")
+			var last := model.execute("five_direct","rogue")
+			check(last.ok and member.five.copies == 8 and model.state.five_class.members[last.member_id].copies == 1, "further recruits remain separate")
+			# Retired paid skill actions must be rejected everywhere without mutating resources or legacy ledgers.
+			for retired_action: String in ["five_tech", "five_ult", "five_refund"]:
+				check(retired_action not in ClassModel.Operations.ACTIONS, "retired action removed from ACTIONS: " + retired_action)
+			development.tech = 3
+			development.ult = 2
+			development.spent = {"tech": 4500, "ult": 1500}
+			development.spent_dust = {"tech": 18, "ult": 0}
+			var retired_gold := int(model.state.gold)
+			var retired_wood := int(model.state.wood)
+			var retired_metals := int(model.state.metals)
+			var retired_dust := int(model.state.materials.dust)
+			var retired_dev := development.duplicate(true)
+			for pair: Array in [["five_tech", "rogue"], ["five_ult", "rogue"], ["five_refund", "rogue@tech"], ["five_refund", "rogue@ult"]]:
+				var act := String(pair[0])
+				var arg := String(pair[1])
+				check(not model.availability(act, arg).ok, "retired action availability rejected: " + act)
+				check(not model.execute(act, arg).ok, "retired action execute rejected: " + act)
+				check(not ClassModel.Operations.offer(model, act, arg).ok, "retired action direct offer rejected: " + act)
+				check(not ClassModel.Operations.perform(model, act, arg).ok, "retired action direct perform rejected: " + act)
+				check(not ClassModel.Operations.resolve(model, act, arg, true).ok, "retired action direct resolve rejected: " + act)
+			check(model.state.gold == retired_gold and model.state.wood == retired_wood and model.state.metals == retired_metals and model.state.materials.dust == retired_dust, "retired actions preserve all resources")
+			check(development == retired_dev, "retired actions preserve skill ranks, spent, and spent_dust")
+			# Breakthrough: same price across qualities, independent by UID, insufficient gold, repeat click, preserves aptitude/pending.
+			var twin_model := ClassModel.new()
+			twin_model.state.gold = 50000
+			twin_model.state.metals = ClassModel.Rules.Data.METAL_CAP
+			twin_model.state.five_class.drops.stones.break_1 = 2
+			twin_model.state.five_class.drops.stones.break_2 = 1
+			twin_model.state.five_class.buildings.tavern = 2
+			var twin_hire := twin_model.execute("five_direct", "rogue")
+			check(twin_hire.ok and String(twin_hire.member_id) != "rogue", "breakthrough twin: distinct UID hired")
+			var twin_id := String(twin_hire.member_id)
+			var m_white := twin_model.member_by_id("rogue")
+			var d_white: Dictionary = twin_model.state.five_class.members["rogue"]
+			var m_gold := twin_model.member_by_id(twin_id)
+			var d_gold: Dictionary = twin_model.state.five_class.members[twin_id]
+			d_white.quality = 0
+			d_white.aptitude = {"hp": 1, "atk": 2, "def": 1}
+			d_white.aptitude_pending = {"kind": "manual", "locks": ["atk"], "candidate": {"hp": 2, "atk": 2, "def": 1}}
+			d_gold.quality = 4
+			d_gold.aptitude = {"hp": 10, "atk": 9, "def": 8}
+			d_gold.aptitude_pending = {"kind": "manual", "locks": ["atk"], "candidate": {"hp": 11, "atk": 9, "def": 8}}
+			ClassModel.Rules.add_xp(m_white, d_white, ClassModel.Rules.total_xp(100), int(twin_model.state.camp))
+			ClassModel.Rules.add_xp(m_gold, d_gold, ClassModel.Rules.total_xp(100), int(twin_model.state.camp))
+			twin_model.sync_profiles()
+			var white_quote := twin_model.availability("five_break", "rogue")
+			var gold_quote := twin_model.availability("five_break", twin_id)
+			check(white_quote.ok and gold_quote.ok and white_quote.cost == gold_quote.cost and white_quote.stone == gold_quote.stone and white_quote.materials == gold_quote.materials, "breakthrough: white and gold quality share identical cost")
+			var saved_gold_member := m_gold.duplicate(true)
+			var saved_gold_dev := d_gold.duplicate(true)
+			var white_apt: Dictionary = d_white.aptitude.duplicate(true)
+			var white_pend: Dictionary = d_white.aptitude_pending.duplicate(true)
+			var gold_apt: Dictionary = d_gold.aptitude.duplicate(true)
+			var gold_pend: Dictionary = d_gold.aptitude_pending.duplicate(true)
+			check(twin_model.execute("five_break", "rogue").ok and int(m_white.level) == 40 and int(d_white.breaks) == 1 and int(d_white.xp) > 0, "breakthrough: stops at next cap with backlog retained")
+			check(m_gold == saved_gold_member and d_gold == saved_gold_dev, "breakthrough: same template twin unaffected")
+			check(int(d_white.quality) == 0 and d_white.aptitude == white_apt and d_white.aptitude_pending == white_pend, "breakthrough: preserves quality, aptitude, and pending")
+			var next_offer := twin_model.availability("five_break", "rogue")
+			check(next_offer.ok and int(next_offer.cost) == int(ClassModel.Rules.book.breakthrough.gold[1]) and next_offer.stone == "break_2", "breakthrough: repeat click requotes next tier")
+			check(twin_model.execute("five_break", "rogue").ok and int(m_white.level) == 60 and int(d_white.breaks) == 2, "breakthrough: repeat click releases backlog to next cap")
+			check(twin_model.execute("five_break", twin_id).ok and int(m_gold.level) == 40 and int(d_gold.quality) == 4 and d_gold.aptitude == gold_apt and d_gold.aptitude_pending == gold_pend, "breakthrough: gold quality breakthrough preserves aptitude and pending")
+			check(not SaveStore.validate(JSON.parse_string(JSON.stringify(twin_model.export_state()))).is_empty(), "review94: valid pending on white and gold survives breakthrough and reload")
+			twin_model.state.gold = 0
+			var no_gold_metals := int(twin_model.state.metals)
+			var no_gold_breaks := int(d_white.breaks)
+			var no_gold_level := int(m_white.level)
+			check(not twin_model.availability("five_break", "rogue").ok and not twin_model.execute("five_break", "rogue").ok and int(twin_model.state.metals) == no_gold_metals and int(d_white.breaks) == no_gold_breaks and int(m_white.level) == no_gold_level, "breakthrough: insufficient gold preserves state")
+			for j in 2: check(model.execute("five_enhance",weapon).ok, "white weapon enhancement continues past +2")
+			check(not model.execute("five_upgrade",weapon).ok, "five_upgrade always retired")
+			var purple_uid := str(int(model.state.five_class.serial) + 1)
+			model.state.five_class.serial = int(purple_uid)
+			model.state.five_class.inventory[purple_uid] = {"slot":"weapon","style":0,"q":3,"job":"rogue","enhance":5}
+			model.state.five_class.members.rogue.items.weapon = purple_uid
+			model.sync_profiles()
+			var purple_weapon := "rogue@weapon@" + purple_uid
+			check(model.availability("five_enhance",purple_weapon).ok, "no forge V gate for enhance")
+			check(not model.execute("five_style",purple_weapon+"@gold").ok, "purple style gate requires forge IV")
+			weapon = purple_weapon
 		if i == 5:
 			var before := int(model.state.gold)
 			check(model.execute("five_style",weapon+"@gold").ok and before-model.state.gold == 1600, "one paid swap")
-			check(member.five.weapon == 1 and development.enhance.weapon == 5, "swap keeps reinforcement")
+			var purple_key := weapon.get_slice("@", 2)
+			check(member.five.weapon == 1 and int(model.state.five_class.inventory[purple_key].enhance) == 5, "swap keeps reinforcement")
 			var item := "regional_wind_pressed_fern"
 			var bag := preload("res://scripts/models/workshop/bag_shop.gd")
 			bag.add_item(model.state,item,8)
@@ -3076,21 +3561,32 @@ func _test_class_camp_progression() -> void:
 			model.state.inventory.locked_items.erase(item)
 			var quote := model.class_snapshot()
 			check(quote.payments.weapon[0].qty == 8 and model.execute("five_style",weapon+"@"+item).ok, "regional style payment")
-			check(bag.item_qty(model.state,item) == 0 and development.enhance.weapon == 5 and member.five.weapon == 0, "only consume the selected payment")
-	check(model.state.wood == 0 and ClassModel.Rules.all_built(model.state.five_class), "30 fire levels and four level-10 workshops cost 481700 wood")
-	check(ClassModel.Rules.forge_gold(model.state.five_class, 300) == 255, "forge X reduces enhancement gold by 15 percent")
-	check(model.execute("five_enhance","rogue@weapon").ok and model.camp_at_maximum() and not model.execute("five_build","fire").ok, "fire XXX and forge X")
+			check(bag.item_qty(model.state,item) == 0 and int(model.state.five_class.inventory[purple_key].enhance) == 5 and member.five.weapon == 0, "only consume the selected payment")
+	check(model.state.wood == 0 and ClassModel.Rules.all_built(model.state.five_class), "30 fire levels and three level-10 workshops cost 386000 wood")
+	var eq_rules := preload("res://scripts/models/roster/equipment_rules.gd")
+	var enh_offer := model.availability("five_enhance", weapon)
+	var enh_expected := eq_rules.enhance_cost("weapon", 3, 5)
+	check(enh_offer.ok and enh_offer.cost == enh_expected.gold and enh_offer.materials.iron == enh_expected.material, "forge X gives no discount on equipment enhance")
+	check(model.execute("five_enhance",weapon).ok and model.camp_at_maximum() and not model.execute("five_build","fire").ok, "fire XXX and forge X")
 	var saved := SaveStore.validate(JSON.parse_string(JSON.stringify(model.export_state())))
-	check(saved.get("camp",0) == 30 and saved.roster[0].level == 100 and saved.five_class.members.rogue.enhance.weapon == 6, "maximum development round trip")
+	check(saved.get("camp",0) == 30 and saved.roster[0].level == 100 and int(saved.five_class.inventory[weapon.get_slice("@", 2)].get("enhance", 0)) == 6, "maximum development round trip")
 	for i in 4:
 		check(model.execute("five_refresh", "").cost == 0, "max tavern grants four free rolls")
 	check(model.availability("five_refresh", "").cost == 100, "fifth roll costs gold")
 	check(model.class_hourly_income().wood == 816, "max camp timber rate")
 	var offered := model.execute("five_craft", "rogue@armor@1")
 	check(offered.ok and model.state.five_class.inventory[offered.uid].q == 0, "craft style never inherits matching inventory ID quality")
+	var expected_armor_refund := eq_rules.refund("armor", 0, 0)
 	var spare := "rogue@armor@" + String(offered.uid)
-	var hide := int(model.state.materials.hide)
-	check(model.execute("five_salvage", spare).ok and int(model.state.materials.hide) == hide + 9, "salvage rounds down after applying slot factor")
+	var gold_before_salvage := int(model.state.gold)
+	var hide_before_salvage := int(model.state.materials.hide)
+	var salvage_offer := model.availability("five_salvage", spare)
+	var salvaged := model.execute("five_salvage", spare)
+	check(salvage_offer.ok and salvage_offer.refund == expected_armor_refund
+		and salvaged.ok and salvaged.refund == expected_armor_refund
+		and int(model.state.gold) == gold_before_salvage + int(expected_armor_refund.gold)
+		and int(model.state.materials.hide) == hide_before_salvage + int(expected_armor_refund.material),
+		"salvage refunds EquipmentRules four-key quote")
 	model.state.metals = 3
 	check(model.execute("five_path","rogue@0@2").ok and model.execute("five_path","rogue@1@2").ok, "talent: activate both tiers")
 	var paid_model := ClassModel.new()
@@ -3102,6 +3598,7 @@ func _test_class_camp_progression() -> void:
 	previous.five_class.members.rogue = ClassModel.Rules.development(30)
 	previous.five_class.members.rogue.breaks = 2
 	previous.five_class.buildings.forge = 3
+	for old_member: Dictionary in previous.five_class.members.values(): old_member.enhance = {"weapon":0,"armor":0,"trinket":0}
 	previous.five_class.members.rogue.enhance.weapon = 6
 	previous.camp = 3
 	previous.five_class.version = 6
@@ -3114,9 +3611,313 @@ func _test_class_camp_progression() -> void:
 	if not restored.is_empty():
 		model.restore_state(restored)
 		check(model.party_cap() == 5 and int(model.state.five_class.buildings.forge) == 3
-			and int(model.member_by_id("rogue").level) == 30 and int(model.state.five_class.members.rogue.enhance.weapon) == 6
+			and int(model.member_by_id("rogue").level) == 30 and not model.state.five_class.members.rogue.has("enhance")
+			and int(model.state.gold) == int(previous.gold) + 21300
+			and int(model.state.materials.iron) == int(previous.materials.get("iron", 0)) + 2016
 			and int(model.state.five_class.repeat_wood_wins) == 8,
-			"camp migration: keeps earned building ranks, level, reinforcement and daily rewards")
+			"camp migration: refund empty weapon slot once and preserve buildings, level and daily rewards")
+
+
+func _test_equipment_ledger() -> void:
+	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
+	const Rules = ClassModel.Rules
+	const EquipmentRules = preload("res://scripts/models/roster/equipment_rules.gd")
+	const Stock = preload("res://scripts/models/camp/camp_resources.gd")
+	const Bag = preload("res://scripts/models/workshop/bag_shop.gd")
+	var model := ClassModel.new()
+	var s: Dictionary = model.state
+	var f: Dictionary = s.five_class
+	# Explicit v14 equipment fixture (He01 owns schema creation/normalization).
+	f.equipment = {"wallet": {"purple": 0, "gold_mat": 0, "stone": 7}, "legacy_paid": {"old_uid": 42}}
+	var changed_hits := [0]
+	var on_change := func() -> void: changed_hits[0] += 1
+	model.changed.connect(on_change)
+
+	# 1. Empty bag and malformed / trailing / legacy 2-part requests.
+	var snap_empty := JSON.stringify(model.export_state())
+	changed_hits[0] = 0
+	for bad_pair: Array in [
+		["five_salvage", "rogue@weapon@999"],
+		["five_enhance", "rogue@weapon"],
+		["five_enhance", "rogue@weapon@"],
+		["five_enhance", "rogue@weapon@999"],
+		["five_enhance", "rogue@weapon@999@extra"],
+		["five_craft", "rogue@weapon@0@3"],
+		["five_craft", "rogue@weapon@0@"],
+		["five_gift", "rogue@trinket@0@5abc"],
+		["five_upgrade", "rogue@weapon@1"],
+		["five_upgrade", "rogue@weapon@1@extra"],
+	]:
+		check(not model.availability(String(bad_pair[0]), String(bad_pair[1])).ok
+			and not model.execute(String(bad_pair[0]), String(bad_pair[1])).ok,
+			"he02: malformed/retired rejected purely: " + String(bad_pair[0]) + ":" + String(bad_pair[1]))
+	check(JSON.stringify(model.export_state()) == snap_empty and int(changed_hits[0]) == 0,
+		"he02: malformed/retired checks leave state untouched with zero signals")
+
+	# Prepare balances at Lv 1 / forge I (no level, forge, or discount gates for enhance).
+	s.gold = 500000
+	s.materials = {"iron": 50000, "hide": 50000, "dust": 50000}
+	s.camp = 1
+	f.buildings.fire = 1
+	f.buildings.tavern = 2
+	f.buildings.forge = 1
+	var hire := model.execute("five_direct", "rogue")
+	check(hire.ok and String(hire.member_id) != "rogue", "he02: twin rogue recruited")
+	var twin_id := String(hire.member_id)
+	var rogue_d: Dictionary = f.members.rogue
+
+	# 2. All 5 qualities x 3 slots x 11 ranks (0..10): step ledger, max cap, no arbitrage, snapshot isolation.
+	for q in range(5):
+		for slot: String in EquipmentRules.SLOTS:
+			var raw: String = EquipmentRules.RAW[slot]
+			var item_uid := str(int(f.serial) + 1)
+			f.serial = int(item_uid)
+			f.inventory[item_uid] = {"slot": slot, "style": 0, "q": q, "job": "rogue" if slot == "weapon" else "", "enhance": 0}
+			var req := "rogue@" + slot + "@" + item_uid
+			check(model.execute("five_wear", req).ok, "he02: wear fixture q=%d slot=%s" % [q, slot])
+			var cum_gold := 0
+			var cum_mat := 0
+			for e in range(EquipmentRules.MAX_RANK):
+				var expected_step := EquipmentRules.enhance_cost(slot, q, e)
+				var g0 := int(s.gold)
+				var m0 := Stock.material_amount(s, raw)
+				var state_before := JSON.stringify(model.export_state())
+				changed_hits[0] = 0
+				var offer := model.availability("five_enhance", req)
+				check(offer.ok and int(offer.cost) == int(expected_step.gold)
+					and int(offer.materials.get(raw, 0)) == int(expected_step.material)
+					and JSON.stringify(model.export_state()) == state_before and int(changed_hits[0]) == 0,
+					"he02: pure enhance quote q=%d slot=%s e=%d" % [q, slot, e])
+				var enh := model.execute("five_enhance", req)
+				var item: Dictionary = f.inventory[item_uid]
+				check(enh.ok and int(item.enhance) == e + 1
+					and g0 - int(s.gold) == int(expected_step.gold)
+					and m0 - Stock.material_amount(s, raw) == int(expected_step.material)
+					and not item.has("paid_gold") and not item.has("paid_material")
+					and not rogue_d.has("enhance"),
+					"he02: enhance exact deduction without paid_* q=%d slot=%s e=%d" % [q, slot, e])
+				cum_gold += int(expected_step.gold)
+				cum_mat += int(expected_step.material)
+				var snap := model.class_snapshot()
+				var expected_refund := EquipmentRules.refund(slot, q, e + 1)
+				check(snap.gear_refunds.get(item_uid, {}) == expected_refund,
+					"he02: snapshot gear_refunds matches E.refund q=%d slot=%s e=%d" % [q, slot, e + 1])
+				var base := EquipmentRules.refund(slot, q, 0)
+				check(int(expected_refund.gold) <= int(EquipmentRules.BASE_GOLD[q]) + cum_gold
+					and int(expected_refund.material) <= int(EquipmentRules.BASE_UNITS[q]) * int(EquipmentRules.FACTOR[slot]) + cum_mat
+					and int(expected_refund.purple) <= (10 if q == 3 else 0)
+					and int(expected_refund.gold_mat) <= (1 if q == 4 else 0)
+					and int(base.gold) >= 0,
+					"he02: no salvage arbitrage q=%d slot=%s e=%d" % [q, slot, e + 1])
+			var expected_cum := EquipmentRules.cumulative(slot, q, EquipmentRules.MAX_RANK)
+			check(cum_gold == int(expected_cum.gold) and cum_mat == int(expected_cum.material),
+				"he02: cumulative step sum matches E.cumulative q=%d slot=%s" % [q, slot])
+			# Max level +10 rejected purely.
+			var max_before := JSON.stringify(model.export_state())
+			changed_hits[0] = 0
+			var max_offer := model.availability("five_enhance", req)
+			var max_exec := model.execute("five_enhance", req)
+			check(not max_offer.ok and max_offer.code == "five.max"
+				and not max_exec.ok and max_exec.code == "five.max"
+				and JSON.stringify(model.export_state()) == max_before and int(changed_hits[0]) == 0,
+				"he02: +10 enhance rejected purely q=%d slot=%s" % [q, slot])
+			if q == 2 and slot == "weapon":
+				check(cum_gold == 6000 and cum_mat == 600, "he02: blue weapon +10 cumulative 6000g/600 iron")
+				check(EquipmentRules.refund("weapon", 2, 10) == {"gold": 5490, "material": 557, "purple": 0, "gold_mat": 0},
+					"he02: blue weapon +10 refund matches 5490g/557 iron")
+			if q == 3 and slot == "weapon":
+				check(int(EquipmentRules.refund("weapon", 3, 10).purple) == 9, "he02: purple salvage returns 9 purple mats")
+			if q == 4 and slot == "weapon":
+				check(int(EquipmentRules.refund("weapon", 4, 10).gold_mat) == 1, "he02: gold salvage returns 1 gold mat")
+			check(model.execute("five_remove", "rogue@" + slot).ok, "he02: remove fixture")
+			f.inventory.erase(item_uid)
+
+	# 3. Crafted weapon + snapshot immutability + forge X ignores discount + style swap rules.
+	s.gold = 200000
+	s.materials = {"iron": 10000, "hide": 10000, "dust": 10000}
+	var g0 := int(s.gold)
+	var i0 := int(s.materials.iron)
+	var state_before_offer := JSON.stringify(model.export_state())
+	changed_hits[0] = 0
+	var craft_offer := model.availability("five_craft", "rogue@weapon@0")
+	var white_craft_cost := EquipmentRules.craft_cost("weapon", 0)
+	check(craft_offer.ok and int(craft_offer.cost) == int(white_craft_cost.gold)
+		and int(craft_offer.materials.iron) == int(white_craft_cost.material)
+		and JSON.stringify(model.export_state()) == state_before_offer and int(changed_hits[0]) == 0,
+		"he02: craft preview is pure read and uses E.craft_cost")
+	var crafted := model.execute("five_craft", "rogue@weapon@0")
+	check(crafted.ok and g0 - int(s.gold) == int(white_craft_cost.gold)
+		and i0 - int(s.materials.iron) == int(white_craft_cost.material),
+		"he02: craft deducts exact E.craft_cost")
+	var uid := String(crafted.uid)
+	var req := "rogue@weapon@" + uid
+	var item: Dictionary = f.inventory[uid]
+	check(int(item.q) == 0 and int(item.enhance) == 0 and not item.has("paid_gold") and not item.has("paid_material"),
+		"he02: crafted item has no paid_* fields")
+	var snap_copy := model.class_snapshot()
+	snap_copy.five_class.equipment.wallet.purple = 999
+	snap_copy.five_class.equipment.legacy_paid.old_uid = 999
+	snap_copy.gear_refunds[uid].gold = 999999
+	check(int(f.equipment.wallet.purple) == 0 and int(f.equipment.legacy_paid.old_uid) == 42
+		and int(model.class_snapshot().gear_refunds[uid].gold) == int(EquipmentRules.refund("weapon", 0, 0).gold),
+		"he02: class_snapshot deep-copies equipment, wallet, legacy_paid, and gear_refunds")
+
+	# Unequipped enhance rejected; wear does not mutate; twin impersonation rejected.
+	check(not model.execute("five_enhance", req).ok and int(item.enhance) == 0,
+		"he02: unequipped enhance rejected")
+	check(model.execute("five_wear", req).ok, "he02: wear crafted weapon")
+	check(not model.execute("five_enhance", twin_id + "@weapon@" + uid).ok
+		and not model.execute("five_upgrade", twin_id + "@weapon@" + uid).ok
+		and not model.execute("five_salvage", twin_id + "@weapon@" + uid).ok,
+		"he02: same-template twin cannot enhance, upgrade, or salvage another member's gear")
+
+	# Retired five_upgrade rejected purely even on high forge.
+	f.buildings.forge = 10
+	state_before_offer = JSON.stringify(model.export_state())
+	changed_hits[0] = 0
+	check(not model.availability("five_upgrade", req).ok and model.availability("five_upgrade", req).code == "five.retired"
+		and not model.execute("five_upgrade", req).ok
+		and JSON.stringify(model.export_state()) == state_before_offer and int(changed_hits[0]) == 0,
+		"he02: five_upgrade always rejected without side effects")
+
+	# Style swap: white/green/gold rejected; blue allowed at forge I; purple requires forge IV; swap does not alter refund.
+	f.buildings.forge = 1
+	check(not model.execute("five_style", req + "@gold").ok, "he02: white gear cannot style swap")
+	item.q = 1
+	check(not model.execute("five_style", req + "@gold").ok, "he02: green gear cannot style swap")
+	item.q = 2
+	check(model.execute("five_style", req + "@gold").ok, "he02: blue gear can style swap at forge I")
+	item.q = 3
+	check(not model.execute("five_style", req + "@gold").ok, "he02: purple gear requires forge IV to style swap")
+	f.buildings.forge = 4
+	var refund_before_swap: Dictionary = model.class_snapshot().gear_refunds[uid].duplicate()
+	var reg_item := "regional_wind_pressed_fern"
+	Bag.add_item(s, reg_item, 8)
+	check(model.execute("five_style", req + "@" + reg_item).ok
+		and model.class_snapshot().gear_refunds[uid] == refund_before_swap,
+		"he02: purple style swap at forge IV does not affect refund")
+	item.q = 4
+	check(not model.execute("five_style", req + "@gold").ok, "he02: gold gear cannot style swap")
+	item.q = 3
+	item.enhance = 10
+
+	# Equipped, locked, malformed, expedition lock protections.
+	check(not model.execute("five_salvage", req).ok and f.inventory.has(uid), "he02: equipped gear cannot be salvaged")
+	check(model.execute("five_remove", "rogue@weapon").ok, "he02: remove purple +10 weapon")
+	state_before_offer = JSON.stringify(model.export_state())
+	for bad in [req + "@extra", req + "@", "rogue@weapon", "rogue@weapon@"]:
+		check(not model.availability("five_salvage", bad).ok
+			and not model.execute("five_salvage", bad).ok
+			and JSON.stringify(model.export_state()) == state_before_offer,
+			"he02: malformed salvage rejected: " + bad)
+	check(model.execute("five_lock", req).ok and not model.execute("five_salvage", req).ok and f.inventory.has(uid),
+		"he02: locked gear cannot be salvaged")
+	check(model.execute("five_lock", req).ok, "he02: unlock gear")
+	model.set_expedition_party_locked(0, true)
+	check(not model.execute("five_salvage", req).ok and f.inventory.has(uid), "he02: expedition lock blocks salvage")
+	model.set_expedition_party_locked(0, false)
+
+	# 4. Four-resource overflow protection (gold, material, purple, gold_mat) rejects atomically.
+	var purple_ref := EquipmentRules.refund("weapon", 3, 10)
+	var saved_gold := int(s.gold)
+	var saved_iron := int(s.materials.iron)
+	var saved_purple := int(f.equipment.wallet.purple)
+	var saved_gold_mat := int(f.equipment.wallet.gold_mat)
+	s.gold = Stock.MAX_SAVED_BALANCE - int(purple_ref.gold) + 1
+	changed_hits[0] = 0
+	check(not model.availability("five_salvage", req).ok and model.availability("five_salvage", req).code == "five.refund_overflow"
+		and not model.execute("five_salvage", req).ok and f.inventory.has(uid) and int(changed_hits[0]) == 0,
+		"he02: gold overflow rejects salvage atomically")
+	s.gold = saved_gold
+	s.materials.iron = Stock.MAX_SAVED_BALANCE - int(purple_ref.material) + 1
+	check(not model.availability("five_salvage", req).ok and model.availability("five_salvage", req).code == "five.refund_overflow"
+		and not model.execute("five_salvage", req).ok and f.inventory.has(uid),
+		"he02: material overflow rejects salvage atomically")
+	s.materials.iron = saved_iron
+	f.equipment.wallet.purple = Stock.MAX_SAVED_BALANCE - int(purple_ref.purple) + 1
+	check(not model.availability("five_salvage", req).ok and model.availability("five_salvage", req).code == "five.refund_overflow"
+		and not model.execute("five_salvage", req).ok and f.inventory.has(uid),
+		"he02: purple wallet overflow rejects salvage atomically")
+	f.equipment.wallet.purple = saved_purple
+
+	# Gold mat overflow check on a gold item fixture.
+	var gold_uid := str(int(f.serial) + 1)
+	f.serial = int(gold_uid)
+	f.inventory[gold_uid] = {"slot": "weapon", "style": 0, "q": 4, "job": "rogue", "enhance": 0}
+	var gold_req := "rogue@weapon@" + gold_uid
+	var gold_ref := EquipmentRules.refund("weapon", 4, 0)
+	f.equipment.wallet.gold_mat = Stock.MAX_SAVED_BALANCE - int(gold_ref.gold_mat) + 1
+	check(not model.availability("five_salvage", gold_req).ok and model.availability("five_salvage", gold_req).code == "five.refund_overflow"
+		and not model.execute("five_salvage", gold_req).ok and f.inventory.has(gold_uid),
+		"he02: gold_mat wallet overflow rejects salvage atomically")
+	f.equipment.wallet.gold_mat = saved_gold_mat
+
+	# Valid salvage credits all 4 resources, preserves legacy_paid and stone, and blocks duplicates.
+	g0 = int(s.gold)
+	i0 = int(s.materials.iron)
+	var sal_offer := model.availability("five_salvage", req)
+	var sal_exec := model.execute("five_salvage", req)
+	check(sal_offer.ok and sal_offer.refund == purple_ref and sal_exec.ok and sal_exec.refund == purple_ref
+		and int(s.gold) == g0 + int(purple_ref.gold)
+		and int(s.materials.iron) == i0 + int(purple_ref.material)
+		and int(f.equipment.wallet.purple) == saved_purple + int(purple_ref.purple)
+		and int(f.equipment.wallet.gold_mat) == saved_gold_mat
+		and int(f.equipment.wallet.stone) == 7
+		and int(f.equipment.legacy_paid.old_uid) == 42
+		and not f.inventory.has(uid),
+		"he02: purple salvage credits gold/material/purple and leaves legacy_paid and stone untouched")
+	check(not model.execute("five_salvage", req).ok and int(f.equipment.wallet.purple) == saved_purple + int(purple_ref.purple),
+		"he02: duplicate salvage rejected without double refund")
+	var gold_sal := model.execute("five_salvage", gold_req)
+	check(gold_sal.ok and gold_sal.refund == gold_ref and int(f.equipment.wallet.gold_mat) == saved_gold_mat + int(gold_ref.gold_mat),
+		"he02: gold salvage credits gold_mat wallet")
+
+	# 5. Gift gear maps by E.gift_q (5/15/25/35/45 -> 0/0/2/2/3) and matches origin-independent refund.
+	for stage_no: int in [5, 15, 25, 35, 45]:
+		s.cleared.append(Data.stage_id(floori((stage_no - 1) / 5.0), (stage_no - 1) % 5 + 1))
+	var gift25 := model.execute("five_gift", "rogue@trinket@0@25")
+	check(gift25.ok, "he02: claim stage 25 gift")
+	var gift25_uid := String(gift25.uid)
+	var gift25_item: Dictionary = f.inventory[gift25_uid]
+	check(int(gift25_item.q) == EquipmentRules.gift_q(25) and bool(gift25_item.get("gift", false))
+		and not gift25_item.has("paid_gold") and not gift25_item.has("paid_material"),
+		"he02: stage 25 gift maps to q=2 without paid_*")
+	var gift25_ref := model.availability("five_salvage", "rogue@trinket@" + gift25_uid)
+	check(gift25_ref.ok and gift25_ref.refund == EquipmentRules.refund("trinket", 2, 0),
+		"he02: gift item refunds identically to crafted/dropped item of same (slot,q,enhance)")
+
+	# 6. JSON round-trip preserves wallet, legacy_paid, gear q/enhance, and refund quotes.
+	var exported: Dictionary = JSON.parse_string(JSON.stringify(model.export_state()))
+	var reloaded_model := ClassModel.new()
+	reloaded_model.state = exported
+	check(int(reloaded_model.class_snapshot().five_class.equipment.wallet.purple) == int(purple_ref.purple)
+		and int(reloaded_model.class_snapshot().five_class.equipment.wallet.gold_mat) == int(gold_ref.gold_mat)
+		and int(reloaded_model.class_snapshot().five_class.equipment.legacy_paid.old_uid) == 42
+		and reloaded_model.class_snapshot().gear_refunds.get(gift25_uid, {}) == EquipmentRules.refund("trinket", 2, 0),
+		"he02: JSON exit/reload preserves wallet, legacy_paid, and gear_refunds")
+
+	# 7. Insufficient balance preserves item & balances; full bag (60) blocks craft/gift/remove.
+	var low_res := model.execute("five_craft", "rogue@armor@0")
+	check(low_res.ok, "he02: craft armor for insufficient-balance check")
+	var low_uid := String(low_res.uid)
+	var low_req := "rogue@armor@" + low_uid
+	var low_item: Dictionary = f.inventory[low_uid]
+	check(model.execute("five_wear", low_req).ok, "he02: wear armor")
+	s.gold = 0
+	check(not model.execute("five_enhance", low_req).ok and int(low_item.enhance) == 0,
+		"he02: insufficient gold preserves item enhance")
+	s.gold = 100000
+	s.materials.hide = 0
+	check(not model.execute("five_enhance", low_req).ok and int(low_item.enhance) == 0,
+		"he02: insufficient material preserves item enhance")
+	while Rules.bag_size(f) < 600:
+		var filler := Rules.new_item(f, "trinket", 0, 0, "")
+		f.inventory[filler].erase("paid_gold")
+		f.inventory[filler].erase("paid_material")
+	check(not model.execute("five_craft", "rogue@weapon@0").ok
+		and not model.execute("five_gift", "rogue@trinket@0@45").ok
+		and not model.execute("five_remove", "rogue@armor").ok,
+		"he02: full bag blocks craft, gift, and remove")
 
 
 func _test_class_expedition_damage() -> void:
@@ -3136,7 +3937,7 @@ func _test_progression_wood() -> void:
 	var model := ClassModel.new()
 	model.state.unlocked = 2
 	var first := model.five_victory(2,1,0,false)
-	check(first.gold == 600 and first.wood == 0 and first.xp == 400, "second band first clear")
+	check(first.gold == 600 and first.wood == 0 and first.xp == 0 and first.handbooks == 400, "second band first clear")
 	var clock: Dictionary = model.state.five_class.clock
 	var day := int(clock.day)
 	var preview := model.five_reward(2,1,false,day)
@@ -3158,11 +3959,17 @@ func _test_progression_wood() -> void:
 	var full := model._produce(7200, float(ts))
 	model.state.last_seen = ts
 	var offline := model.apply_offline(ts + 28800)
-	check(full.gold == 1200 and full.wood == 240 and full.xp == 200, "online income")
-	check(offline.gold == 4800 and offline.wood == 960 and offline.xp == 800 and model.apply_offline(ts+28800).gold == 0, "single offline credit")
-	var slow := model._produce(3600, float(ts+32400))
-	check(slow.gold == 140 and slow.xp == 25, "quarter income with 20-gold payout batches")
+	check(full.gold == 0 and full.wood == 240 and full.xp == 0 and full.handbooks == 0, "no certification, camp only")
+	check(offline.gold == 0 and offline.wood == 960 and offline.xp == 0 and offline.handbooks == 0 and model.apply_offline(ts+28800).wood == 0, "single offline camp credit")
+	const Cert = ClassModel.Income.Certificates
+	var cell: Vector2i = Cert.Expedition.deployable_cells(Cert.Expedition.map_of(10)).all[0]
+	var f: Dictionary = model.state.five_class
+	var opening := Cert.freeze(f, 10, {model.party_of(0)[0]: cell})
+	check(Cert.record(f, 0, opening, 90).ok, "certified after ten hours")
+	var late := model._produce(3600, float(ts+32400))
+	check(late.gold == 720 and late.xp == 54 and late.handbooks == 3000, "certified income without ten-hour slowdown")
 	var previous := ClassModel.new().export_state()
+	for old_member: Dictionary in previous.five_class.members.values(): old_member.enhance = {"weapon":0,"armor":0,"trinket":0}
 	previous.five_class.version = 5
 	previous.five_class.erase("repeat_wood_day")
 	previous.five_class.erase("repeat_wood_wins")

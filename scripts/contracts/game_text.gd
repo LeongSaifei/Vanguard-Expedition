@@ -135,6 +135,21 @@ static func almanac_ui(key: String) -> String:
 
 
 
+static func gear_workshop(key: String) -> String:
+	const TEXT = preload("res://data/copy/gear_workshop.json")
+	return _lookup("gear_workshop", TEXT.data, key)
+
+
+static func career_tree(key: String) -> String:
+	const TEXT = preload("res://data/copy/career_tree.json")
+	return _lookup("career_tree", TEXT.data, key)
+
+
+static func stage_drop(key: String) -> String:
+	var entry := "drop." + key
+	return five_class(entry)
+
+
 static func five_class(key: String) -> String:
 	const TEXT = preload("res://data/copy/five_class.json")
 	return _lookup("five_class", TEXT.data, key)

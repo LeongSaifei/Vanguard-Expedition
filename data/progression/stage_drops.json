@@ -1,0 +1,155 @@
+{
+  "workshop_stage": 1,
+  "first": {
+    "1": {
+      "stone": 6,
+      "break_1": 1
+    },
+    "21": {
+      "break_2": 1
+    },
+    "41": {
+      "break_3": 1
+    },
+    "61": {
+      "break_4": 1
+    },
+    "5": {
+      "gold": 500,
+      "handbooks": 1500,
+      "iron": 10,
+      "hide": 10,
+      "dust": 10
+    }
+  },
+  "specialties": [
+    {
+      "promotion_stones": 1
+    },
+    {
+      "iron": 6
+    },
+    {
+      "hide": 3
+    },
+    {
+      "dust": 1
+    },
+    {
+      "handbooks": 50
+    },
+    {
+      "stone": 1
+    },
+    {
+      "aptitude_tickets": 1
+    },
+    {
+      "break_tier": 1
+    },
+    {
+      "purple": 1
+    },
+    {
+      "gold_mat": 1
+    }
+  ],
+  "bands": [
+    {
+      "stage": 1,
+      "weights": [
+        7500,
+        2200,
+        300,
+        0,
+        0
+      ]
+    },
+    {
+      "stage": 11,
+      "weights": [
+        5000,
+        3800,
+        1200,
+        0,
+        0
+      ]
+    },
+    {
+      "stage": 21,
+      "weights": [
+        3500,
+        4000,
+        2400,
+        100,
+        0
+      ]
+    },
+    {
+      "stage": 41,
+      "weights": [
+        2000,
+        3800,
+        3900,
+        300,
+        0
+      ]
+    },
+    {
+      "stage": 61,
+      "weights": [
+        1000,
+        3000,
+        5400,
+        590,
+        10
+      ]
+    },
+    {
+      "stage": 81,
+      "weights": [
+        500,
+        2500,
+        6000,
+        975,
+        25
+      ]
+    }
+  ],
+  "recipes": [
+    {
+      "stage": 21,
+      "up": 4,
+      "down": 2
+    },
+    {
+      "stage": 41,
+      "up": 4,
+      "down": 2
+    },
+    {
+      "stage": 61,
+      "up": 4,
+      "down": 2
+    }
+  ],
+  "recruits": {
+    "2": [
+      "knight"
+    ],
+    "3": [
+      "mage"
+    ],
+    "4": [
+      "ranger"
+    ],
+    "5": [
+      "rogue",
+      "cleric",
+      "knight",
+      "mage",
+      "ranger"
+    ]
+  },
+  "squad_stage": 5
+}

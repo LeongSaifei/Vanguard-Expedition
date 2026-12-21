@@ -42,6 +42,9 @@ static func evaluate_state(state: Dictionary) -> Dictionary:
 
 static func evaluate_snapshot(snapshot: Dictionary) -> Dictionary:
 	var hub: Dictionary = snapshot.get("camp_hub", {}) if snapshot.get("camp_hub") is Dictionary else {}
+	# Full game snapshots carry the exact predicates used by the reward action.
+	if hub.get("guide_summary") is Dictionary:
+		return hub.guide_summary.duplicate(true)
 	var cleared_arr: Array = snapshot.get("cleared", []) if snapshot.get("cleared") is Array else []
 	var cleared_count := cleared_arr.size()
 	var wins := int(snapshot.get("wins", 0))
@@ -110,9 +113,10 @@ static func _roster_progressed_state(state: Dictionary) -> bool:
 		for member: Dictionary in state.five_class.get("members", {}).values():
 			if int(member.get("tech", 0)) > 1 or int(member.get("ult", 0)) > 1:
 				return true
-			for rank: int in member.get("enhance", {}).values():
-				if rank > 0:
-					return true
+		# Equipment enhancement belongs to individual inventory items, including unequipped ones.
+		for item: Variant in state.five_class.get("inventory", {}).values():
+			if item is Dictionary and int(item.get("enhance", 0)) > 0:
+				return true
 		return false
 	var roster: Variant = state.get("roster", [])
 	if roster is Array:
@@ -123,6 +127,10 @@ static func _roster_progressed_state(state: Dictionary) -> bool:
 
 
 static func _workshop_progressed_state(state: Dictionary) -> bool:
+	if state.get("camp_hub", {}).get("guide_workshop_done", false):
+		return true
+	if int(state.get("shop", {}).get("stats", {}).get("bought_total", 0)) > 0:
+		return true
 	var forge: Variant = state.get("forge", {})
 	if forge is Dictionary:
 		var fdict: Dictionary = forge
@@ -136,9 +144,7 @@ static func _workshop_progressed_state(state: Dictionary) -> bool:
 		var ins: Variant = fdict.get("inscriptions", [])
 		if ins is Array and not (ins as Array).is_empty():
 			return true
-	# Ordinary loot also enters the bag. Only the equipment workshop increments the serial.
-	if int(state.get("five_class", {}).get("serial", 0)) > 0:
-		return true
+	# Migrated and gifted equipment also consumes serials. Only committed workshop actions set the flag.
 	var bought: Variant = state.get("camp_hub", {}).get("caravan_bought", [])
 	return bought is Array and not bought.is_empty()
 
@@ -151,7 +157,7 @@ static func _neighbors_progressed_state(state: Dictionary) -> bool:
 			for nid in entries:
 				var entry: Variant = (entries as Dictionary)[nid]
 				if entry is Dictionary and (int(entry.get("talks", entry.get("chats", 0))) > 0 \
-						or int(entry.get("gifts", 0)) > 0 or int(entry.get("points", 0)) > 0):
+						or int(entry.get("bond", 0)) > 0 or int(entry.get("gifts", 0)) > 0 or int(entry.get("points", 0)) > 0):
 					return true
 	return false
 

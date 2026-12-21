@@ -31,9 +31,13 @@ static func valid(state: Dictionary, records: Variant) -> bool:
 			return false
 		var index := int(row.stage)
 		var team := int(row.team)
-		if occupied.has(team) or index in occupied.values() or state.five_class.assignments[team] != index:
+		if occupied.has(team) or not row.get("background", false) is bool:
 			return false
-		occupied[team] = index
+		if row.has("opening") and (not row.opening is Dictionary or (not row.opening.is_empty() and not preload("res://scripts/models/expedition/certificates.gd").valid_opening(row.opening, index))):
+			return false
+		if not row.get("background", false) and index in occupied.values():
+			return false
+		occupied[team] = -1 if row.get("background", false) else index
 		if row.get("id") != Expedition.stage_id_at(index) or not Format.whole(row.get("seed"), 1, 2147483646):
 			return false
 		if not Format.whole(row.get("speed"), 1, 2) or not _bounded(row.get("delay"), Provider.REPEAT_DELAY):

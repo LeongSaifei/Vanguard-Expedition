@@ -1,10 +1,11 @@
 extends RefCounted
 
+const Guide = preload("res://scripts/contracts/guide/beginner_guide.gd")
 const Occasions = preload("res://scripts/models/camp/occasion_catalog.gd")
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
 ## Pure Camp Hub rules & snapshot projector (zero scripts/views/ dependencies):
 ## 1. Almanac Caravan Market ("集市"): 3 deterministic limited-edition offers per market day
-##    (discounted scarce material, favorable barter, ready-made oil or rare mithril curio).
+##    (discounted scarce material, favorable barter, specialty supplies or rare mithril curio).
 ## 2. Festival & Special Event Courtyard Rituals ("岁时礼仪"): 1 daily festive gift per camp day
 ##    (repeatable free visual replay after claiming).
 ## 3. Cross-system readouts: next caravan countdown, idle recruited heroes visiting courtyard,
@@ -38,6 +39,7 @@ static func default_state() -> Dictionary:
 		"decree": DEFAULT_DECREE,
 		"feast_seq": 0,
 		"last_feast": {},
+		"guide_workshop_done": false,
 		"guide_dismissed": false,
 		"guide_reward_claimed": false,
 		"guide_skills_seen": false,
@@ -64,6 +66,8 @@ static func ensure_state(state: Dictionary) -> Dictionary:
 		block["feast_seq"] = 0
 	if not (block.get("last_feast") is Dictionary):
 		block["last_feast"] = {}
+	if not block.has("guide_workshop_done"):
+		block["guide_workshop_done"] = false
 	if not block.has("guide_dismissed"):
 		block["guide_dismissed"] = false
 	if not block.has("guide_reward_claimed"):
@@ -243,10 +247,6 @@ static func _format_bundle(bundle: Dictionary) -> String:
 			parts.append("%s %d" % [Data.material_name(mk), int(bundle[mk])])
 	if int(bundle.get("metals", 0)) > 0:
 		parts.append(GameText.camp_ui("camp_hub.format_bundle_2") % int(bundle.metals))
-	var oil_id := String(bundle.get("oil_id", ""))
-	if not oil_id.is_empty() and int(bundle.get("oil_qty", 0)) > 0:
-		var odef := ForgeWorkshop.oil_def(oil_id)
-		parts.append("%s ×%d" % [String(odef.get("name", oil_id)), int(bundle.oil_qty)])
 	var item_id := String(bundle.get("item_id", ""))
 	if not item_id.is_empty() and int(bundle.get("item_qty", 0)) > 0:
 		var idef := BagShop.item_def(item_id)
@@ -278,7 +278,7 @@ static func caravan_offers(state: Dictionary, day_num: int, active: bool) -> Arr
 	var barter_out_qty := clampi(3 + int(camp / 5), 3, 10)
 	var barter_in_qty := barter_out_qty * 4 if barter_from == "wood" else maxi(2, int(ceil(float(barter_out_qty) * 1.25)))
 
-	# 3. 珍品礼盒：成瓶战备油膏或单枚秘银礼盒（按营火与日期确定性切换）
+	# 3. 珍品礼盒：轮换职业材料或单枚秘银礼盒（按营火与日期确定性切换）
 	var curio_is_metal := (h3 % 3 == 0) and camp >= 2
 	var curio_title := ""
 	var curio_sub := ""
@@ -290,18 +290,11 @@ static func caravan_offers(state: Dictionary, day_num: int, active: bool) -> Arr
 		curio_cost = {"gold": 95 + camp * 10, "wood": 18 + camp * 2}
 		curio_reward = {"metals": 1}
 	else:
-		var unlocked_oils: Array[Dictionary] = []
-		for odef in ForgeWorkshop.OILS:
-			if camp >= int(odef.get("camp", 1)):
-				unlocked_oils.append(odef)
-		if unlocked_oils.is_empty():
-			unlocked_oils.append(ForgeWorkshop.OILS[0])
-		var chosen_oil: Dictionary = unlocked_oils[h3 % unlocked_oils.size()]
-		var oid := String(chosen_oil.get("id", "whetstone"))
-		curio_title = GameText.camp_ui("camp_hub.caravan_offers.curio_title_2") % String(chosen_oil.get("name", GameText.camp_ui("camp_hub.caravan_offers.curio_title_3")))
-		curio_sub = GameText.camp_ui("camp_hub.caravan_offers.curio_sub_2") % String(chosen_oil.get("subtitle", GameText.camp_ui("camp_hub.caravan_offers.curio_sub_3")))
-		curio_cost = {"gold": maxi(36, int(round(float(chosen_oil.get("gold", 40)) * 1.15)))}
-		curio_reward = {"oil_id": oid, "oil_qty": 1}
+		var resource: String = SPECIALTY_MATS[(SPECIALTY_MATS.find(supply_mat) + 1 + h3 % (SPECIALTY_MATS.size() - 1)) % SPECIALTY_MATS.size()]
+		curio_title = GameText.camp_ui("camp_hub.caravan_offers.curio_title_2") % Data.material_name(resource)
+		curio_sub = GameText.camp_ui("camp_hub.caravan_offers.curio_sub_2") % supply_qty
+		curio_cost = {"gold": supply_gold}
+		curio_reward = {resource: supply_qty}
 
 	var specs: Array[Dictionary] = [
 		{
@@ -458,6 +451,7 @@ static func snapshot(model: RefCounted, override_ctx: Dictionary = {}, last_spoi
 		"last_spoils": last_spoils.duplicate(true) if last_spoils is Dictionary else {},
 		"last_feast_seq": int(hub.get("feast_seq", 0)),
 		"last_feast": (hub.get("last_feast", {}) as Dictionary).duplicate(true),
+		"guide_summary": Guide.evaluate_state(state),
 		"guide_dismissed": bool(hub.get("guide_dismissed", false)),
 		"guide_reward_claimed": bool(hub.get("guide_reward_claimed", false)),
 		"guide_skills_seen": bool(hub.get("guide_skills_seen", false)),

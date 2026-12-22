@@ -844,7 +844,7 @@ func _test_expedition_catalog() -> void:
 	campaign.stage_overrides.erase("stage_999")
 	errors.clear()
 	campaign.stage_templates[0].waves[0].enemies[0].cell = [0, 2]
-	campaign.stage_templates.back().waves[0].enemies[0].boss = false
+	campaign.stage_templates.back().waves.back().enemies[0].boss = false
 	ExpeditionCatalog.validate(campaign, layouts, errors)
 	var report := "\n".join(errors)
 	check(report.contains("stage_templates/0/waves/0") and report.contains("stage_001") and report.contains("不允许 blue 方部署"),

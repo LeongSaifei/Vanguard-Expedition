@@ -31,6 +31,8 @@ MAPS = json.loads((ROOT / "data/expedition/layouts.json").read_text("utf-8"))["m
 BOARDS = {n: MAPS[json.loads((ROOT / f"data/expedition/stages/stage_{n:03d}.json").read_text("utf-8"))["board"]]
           for n in RULES["stages"]}
 JOBS = {hero: role for role, info in ROLES.items() for hero in info["ids"]}
+if RULES["builds"].keys() != JOBS.keys():
+    raise ValueError("Race presets must cover exactly the current roster")
 DATABASE = os.getenv("RACE_DB", "/var/lib/duel-race/cloud.sqlite3")
 ENGINE = os.getenv("GODOT_BIN", "/opt/duel-race/godot")
 AUTH = "http://127.0.0.1:18080/api/v1/"
@@ -338,7 +340,6 @@ def validate_plan(room, plan):
         require(0 <= x < board["width"] and 0 <= y < board["height"] and board["deployment"][y][x] == "1")
         terrain = board["terrain"][y][x]
         require(terrain != "#" and (terrain != "F" or JOBS[hero] in ("mage", "ranger")))
-        require(JOBS[hero] != "cleric" or RULES["gear"]["trinket"][gear["trinket"][i]] != 1, "priest")
 
 
 def decide(scores):
@@ -402,6 +403,9 @@ def recover_rooms():
             except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
                 LOG.warning("Unreadable room skipped during recovery")
                 continue
+            # Keep old rows until normal expiry, but never replay them under a different combat version.
+            if room.get("race_version") != RULES["race_version"]:
+                continue
             rooms[code] = room
             if room["phase"] == "running":
                 pending.append(room)
@@ -430,7 +434,7 @@ def adjudicate(room):
     try:
         try:
             match = {k: room[k] for k in ("stage", "heroes", "seed")}
-            match["race_version"] = room.get("race_version", 1)
+            match["race_version"] = room["race_version"]
             scores = worker({"room": match, "plans": room["plans"]})["scores"]
             update = dict(scores=scores, winner=decide(scores), phase="done")
         except (ValueError, KeyError, TypeError, OverflowError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
@@ -446,7 +450,7 @@ def adjudicate(room):
 
 def public(room, index):
     result = {k: room[k] for k in ("code", "names", "phase", "stage", "bans", "heroes")}
-    result.update(seat=index, round=int(room.get("round", 1)), race_version=room.get("race_version", 1),
+    result.update(seat=index, round=int(room.get("round", 1)), race_version=room["race_version"],
                   present=[bool(u) for u in room["uids"]],
                   locked=[bool(p) for p in room["plans"]])
     if room["plans"][index]:
@@ -458,8 +462,8 @@ def public(room, index):
     return result
 
 
-def pick_stage(stage, version):
-    pool = RULES["legacy_stages"] if version == 1 else RULES["stages"]
+def pick_stage(stage):
+    pool = RULES["stages"]
     require(type(stage) is int and stage in [0] + pool)
     return stage or secrets.choice(pool)
 
@@ -470,10 +474,11 @@ def room_action(uid, username, action, data, tasks):
         del rooms[key]
         unsaved_results.discard(key)
     current = next((r for r in rooms.values() if uid in r["uids"]), None)
-    version = data.get("race_version", 1)
-    require(type(version) is int and version in (1, RULES["race_version"]), "version", 409)
-    if current and action != "leave":
-        require(version >= current.get("race_version", 1), "version", 409)
+    version = data.get("race_version")
+    if type(version) is not int or version != RULES["race_version"]:
+        if action == "status":
+            return {}  # Older clients can validate a login, never enter a mismatched match.
+        raise HTTPException(409, "version")
     if action == "status":
         if current and current["code"] in unsaved_results:
             save_result(current)
@@ -487,7 +492,7 @@ def room_action(uid, username, action, data, tasks):
         limit((uid, "entry"), 15)
         if action == "create":
             require(len(rooms) < 300, "busy", 503)
-            stage = pick_stage(data.get("stage", 0), version)
+            stage = pick_stage(data.get("stage", 0))
             while True:
                 code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(6))
                 if code not in rooms:
@@ -497,7 +502,7 @@ def room_action(uid, username, action, data, tasks):
         else:
             current = rooms.get(code)
             require(current and current["phase"] == "wait", "missing", 404)
-            require(version >= current.get("race_version", 1), "version", 409)
+            require(version == current["race_version"], "version", 409)
             current = deepcopy(current)
             current["phase"] = "ban"
         current["uids"].append(uid)
@@ -540,7 +545,7 @@ def room_action(uid, username, action, data, tasks):
         require(len(current["uids"]) == 2 and all(current["uids"]), "closed", 409)
         mode = data.get("mode", "ban")
         require(mode in ("ban", "plan"))
-        current["stage"] = pick_stage(data.get("stage", current["stage"]), current.get("race_version", 1))
+        current["stage"] = pick_stage(data.get("stage", current["stage"]))
         current["round"] = int(current.get("round", 1)) + 1
         current["plans"] = [None, None]
         current.pop("scores", None)
@@ -591,8 +596,7 @@ def dispatch(action: str, data: dict, tasks: BackgroundTasks, authorization: str
         if action == "info":
             with mutex:
                 # Cloud saves remain accessible even when this device predates the active room.
-                room = room_action(uid, public_name(user), "status", {"race_version": RULES["race_version"]}, tasks)
-                result["room"] = room if room.get("race_version", 1) in (1, data.get("race_version")) else {}
+                result["room"] = room_action(uid, public_name(user), "status", data, tasks)
         return result
     with mutex:
         return {"room": room_action(uid, public_name(user), action, data, tasks)}

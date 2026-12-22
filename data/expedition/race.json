@@ -1,14 +1,6 @@
 {
   "protocol": 1,
-  "race_version": 2,
-  "legacy_stages": [
-    17,
-    19,
-    20,
-    21,
-    22,
-    24
-  ],
+  "race_version": 3,
   "stages": [
     17,
     19,
@@ -66,44 +58,174 @@
     },
     "86": {
       "ability": "rift_stalker",
-      "hint": "隙刃螳和掷刃亡兵都盯着生命比例最低的队员。"
+      "hint": "隙刃螳和掷刃亡兵都盯着生命比例最低的队员。",
+      "equipment": {
+        "quality": 4,
+        "enhance": 6
+      }
     },
     "96": {
       "ability": "bomber",
-      "hint": "硝火客优先轰炸有人驻守的格子，波及附近的队员。"
+      "hint": "硝火客优先轰炸有人驻守的格子，波及附近的队员。",
+      "equipment": {
+        "quality": 4,
+        "enhance": 6
+      }
     }
   },
   "level": 55,
-  "copies": 3,
-  "tech": 4,
-  "ult": 3,
-  "paths": [
-    1,
-    1
-  ],
   "quality": 3,
   "enhance": 4,
   "gear": {
     "weapon": [
-      0,
-      0,
-      0,
-      1,
-      1
+      "atk",
+      "atk",
+      "skill",
+      "normal",
+      "received"
     ],
     "armor": [
-      0,
-      1,
-      2,
-      0,
-      1
+      "hp",
+      "armor",
+      "skill",
+      "normal",
+      "hp"
     ],
     "trinket": [
-      0,
-      2,
-      0,
-      1,
-      1
+      "atk",
+      "armor",
+      "hp",
+      "skill",
+      "received"
     ]
+  },
+  "talents": {
+    "common": {
+      "force0": 3,
+      "life0": 3,
+      "guard0": 3
+    },
+    "branch": {
+      "force0": 3,
+      "life0": 3,
+      "guard0": 3
+    },
+    "choices": {
+      "original": {
+        "force1": 3
+      },
+      "swift": {
+        "force1": 1,
+        "swift": 1,
+        "sun": 1
+      },
+      "steady": {
+        "life1": 1,
+        "steady": 1,
+        "moon": 1
+      }
+    }
+  },
+  "builds": {
+    "rogue": {
+      "branch": "rogue.a",
+      "choice": "swift"
+    },
+    "s7": {
+      "branch": "rogue.a",
+      "choice": "original"
+    },
+    "rogue3": {
+      "branch": "rogue.b",
+      "choice": "swift"
+    },
+    "rogue4": {
+      "branch": "rogue.a",
+      "choice": "steady"
+    },
+    "rogue5": {
+      "branch": "rogue.b",
+      "choice": "original"
+    },
+    "knight": {
+      "branch": "knight.a",
+      "choice": "swift"
+    },
+    "s8": {
+      "branch": "knight.a",
+      "choice": "original"
+    },
+    "knight3": {
+      "branch": "knight.b",
+      "choice": "steady"
+    },
+    "knight4": {
+      "branch": "knight.b",
+      "choice": "original"
+    },
+    "knight5": {
+      "branch": "knight.a",
+      "choice": "steady"
+    },
+    "mage": {
+      "branch": "mage.a",
+      "choice": "swift"
+    },
+    "s9": {
+      "branch": "mage.a",
+      "choice": "original"
+    },
+    "mage3": {
+      "branch": "mage.a",
+      "choice": "steady"
+    },
+    "mage4": {
+      "branch": "mage.b",
+      "choice": "original"
+    },
+    "mage5": {
+      "branch": "mage.b",
+      "choice": "steady"
+    },
+    "cleric": {
+      "branch": "cleric.a",
+      "choice": "swift"
+    },
+    "s10": {
+      "branch": "cleric.a",
+      "choice": "original"
+    },
+    "cleric3": {
+      "branch": "cleric.a",
+      "choice": "steady"
+    },
+    "cleric4": {
+      "branch": "cleric.b",
+      "choice": "original"
+    },
+    "cleric5": {
+      "branch": "cleric.b",
+      "choice": "swift"
+    },
+    "ranger": {
+      "branch": "ranger.a",
+      "choice": "swift"
+    },
+    "s11": {
+      "branch": "ranger.a",
+      "choice": "original"
+    },
+    "ranger3": {
+      "branch": "ranger.b",
+      "choice": "original"
+    },
+    "ranger4": {
+      "branch": "ranger.b",
+      "choice": "swift"
+    },
+    "ranger5": {
+      "branch": "ranger.b",
+      "choice": "steady"
+    }
   }
 }

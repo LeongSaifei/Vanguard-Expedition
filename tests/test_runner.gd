@@ -3074,10 +3074,10 @@ func _test_aptitude_actions() -> void:
 		and int(short_s.aptitude.stones) == 1 and int(base_d.quality) == 0
 		and int(base_d.promotion_spent) == 0,
 		"he01: insufficient stones fails with price and preserves quality")
-	f.promotion_stones = 15
+	f.promotion_stones = 547
 	var spent_total := 0
 	var rev := 1
-	var stone_costs: Array[int] = [1, 2, 4, 8]
+	var stone_costs: Array[int] = [1, 6, 60, 480]
 	for q_step in stone_costs.size():
 		var price_s := stone_costs[q_step]
 		var prev_apt: Dictionary = base_d.aptitude.duplicate(true)
@@ -3096,8 +3096,8 @@ func _test_aptitude_actions() -> void:
 		check(k_res.ok and int(base_d.quality) == q_step + 1 and int(base_d.promotion_spent) == spent_total
 			and base_d.aptitude == prev_apt and base_d.aptitude_pending.is_empty(),
 			"he01: keep after promotion keeps new quality and spent stones")
-	check(int(f.promotion_stones) == 0 and int(base_d.promotion_spent) == 15 and int(base_d.quality) == 4,
-		"he01: total promotion stones 1+2+4+8 recorded in promotion_spent")
+	check(int(f.promotion_stones) == 0 and int(base_d.promotion_spent) == 547 and int(base_d.quality) == 4,
+		"he01: total promotion stones 1+6+60+480 recorded in promotion_spent")
 	var max_q := model.execute("five_aptitude", "rogue@promotion@%d@0" % rev)
 	check(not max_q.ok and max_q.code == "five.max_quality",
 		"he01: gold quality rejects further promotion")
@@ -3118,7 +3118,7 @@ func _test_aptitude_actions() -> void:
 		"he01: study and breakthrough succeed with pending aptitude")
 	check(base_d.aptitude_pending == before_pend and base_d.aptitude == before_apt
 		and int(base_d.quality) == 4 and int(base_d.aptitude_revision) == rev
-		and int(base_d.promotion_spent) == 15,
+		and int(base_d.promotion_spent) == 547,
 		"he01: study and breakthrough never mutate aptitude, quality, pending, or spent")
 	# 旧档兼容：revision=0 且已有 pending 仍可保留或采用。
 	twin_d.quality = 1
@@ -3138,7 +3138,7 @@ func _test_aptitude_actions() -> void:
 		and not legacy_model.execute("five_aptitude", "rogue@manual@0@0").ok,
 		"he01: legacy save without five_class rejects five_aptitude")
 	# 确认 Reroll 常量与文档契约一致。
-	check(Reroll.TICKET_COSTS == [1, 2, 4] and Reroll.STONE_COSTS == [1, 2, 4, 8],
+	check(Reroll.TICKET_COSTS == [1, 2, 4] and Reroll.STONE_COSTS == [1, 6, 60, 480],
 		"he01: reroll cost tables match spec")
 
 func _test_handbook_study_actions() -> void:
@@ -3573,7 +3573,7 @@ func _test_class_camp_progression() -> void:
 	for i in 4:
 		check(model.execute("five_refresh", "").cost == 0, "max tavern grants four free rolls")
 	check(model.availability("five_refresh", "").cost == 100, "fifth roll costs gold")
-	check(model.class_hourly_income().wood == 816, "max camp timber rate")
+	check(model.class_hourly_income().wood == 456, "max camp timber rate")
 	var offered := model.execute("five_craft", "rogue@armor@1")
 	check(offered.ok and model.state.five_class.inventory[offered.uid].q == 0, "craft style never inherits matching inventory ID quality")
 	var expected_armor_refund := eq_rules.refund("armor", 0, 0)
@@ -3921,15 +3921,17 @@ func _test_equipment_ledger() -> void:
 
 
 func _test_class_expedition_damage() -> void:
-	var boss: Dictionary = Expedition.template_of(19).waves[0].enemies[0]
-	var stats := Expedition.encounter_stats(19, 0, boss, 15.0)
+	var boss_wave := Expedition.wave_count(19) - 1
+	var boss: Dictionary = Expedition.template_of(19).waves[boss_wave].enemies[0]
+	var stats := Expedition.encounter_stats(19, boss_wave, boss, 15.0)
 	check(boss.armor == 21, "stage 20 retains the legacy Hydra armor")
 	check(stats.hp == 4114 and stats.damage == 170 and stats.armor == 13
-		and stats == Expedition.encounter_stats(19, 0, boss, 100.0, true), "stage 20 fixed Hydra encounter")
-	var hunter: Dictionary = Expedition.template_of(18).waves[3].enemies[2]
-	stats = Expedition.encounter_stats(18, 3, hunter, 15.0)
+		and stats == Expedition.encounter_stats(19, boss_wave, boss, 100.0, true), "stage 20 fixed Hydra encounter")
+	var hunter_wave := Expedition.wave_count(18) - 1
+	var hunter: Dictionary = Expedition.template_of(18).waves[hunter_wave].enemies[2]
+	stats = Expedition.encounter_stats(18, hunter_wave, hunter, 15.0)
 	check(stats.ability == "deepsea_hunter" and stats.damage == 116 and stats.range == 0.85
-		and stats == Expedition.encounter_stats(18, 3, hunter, 1.0, true), "stage 19 hunter keeps its melee profile")
+		and stats == Expedition.encounter_stats(18, hunter_wave, hunter, 1.0, true), "stage 19 hunter keeps its melee profile")
 
 
 func _test_progression_wood() -> void:
@@ -3967,7 +3969,7 @@ func _test_progression_wood() -> void:
 	var opening := Cert.freeze(f, 10, {model.party_of(0)[0]: cell})
 	check(Cert.record(f, 0, opening, 90).ok, "certified after ten hours")
 	var late := model._produce(3600, float(ts+32400))
-	check(late.gold == 720 and late.xp == 54 and late.handbooks == 3000, "certified income without ten-hour slowdown")
+	check(late.gold == 80 and late.xp == 6 and late.handbooks == 85 and late.wood == 24, "one slow hour retains 20 percent and fractional balances")
 	var previous := ClassModel.new().export_state()
 	for old_member: Dictionary in previous.five_class.members.values(): old_member.enhance = {"weapon":0,"armor":0,"trinket":0}
 	previous.five_class.version = 5

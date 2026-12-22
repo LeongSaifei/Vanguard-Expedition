@@ -81,7 +81,9 @@ static func _settle(model: RefCounted, request: Dictionary, plan: Dictionary, ba
 	var next := balances.duplicate()
 	for key: String in plan.cost:
 		if not next.has(key) or plan.cost[key] < 0 or next[key] < plan.cost[key]:
-			return fail("resources")
+			var gap := fail("resources")
+			if not apply: gap["required"] = plan.cost.duplicate()
+			return gap
 		next[key] -= int(plan.cost[key])
 	for key: String in plan.gain:
 		if not next.has(key) or plan.gain[key] < 0 or plan.gain[key] > Rules.BALANCE_CAP - next[key]:
@@ -148,12 +150,10 @@ static func _quote(s: Dictionary, ledger: Dictionary, req: Dictionary, uid: Stri
 		var member: Dictionary = f.members[uid].duplicate(true)
 		for row: Dictionary in s.roster:
 			if row.id == uid:
+				if not Rules.bind_roster_career(row, member): return fail("pending_class")
 				member.level = int(row.level)
 				break
-		var origin := Rules.template_id(uid)
-		if not member.has("career_revision") and Career.catalog().legacy_templates.get(origin, "") == "":
-			return fail("pending_class")
-		member.merge(Career.initial(member, origin, Rules.job(uid)))
+		if not member.has("level"): return fail("member")
 		if action == "talents":
 			return Talents.propose(member, req.edits, {"target_uid": uid, "expected_revision": member.career_revision})
 		return CareerQuote.propose_change(member, req.get("choice_id", ""), Career.catalog(),

@@ -8,7 +8,7 @@
 | 用途 | 调用链 | 说明 |
 | --- | --- | --- |
 | 正式养成远征 | expedition_provider.gd → expedition.gd → scripts/battle_core/pve_v2/v2_session.gd | v2_setup.gd 转换正式输入，开发开关可选旧同步核心 |
-| 双人竞速 | race_panel.gd → online_session.gd → race.gd → v2_sim.gd | [12 张地图](../../../data/expedition/race.json)沿用远征地形与波次。每图有一种敌人改变技能选敌规则，回放与判分共用。旧房间沿用原规则。 |
+| 双人竞速 | race_panel.gd → online_session.gd → race.gd → v2_sim.gd | [12 张地图](../../../data/expedition/race.json)沿用远征地形与波次。每图有一种敌人改变技能选敌规则，回放与判分共用。不同版本的房间不互通。 |
 | 教学地图 | training_panel.gd → expedition_controller.gd → training_battle.gd | 从实验室发布 21 关，复用远征棋盘与 v2 模拟器 |
 | PvE v2 实验室 | tools/battle_lab/pve_v2/ → scripts/battle_core/pve_v2/ | 维护教学关卡源文件及实验阵容 |
 | v28 独立地图实验室 | `tools/battle_lab/` → `scripts/battle_core/point_circle/` | 独立布阵、地图 JSON 与缓冲播放验证；不替代玩家存档和正式养成模型 |
@@ -45,7 +45,7 @@
 
 ### 正式敌人与技能
 
-[敌人图谱与布阵对照](enemies.html)可离线查看。100 关共 280 波、909 个出生位、23 张棋盘。后半程每个首领换一张棋盘和一组护卫。第 51～100 关首通经验合计 6000，重刷沿用原规则。
+[敌人图谱与布阵对照](enemies.html)可离线查看。100 关共 495 波、1,805 个出生位、23 张棋盘。普通关 4～7 波，首领关 3～5 波，首领压轴。布阵时点击顶部波次两侧的箭头切换预览，开战始终从第一波开始。后半程每个首领换一张棋盘和一组护卫。第 51～100 关首通合计 72,000 手札。[重刷与派遣结算](../progression/idle.md)
 
 | 关卡 | 区域 | 新棋盘 | 主要威胁 |
 | --- | --- | --- | --- |

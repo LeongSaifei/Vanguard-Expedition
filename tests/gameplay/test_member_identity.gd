@@ -69,7 +69,7 @@ func _aptitude_transactions() -> void:
 	var snapshot := model.export_state()
 	check(not Reroll.transact(f, uid, "manual", [], 0, rng).ok and rng.state == before and snapshot == model.export_state(), "insufficient tickets do not roll")
 	f.aptitude_tickets = 7
-	f.promotion_stones = 15
+	f.promotion_stones = 547
 	f.handbooks = 321
 	d.xp = 17
 	var price := Reroll.quote(f, uid, "manual", ["hp","atk"], 0)
@@ -78,7 +78,7 @@ func _aptitude_transactions() -> void:
 	var roll := Reroll.transact(f, uid, "manual", ["hp","atk"], 0, rng)
 	check(roll.ok and roll.revision == 1 and f.aptitude_tickets == 3 and d.aptitude == old and d.aptitude_pending.candidate.hp == old.hp and d.aptitude_pending.candidate.atk == old.atk, "manual locked roll charged once")
 	before = rng.state
-	check(not Reroll.transact(f, uid, "promotion", [], 1, rng).ok and f.promotion_stones == 15 and rng.state == before, "pending prevents promotion")
+	check(not Reroll.transact(f, uid, "promotion", [], 1, rng).ok and f.promotion_stones == 547 and rng.state == before, "pending prevents promotion")
 	var raw := model.export_state()
 	var saved := Save.validate(JSON.parse_string(JSON.stringify(raw)))
 	check(not saved.is_empty() and saved.five_class.members[uid].aptitude_pending == d.aptitude_pending and saved.five_class.aptitude_tickets == 3, "v12 pending and wallet persist")
@@ -103,7 +103,7 @@ func _aptitude_transactions() -> void:
 		check(not Reroll.transact(f, uid, "accept", [], level).ok, "old choice cannot resolve later roll")
 		var candidate: Dictionary = d.aptitude_pending.candidate.duplicate()
 		check(Reroll.transact(f, uid, "accept" if level == 4 else "keep", [], level + 1).ok and d.aptitude == (candidate if level == 4 else old) and d.quality == level, "whole choice keeps quality")
-	check(f.promotion_stones == 0 and d.promotion_spent == 15 and not Reroll.quote(f, uid, "promotion", [], 5).ok and not Save.validate(model.export_state()).is_empty(), "promotion ledger and gold limit")
+	check(f.promotion_stones == 0 and d.promotion_spent == 547 and not Reroll.quote(f, uid, "promotion", [], 5).ok and not Save.validate(model.export_state()).is_empty(), "promotion ledger and gold limit")
 
 
 func _run() -> void:
@@ -578,7 +578,9 @@ func _test_aptitude_preview_and_projection() -> void:
 	pa.aptitude.hp = 99
 	check(int(da.aptitude.hp) == 2, "profile aptitude is detached copy")
 	var race_team := Race.make_team(["rogue", "cleric", "knight", "ranger", "mage"], {"weapon": range(5), "armor": range(5), "trinket": range(5)})
-	check(not race_team.is_empty() and not (race_team.roster[0].five as Dictionary).has("aptitude"), "race team does not roll aptitude")
+	check(not race_team.is_empty() and race_team.roster.all(func(m: Dictionary) -> bool:
+		return m.five.aptitude == {"hp":9,"atk":9,"def":9} and Aptitude.valid(m.five.quality, m.five.aptitude)),
+		"race uses identical legal midpoint aptitude without rolling")
 
 
 func _test_aptitude_migration_and_corrupt_saves() -> void:
@@ -773,6 +775,14 @@ func _test_xp_settlement_and_training_catchup() -> void:
 	check(int(paid_repeat.handbooks) == 0 and int(paid_repeat.xp) == int(repeat_preview.xp), "repeat victory matches preview")
 	check(int(rf.members["rogue"].xp) == int(paid_repeat.xp) and int(rf.members[extra_hero].xp) == int(paid_repeat.xp), "repeat victory grants personal natural xp to deployed members")
 
+	var hourly := [200, 200, 210, 220, 240, 260, 280, 310, 350, 400, 460, 545, 685, 800, 930, 1040, 1160, 1260, 1360, 1440]
+	check(Rules.book.income.handbooks.hourly.size() == hourly.size(), "one handbook rate per region")
+	for zone in hourly.size():
+		var slot := zone * 5
+		var rates := Model.handbook_rates(19, 0, [slot, slot + 4], [5, 5])
+		check(rates.teams[0] == hourly[zone] and is_equal_approx(rates.teams[1], hourly[zone] * 1.05), "assigned region %d, not highest cleared" % zone)
+		var mixed_regions := Model.handbook_rates(19, 10, [slot, 0], [5, 5])
+		check(mixed_regions.teams[0] == hourly[zone] * 1.5 and mixed_regions.teams[1] == 300.0, "independent regional rates %d" % zone)
 	# 3. Handbook production rates across bands, training levels, specialty stages, empty/unassigned teams.
 	check(Model.is_specialty_stage(5) and not Model.is_specialty_stage(4), "stage 5 is specialty, stage 4 is normal")
 	var late_normal := Model.handbook_rates(6, 0, [30, 31], [5, 5])
@@ -784,9 +794,9 @@ func _test_xp_settlement_and_training_catchup() -> void:
 	var late_t10_spec := Model.handbook_rates(6, 10, [34, 34], [5, 5])
 	for training in 11:
 		var ordinary := Model.handbook_rates(6, training, [30, 31], [5, 5])
-		var special := Model.handbook_rates(6, training, [34, 39], [5, 5])
-		var mixed := Model.handbook_rates(6, training, [30, 39], [5, 5])
-		check(is_equal_approx(special.total, ordinary.total * 1.5) and is_equal_approx(mixed.total, ordinary.total * 1.25), "specialty scales with training %d" % training)
+		var special := Model.handbook_rates(6, training, [34, 34], [5, 5])
+		var mixed := Model.handbook_rates(6, training, [30, 34], [5, 5])
+		check(is_equal_approx(special.total, ordinary.total * 1.05) and is_equal_approx(mixed.total, ordinary.total * 1.025), "specialty scales with training %d" % training)
 	var idle := Model.new()
 	idle.five_victory(0, 1, 0, false)
 	var idle_result := idle._credit_production(3600.0)
@@ -796,13 +806,13 @@ func _test_xp_settlement_and_training_catchup() -> void:
 	cert.record(idle.state.five_class, 0, cert.freeze(idle.state.five_class, 0, {"rogue": cell}), 90)
 	idle.dispatch(0, 0)
 	var active_result := idle._credit_production(3600.0)
-	check(active_result.handbooks == 600 and active_result.xp == 12 and idle.state.five_class.members.rogue.xp == 12, "only dispatched party earns personal xp")
+	check(active_result.handbooks == 213 and active_result.xp == 10 and idle.state.five_class.members.rogue.xp == 10, "only dispatched party earns personal xp")
 	var mid_normal := Model.handbook_rates(2, 0, [10, 11], [5, 5])
 	var early_normal := Model.handbook_rates(0, 0, [0, 1], [5, 5])
-	check(late_normal.total == 25000 and late_mixed.total == 31250 and late_spec.total == 37500, "two full handbook streams")
+	check(late_normal.total == 560 and late_mixed.total == 574 and late_spec.total == 588, "two full handbook streams")
 	check(late_idle.total == 0 and late_empty.total == 0, "no global passive handbooks")
-	check(late_t10_normal.total == 37500 and late_t10_spec.total == 56250, "training applies to both")
-	check(mid_normal.total == 5000 and early_normal.total == 1000, "regional rates")
+	check(late_t10_normal.total == 840 and late_t10_spec.total == 882, "training applies to both")
+	check(mid_normal.total == 420 and early_normal.total == 400, "regional rates")
 	print("HANDBOOK_TABLE early=%d mid=%d late_t0_idle=%d late_t0_norm=%d late_t0_mix=%d late_t0_spec=%d late_t10_norm=%d late_t10_spec=%.1f" % [
 		int(early_normal.total), int(mid_normal.total), int(late_idle.total),
 		int(late_normal.total), int(late_mixed.total), int(late_spec.total),

@@ -5,7 +5,7 @@ extends "res://scripts/contracts/expedition_module.gd"
 ## - 地图：全部已登记关卡组成一条可继续扩展的路线；点选地标准备出征
 ## - 出发：拿当前编队和存档里的成员数值调 Expedition.begin()
 ## - 推进：由 main 每帧调用 tick()，按固定步长推进模拟
-## - 结算：胜利后调 model.grant_expedition_reward()，然后自动再打一遍（挂机）
+## - 结算：手动胜利发放首通或重刷奖励，挂机展示不再发奖。
 ##
 ## 这一层不写任何战斗规则，也不改数值公式。
 
@@ -45,7 +45,7 @@ var startup_us := 0
 var stage_index := -1
 ## 结算倒计时结束后的去向：
 ## - 首通且下一关已解锁：进入下一关布阵，等待确认开战；
-## - 重复通关（刷关）：自动重开这一关。打输后等玩家操作。
+## - 旧关打赢后，有对应派遣记录则观看挂机，手动再战才结算下一场。
 ## 面板上的「返回地图 / 整备旅团 / 重玩 / 下一关」依然有效，点任何一个都会立刻取消倒计时。
 var auto_repeat := true
 var paused := false
@@ -68,6 +68,7 @@ var publishing_settlement := false
 var _logger: GameLogger
 const DeploymentCore = preload("res://scripts/models/expedition/core_switch.gd")
 var _deploying := false
+var _preview_wave := 0
 var _deploy_cells: Dictionary = {}
 var _run_codex_seen: Array[String] = []
 var _run_codex_defeated: Array[String] = []
@@ -177,7 +178,7 @@ static func reward_progression_fields(payout: Dictionary) -> Dictionary:
 
 
 func _payout(first: bool) -> Dictionary:
-	if model.state.has("five_class"): return model.challenge_preview(Expedition.region_of(stage_index),Expedition.stage_of(stage_index),first,-1,team)
+	if model.state.has("five_class"): return model.five_reward(Expedition.region_of(stage_index),Expedition.stage_of(stage_index),first,-1,team)
 	return Expedition.reward_for(stage_index,first)
 
 
@@ -290,7 +291,7 @@ func map_presentation() -> Dictionary:
 	for i in Expedition.total_stages():
 		var cleared: bool = model.expedition_cleared(Expedition.stage_id_at(i))
 		var entry := Expedition.map_location(i, cleared)
-		if model.state.has("five_class"): entry.reward = model.challenge_preview(Expedition.region_of(i),Expedition.stage_of(i),not cleared,-1,team)
+		if model.state.has("five_class"): entry.reward = model.five_reward(Expedition.region_of(i),Expedition.stage_of(i),not cleared,-1,team)
 		var stage_gate := _stage_gate(i)
 		var gate := stage_gate if selection.ok else selection
 		var assignment: Dictionary = assignments.get(i, {})
@@ -531,6 +532,12 @@ func _prune_deploy_cells() -> bool:
 	return removed
 
 
+func preview_wave(offset: int) -> void:
+	if not _deploying or stage_index < 0: return
+	_preview_wave = wrapi(_preview_wave + offset, 0, Expedition.wave_count(stage_index))
+	_emit_deploy_snapshot()
+
+
 func _emit_deploy_snapshot() -> void:
 	if not _deploying or stage_index < 0:
 		return
@@ -540,6 +547,7 @@ func _emit_deploy_snapshot() -> void:
 	var deployed_party := _deployed_party_ids()
 	var check := _formation_gate(_deploy_cells)
 	var snap := Expedition.preview_deployment_snapshot(stage_index, deployed_party, model.state.roster, _deploy_cells, slots, {
+		"wave": _preview_wave,
 		"team": team,
 		"team_label": _team_label(),
 		"dual_active": _dual_active(),
@@ -577,6 +585,7 @@ func request_deploy() -> void:
 	if not bool(gate.ok):
 		_emit_preparation()
 		return
+	_preview_wave = 0
 	_deploying = true
 	_result_text = ""
 	paused = false
@@ -1173,8 +1182,9 @@ func _settle(snap: Dictionary) -> void:
 	var has_next := false
 	if won:
 		var credited: Dictionary
-		if certified and not first:
-			credited = {} if _background else model.claim_daily_challenge(team)
+		if certified and _background:
+			# Idle time and drops have already been credited by the camp clock.
+			credited = {}
 		elif certified:
 			credited = model.five_victory(region,stage,team,mutual)
 		else:
@@ -1197,7 +1207,7 @@ func _settle(snap: Dictionary) -> void:
 			loot += GameText.battle_ui("expedition_provider.settle_2")
 		if has_five_reward_fields(payout) and model.has_method("five_reward_text"):
 			loot = model.five_reward_text(payout)
-		var hint := GameText.battle_ui("expedition_provider.settle_3") if auto_repeat else GameText.battle_ui("expedition_provider.settle_4")
+		var hint := GameText.battle_ui("expedition_provider.settle_3") if auto_repeat and not certified else GameText.battle_ui("expedition_provider.settle_4")
 		if first and has_next:
 			hint = GameText.battle_ui("expedition_provider.settle.deploy_next")
 		if mutual:

@@ -499,6 +499,8 @@ func _guide_workshop() -> bool:
 		return _tip(forge.veranda_bar.find_child("OpenCharacterEquipment", true, false), GameText.interface("beginner_guide.gear"))
 	if _growth.tab != 1:
 		return false
+	if _field("GearBasic") != null and _field("GearSlot_weapon") == null:
+		return _tip(_field("GearBasic"), GameText.interface("beginner_guide.basic"))
 	if _growth.slot != "weapon":
 		return _tip(_field("GearSlot_weapon"), GameText.interface("beginner_guide.weapon"))
 	var enhance := _action_button("five_enhance")

@@ -24,6 +24,14 @@ func check(ok: bool, label: String) -> void:
 
 
 func _initialize() -> void:
+	const Validation = preload("res://scripts/services/save_validation/five_class.gd")
+	var history := {"breaks":4, "break_stones":{"break_1":1, "break_2":1, "break_3":1, "break_4":1}}
+	for paid in [39000, 66000, 71400, 72000]:
+		history.break_gold = float(paid)
+		check(Validation._valid_break_payment(history) and history.break_gold == paid, "preserve actual old and mixed payments")
+	for invalid in [39001, 66600, 72001]:
+		history.break_gold = invalid
+		check(not Validation._valid_break_payment(history), "reject impossible payment history")
 	var model := Model.new()
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
@@ -120,11 +128,14 @@ func _render(model: RefCounted, guide_key: String) -> void:
 	var guide := panel.content.find_child("TavernTeamGuide", true, false) as Label
 	check(guide != null and guide.text == GameText.five_class(guide_key), "team guide follows first boss unlock")
 	check(panel.content.find_children("TavernPortrait_*","TextureRect",true,false).size()==5,"five portraits")
-	check(panel.content.find_children("Dismiss_*","Button",true,false).size()==model.state.roster.size(),"empty search lists everyone")
+	check(panel.content.find_child("DismissBatch",true,false) == null,"recruitment is separate from dismissal")
+	panel.market_area = "manage"
+	TavernPanel.render(panel,panel.content)
+	check(panel.content.find_children("Dismiss_*","Button",true,false).size()==mini(TavernPanel.PER_PAGE, model.state.roster.size()),"only current page shown")
 	check(panel.content.find_child("DismissBatch",true,false) != null,"batch dismissal available")
 	for portrait in panel.content.find_children("TavernPortrait_*","TextureRect",true,false):
-		var title := portrait.get_parent().get_child(1) as Label
-		check(title.autowrap_mode == TextServer.AUTOWRAP_OFF and title.custom_minimum_size.x >= 150,"readable candidate")
+		var title := portrait.get_parent().find_child("TavernOffer_*", false, false) as Button
+		check(title != null and title.pressed.has_connections() and title.autowrap_mode == TextServer.AUTOWRAP_OFF and title.custom_minimum_size.x >= 150,"readable candidate")
 	check(panel.content.find_children("*","OptionButton",true,false).size()==3,"management selectors")
 	for node: Node in [panel.page_heading,panel.entry,panel.sheet,panel.content,panel.scroll,panel.status,panel.purse,panel,host]:
 		node.free()

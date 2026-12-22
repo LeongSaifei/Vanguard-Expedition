@@ -1,21 +1,6 @@
 extends RefCounted
-## 养成战斗（远征）：把养成的队伍丢进 2D 战斗核心，和电脑刷出来的敌人打一场。
-##
-## 战斗规则、地图格式、受击形状全部来自 scripts/battle_core/point_circle——
-## 这里只负责「从养成状态生成双方单位」「关卡数据」「波次编排」「结算奖励」。
-##
-## 一关 = 若干波，波与波之间回满血再打下一波（"补给"）。
-## 节奏按"屏幕上的秒数"来定：单波 30 秒上限、实际 12~20 秒打完，整关 45~65 秒。
-## 时间靠**波数**堆，难度靠**敌方血量/伤害系数**调，两者互不干扰。
-##
-## 内核是 60Hz 定步，如果按真实时间推进，一波要 20 多秒，看着太磨。
-## 所以内核按 BATTLE_TEMPO 倍速跑，而对外所有时间（HUD、进度条、结算秒数）
-## 仍然是**真实秒数**——节奏变快，读数和上限都不变。
-##
-## 单单位数值：内核的 definitions 以职业为键（只认四个职业），同职业的敌我单位会
-## 共用一套数值。远征给每个 placement 单独带一份 definition 覆盖职业数值
-## （sim.gd 里标了 [PvE 扩展] 的那几行），所以同职业的两个己方角色、以及敌方的
-## 逐关成长都不会互相污染。
+## 远征编排队伍、波次和奖励。V2 以整关计时，每波重建双方队伍，沿用开战时的布阵。
+## 布阵预览只读当前所选波次，实战始终从第一波开始。
 
 const Glossary = preload("res://scripts/contracts/glossary.gd")
 const Data = preload("res://scripts/models/game_data.gd")
@@ -199,9 +184,13 @@ static func _prepare_map_rows() -> void:
 				var visual := enemy_visual(index, String(enemy.class_id), boss)
 				if visual.is_empty() or visuals.has(visual):
 					continue
-				visuals.append(visual)
-				monsters.append({"visual": visual, "boss": boss, "name": boss_title(index) if boss else CharacterNames.title(visual)})
-		monsters.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.boss and not b.boss)
+				var entry := {"visual": visual, "boss": boss, "name": boss_title(index) if boss else CharacterNames.title(visual)}
+				if boss:
+					visuals.push_front(visual)
+					monsters.push_front(entry)
+				else:
+					visuals.append(visual)
+					monsters.append(entry)
 		var location := {
 			"id": stage_id_at(index), "label": stage_name_at(index), "route_index": index,
 			"landmark_id": stage_record(index).landmark,
@@ -546,14 +535,15 @@ static func preview_deployment_snapshot(stage_index: int, party: Array, roster: 
 			"boss": false,
 		})
 	var waves_arr: Array = template.get("waves", [])
+	var wave := clampi(int(extra.get("wave", 0)), 0, maxi(0, waves_arr.size() - 1))
 	if not waves_arr.is_empty():
-		var first_wave: Dictionary = waves_arr[0]
+		var selected_wave: Dictionary = waves_arr[wave]
 		var order := 0
-		for enemy in first_wave.get("enemies", []):
+		for enemy in selected_wave.get("enemies", []):
 			var ecell: Array = enemy.cell
 			var eid := "e%02d" % order
 			var ecid := String(enemy.class_id)
-			var edef := encounter_stats(stage_index, 0, enemy)
+			var edef := encounter_stats(stage_index, wave, enemy)
 			var is_boss := bool(enemy.get("boss", false))
 			var evis := enemy_visual(stage_index, ecid, is_boss)
 			units.append({
@@ -588,7 +578,7 @@ static func preview_deployment_snapshot(stage_index: int, party: Array, roster: 
 		"swings": {},
 		"stage_id": stage_id_at(stage_index),
 		"stage_name": stage_name_at(stage_index),
-		"wave": 0,
+		"wave": wave,
 		"waves": wave_count(stage_index),
 		"duel": stage_of(stage_index) == Data.DUEL_STAGE,
 		"boss_title": boss_title(stage_index) if stage_of(stage_index) == Data.DUEL_STAGE else "",
@@ -602,7 +592,7 @@ static func preview_deployment_snapshot(stage_index: int, party: Array, roster: 
 		"placements": resolved,
 	}
 	for k in extra:
-		snap[k] = extra[k]
+		if k != "wave": snap[k] = extra[k]
 	return snap
 
 

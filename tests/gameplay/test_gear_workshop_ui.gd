@@ -58,6 +58,13 @@ func _run() -> void:
 	await process_frame
 	_click("Item9")
 	_click("Action_five_wear")
+	_check(sent.get("id") == "hero@weapon@9" and sent.action == "five_wear", "wear directly")
+	sent.clear()
+	_click("Action_enchant")
+	var banner := view.find_child("ItemBanner", true, false) as Control
+	var confirm := view.find_child("GearConfirm", true, false) as Button
+	_check(banner != null and banner.is_visible_in_tree() and confirm != null and confirm.is_visible_in_tree(),
+		"review stays beside the chosen item")
 	_click("Cancel")
 	_check(sent.is_empty(), "cancel must leave inventory untouched")
 	_click("Action_enchant")
@@ -71,6 +78,10 @@ func _run() -> void:
 	snapshot.five_class.progression.pending.clear()
 	view.setup(snapshot, _query, _send)
 	_click("Warehouse")
+	_check(view.find_child("GearAction_enchant", true, false) == null, "warehouse keeps modifications behind the detail action")
+	_click("Modify")
+	_check(view.find_child("GearAction_enchant", true, false) != null, "enchant available from warehouse detail")
+	_click("BackToItem")
 	view._select_all()
 	_click("Action_salvage")
 	_click("Confirm")
@@ -84,13 +95,17 @@ func _run() -> void:
 	snapshot.ui.notice.until = Time.get_ticks_msec() - 1
 	view.setup(snapshot, _query, _send)
 	_check(view.find_child("ProgressionError", true, false) == null, "expired blueprint error removed")
+	var make := view.find_child("GearAction_craft", true, false) as Button
+	_check(make != null and make.disabled, "craft unavailable while the blueprint is missing")
 	missing_plan = false
+	view.setup(snapshot, _query, _send)
 	_click("Action_craft")
 	_click("Cancel")
 	_click("Action_exchange")
 	_click("Confirm")
 	_check(sent.get("confirm_reserve") == true and sent.get("count") == 1, "reserve confirmation")
 	view.setup(snapshot, _query, _send)
+	_click("Warehouse")
 	_click("Held")
 	_click("Action_claim_batch")
 	_click("Confirm")

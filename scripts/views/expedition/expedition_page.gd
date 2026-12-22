@@ -57,6 +57,7 @@ signal battle_speed_requested(speed: float)
 signal deployment_move_requested(hero_id: String, cell: Vector2i)
 signal deployment_bench_drop_requested(hero_id: String, cell: Vector2i)
 signal deployment_bench_quick_requested(hero_id: String)
+signal deployment_wave_requested(offset: int)
 signal deployment_fixed_requested(hero_id: String)
 signal deployment_recall_requested(hero_id: String)
 signal deployment_reset_requested
@@ -308,12 +309,15 @@ func open_certificates(context: Dictionary, send: Callable, toggle: Callable) ->
 	close.name = "CloseCertificates"
 	UI.set_copy(close, GameText.battle_ui("certificate.back"))
 	UI.style_cedar_slip_button(close, 16, 8)
-	controls.add_child(close)
 	close.pressed.connect(overlay.queue_free)
 	var display := Button.new()
 	display.name = "WatchCertificates"
 	UI.style_cedar_slip_button(display, 16, 8)
 	controls.add_child(display)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	controls.add_child(spacer)
+	controls.add_child(close)
 	refresh_certificate_display(context)
 	display.pressed.connect(func() -> void:
 		if toggle.call():
@@ -477,6 +481,7 @@ func _build_battle_layer() -> void:
 	battle_layer.deployment_move_requested.connect(func(hero_id: String, cell: Vector2i): deployment_move_requested.emit(hero_id, cell))
 	battle_layer.deployment_bench_drop_requested.connect(func(hero_id: String, cell: Vector2i): deployment_bench_drop_requested.emit(hero_id, cell))
 	battle_layer.deployment_bench_quick_requested.connect(func(hero_id: String): deployment_bench_quick_requested.emit(hero_id))
+	battle_layer.deployment_wave_requested.connect(deployment_wave_requested.emit)
 	battle_layer.deployment_fixed_requested.connect(func(hero_id: String): deployment_fixed_requested.emit(hero_id))
 	battle_layer.deployment_recall_requested.connect(func(hero_id: String): deployment_recall_requested.emit(hero_id))
 	battle_layer.deployment_reset_requested.connect(func(): deployment_reset_requested.emit())

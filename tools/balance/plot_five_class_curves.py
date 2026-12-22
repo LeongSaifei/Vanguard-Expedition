@@ -14,14 +14,13 @@ import matplotlib.pyplot as plt
 from matplotlib import font_manager
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "docs/gameplay/progression/design.md"
-OUT = SOURCE.parent / "curves"
-TEXT = SOURCE.read_text(encoding="utf-8")
+OUT = ROOT / "docs/gameplay/progression/curves"
 CLASSES = {"战": "战士", "坦": "坦克", "法": "法师", "牧": "牧师", "射": "射手"}
 COLORS = ["#9b493e", "#356ba0", "#7752a1", "#297052", "#966214"]
 SHADES = ["#3373a0", "#b2592a", "#2b7958", "#894e8b", "#544e45"]
 RATE = re.compile(r"(\d+(?:\.\d+)?)→(\d+(?:\.\d+)?)%([AH]?)")
-LEVELS = list(range(1, 31))
+def config(key):
+    return json.loads((ROOT / "data/progression" / (key + ".json")).read_text(encoding="utf-8"))
 
 
 BOOK = json.loads((ROOT / "data/five_class.json").read_text(encoding="utf-8"))
@@ -35,18 +34,11 @@ XP_SUM = [0,*accumulate(XP)]
 BREAKS = BOOK["breakthrough"]["gold"]
 IDLE_G = BOOK["income"]["gold"]
 BLD = {row[0]: row[1:] for row in BOOK["buildings"].values()}
-STARS = [[1+x,1+x] for x in BOOK["growth"]["star"]]
-SKILL = {}
-for label, key in [("战技","tech"), ("大招","ult")]:
-    rule = BOOK["skill"][key]
-    SKILL[label+"本次金币"] = rule["gold"]
-    SKILL[label+"累计金币"] = list(accumulate(rule["gold"]))
-    SKILL[label+"等级"] = rule["levels"]
-
-MAT = ["金币","铁锭","兽皮","星尘"]
-SLOTS = {"累计金币":list(accumulate(BOOK["enhance"]["gold"]))}
-for label,raw in zip(["武器本次铁锭","护具本次兽皮","饰品本次星尘"],["iron","hide","dust"]):
-    SLOTS[label] = [x*BOOK["materials"]["recipe_factor"][raw] for x in BOOK["enhance"]["material"]]
+PRICES = config("gear_prices")
+GEAR = config("gear_attributes")
+CAREER = config("careers")
+TREE = config("talents")
+APTITUDE = BOOK["income"]["aptitude"]
 
 
 def panel(key, level, rounded=True):
@@ -55,13 +47,11 @@ def panel(key, level, rounded=True):
     stats = []
     for field in ["hp","atk"]:
         linear, quadratic = BOOK["growth"][field]
-        result = row[field]*(1+linear*n+quadratic*n*n)
+        extra = max(0, level - BOOK["growth"]["late_start"])
+        result = row[field]*(1+linear*n+quadratic*n*n+BOOK["growth"]["late_cubic"]*extra**3)
         stats.append(math.floor(result+0.5) if rounded else result)
-    return [*stats,row["armor"]+n//10*BOOK["growth"]["armor_step"][row["role"] if row["role"] in BOOK["roles"] else next(k for k,v in BOOK["roles"].items() if v["name"] == row["role"])]]
-
-
-def caps(skill, level):
-    return sum(level >= gate for gate in SKILL[skill+"等级"])
+    role = next(role for role in BOOK["roles"].values() if role["name"] == row["role"])
+    return [*stats, row["armor"] + n//10 * role["armor_step"]]
 
 
 def coeff(key, slot, rank, index=0):
@@ -86,10 +76,9 @@ def verify():
     for row in BLD.values():
         assert all(b - a <= c - b for a, b, c in zip(row, row[1:], row[2:]))
     assert len(BLD["营火"]) == 30 and all(len(row) == 10 for name, row in BLD.items() if name != "营火")
-    assert sum(BREAKS) == 39000 and sum(BOOK["breakthrough"]["metals"]) == 4
-    assert SKILL["战技累计金币"][-1] == 47700 and SKILL["大招累计金币"][-1] == 71700
-    assert sum(BOOK["enhance"]["gold"]) + sum(BOOK["gear_recipe"]["gold"]) == 27900
-    assert sum(BOOK["enhance"]["material"]) + sum(BOOK["gear_recipe"]["material"]) == 472
+    assert len(BREAKS) == len(BOOK["breakthrough"]["levels"]) == 4
+    assert len(PRICES["gold_max"]) == len(APTITUDE["stone_costs"]) + 1 == 5
+    assert all(kit["handler"] in BOOK["heroes"] for kit in CAREER["kits"].values())
     for key, row in STATS.items():
         assert all(row["kit"].values())
         for slot in ("tech","ult"):
@@ -135,7 +124,7 @@ def draw_growth():
             ax.set_xticks([1,20,40,60,80,100])
             if column==0: ax.legend(ncol=5,fontsize=7,loc="upper left",columnspacing=.6,handlelength=1.2)
             if i==4: ax.set_xlabel("角色等级")
-    fig.suptitle("25 人裸属性　|　一星、空装备",fontsize=17)
+    fig.suptitle("25 套技能模板的基础值　|　不计资质与装备",fontsize=17)
     save(fig,"growth.png")
 
 
@@ -144,163 +133,193 @@ def draw_costs():
     for ax,seq,title,label in [(axs[0,0],XP,"下一级需要多少经验","经验"),(axs[0,1],XP_SUM,"升到该级累计经验","经验")]:
         ax.plot(range(1,len(seq)+1),seq,color=COLORS[1],marker=".",ms=3)
         ax.set(xlabel="角色等级",ylabel=label,title=title)
-    ax=axs[1,0]
-    for i,slot in enumerate(["战技","大招"]):
-        ax.step(LEVELS,[sum(SKILL[slot+"本次金币"][:caps(slot,l)]) for l in LEVELS],where="post",label=slot,color=COLORS[i])
-    ax.step(LEVELS,[sum(x for node,x in zip([21,41,61,81],BREAKS) if l>=node) for l in LEVELS],where="post",label="突破",color=COLORS[3])
-    ax.set(xlabel="角色等级",ylabel="累计金币",title="立即购买已解锁的升阶");ax.legend()
-    ax=axs[1,1]
-    for i,rate in enumerate(IDLE_G[:1]):
-        ax.plot(range(13),[rate*min(h,8) for h in range(13)],label="全额时段",color=COLORS[i])
-    ax.set(xlabel="单次离线小时",ylabel="金币",title="营地离线收入 · 8 小时封顶");ax.legend()
-    save(fig,"level-costs.png")
-    fig,axs=plt.subplots(1,2,figsize=(10,3.8),layout="constrained")
-    for name,key,color in [("战技","tech",COLORS[1]),("大招","ult",COLORS[0])]:
-        axs[0].step(LEVELS,[sum(BOOK["skill"][key]["dust"][:caps(name,l)]) for l in LEVELS],where="post",label=name,color=color)
-    axs[0].set(xlabel="角色等级",ylabel="累计星尘",title="每人按可用最高阶培养");axs[0].legend()
-    for i,(raw,name) in enumerate([("iron","铁锭"),("hide","兽皮"),("dust","星尘")]):
-        rates=[n*BOOK["materials"]["yield_factor"][raw] for n in BOOK["materials"]["gather"]]
-        axs[1].plot([1,2,3],rates,marker="o",color=COLORS[i],label=name)
-    axs[1].set(xticks=[1,2,3],xticklabels=["区域 1～2","区域 3～6","区域 7～10"],ylabel="每小时采集量",title="同一营地，每次选一种原料");axs[1].legend()
-    save(fig,"materials.png")
+    ax = axs[1,0]
+    nodes = BOOK["breakthrough"]["levels"]
+    ax.step(LEVELS, [sum(x for node, x in zip(nodes, BREAKS) if level > node) for level in LEVELS],
+            where="post", color=COLORS[3])
+    ax.set(xlabel="角色等级", ylabel="累计金币", title="单人突破")
+    ax = axs[1,1]
+    time = BOOK["income"]["time"]
+    hours = range(25)
+    full = time["fullHours"]
+    ax.plot(hours, [IDLE_G[0] * (min(h, full) + max(0, h - full) * time["slow"] / time["rate"]) for h in hours],
+            color=COLORS[0])
+    ax.set(xlabel="同一天累计挂机小时", ylabel="金币", title="单队基础产出（未计通关速度）")
+    save(fig, "level-costs.png")
+    fig, axs = plt.subplots(1, 2, figsize=(10, 3.8), layout="constrained")
+    for i, (raw, label) in enumerate([("weapon", "铁锭"), ("armor", "兽皮"), ("trinket", "星尘")]):
+        axs[0].plot(range(11), [cumulative(PRICES["units_max"][-1], r) * PRICES["factor"][raw] for r in range(11)],
+                    color=COLORS[i], marker="o", label=label)
+    axs[0].set(xlabel="强化等级", ylabel="累计原料", title="金装三部位强化")
+    axs[0].legend()
+    for i, (raw, label) in enumerate([("iron", "铁锭"), ("hide", "兽皮"), ("dust", "星尘")]):
+        rates = [BOOK["materials"]["gather"][0] * BOOK["materials"]["yield_factor"][raw] * (1 + n / 100)
+                 for n in BOOK["camp_progression"]["gather_bonus_pct"]]
+        axs[1].plot(range(1, len(rates) + 1), rates, color=COLORS[i], label=label)
+    axs[1].set(xlabel="营火等级", ylabel="每小时基础采集量", title="前十关 · 每次选一种原料")
+    axs[1].legend()
+    save(fig, "materials.png")
+
+
+def cumulative(price, rank):
+    return math.ceil(price * (rank ** 4 + 20 * rank) / 10200)
 
 
 def draw_skills():
     fig,axs=plt.subplots(2,3,figsize=(11,6),layout="constrained")
-    samples=[("战01","主目标直接伤害"),("坦01","给自身的盾"),("法01","主目标伤害 · 无印"),("牧01","第一段单体治疗"),("射02","单发伤害")]
-    for ax,(key,effect) in zip(axs.flat,samples):
-        for slot,label,color in [("tech","战技",COLORS[1]),("ult","大招",COLORS[0])]:
-            ax.plot(range(1,6),[value(key,slot,100,r) for r in range(1,6)],marker="o",label=label,color=color)
-        ax.set(xticks=range(1,6),xlabel="技能阶数",ylabel="点",title=f"{NAMES[key]}　{effect}")
-        ax.legend()
+    for ax, (job, row) in zip(axs.flat, BOOK["roles"].items()):
+        for i, branch in enumerate(CAREER["classes"][job]["branches"]):
+            key = BOOK["heroes"][CAREER["kits"][branch]["handler"]]["label"]
+            for j, (slot, name, ranks) in enumerate([("tech", "战技", [3, 4, 5]), ("ult", "大招", [4, 5])]):
+                ax.plot(ranks, [value(key, slot, 100, r) for r in ranks], marker="o", ls=["-", "--"][j],
+                        label=branch.split(".")[-1].upper()+" · "+name, color=COLORS[2*i+j])
+        ax.set(xticks=[3,4,5], xticklabels=["蓝","紫","金"], ylabel="点", title=row["name"])
+        ax.legend(fontsize=8)
     axs[1,2].axis("off")
-    axs[1,2].text(0,.8,"Lv100 · 一星 · 空装备\n\n伤害为扣甲前数值。\n其余 20 人及多段倍率\n可在逐人计算器查看。",va="top",linespacing=1.65)
+    axs[1,2].text(0,.8,"100 级 · 只计基础属性\n\n仅取第一段随品质成长的数值。\n伤害未扣除护甲。",va="top")
     save(fig,"skills.png")
 
 
 def draw_equipment():
     fig,axs=plt.subplots(2,2,figsize=(10,6.4),layout="constrained")
-    for i,(q,cap) in enumerate(zip(["白","蓝","紫"],[2,4,6])):
-        e=range(cap+1)
-        axs[0,0].plot(e,[[4,7,10][i]+1.5*j for j in e],marker="o",label=q,color=COLORS[i])
-    axs[0,0].set(xlabel="生效强化等级",ylabel="主属性加成（%）",title="武器攻击／护具生命");axs[0,0].legend()
-    gold_ax = axs[0,1]
-    materials_ax = gold_ax.twinx()
-    gold_ax.plot(range(1,7), SLOTS["累计金币"], color=COLORS[0], marker="o", label="金币")
-    for label,seq,color in zip(MAT[1:],["武器本次铁锭","护具本次兽皮","饰品本次星尘"],COLORS[1:]):
-        materials_ax.plot(range(1,7),list(accumulate(SLOTS[seq])),color=color,marker=".",ls="--",label=label)
-    gold_ax.set(xlabel="强化等级",ylabel="累计金币",title="单槽强化工费与原料")
-    materials_ax.set_ylabel("累计原料")
-    gold_ax.set_ylim(bottom=0)
-    materials_ax.set_ylim(bottom=0)
-    gold_ax.legend(gold_ax.lines + materials_ax.lines, [line.get_label() for line in gold_ax.lines + materials_ax.lines], fontsize=8)
-    for i,(title,price) in enumerate([("全从名单买",BOOK["market"]["repeat"]),("全指定购买",BOOK["market"]["direct"])]):
-        axs[1,0].plot([1,2,3],[BOOK["market"]["recruit"] + x*price for x in [0,2,8]],marker="o",label=title,color=COLORS[i])
-    axs[1,0].set(xticks=[1,2,3],xlabel="目标星级",ylabel="累计金币",title="从零招到同一人 · 不含刷新");axs[1,0].legend()
+    for q, label in enumerate("白绿蓝紫金"):
+        item = GEAR["rogue"]
+        axs[0,0].plot(range(11), [item["base"][q] + item["growth"][q]*r for r in range(11)],
+                      marker=".", label=label, color=COLORS[q])
+        axs[0,1].plot(range(11), [cumulative(PRICES["gold_max"][q], r) for r in range(11)],
+                      marker=".", label=label, color=COLORS[q])
+    axs[0,0].set(xlabel="强化等级", ylabel="攻击", title="战士武器")
+    axs[0,1].set(xlabel="强化等级", ylabel="累计金币", title="单件强化")
+    for ax in axs[0]:
+        ax.legend()
+    axs[1,0].bar(list("绿蓝紫金"), list(accumulate(APTITUDE["stone_costs"])), color=COLORS[1:])
+    axs[1,0].set(ylabel="累计升品石", title="单人从白色升品")
     for i,(name,seq) in enumerate(BLD.items()):
         axs[1,1].plot(range(1,len(seq)+1),list(accumulate(seq)),ls=["-","--","-.",":","--"][i],marker=["o","s","^","D","x"][i],ms=4,color=COLORS[i],label=name)
-    axs[1,1].set(xticks=[1,5,10,15,20,25,30],xlabel="建筑等级",ylabel="累计木材",title="五种建筑的累计木材");axs[1,1].legend(fontsize=8,ncol=2)
+    axs[1,1].set(xticks=[1,5,10,15,20,25,30],xlabel="建筑等级",ylabel="累计木材",title="四种建筑的累计木材");axs[1,1].legend(fontsize=8,ncol=2)
     save(fig,"other-costs.png")
 
 
 def draw_scenarios():
-    fig,axs=plt.subplots(1,2,figsize=(10,3.6),layout="constrained")
-    solo= value("法01","ult",40,3)+3*value("法01","ult",40,3,1)
-    for name,vs,col in [("法01 · 三印",[solo/1.25]*3,COLORS[0]),
-                        ("法02 · 敌人相邻",[(value("法02","ult",40,3)+i*value("法02","ult",40,3,1))/1.25 for i in range(3)],COLORS[1])]:
-        axs[0].plot([1,2,3],vs,marker="o",label=name,color=col)
-    axs[0].set(xticks=[1,2,3],xlabel="存活敌人数",ylabel="一次大招实际总伤害",title="Lv40 · 对方 25 护甲");axs[0].legend()
-    for key,count,c in [("牧01",1,COLORS[0]),("牧02",2,COLORS[1])]:
-        raw=value(key,"tech",40,3)
-        axs[1].plot([1,2,3],[min(i,count)*raw for i in range(1,4)],marker="o",label=NAMES[key],color=c)
-    axs[1].set(xticks=[1,2,3],xlabel="受伤队友数（各缺 ≥100 血）",ylabel="一次战技有效治疗",title="Lv40 · III 阶 · 无储量");axs[1].legend()
+    fig, axes = plt.subplots(1,2,figsize=(10,3.6),layout="constrained")
+    wins = range(1, 181)
+    rule = BOOK["income"]["time"]
+    axes[0].plot(wins, [w * rule["repeatCeil"] // (w + rule["halfWins"]) for w in wins], color=COLORS[1])
+    axes[0].set(xlabel="本队当日重刷胜场", ylabel="每人累计经验", title="手动重刷")
+    for band in config("stage_drops")["bands"]:
+        chance = band["weights"][4] / 30000
+        if chance:
+            axes[1].plot(range(31), [100 * (1 - (1 - chance) ** (60*d)) for d in range(31)],
+                         label=f'第 {band["stage"]} 关起')
+    axes[1].set(xlabel="每天 10 小时 · 天", ylabel="至少出一件的概率（%）", title="单队指定职业金武器")
+    axes[1].legend()
     save(fig,"idle-reference.png")
 
 
 def write_browser():
-    data = {}
-    for key,row in STATS.items():
-        data[key] = {**{k:row[k] for k in ("reach","interval","duty")},**KITS[key], "levels":[panel(key,l,False) for l in LEVELS],
-                     "caps":[[caps(s,l) for s in ["战技","大招"]] for l in LEVELS]}
-    payload = {"breakGold":BREAKS, "breakMetal":BOOK["breakthrough"]["metals"],
-               "techDust":list(accumulate(BOOK["skill"]["tech"]["dust"])), "ultDust":list(accumulate(BOOK["skill"]["ult"]["dust"])), "heroes":data, "xp":XP_SUM, "step":XP, "stars":STARS,
-               "techCost":SKILL["战技累计金币"], "ultCost":SKILL["大招累计金币"]}
-    characters = json.loads((ROOT / "data/characters.json").read_text(encoding="utf-8"))
-    names = {hero["label"]: characters[hero["character_id"]]["name"] for hero in BOOK["heroes"].values()}
-    options = "".join(f'<option value="{k}">{html.escape(names[k])}　{html.escape(v["duty"])}</option>' for k,v in STATS.items())
-    charts = "".join(f'<section><h2>{title}</h2><img src="{file}" alt="{title}" loading="lazy"></section>'
-                     for file,title in [("growth.png","25 人生命与攻击"),("level-costs.png","升级与挂机"),
-                                        ("materials.png","星尘消耗与定向采集"),("skills.png","技能升阶"),("other-costs.png","装备、升星与营地"),
-                                        ("idle-reference.png","单体、群体与有效治疗")])
-    page = r"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>25 人养成曲线</title><style>
-*{box-sizing:border-box}body{background:#faf9f4;color:#20363a;font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif;margin:0}
-main{max-width:1040px;margin:auto;padding:24px}h1,h2{line-height:1.2}a{color:#216758}section{padding:15px 0;border-top:1px solid #c5cfca}
-label{display:inline-flex;gap:7px;align-items:center;margin:3px 13px 6px 0}select,input{font:inherit;accent-color:#216758}select{max-width:100%}
-output,strong{font-variant-numeric:tabular-nums}#stats{font-size:18px;font-weight:650}.note{color:#516665;font-size:14px}img{display:block;max-width:100%;height:auto}
-table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}td,th{padding:5px 8px;text-align:right;border-bottom:1px solid #d8ded9}th:first-child,td:first-child{text-align:left}
-.copy{margin:6px 0}.scroll{overflow:auto}svg{display:block;width:100%;max-width:780px;height:auto}summary{cursor:pointer}
-</style><main><h1>25 人养成曲线</h1><p><a href="../design.md">完整设计</a>　<a href="../balance.md">定价与验算</a></p>
-<section><label>角色 <select id="hero">OPTIONS</select></label><label>等级 <input type="range" min="1" max="100" value="20" id="lv"><output id="level"></output></label>
-<label>星级 <select id="star"><option>1</option><option>2</option><option>3</option></select></label>
-<label>武器 <select id="weapon"></select></label><label>护具 <select id="armor"></select></label>
-<p id="stats"></p><p id="budget" class="note"></p><div id="kit"></div></section>
-<section><h2>该角色逐级变化</h2><label>曲线 <select id="metric"><option>生命</option><option>攻击</option><option>护甲</option><option>普攻面板秒伤</option><option>战技首项</option><option>大招首项</option></select></label>
-<svg id="curve" viewBox="0 0 640 208" role="img" aria-label="该角色一至三十级曲线"></svg><p class="note">技能按该等级可购买的最高阶；数值只计算技能中第一项箭头倍率，额外段、目标数和触发条件见角色说明。普攻面板秒伤按单次 100% 攻击计算，实际普攻见上。</p>
-<details><summary>展开 1～100 级数值表</summary><div class="scroll"><table><thead><tr><th>等级</th><th>生命</th><th>攻击</th><th>甲</th><th>累计经验</th><th>战技阶</th><th>大招阶</th><th>技能累计金</th><th>突破累计金</th><th>突破累计秘银</th><th>技能累计星尘</th></tr></thead><tbody id="levels"></tbody></table></div></details></section>
-<section><h2>固定角色等级，查看技能 I～V 阶</h2><label>技能与倍率 <select id="rankEffect"></select></label><svg id="rankCurve" viewBox="0 0 640 190" role="img" aria-label="所选技能倍率随阶数变化"></svg><p class="note">实心表示当前等级能学到的阶数，空心为预览。每一项按一次命中、一名目标计算，扣甲、额外段数和触发条件见技能说明。</p></section>CHARTS
-<script type="application/json" id="values">PAYLOAD</script><script>
-const d=JSON.parse(document.getElementById("values").textContent);
-const el=id=>document.getElementById(id);
-for(const id of ["weapon","armor"]){const box=el(id);box.add(new Option("空槽","-1,0"));["白","蓝","紫"].forEach((name,q)=>{for(let e=0;e<=2+2*q;e++)box.add(new Option(name+" +"+e,q+","+e));});}
-function gear(id){const [q,e]=el(id).value.split(",").map(Number);return q<0?[0,0]:[[4,7,10][q]+1.5*e,2+2*q+Math.floor(e/2)];}
-function paint(){
-const h=d.heroes[el("hero").value],l=+el("lv").value,i=l-1,s=d.stars[+el("star").value-1],w=gear("weapon"),a=gear("armor");
-const rows=h.levels.map(([hp,atk,def],j)=>[Math.round(hp*s[0]*(1+a[0]/100)+1e-9),Math.round(atk*s[1]*(1+w[0]/100)+1e-9),def+a[1],...h.caps[j]]);
-const row=rows[i];el("level").textContent=l;
-function cost(r){return (d.techCost[r[3]-1]||0)+(d.ultCost[r[4]-1]||0);}
-function breaks(n,b=d.breakGold){return b.reduce((sum,v,i)=>sum+(n>20*(i+1)?v:0),0);}
-function dust(r){return (d.techDust[r[3]-1]||0)+(d.ultDust[r[4]-1]||0);}
-el("stats").textContent="生命 "+row[0]+"　攻击 "+row[1]+"　护甲 "+row[2]+"　间隔 "+h.interval.toFixed(2)+" 秒　射程 "+h.reach+" 格";
-el("budget").textContent="累计经验 "+d.xp[i]+"　"+(l<100?"下一级 "+d.step[i]+" 经验":"满级")+"　至此突破 "+breaks(l)+" 金、"+breaks(l,d.breakMetal)+" 秘银　两项技能升至当前上限 "+cost(row)+" 金、"+dust(row)+" 尘";
-function part(x,y,unit,rank,r){const rate=+x+(+y-x)*(rank-1)/4;return unit==="A"?rate*r[1]/100:unit==="H"?rate*r[0]/100:rate;}
-function amount(n){return String(Math.round(n*100)/100);}
-function drawRanks(h,row){
-  const box=el("rankEffect"), entries=[];
-  for(const [slot,label,cap] of [["tech","战技",row[3]],["ult","大招",row[4]]]){
-    for(const [j,m] of [...h[slot].matchAll(/([\d.]+)→([\d.]+)%([AH]?)/g)].entries()){
-      entries.push({id:slot+j,label:label+" · 第"+(j+1)+"项 · "+m[0],m,cap});
+    heroes = BOOK["heroes"]
+    aptitude = (ROOT / "scripts/models/roster/hero_aptitude.gd").read_text(encoding="utf-8")
+    caps = json.loads(re.search(r"^const CAPS := (\[.+\])", aptitude, re.M).group(1))
+    options = "".join(f'<option value="{key}">{html.escape(NAMES[row["label"]])}</option>'
+                      for key, row in heroes.items())
+    charts = "".join(f'<details><summary>{title}</summary><img loading="lazy" src="{name}.png" alt="{title}"></details>'
+                     for name, title in [("growth","模板基础属性"), ("level-costs","经验、突破与挂机"),
+                                         ("skills","职业分支技能"), ("materials","材料消耗和产量"),
+                                         ("other-costs","装备、升品与营地"), ("idle-reference","重刷与掉落")])
+    payload = {
+        "heroes": {key: {k: h[k] for k in ("hp", "atk", "armor", "kit", "reach", "interval")}
+                   for key, h in heroes.items()},
+        "jobs": {hero: key for key, role in BOOK["roles"].items() for hero in role["ids"]},
+        "roles": {key: [role["name"], role["armor_step"]] for key, role in BOOK["roles"].items()},
+        "branches": {key: row["branches"] for key, row in CAREER["classes"].items()},
+        "kits": CAREER["kits"], "xp": XP_SUM, "breaks": BOOK["breakthrough"],
+        "points": [TREE["level_step"], TREE["per_break"], TREE["per_quality"]],
+        "caps": caps, "stones": [0, *accumulate(APTITUDE["stone_costs"])],
+        "growth": {k: BOOK["growth"][k] for k in ("hp", "atk", "late_start", "late_cubic")},
+        "gear": GEAR, "prices": PRICES,
     }
-  }
-  if(box.dataset.hero!==el("hero").value){
-    box.replaceChildren();
-    for(const entry of entries)box.add(new Option(entry.label,entry.id));
-    box.dataset.hero=el("hero").value;
-  }
-  const sel=entries.find(e=>e.id===box.value)||entries[0],m=sel.m;
-  const values=[1,2,3,4,5].map(k=>part(m[1],m[2],m[3],k,row));
-  const max=Math.max(1,...values)*1.18,x=k=>75+k*127,y=v=>153-122*v/max;
-  const points=values.map((v,k)=>x(k)+","+y(v)).join(" ");
-  const label=m[3]?"点":"%";
-  el("rankCurve").innerHTML='<path d="M50 24V153H610" fill="none" stroke="#9aa9a8"/><polyline points="'+points+'" fill="none" stroke="#236b61" stroke-width="3"/>'+
-    values.map((v,k)=>'<circle cx="'+x(k)+'" cy="'+y(v)+'" r="4" fill="'+(k<sel.cap?'#236b61':'#faf9f4')+'" stroke="#236b61"/><text text-anchor="middle" x="'+x(k)+'" y="'+(y(v)-10)+'" font-size="13">'+amount(v)+label+'</text><text text-anchor="middle" x="'+x(k)+'" y="177" font-size="13">'+["I","II","III","IV","V"][k]+'</text>').join("");
+    page = r"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>远征旅团 · 角色养成</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f0e9;color:#193b34;font:15px/1.75 "Microsoft YaHei",sans-serif;margin:0}
+main{max-width:1000px;margin:auto;padding:20px}h1{font:700 30px SimSun,serif;margin:10px 0 18px}h2{font-size:18px;margin:0}
+section,details{background:#fffef9;border:1px solid #deded5;border-radius:12px;padding:18px 24px;margin:12px 0}
+.controls,.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:14px}
+label,span{display:block;color:#526860}select,input{font:inherit;width:100%;accent-color:#195749;color:#164236}
+select{border:1px solid #bfcfc4;background:white;border-radius:6px;padding:5px}
+b{font-size:22px;color:#195749}strong{color:#a94f31}p{margin:6px 0}svg,img{width:100%;display:block}
+summary{cursor:pointer;font-weight:bold}.header{display:flex;gap:18px;align-items:center;justify-content:space-between}.header select{width:auto}
+small{color:#63716a}#kit{margin-top:10px}#kit b{font-size:15px}#kit p{border-top:1px solid #ece9df;padding-top:6px}
+@media(max-width:600px){.controls,.stats{grid-template-columns:1fr 1fr}section,details{padding:12px}main{padding:10px}svg text{font-size:21px}}
+</style><main><h1>角色养成</h1><section class="controls">
+<label>角色<select id="hero">OPTIONS</select></label><label>品质<select id="tier"></select></label>
+<label>职业<select id="branch"></select></label><label>角色等级　<strong id="lv"></strong><input id="level" type="range" min="1" max="100" value="60"></label>
+<label>三项资质各　<strong id="amount"></strong><input id="apt" type="range" min="1" max="17" value="9"></label>
+<label>三件装备<select id="quality"><option>未穿戴</option></select></label>
+<label>强化　<strong id="rank"></strong><input id="enh" type="range" min="0" max="10" value="4"></label>
+<label>天赋点上限　<b id="talents"></b></label></section>
+<section><div class="stats" id="stats"></div><p id="costs"></p><small>按升到当前等级所需的最低突破次数计算。属性含资质和三件装备，未计天赋、套装、附魔和战斗增益。</small>
+<div id="kit"></div></section><section><div class="header"><h2>随等级变化</h2><select aria-label="曲线" id="metric"></select></div>
+<svg id="chart" viewBox="0 0 800 204" role="img" aria-label="一至一百级数值变化"></svg><p id="value"></p></section>
+CHARTS</main><script>
+const data=PAYLOAD
+const el=id=>document.getElementById(id), fmt=n=>n.toLocaleString("zh-CN"), val=id=>+el(id).value
+const labels=["生命","攻击","护甲","累计经验","累计突破金币","战技首段","大招首段"]
+for (const name of "白绿蓝紫金") for(const id of ["tier","quality"])el(id).add(new Option(name))
+for (const name of labels)el("metric").add(new Option(name))
+el("tier").selectedIndex=3;el("quality").selectedIndex=4
+function draw(event){
+ const job=data.jobs[el("hero").value],role=data.roles[job],q=el("tier").selectedIndex,l=val("level")
+ const prev=el("branch").selectedIndex
+ el("branch").replaceChildren(new Option(role[0],job))
+ if(q>=2)data.branches[job].forEach((key,i)=>el("branch").add(new Option(role[0]+" · "+String.fromCharCode(65+i),key)))
+ el("branch").selectedIndex=prev<0||event?.target===el("hero")?(q>=2?1:0):Math.min(prev,el("branch").options.length-1)
+ const chosen=el("branch").value,cls=data.kits[chosen],h=data.heroes[cls.handler],promoted=chosen!==job
+ const tech=q>=1?q+1:0,ult=promoted&&q>=3?q+1:0,g=el("quality").selectedIndex-1
+ el("enh").disabled=g<0;el("apt").max=data.caps[q]
+ const a=val("apt"),r=g<0?0:val("enh")
+ el("lv").textContent=l;el("rank").textContent=g<0?"—":"+"+r;el("amount").textContent=a+" / "+data.caps[q]
+ const ready=level=>data.breaks.levels.filter(n=>level>n).length
+ const [step,perBreak,perQuality]=data.points
+ el("talents").textContent=Math.floor(l/step)+ready(l)*perBreak+q*perQuality
+ const flat=key=>g<0?0:data.gear[key].base[g]+r*data.gear[key].growth[g]
+ const scale=(key,n)=>h[key]*(1+data.growth[key][0]*n+data.growth[key][1]*n*n+data.growth.late_cubic*Math.max(0,n+1-data.growth.late_start)**3)
+ const interpolate=(left,right,rank)=>+left+(+right-left)*(rank-1)/4
+ const formula=/(\d+(?:\.\d+)?)→(\d+(?:\.\d+)?)%([AH]?)/g
+ const series=data.xp.map((xp,n)=>{
+   const stat=(base,key)=>Math.round(base*(1+a*.005)+flat(key)+1e-9)
+   const hp=stat(scale("hp",n),"armor"),atk=stat(scale("atk",n),job),armor=stat(h.armor+Math.floor(n/10)*role[1],"trinket")
+   function first(key,rank){
+     if(!rank)return 0
+     const [,left,right,kind]=[...h.kit[key].matchAll(formula)][0]
+     return Math.round(interpolate(left,right,rank)*(kind==="H"?hp:kind==="A"?atk:100)/100)
+   }
+   return [hp,atk,armor,xp,data.breaks.gold.slice(0,ready(n+1)).reduce((a,b)=>a+b,0),first("tech",tech),first("ult",ult)]
+ })
+ const stats=series[l-1]
+ el("stats").innerHTML=stats.slice(0,3).map((v,i)=>"<span>"+labels[i]+"　<b>"+fmt(v)+"</b></span>").join("")+"<span>攻击间隔　<b>"+h.interval+"</b> 秒</span>"
+ const price=g<0?0:3*Math.ceil(data.prices.gold_max[g]*(r**4+20*r)/10200)
+ el("costs").textContent="累计经验 "+fmt(stats[3])+"　突破 "+fmt(stats[4])+" 金币　升品石 "+data.stones[q]+"　强化 "+fmt(price)+" 金币"
+ el("kit").replaceChildren()
+ for(const [name,key,rank] of [["普攻","basic",1],["战技","tech",tech],["大招","ult",ult],["被动","passive",+promoted]]){
+  const row=document.createElement("p"),tag=document.createElement("b")
+  tag.textContent=name+(rank>1?" "+rank+" 阶":"")+"　"
+  let line=h.kit[key].replace(formula,(_,x,y,u)=>Number(interpolate(x,y,rank).toFixed(2))+"%"+u).replaceAll("%A","% 攻击").replaceAll("%H","% 生命")
+  if(!rank)line=key==="tech"?"绿色开放":key==="ult"?"紫色且已转职开放":"转职开放"
+  else if(key==="basic"&&cls.heal_bp)line="治疗量为攻击的 "+cls.heal_bp/100+"%"
+  row.append(tag,line);el("kit").append(row)
+ }
+ const k=el("metric").selectedIndex, max=Math.max(1,...series.map(row=>row[k])),x=i=>88+i*6.9,y=v=>166-145*v/max
+ const svg=[0,.5,1].map(p=>'<path d="M88 '+y(max*p)+'H774" stroke="#dedfd6"/><text x="80" y="'+(y(max*p)+5)+'" text-anchor="end">'+fmt(Math.round(p*max))+'</text>').join("")
+ el("chart").innerHTML=svg+[1,20,40,60,80,100].map(i=>'<text x="'+x(i-1)+'" y="192" text-anchor="middle">'+i+'</text>').join("")+
+ '<path fill="none" stroke="#126453" stroke-width="3" d="M88 '+y(series[0][k])+series.map((row,i)=>" H"+x(i)+" V"+y(row[k])).join("")+'"/><circle cx="'+x(l-1)+'" cy="'+y(stats[k])+'" r="6" fill="#ab512e"/>'
+ el("value").textContent=l+" 级　"+labels[k]+" "+fmt(stats[k])+(k>4?"　按第一段成长倍率折算，未计护甲或触发条件。":"")
 }
-drawRanks(h,row);
-const metric=el("metric").selectedIndex;
-const points=rows.map((r,j)=>{if(metric<3)return r[metric];if(metric===3)return r[1]/h.interval;const t=metric===4,rank=t?r[3]:r[4];const m=(t?h.tech:h.ult).match(/([\d.]+)→([\d.]+)%([AH]?)/);return rank?part(m[1],m[2],m[3],rank,r):0;});
-const firstEffect=metric>=4?(metric===4?h.tech:h.ult).match(/[\d.]+→[\d.]+%([AH]?)/)[1]:null;
-const unit=metric===3?"点/秒":firstEffect===""?"%":"点";const top=Math.max(1,...points)*1.12;
-const x=j=>46+j*5.65,y=v=>168-137*v/top;
-const lines=points.map((v,j)=>x(j).toFixed(1)+","+y(v).toFixed(1)).join(" ");
-el("curve").innerHTML='<path d="M46 25V168H612" fill="none" stroke="#9aa9a8"/><polyline points="'+lines+'" fill="none" stroke="#236b61" stroke-width="3"/><circle r="4.5" cx="'+x(i)+'" cy="'+y(points[i])+'" fill="#a0492e"/><text x="48" y="19">Lv'+l+'　'+amount(points[i])+' '+unit+'</text>'+[1,20,40,60,80,100].map(n=>'<text x="'+x(n-1)+'" y="193" font-size="12" text-anchor="middle">'+n+'</text>').join("")+[0,.5,1].map(t=>'<text x="40" y="'+(y(t*top)+4)+'" text-anchor="end" font-size="11">'+Math.round(t*top)+'</text>').join("");
-el("kit").replaceChildren();for(const [title,text,rank] of [["普攻",h.basic,1],["战技",h.tech,row[3]],["大招",h.ult,row[4]],["被动",h.passive,l>=12?1:0]]){
-const p=document.createElement("p");p.className="copy";const b=document.createElement("strong");b.textContent=title+(rank&&(title==="战技"||title==="大招")?" "+rank+" 阶":"")+"　";p.append(b);p.append(document.createTextNode(!rank?"未解锁 · "+text:text.replace(/([\d.]+)→([\d.]+)%([AH]?)/g,(_,x,y,u)=>amount(part(x,y,u,rank,row))+(u?" 点":"%"))));el("kit").append(p);}
-el("levels").innerHTML=rows.map((r,j)=>"<tr>"+[j+1,r[0],r[1],r[2],d.xp[j],r[3],r[4],cost(r),breaks(j+1),breaks(j+1,d.breakMetal),dust(r)].map(v=>"<td>"+v+"</td>").join("")+"</tr>").join("");
-}
-for(const id of ["hero","lv","star","weapon","armor","metric","rankEffect"])el(id).addEventListener("input",paint);paint();
-</script></main></html>"""
-    (OUT/"index.html").write_text(page.replace("OPTIONS",options).replace("CHARTS",charts).replace(
-        "PAYLOAD",json.dumps(payload,ensure_ascii=False,separators=(",",":")).replace("<","\\u003c")),encoding="utf-8")
+document.querySelectorAll("input,select").forEach(item=>item.oninput=draw)
+draw()
+</script></html>"""
+    (OUT/"index.html").write_text(page.replace("OPTIONS", options).replace("CHARTS", charts).replace(
+        "PAYLOAD", json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")), encoding="utf-8", newline="\n")
 
 
 def main():

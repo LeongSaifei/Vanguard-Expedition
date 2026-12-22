@@ -324,3 +324,16 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 55vh; overflow
   background-repeat: no-repeat;
   image-rendering: pixelated;
 }
+
+#balance { max-height: 52vh; overflow: auto; }
+#balance > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(124px,1fr)); gap: 6px; }
+#balance span { background: #eef3eb; padding: 10px; font-size: .82rem; color: var(--leaf); border-radius: 6px; }
+#balance b { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+#balance details { border-bottom: 1px solid var(--line); padding: 10px 4px; }
+#balance summary { cursor: pointer; font-weight: 600; }
+#balance table { width: 100%; margin: 6px 0; text-align: right; }
+#balance td { padding: 3px 8px; }
+#balance thead { color: var(--mute); font-size: .8rem; }
+#balance td:first-child { text-align: left; }
+#balance input { width: 100%; max-width: 105px; min-width: 68px; text-align: right; border: 1px solid var(--line); border-radius: 4px; padding: 4px; }
+#balance input:invalid { border-color: #ad3426; }

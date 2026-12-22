@@ -88,6 +88,22 @@ static func job(id: String) -> String:
 		if id in book.roles[key].ids: return key
 	return ""
 
+## The live roster already records a profession. Verify it against the authored
+## template list, never infer it from an old portrait, name or skill.
+static func bind_roster_career(row: Dictionary, progress: Dictionary) -> bool:
+	if progress.has("career_revision"): return true
+	var origin := template_id(row.get("id", ""))
+	var role := job(origin)
+	if role.is_empty() or row.get("archetype") != role: return false
+	if progress.get("template_id", origin) != origin or progress.get("base_class_id", role) != role: return false
+	var mapping: Dictionary = Career.DATA.data.legacy_templates
+	if not mapping.has(origin) or mapping[origin] not in ["", role]: return false
+	if not str(progress.get("branch_id", "")).is_empty() or progress.get("has_specialized", false): return false
+	if not progress.get("talent_ranks", {}).is_empty() or progress.get("free_respec_used", false): return false
+	progress.merge(Career.initial(progress, origin, role))
+	return progress.has("career_revision")
+
+
 static func member(id: String, level: int) -> Dictionary:
 	return {"id":id,"archetype":job(id),"level":level,"gear":0,"broken":false,"awakened":false,"spec":""}
 
@@ -206,7 +222,8 @@ static func profile(m: Dictionary, f: Dictionary, fixed_skills := true) -> Dicti
 	return p
 
 static func _growth(n: int, coefficients: Array) -> float:
-	return 1.0 + float(coefficients[0])*n + float(coefficients[1])*n*n
+	var late := maxi(0, n + 1 - int(book.growth.late_start))
+	return 1.0 + float(coefficients[0])*n + float(coefficients[1])*n*n + float(book.growth.late_cubic) * late * late * late
 
 static func total_xp(level: int) -> int:
 	var value := 0
@@ -470,6 +487,11 @@ static func spend_handbooks(m: Dictionary, f: Dictionary, target: int, fire: int
 
 static func band(region: int) -> int:
 	return 0 if region<2 else (1 if region<6 else 2)
+
+static func first_clear_gold(region: int, stage: int) -> int:
+	if region >= Data.ExpeditionCatalog.REGIONS_PER_ACT:
+		return int(book.income.return_clear_gold[stage - 1])
+	return int(book.income["clear"][band(region)])
 
 static func first_clear_xp(region: int, stage: int) -> int:
 	if region >= Data.ExpeditionCatalog.REGIONS_PER_ACT:

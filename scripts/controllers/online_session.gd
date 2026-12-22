@@ -19,6 +19,7 @@ var _local_only: bool
 var _store := LoginStore.new()
 var _reading := false
 var _cached_name := ""
+var _auth_status_only := false
 var _remember := false
 var _owns_login := false
 var _write_task := -1
@@ -84,6 +85,7 @@ func shutdown() -> void:
 	set_process(false)
 
 func _clear_user() -> void:
+	_auth_status_only = false
 	detach_progress()
 	_session_id += 1
 	_reading = false
@@ -460,11 +462,12 @@ func _send(action: String, body: Dictionary) -> void:
 	var url := BASE + route + action
 	if action not in AUTH:
 		body.protocol = int(Race.RULES.data.protocol)
-		body.race_version = int(Race.RULES.data.race_version)
+		body.race_version = 2 if action == "status" and _auth_status_only else int(Race.RULES.data.race_version)
 	_pending = action
 	_sent_generation = _generation
 	_poll = 1.5
 	if _http.request(url, headers, HTTPClient.METHOD_POST, JSON.stringify(body, "", true, true)) != OK:
+		_auth_status_only = false
 		_pending = ""
 		_silent = false
 		_dirty = _linked
@@ -487,6 +490,15 @@ func _completed(result: int, code: int, _headers: PackedStringArray, bytes: Pack
 	_silent = false
 	var raw: Variant = JSON.parse_string(bytes.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS and bytes.size() > 0 else null
 	var data: Dictionary = raw if raw is Dictionary else {}
+	# A pre-upgrade server can still verify a developer login. Never use its match data.
+	if action == "status" and _local_only:
+		if _auth_status_only:
+			_auth_status_only = false
+			if data.has("room"): data.room = {}
+		elif code == 409 and data.get("detail") == "version" and (not _cached_name.is_empty() or not _switched_auth.is_empty() or _welcome):
+			_auth_status_only = true
+			_send("status", {})
+			return
 	if action in ["download", "upload"] and _sent_generation != _generation:
 		_revision = -1
 		_feedback("conflict")
@@ -512,7 +524,7 @@ func _completed(result: int, code: int, _headers: PackedStringArray, bytes: Pack
 				reason = "network"
 			elif reason != "email":
 				reason = "invalid_user"
-		elif reason not in ["conflict", "save", "missing", "priest", "turn", "locked", "already", "version", "busy", "empty", "invalid", "closed"]:
+		elif reason not in ["conflict", "save", "missing", "turn", "locked", "already", "version", "busy", "empty", "invalid", "closed"]:
 			reason = "network"
 		if reason == "conflict":
 			_revision = -1
@@ -617,6 +629,8 @@ func _completed(result: int, code: int, _headers: PackedStringArray, bytes: Pack
 			command(item.action, item.args)
 
 func _accept_room(next: Dictionary) -> void:
+	if not next.is_empty() and int(next.get("race_version", 0)) != int(Race.RULES.data.race_version):
+		next = {}
 	var same: bool = next.get("code", "") == _room.get("code", "")
 	var same_round: bool = same and int(next.get("round", 1)) == int(_room.get("round", 1))
 	if not same_round:
@@ -626,8 +640,6 @@ func _accept_room(next: Dictionary) -> void:
 		_stop()
 	if next.get("phase", "") != "done":
 		_room_lobby = false
-	if not next.is_empty() and not next.has("race_version"):
-		next.race_version = 1
 	_room = next
 	if _room.get("phase", "") == "plan" and _plan.is_empty():
 		_plan = _room.mine.duplicate(true) if _room.has("mine") else Race.default_plan(_room)
@@ -654,7 +666,7 @@ func _edit(action: String, args: Dictionary) -> void:
 			next.cells[other] = next.cells[i]
 		next.cells[i] = to
 	if Race.formation(_room, next).is_empty():
-		_feedback("priest" if action == "swap" else "bad_cell")
+		_feedback("invalid" if action == "swap" else "bad_cell")
 		return
 	_plan = next
 	_feedback("")

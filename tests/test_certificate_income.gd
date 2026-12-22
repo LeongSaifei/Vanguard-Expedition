@@ -33,14 +33,28 @@ func _check_progress() -> void:
 
 func _initialize() -> void:
 	_check_progress()
-	var slow := Income.hourly({"gold": 1000}, 90, 18)
-	var fast := Income.hourly({"gold": 1000}, 72, 18)
+	_check_daily_budget()
+	var slow := Income.hourly({"gold": 1000}, 30, 6)
+	var fast := Income.hourly({"gold": 1000}, 24, 6)
 	check(slow.gold == 1200 and not slow.capped, "victory credit")
 	check(fast.gold == 1250 and fast.capped, "victory cap")
 	var model := Model.new()
+	var cap := Income.preview(model, 1, 24.0, 0)
+	var normal := Income.preview(model, 1, 48.0, 0)
+	check(cap.capped and cap.handbooks == 250 and not normal.capped and normal.handbooks == 225,
+		"faster certification matters without multiplying gear drops")
+	# One late ordinary run and one specialty at maximum training. Only the five
+	# main members receive their own team's natural XP; the other team shares books.
+	var ordinary := Income.preview(model, 31, 40.0, 10)
+	var specialty := Income.preview(model, 35, 40.0, 10)
+	var daily: float = 10.0 * (ordinary.handbooks + specialty.handbooks + 5 * ordinary.xp)
+	check(is_equal_approx(ordinary.handbooks, 1345.5) and is_equal_approx(specialty.handbooks, 1681.875)
+		and is_equal_approx(daily, 34586.25),
+		"endgame handbook supply includes training, specialty and one victory bonus")
+	check(Income.Drops.materials(34).handbooks == 10, "the ten-minute drop supplements the hourly rate")
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
-	check(model._credit_production(3600).gold == 600, "starter gold")
+	check(model._credit_production(3600).gold == 440, "starter gold")
 	for stage in range(1, 6):
 		model.five_victory(0, stage, 0, false)
 	check(model._credit_production(3600).gold == 0, "no income from global clear")
@@ -51,15 +65,20 @@ func _initialize() -> void:
 	var saved_teams := JSON.parse_string(JSON.stringify(model.export_state())) as Dictionary
 	check(not preload("res://scripts/services/save_schema.gd").validate(saved_teams).is_empty(), "both unlocked teams survive reload")
 	var both := model._credit_production(3600)
-	check(both.gold == 1440 and both.handbooks == 1200 and both.xp == 24, "full income per team")
+	check(both.gold == 960 and both.handbooks == 426 and both.xp == 20, "full income per team")
 	Cert.stop(f, 1)
 	var single := model._credit_production(3600)
-	check(single.gold == 720 and single.handbooks == 600 and single.xp == 12, "pause only one team")
+	check(single.gold == 480 and single.handbooks == 213 and single.xp == 11, "pause only one team")
 	check(single.wood == both.wood, "camp once")
+	# Start the capped seven-day window exactly at UTC midnight.
+	s.last_seen = 20000 * 86400 - 32 * 3600
+	f.clock.day = 19998
+	f.clock.seconds = 0.0
 	var before := s.duplicate(true)
 	var end := int(s.last_seen) + 200 * 3600
 	var offline := model.apply_offline(end)
-	check(offline.seconds == 168 * 3600 and offline.gold == 168 * 720, "offline cap without decay")
+	check(offline.seconds == 168 * 3600 and offline.gold == 43000, "7 days of 10 full and 14 slow hours, gold paid in batches of 20")
+	check(f.clock.day == 20007 and f.clock.seconds == 0, "midnight restores the next full allowance")
 	check(f.inventory.size() > before.five_class.inventory.size(), "offline gear actually generated")
 	var replay := Model.new()
 	replay.restore_state(before)
@@ -72,3 +91,28 @@ func _initialize() -> void:
 	check(not Cert.active(replay.state.five_class, 0).is_empty(), "stay deployed")
 	print("RESULT: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
+
+func _check_daily_budget() -> void:
+	var model := Model.new()
+	model.use_camp_clock = true
+	var f: Dictionary = model.state.five_class
+	f.clock.day = 20000
+	model.state.created_at = 20000 * 86400
+	f.clock.seconds = 9.5 * 3600
+	var earned := model._produce(3600)
+	check(earned.wood == 72 and earned.gold == 260, "half hour at full rate and half at 20 percent")
+	check(is_equal_approx(Income.preview(model, 1, 24.0, 0).handbooks, 50.0)
+		and model.class_hourly_income().wood == 24, "live previews show the current rate")
+	f.clock.wins = [26, 3]
+	var boundary := 20001 * 86400
+	var effective := model._effective_seconds(7200, boundary + 3600.0)
+	check(is_equal_approx(effective, 4320.0) and f.clock.wins == [0, 0] and f.clock.seconds == 3600,
+		"crossing midnight splits a slow hour and a full hour")
+	var start := boundary + 3600
+	var one := model._effective_seconds(49 * 3600, start + 49 * 3600)
+	f.clock.day = 20001
+	f.clock.seconds = 3600.0
+	var pieces := 0.0
+	for i in 49:
+		pieces += model._effective_seconds(3600, start + (i + 1) * 3600)
+	check(is_equal_approx(one, pieces) and f.clock.seconds == 7200, "multi-day credit matches hourly settlement")

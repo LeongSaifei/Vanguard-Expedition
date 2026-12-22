@@ -10,7 +10,6 @@ signal content_rebuilt
 
 var _gear_ui := {}
 var _career_ui := {}
-var _gear_mode := ""
 var section := "level"
 var skill := "tech"
 var camp_area := "build"
@@ -18,6 +17,12 @@ var origin := "roster"
 var drop_team := 0
 var tavern_confirm := ""
 var from_market := false
+var trail: Array[Dictionary] = []
+var offer_id := ""
+var market_area := "hire"
+var market_page := 0
+var idle_selection := {}
+var _gear_entry := ""
 var opener: Control
 var page_heading := Label.new()
 var catalog: Dictionary
@@ -42,7 +47,6 @@ var selected := "rogue"
 var tab := 0
 var pending := false
 var _structural_refresh := false
-var gift_index := 0
 var decor_state := []
 var routes_enabled := false
 var _member_indices := {}
@@ -60,7 +64,7 @@ const APT_DONE_KEYS := {
 	"accept": "aptitude.done.accept",
 }
 var _apt_member := ""
-var _apt_open := false
+var section_trail: Array[String] = []
 var _apt_locks: Array[String] = []
 var _session_locks: Dictionary = {}
 var _apt_confirm := ""
@@ -102,6 +106,8 @@ func setup(controller: RefCounted, view: Control) -> void:
 	UI.set_spacing(stack, 9)
 	var header := HBoxContainer.new()
 	stack.add_child(header)
+	UI.set_spacing(header, 10)
+	Dossier.crest(header)
 	header.add_child(page_heading)
 	UI.Typography.apply(page_heading, &"heading", 24)
 	page_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -128,12 +134,12 @@ func setup(controller: RefCounted, view: Control) -> void:
 
 func _sync_session() -> void:
 	close()
-	_gear_mode = ""
+	_gear_entry = ""
+	idle_selection.clear()
 	_gear_ui.clear()
 	_career_ui.clear()
 	_session_locks.clear()
 	_reset_apt_state("")
-	_apt_open = false
 	routes_enabled = model.state.has("five_class")
 	if routes_enabled:
 		if not host.class_member_requested.is_connected(_open_member):
@@ -156,12 +162,43 @@ func _window_changed() -> void:
 func _page_changed(_previous: String, current: String) -> void:
 	close()
 	entry.visible = routes_enabled and current == "roster"
+	if routes_enabled and current == "bag":
+		Pages.install_warehouse_route(host.pages.bag, _open_facility.bind("warehouse"))
 	if routes_enabled and current == "forge":
 		host.pages.forge.install_equipment_route(_open_facility.bind("gear"))
 
 
+func _push_facility(area: String) -> void:
+	if sheet.visible:
+		trail.append({"tab":tab, "sections":section_trail.duplicate(), "section":section, "selected":selected, "skill":skill, "slot":slot,
+			"candidate":recruit_id, "study":_study_target, "member":_study_member, "source":from_market,
+			"scroll":scroll.scroll_vertical, "camp":camp_area, "market":market_area, "caption":page_heading.text})
+	_open_facility(area)
+
+
 func _back() -> bool:
 	if not sheet.visible: return false
+	if tab == 0 and not section_trail.is_empty():
+		_section(section_trail.pop_back(), true)
+		return true
+	if not from_market and not trail.is_empty():
+		var previous: Dictionary = trail.pop_back()
+		_reset_detail()
+		tab = previous.tab
+		section = previous.section
+		section_trail.assign(previous.sections)
+		selected = previous.selected
+		skill = previous.skill
+		slot = previous.slot
+		recruit_id = previous.candidate
+		_study_target = previous.study
+		_study_member = previous.member
+		from_market = previous.source
+		camp_area = previous.camp
+		market_area = previous.market
+		_render()
+		scroll.set_deferred("scroll_vertical", previous.scroll)
+		return true
 	if from_market:
 		from_market = false
 		_open_facility("market")
@@ -249,11 +286,12 @@ func _open_selected() -> void:
 	_open_member(id if snap.roster.has(id) or catalog.heroes.has(id) else selected)
 
 
-func _open_candidate(id: String) -> void:
+func _open_candidate(id: String, offer := "") -> void:
 	if not catalog.heroes.has(id): return
 	_reset_detail()
 	from_market = sheet.visible and (tab == 4 or from_market)
 	recruit_id = id
+	offer_id = offer
 	tab = 2
 	section = "acquire"
 	open()
@@ -275,7 +313,9 @@ func _open_member(id: String) -> void:
 		var origin_id := _template_id(id)
 		if not origin_id.is_empty(): recruit_id = origin_id
 		tab = 0
-		section = "level"
+		if not state.five_class.members[id].get("aptitude_pending", {}).is_empty():
+			section_trail.append("level")
+			section = "quality"
 	else:
 		recruit_id = id
 		tab = 2
@@ -283,21 +323,26 @@ func _open_member(id: String) -> void:
 	open()
 
 
-func _travel_to_expedition() -> void:
+func _travel_to_expedition(stage_id := "") -> void:
 	close()
-	host._navigate("expedition", "map")
+	host._navigate("expedition", "map", true)
+	if not stage_id.is_empty() and host.expedition != null and not host.expedition.battle_running:
+		host.expedition.stage_location_requested.emit(stage_id)
 
 
 func _open_facility(area: String) -> void:
 	_reset_detail()
 	from_market = false
 	match area:
-		"market": tab = 4
-		"gear":
+		"market":
+			if not sheet.visible: market_area = "hire"
+			tab = 4
+		"gear", "warehouse":
 			tab = 1
-		"camp", "stock":
+			_gear_entry = "Warehouse" if area == "warehouse" else "Craft"
+		"camp", "stock", "idle":
 			tab = 3
-			camp_area = "stock" if area == "stock" else "build"
+			camp_area = "build" if area == "camp" else area
 	open()
 
 
@@ -322,6 +367,7 @@ func _clear_salvage_confirm() -> void:
 
 
 func close() -> void:
+	trail.clear()
 	tavern_confirm = ""
 	var was_open := sheet.visible
 	sheet.hide()
@@ -463,33 +509,56 @@ func _use(action: String,id: String,title: String) -> void:
 			return
 	_clear_salvage_confirm()
 	var result:Dictionary=game.perform(action,id)
-	if result.ok and action in ["five_first", "five_buy", "five_direct"]:
+	if result.ok and action in ["five_craft", "five_gift", "five_remove", "five_wear", "five_style"]:
+		var ui: Dictionary = _gear_ui.get(selected, {})
+		if action in ["five_craft", "five_gift", "five_remove"]:
+			ui.basic_mode = "stock"
+			ui.spare_page = 0
+			ui.recent = result.get("uid", "")
+		else:
+			ui.basic_mode = "make"
+			ui.erase("recent")
+	if result.ok and action in ["five_first", "five_buy", "five_direct", "five_hire"]:
 		var target_id := String(result.get("member_id", id))
-		if not target_id.is_empty():
+		if not target_id.is_empty() and model.state.five_class.members.has(target_id):
 			if tab == 4: from_market = true
 			selected = target_id
 			tab = 0
 			_reset_detail()
 			title = GameText.five_class("nav.recruit_ok") % model.class_label(target_id)
-	status.show()
+	status.visible = not result.ok or action not in ["five_craft", "five_gift", "five_remove", "five_wear", "five_style", "five_enhance", "five_lock"]
 	UI.set_copy(status,title if result.ok else String(result.reason))
 	_dirty()
 
 func _choose(parent: Control, identifiers: Array,current: String,callback: Callable) -> void:
 	var picker:=OptionButton.new()
 	parent.add_child(picker)
-	picker.custom_minimum_size.x = 116
+	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	picker.name = "MemberPicker"
+	picker.custom_minimum_size = Vector2(116, 44)
+	Dossier.style_button(picker)
 	picker.accessibility_name = GameText.five_class("sheet.entry")
 	for id in identifiers: picker.add_item(_member_caption(String(id), true))
 	picker.select(maxi(0,identifiers.find(current)))
+	UI.button_icon(picker, "member", 18)
 	picker.item_selected.connect(func(i:int): callback.call(identifiers[i]))
 
 func _select(id: String) -> void:
+	if tab == 1 or section == "gear":
+		var previous: Dictionary = _gear_ui.get(selected, {})
+		_gear_entry = previous.get("tab", "Equip")
+		var page: Dictionary = _gear_ui.get(id, {})
+		page.merge({"slot":previous.get("slot","weapon"), "item":"", "marked":{}, "page":0}, true)
+		for key in ["notice", "editing", "changing", "resume", "basic_mode", "recent"]:
+			page.erase(key)
+		_gear_ui[id] = page
+	section_trail.clear()
 	selected=id
 	_study_member = ""
+	scroll.scroll_vertical = 0
 	if _apt_member != id:
 		_reset_apt_state(id)
-	skill = "tech"
+	skill = "basic" if int(state.five_class.members[id].get("quality", 0)) == 0 else "tech"
 	status.hide()
 	_clear_salvage_confirm()
 	_render()
@@ -514,7 +583,11 @@ func _render(background := false) -> void:
 	var keep := incremental and Pages.can_reuse(self, next)
 	state = next
 	var wallet := PackedStringArray()
-	for key: String in ["gold","wood","iron","hide","dust"]:
+	var balances := ["gold","wood","iron","hide","dust"]
+	if tab == 4 or section == "acquire": balances = ["gold"]
+	elif section == "skills": balances = ["gold", "iron"]
+	elif section == "level" and tab == 0: balances = ["gold", "wood"]
+	for key: String in balances:
 		wallet.append(CopyFormat.resource_item(key, int(state.get(key,state.materials.get(key,0)))))
 	UI.set_copy(purse,CopyFormat.join_meta(wallet))
 	if keep: return
@@ -525,21 +598,23 @@ func _render(background := false) -> void:
 	if tab in [0, 1] and not state.roster.has(selected): selected = state.roster.keys()[0]
 	var titles := ["nav.character", "nav.gear", "nav.acquire", "nav.camp", "nav.market"]
 	var heading := GameText.five_class(titles[tab])
-	purse.visible = tab in [1, 3, 4] or section in ["acquire", "skills", "gear"] or (tab == 0 and section == "level")
+	purse.visible = tab in [1, 3] or (tab == 4 and market_area == "hire") or section in ["acquire", "gear", "skills"]
+	if tab == 4 and market_area == "manage": heading = GameText.five_class("nav.mgmt")
 	UI.set_copy(page_heading, heading)
 	var return_name := Glossary.page_name(origin)
 	if origin == "camp" and not String(host.pages.camp.active_drawer).is_empty():
 		return_name = Glossary.camp_hall_name(host.pages.camp.active_drawer)
-	if from_market: return_name = GameText.five_class("sheet.market")
+	if not trail.is_empty(): return_name = trail.back().caption
+	if from_market: return_name = GameText.five_class("nav.mgmt" if market_area == "manage" else "sheet.market")
+	if tab == 0 and not section_trail.is_empty(): return_name = GameText.five_class(Dossier.AREA_LABELS[section_trail.back()])
 	GameWindowShell.set_return_caption(host, GameText.five_class("nav.return") % return_name)
 	match tab:
 		0: _character(selected, true)
 		1:
 			var page := Dossier.new()
 			page.build(content, selected, model.class_recruit_profile(selected), catalog, model, host.character_library, true, true, _member_tag(selected))
-			var heading_label := Dossier.label(page.picker_row, GameText.five_class("nav.gear_hero"), &"heading", 20, UI.INK)
-			heading_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			_choose(page.picker_row, state.roster.keys(), selected, _select)
+			page.picker_row.hide()
+			_choose(page.member_row, state.roster.keys(), selected, _select)
 			_gear(page.right)
 		2: _character(recruit_id, false)
 		3: _camp()
@@ -548,6 +623,9 @@ func _render(background := false) -> void:
 
 
 func _reset_detail() -> void:
+	section_trail.clear()
+	_apt_confirm = ""
+	offer_id = ""
 	tavern_confirm = ""
 	section = "level"
 	skill = "tech"
@@ -555,16 +633,34 @@ func _reset_detail() -> void:
 	status.hide()
 
 
-func _section(value: String) -> void:
+func _go_to(value: String) -> void:
+	if value == section: return
+	section_trail.append(section)
+	_section(value, true, value == "quality")
+
+
+func _section(value: String, following_link := false, preview_promotion := false) -> void:
 	if value == section:
 		return
+	if not following_link: section_trail.clear()
+	_apt_confirm = ""
 	tavern_confirm = ""
 	section = value
+	if value == "gear": _gear_entry = "Equip"
+	if value == "skills" and tab == 0 and skill == "tech" and int(state.five_class.members[selected].get("quality", 0)) == 0:
+		skill = "basic"
+	scroll.scroll_vertical = 0
 	_clear_salvage_confirm()
 	status.hide()
+	if preview_promotion:
+		var revision := int(state.five_class.members[selected].get("aptitude_revision", 0))
+		var quote := _apt_quote(selected, "promotion", [], revision)
+		if quote.ok:
+			_open_apt_confirm(selected, "promotion", revision, 0, quote)
+			return
 	_render()
 	var button := content.find_child("Section_" + value, true, false) as Button
-	if button: button.grab_focus()
+	if button and not button.disabled: button.grab_focus()
 
 
 func _skill(value: String) -> void:
@@ -573,54 +669,52 @@ func _skill(value: String) -> void:
 	status.hide()
 	_render()
 	var button := content.find_child("Skill_" + value, true, false) as Button
-	if button: button.grab_focus()
+	if button and not button.disabled: button.grab_focus()
 
 
 func _character(id: String, owned: bool) -> void:
 	var page := Dossier.new()
 	var profile: Dictionary = model.class_recruit_profile(id) if owned else model.class_candidate_profile(id)
+	if not owned and not offer_id.is_empty():
+		profile = model.class_offer_profile(id, offer_id)
+		if profile.is_empty():
+			_text(content, GameText.five_class("tavern.stale"))
+			return
 	var template_key := _template_id(id, profile)
 	page.build(content, id, profile, catalog, model, host.character_library, owned, section == "gear", _member_tag(id) if owned else "")
 	page.sections(section, owned, _section)
 	if owned:
-		_choose(page.picker_row, state.roster.keys(), id, _select)
+		_choose(page.member_row, state.roster.keys(), id, _select)
 	match section:
 		"level":
-			page.stats(profile, model.class_recruit_profile(id, true))
-			if owned:
-				page.aptitude(profile)
-				_aptitude_controls(page, id)
+			Pages.show_stats(self, page, id, profile)
 			_growth(page, id, profile)
-		"skills":
-			if state.core_enabled: _text(page.right, GameText.five_class("pending.skills"))
-			var hero: Dictionary = catalog.heroes[template_key]
-			if state.core_enabled and hero.role == catalog.heroes.cleric.role:
-				hero = hero.duplicate(true)
-				var basic_key := "support." + template_key
-				hero.kit.basic = GameText.five_class(basic_key)
-				hero.skill_cues.basic = GameText.five_class("support.basic")
-				if template_key == "cleric5":
-					for key in ["tech", "ult", "passive"]:
-						var copy_key := "support." + String(key)
-						hero.kit[key] = GameText.five_class(copy_key)
-						hero.skill_cues[key] = GameText.five_class(copy_key + "_title")
-			page.skills(hero, profile, skill, _skill)
-		"talents": _talents(page.right, id, profile, owned)
-		"squad": _squad(page.right, id)
+			Pages.next_action(self, page, profile)
+		"quality":
+			page.quality_path(int(profile.get("quality", 0)))
+			page.aptitude(profile)
+			_aptitude_controls(page, id)
+		"skills": Pages.skills(self, page, profile, id, template_key, owned)
+		"talents": Pages.career_editor(self, page.right, id)
+		"squad": Pages.squad(self, page.right, id, profile)
 		"gear": _gear(page.right)
 		"acquire":
 			page.stats(profile, {})
+			if not offer_id.is_empty(): page.aptitude(profile)
 			var owned_count := int(_template_counts.get(template_key, 0))
 			if owned_count > 0:
 				_text(page.right, GameText.five_class("market.owned_summary") % owned_count)
 			if state.roster.size() >= _roster_limit():
 				_text(page.right, GameText.five_class("market.roster_full"))
 			var bar := page.actions()
+			if not offer_id.is_empty():
+				_act(bar, GameText.five_class("nav.buy"), "five_hire", offer_id)
+				return
 			var f: Dictionary = state.five_class
 			var first: Dictionary = model.availability("five_first", template_key)
 			if not f.first_used and template_key in catalog.roles and first.get("code","") in ["", "five.resources"]:
 				_act(bar, GameText.five_class("nav.eligible_first"), "five_first", template_key)
-			_button(bar, GameText.five_class("sheet.market"), _open_facility.bind("market"))
+			if not from_market: _button(bar, GameText.five_class("sheet.market"), _push_facility.bind("market"))
 
 
 func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
@@ -644,7 +738,7 @@ func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
 	if maxed:
 		growth_state = "max"
 		heading = GameText.five_class("nav.cap")
-		hint = GameText.five_class("nav.cap_body")
+		hint = ""
 	elif camp_gated:
 		growth_state = "camp_gate"
 		var req_fire := camp_level + 1
@@ -665,57 +759,55 @@ func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
 		else:
 			growth_state = "break"
 			heading = GameText.five_class("nav.break_title") % CopyFormat.level(target_cap)
-			hint = GameText.five_class("nav.break_body")
+			hint = ""
 	else:
+		var idle: Dictionary = model.class_idle_assignment(id)
 		var remaining := maxi(0, int(catalog.xp[level - 1]) - int(profile.xp))
-		heading = GameText.five_class("nav.next_xp") % [remaining, CopyFormat.level(level + 1)]
+		heading = GameText.five_class("nav.next_xp") % remaining
 		hint = GameText.five_class("nav.in_party") % Glossary.team_name(team) if team >= 0 else GameText.five_class("nav.reserve")
-	var panel := Dossier.paper(page.right, UI.PAPER_RAISED, 16, 10)
+		if not idle.is_empty():
+			team = idle.team
+			hint = GameText.five_class("nav.active_idle") % [Glossary.team_name(team), idle.stage, idle.xp]
+	var panel := Dossier.paper(page.right, UI.PAPER_RAISED, 18, 13)
 	var info := VBoxContainer.new()
-	UI.set_spacing(info, 3)
+	UI.set_spacing(info, 6)
 	panel.add_child(info)
-	var goal_label := Dossier.label(info, heading, &"heading", 20, UI.INK)
-	goal_label.name = "LevelGoal"
-	goal_label.set_meta("growth_state", growth_state)
-	var hint_label := Dossier.label(info, hint, &"body", 14, UI.MUTED, true)
+	var source_row := HBoxContainer.new()
+	info.add_child(source_row)
+	UI.set_spacing(source_row, 12)
+	var goal := Dossier.label(source_row, heading, &"heading", 18, UI.INK)
+	goal.name = "LevelGoal"
+	goal.set_meta("growth_state", growth_state)
+	goal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var hint_label := Dossier.label(source_row, hint, &"body", 14, UI.MUTED)
 	hint_label.name = "LevelHint"
-	if not maxed and (needs_break or camp_gated) and int(profile.xp) > 0:
-		var stored_label := Dossier.label(info, GameText.five_class("nav.xp_stored") % int(profile.xp), &"caption", 13, UI.SEAL)
-		stored_label.name = "StoredXp"
+	hint_label.visible = not hint.is_empty()
+	if maxed: return
+	if growth_state == "gaining":
+		if team < 0:
+			Dossier.secondary(_button(source_row, GameText.five_class("nav.arrange"), _go_to.bind("squad")))
+		else:
+			var depart := _button(source_row, GameText.five_class("nav.expedition") % Glossary.team_name(team), _view_team.bind(team))
+			depart.name = "ExperienceExpedition"
+			Dossier.secondary(depart)
+		_study_panel(page, id, profile, level, profile_cap)
+		return
+	if int(profile.xp) > 0:
+		Dossier.label(source_row, GameText.five_class("nav.xp_stored") % int(profile.xp), &"caption", 14, UI.MUTED).name = "StoredXp"
 		if needs_break and not break_fire_blocked:
 			var break_offer: Dictionary = model.availability("five_break", id)
 			var after_level := _break_after_level(level, int(profile.xp), mini(personal_cap + 20, camp_cap), break_offer)
-			var after_text := GameText.five_class("study.break_after") % CopyFormat.level(after_level) if after_level > level else GameText.five_class("study.break_keep") % int(profile.xp)
-			Dossier.label(info, after_text, &"caption", 13, UI.GREEN, true).name = "BreakAfterLevel"
-	_study_panel(page.right, id, profile, level, max_level, personal_cap, camp_cap, profile_cap, maxed, camp_gated, needs_break)
-	var bar := page.actions()
-	if maxed:
-		_button(bar, GameText.five_class("nav.skills"), _section.bind("skills"))
-	elif camp_gated:
-		var camp_btn := _button(bar, GameText.five_class("nav.open_camp"), _open_facility.bind("camp"))
-		camp_btn.name = "OpenCampButton"
-		if team >= 0:
-			var depart := _button(bar, GameText.five_class("nav.expedition") % Glossary.team_name(team), _view_team.bind(team))
-			depart.name = "ExperienceExpedition"
-		else:
-			_button(bar, GameText.five_class("nav.arrange"), _section.bind("squad"))
+			if after_level > level:
+				Dossier.label(source_row, GameText.five_class("study.break_after") % CopyFormat.level(after_level), &"section", 15, UI.GREEN).name = "BreakAfterLevel"
+	var bar := _row(info)
+	if camp_gated or break_fire_blocked:
+		_button(bar, GameText.five_class("nav.open_camp"), _push_facility.bind("camp")).name = "OpenCampButton"
 	elif needs_break:
-		_act(bar, GameText.five_class("panel.member.9"), "five_break", id)
-		if break_fire_blocked:
-			var camp_btn := _button(bar, GameText.five_class("nav.open_camp"), _open_facility.bind("camp"))
-			camp_btn.name = "OpenCampButton"
-	elif team >= 0:
-		var depart := _button(bar, GameText.five_class("nav.expedition") % Glossary.team_name(team), _view_team.bind(team))
-		depart.name = "ExperienceExpedition"
-		UI.style_seal_button(depart)
-	else:
-		_button(bar, GameText.five_class("nav.arrange"), _section.bind("squad"))
-	var template_key := _template_id(id, profile)
-	if not template_key.is_empty():
-		var recruit_row := _row(page.right)
-		var owned_count := int(_template_counts.get(template_key, 0))
-		_text(recruit_row, GameText.five_class("market.owned_summary") % owned_count)
-		_button(recruit_row, GameText.five_class("sheet.market"), _open_facility.bind("market"))
+		var button := _act(bar, GameText.five_class("panel.member.9"), "five_break", id)
+		if button.disabled:
+			var offer: Dictionary = button.get_meta("growth_offer")
+			if offer.has("stone") and state.five_class.drops.stones.get(offer.stone, 0) == 0:
+				_button(bar, GameText.five_class("drop.open"), _push_facility.bind("idle"))
 
 
 func _experience_team(id: String) -> int:
@@ -755,88 +847,36 @@ func _break_after_level(level: int, stored_xp: int, new_cap: int, break_offer: D
 	return simulated
 
 
-func _study_panel(parent: Control, id: String, profile: Dictionary, level: int, _max_level: int, personal_cap: int, camp_cap: int, profile_cap: int, maxed: bool, camp_gated: bool, needs_break: bool) -> void:
+func _study_panel(page: Dossier, id: String, profile: Dictionary, level: int, profile_cap: int) -> void:
 	var f: Dictionary = state.get("five_class", {})
 	var d: Dictionary = f.get("members", {}).get(id, {})
 	var handbooks := int(f.get("handbooks", 0))
 	var invested := int(d.get("handbooks_spent", 0))
-	var panel := Dossier.paper(parent, UI.PAPER_RAISED, 14, 9)
+	var panel := Dossier.paper(page.right, Dossier.CREAM, 18, 16)
 	panel.name = "StudyPanel"
 	var stack := VBoxContainer.new()
-	UI.set_spacing(stack, 4)
+	UI.set_spacing(stack, 11)
 	panel.add_child(stack)
-	var meta_row := _row(stack)
-	UI.set_spacing(meta_row, 10, 3)
-	Dossier.label(meta_row, GameText.five_class("study.title"), &"section", 15, UI.INK).name = "StudyTitle"
-	Dossier.label(meta_row, GameText.five_class("study.handbooks") % handbooks, &"caption", 13, UI.SEAL).name = "StudyHandbooks"
-	Dossier.label(meta_row, GameText.five_class("study.invested") % [invested, invested], &"caption", 13, UI.MUTED).name = "StudyInvested"
-	Dossier.label(meta_row, GameText.five_class("study.caps") % [CopyFormat.level(personal_cap), CopyFormat.level(camp_cap)], &"caption", 13, UI.MUTED).name = "StudyCaps"
-	var can_study := not maxed and not camp_gated and not needs_break and level < profile_cap
-	if not can_study:
-		var blocked_text := GameText.five_class("study.reason.max" if maxed else "study.reason.cap")
-		Dossier.label(stack, blocked_text, &"caption", 13, UI.MUTED, true).name = "StudyQuote"
-		return
+	var meta_row := HBoxContainer.new()
+	stack.add_child(meta_row)
+	UI.set_spacing(meta_row, 12)
+	meta_row.add_child(UI.icon_rect("controls/book", 20))
+	Dossier.label(meta_row, GameText.five_class("study.handbooks") % handbooks, &"section", 16, UI.INK).name = "StudyHandbooks"
+	var invested_label := Dossier.label(meta_row, GameText.five_class("study.invested") % invested, &"caption", 13, UI.MUTED)
+	invested_label.name = "StudyInvested"
+	invested_label.visible = invested > 0
+	var limit := Dossier.label(meta_row, GameText.five_class("study.caps") % CopyFormat.level(profile_cap), &"caption", 14, UI.MUTED)
+	limit.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	limit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	limit.name = "StudyCaps"
 	if _study_member != id:
 		_study_member = id
 		_study_target = mini(level + 1, profile_cap)
 	_study_target = clampi(_study_target, level + 1, profile_cap)
-	var xp_need := int(catalog.xp[level - 1])
-	Dossier.label(stack, GameText.five_class("study.xp_current") % [int(profile.xp), xp_need], &"caption", 13, UI.MUTED).name = "StudyXp"
-	var one_quote := _study_quote(id, level + 1)
-	var target_quote := _study_quote(id, _study_target)
-	var max_quote := _study_quote(id, 0)
-	var quote_text := ""
-	if bool(target_quote.get("ok", false)):
-		var req := int(target_quote.requested)
-		var reached := int(target_quote.target)
-		var cost := int(target_quote.cost)
-		if reached < req:
-			quote_text = GameText.five_class("study.quote_partial") % [CopyFormat.level(req), CopyFormat.level(reached), cost]
-		else:
-			quote_text = GameText.five_class("study.quote") % [CopyFormat.level(reached), cost]
-	else:
-		quote_text = _study_reason(String(target_quote.get("code", "unavailable")))
-	Dossier.label(stack, quote_text, &"caption", 13, UI.GREEN if bool(target_quote.get("ok", false)) else UI.MUTED, true).name = "StudyQuote"
-	if bool(max_quote.get("ok", false)):
-		var max_text := GameText.five_class("study.max_preview") % [CopyFormat.level(int(max_quote.target)), int(max_quote.cost)]
-		Dossier.label(stack, max_text, &"caption", 13, UI.MUTED, true).name = "StudyMaxQuote"
-	var controls := _row(stack)
-	UI.set_spacing(controls, 6, 4)
-	_study_button(controls, "StudyOneButton", GameText.five_class("study.one"), id, level + 1, one_quote)
-	Dossier.label(controls, GameText.five_class("study.target_label"), &"caption", 13, UI.MUTED)
-	var picker := SpinBox.new()
-	picker.name = "StudyTargetInput"
-	picker.min_value = level + 1
-	picker.max_value = profile_cap
-	picker.step = 1
-	picker.value = _study_target
-	picker.custom_minimum_size.x = 76
-	picker.accessibility_name = GameText.five_class("study.target_label")
-	controls.add_child(picker)
-	picker.value_changed.connect(func(value: float) -> void:
-		var next_target := clampi(int(round(value)), level + 1, profile_cap)
-		if next_target != _study_target:
-			_study_target = next_target
-			_render())
-	var target_btn_level := int(target_quote.target) if bool(target_quote.get("ok", false)) else _study_target
-	_study_button(controls, "StudyTargetButton", GameText.five_class("study.to_target") % CopyFormat.level(target_btn_level), id, _study_target, target_quote)
-	_study_button(controls, "StudyMaxButton", GameText.five_class("study.max"), id, 0, max_quote)
+	Pages.study(self, stack, page, id, profile, profile_cap)
 
 
-func _study_button(parent: Control, node_name: String, caption: String, id: String, requested: int, quote: Dictionary) -> Button:
-	var ok := bool(quote.get("ok", false))
-	var preview_target := int(quote.get("target", requested))
-	var button := _button(parent, caption, _perform_study.bind(id, requested, preview_target, caption, quote))
-	button.name = node_name
-	button.set_meta("growth_action", "five_study")
-	button.set_meta("growth_target", "%s@%d" % [id, preview_target])
-	button.set_meta("study_requested", requested)
-	button.set_meta("study_preview_uid", id)
-	button.disabled = not ok
-	return button
-
-
-func _perform_study(preview_uid: String, requested: int, preview_target: int, title: String, preview: Dictionary) -> void:
+func _perform_study(preview_uid: String, requested: int, preview_target: int, _title: String, preview: Dictionary) -> void:
 	if selected != preview_uid:
 		status.show()
 		UI.set_copy(status, GameText.five_class("study.stale"))
@@ -851,7 +891,8 @@ func _perform_study(preview_uid: String, requested: int, preview_target: int, ti
 		return
 	var result: Dictionary = game.perform("five_study", "%s@%d" % [preview_uid, preview_target])
 	status.show()
-	UI.set_copy(status, title if bool(result.get("ok", false)) else String(result.get("reason", GameText.five_class("study.reason.unavailable"))))
+	var success := GameText.five_class("study.success") % [_member_name(preview_uid), CopyFormat.level(preview_target), int(live_quote.cost)]
+	UI.set_copy(status, success if bool(result.get("ok", false)) else String(result.get("reason", GameText.five_class("study.reason.unavailable"))))
 	_dirty()
 
 
@@ -860,210 +901,40 @@ func _view_team(team: int) -> void:
 	host._open_expedition_team_from_dock(team)
 
 
-func _squad(parent: Control, id: String) -> void:
-	var row := _row(parent)
-	for i in 2:
-		var team: Array = state.party if i == 0 else state.party_b
-		var action := GameText.five_class("panel.member.5" if id in team else "panel.member.6")
-		_act(row, action + Glossary.team_name(i), "party", id + "@" + str(i))
-
-
-func _talents(parent: Control, id: String, profile: Dictionary, editable: bool) -> void:
-	if not editable:
-		_text(parent, GameText.five_class("nav.acquire"))
-		return
-	Pages.career_editor(self, parent, id)
-	# Match the resolved combat handler, independently of the portrait template.
-	if profile.get("id", "") in ["s8", "cleric4"]:
-		_text(parent, GameText.five_class("panel.member.13") + (_member_name(profile.guard) if profile.guard != "" else GameText.five_class("panel.member.14")))
-		var row := _row(parent)
-		_act(row, GameText.five_class("panel.member.15"), "five_guard", id + "@")
-		for target: String in state.roster:
-			if target != id: _act(row, _member_caption(target, true), "five_guard", id + "@" + target)
-
-
 func _slot(value: String) -> void:
 	slot = value
+	var ui: Dictionary = _gear_ui.get(selected, {})
+	ui.merge({"slot":value, "page":0, "item":""}, true)
+	ui.erase("basic_mode")
+	ui.erase("recent")
+	ui.erase("spare_page")
 	_clear_salvage_confirm()
 	status.hide()
 	_render()
 	var button := content.find_child("GearSlot_" + value, true, false) as Button
 	if button: button.grab_focus()
 
-func _styles(job: String) -> Array:
-	if slot=="weapon": return catalog.roles[job].weapons
-	return [GameText.five_class("panel.styles.1"),GameText.five_class("panel.styles.2"),GameText.five_class("panel.styles.3")] if slot=="armor" else [GameText.five_class("panel.styles.4"),GameText.five_class("panel.styles.5"),GameText.five_class("panel.styles.6")]
-
-func _switch_workshop(mode: String) -> void:
-	_gear_mode = mode
-	_clear_salvage_confirm()
-	scroll.scroll_vertical = 0
-	_dirty(true)
-
+func _styles(job: String, item_slot := "") -> Array:
+	var kind := slot if item_slot.is_empty() else item_slot
+	if kind=="weapon": return catalog.roles[job].weapons
+	return [GameText.five_class("panel.styles.1"),GameText.five_class("panel.styles.2"),GameText.five_class("panel.styles.3")] if kind=="armor" else [GameText.five_class("panel.styles.4"),GameText.five_class("panel.styles.5"),GameText.five_class("panel.styles.6")]
 
 func _gear(parent: Control) -> void:
-	_button(parent, GameText.five_class("drop.open"), _open_facility.bind("stock"))
 	Pages.gear(self, parent)
 
 
-func _legacy_gear(parent: Control) -> void:
-	var profile: Dictionary = state.roster[selected].five
-	var slots := _row(parent)
-	var labels := {
-		"weapon": GameText.five_class("panel.gear.1"),
-		"armor": GameText.five_class("panel.gear.2"),
-		"trinket": GameText.five_class("panel.gear.3"),
-	}
-	for key: String in labels:
-		var choice := Dossier.choice(slots, labels[key], key == slot, _slot.bind(key))
-		choice.name = "GearSlot_" + key
-	var base := selected + "@" + slot
-	var styles := _styles(profile.job)
-	var current := _gear_card(parent, GameText.five_class("nav.wear"), UI.PAPER_WARM)
-	current.name = "EquipmentCurrent"
-	if state.core_enabled:
-		var effect := "cleric" if slot == "trinket" and profile.job == "cleric" else slot
-		match effect:
-			"weapon": _text(current, GameText.five_class("pending.weapon"))
-			"armor": _text(current, GameText.five_class("pending.armor"))
-			"trinket": _text(current, GameText.five_class("pending.trinket"))
-			"cleric": _text(current, GameText.five_class("pending.cleric"))
-	_gear_current(current, profile, base, styles)
-	var columns := _row(parent)
-	UI.set_spacing(columns, 12, 12)
-	var recipes := _gear_card(columns, GameText.five_class("nav.make"), UI.PAPER_RAISED, 230)
-	recipes.name = "EquipmentCraft"
-	_gear_recipes(recipes, base, styles)
-	var inventory := _gear_card(columns, GameText.five_class("nav.inventory"), UI.PAPER_RAISED, 230)
-	inventory.name = "EquipmentInventory"
-	_gear_inventory(inventory, profile.job, base, styles)
-
-
-func _gear_card(parent: Control, heading: String, paper: Color, minimum_width := 0) -> VBoxContainer:
-	var card := Dossier.paper(parent, paper, 12, 10)
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	card.custom_minimum_size.x = minimum_width
-	var body := VBoxContainer.new()
-	UI.set_spacing(body, 7)
-	card.add_child(body)
-	Dossier.label(body, heading, &"section", 16, UI.INK)
-	return body
-
-
-func _gear_current(parent: Control, profile: Dictionary, base: String, styles: Array) -> void:
-	var worn: String = String(profile.items[slot])
-	if worn.is_empty():
-		_text(parent, GameText.five_class("nav.equipment_empty"))
-		return
-	var item: Dictionary = state.five_class.inventory[worn]
-	var tier := int(item.q)
-	var enhancement := int(item.get("enhance", 0))
-	_text(parent, GameText.five_class("panel.gear.7") % enhancement)
-	var bonus := Dossier.gear_bonus_text(slot, item, state, worn, model, profile)
-	var tags := PackedStringArray()
-	tags.append("%s +%d" % [Dossier.gear_quality_name(tier), enhancement])
-	tags.append(styles[int(item.style)])
-	if not bonus.is_empty():
-		tags.append(bonus)
-	if bool(item.get("gift", false)):
-		tags.append(GameText.five_class("gear.gift"))
-	if bool(item.get("locked", false)):
-		tags.append(GameText.five_class("gear.item_locked_tag"))
-	var summary_label := _text(parent, CopyFormat.join_meta(tags))
-	summary_label.name = "EquippedItemSummary"
-	UI.set_ink(summary_label, Dossier.gear_quality_ink(tier))
-	var row := _row(parent)
-	var item_target := base + "@" + worn
-	var enhance_btn := _act(row, GameText.five_class("panel.gear.10"), "five_enhance", item_target)
-	enhance_btn.name = "GearEnhanceButton"
-	var remove_btn := _act(row, GameText.five_class("panel.gear.12"), "five_remove", base)
-	remove_btn.name = "GearRemoveButton"
-	if tier in [2, 3]:
-		var next: int = model.class_next_style(slot, int(item.style), profile.job)
-		_text(parent, GameText.five_class("gear.next") % _plain_rates(styles[next]))
-		var target := base + "@" + worn + "@"
-		_act(parent, GameText.five_class("gear.switch"), "five_style", target + "gold")
-		for payment: Dictionary in state.payments.get(slot, []):
-			_act(parent, GameText.five_class("gear.pay") % [payment.name, payment.qty], "five_style", target + payment.id)
-
-
-func _gear_recipes(parent: Control, base: String, styles: Array) -> void:
-	var raw: String = catalog.materials.slots[slot]
-	var stage: int = ["iron", "hide", "dust"].find(raw) + 1
-	_text(parent, GameText.five_class("material.gear_source") % [Glossary.resource_name(raw), stage])
-	var rewards: Array[int] = []
-	for n in [5, 15, 25, 35, 45]:
-		if model.milestone_ready(n): rewards.append(n)
-	if not rewards.is_empty():
-		var picker := OptionButton.new()
-		picker.name = "EquipmentGiftMilestone"
-		picker.accessibility_name = GameText.five_class("gear.rewards")
-		parent.add_child(picker)
-		for n in rewards:
-			var gq := Dossier.gear_gift_quality(n, model)
-			if gq >= 0:
-				picker.add_item(GameText.five_class("gear.gift_milestone") % [n, Dossier.gear_quality_name(gq)])
-		gift_index = mini(gift_index, rewards.size() - 1)
-		picker.select(gift_index)
-		picker.item_selected.connect(func(index: int): gift_index = index; _render())
-	for i in styles.size():
-		Dossier.label(parent, _plain_rates(styles[i]), &"body", 15, UI.INK, true)
-		var row := _row(parent)
-		_act(row, GameText.five_class("panel.gear.15"), "five_craft", base + "@" + str(i))
-		if not rewards.is_empty():
-			_act(row, GameText.five_class("gear.claim"), "five_gift", "%s@%d@%d" % [base, i, rewards[gift_index]])
-
-
-func _gear_inventory(parent: Control, job: String, base: String, styles: Array) -> void:
-	var f: Dictionary = state.five_class
-	var taken := {}
-	for development: Dictionary in f.members.values():
-		for uid: String in development.items.values():
-			taken[uid] = true
-	var raw: String = catalog.materials.slots[slot]
-	var count := 0
-	for uid: String in f.inventory:
-		var item: Dictionary = f.inventory[uid]
-		if taken.has(uid) or item.slot != slot or (slot == "weapon" and item.job != job): continue
-		count += 1
-		var tier := int(item.q)
-		var enhancement := int(item.get("enhance", 0))
-		var item_meta := PackedStringArray()
-		item_meta.append("%s +%d" % [Dossier.gear_quality_name(tier), enhancement])
-		item_meta.append(_plain_rates(styles[int(item.style)]))
-		if bool(item.get("gift", false)):
-			item_meta.append(GameText.five_class("gear.gift"))
-		if bool(item.get("locked", false)):
-			item_meta.append(GameText.five_class("gear.item_locked_tag"))
-		var item_label := Dossier.label(parent, CopyFormat.join_meta(item_meta), &"body", 15, Dossier.gear_quality_ink(tier), true)
-		item_label.name = "InventoryItemLabel_" + uid
-		var target := base + "@" + uid
-		var row := _row(parent)
-		var wear_btn := _act(row, GameText.five_class("panel.gear.18"), "five_wear", target)
-		wear_btn.name = "WearButton_" + uid
-		var lock_btn := _act(row, GameText.five_class("gear.unlock" if item.get("locked", false) else "gear.lock"), "five_lock", target)
-		lock_btn.name = "LockButton_" + uid
-		var refund := Dossier.gear_refund(state, uid)
-		var refund_str := Dossier.refund_text(raw, refund)
-		var salvage_caption := GameText.five_class("gear.salvage_zero") if refund_str.is_empty() else GameText.five_class("panel.gear.19") % refund_str
-		var salvage_btn := _act(row, salvage_caption, "five_salvage", target)
-		salvage_btn.name = "SalvageButton_" + uid
-		salvage_btn.set_meta("salvage_uid", uid)
-		salvage_btn.set_meta("salvage_hero", selected)
-		salvage_btn.set_meta("salvage_refund", refund.duplicate())
-	if count == 0: _text(parent, GameText.five_class("nav.empty_items"))
-
-
 func _operations(parent: Control, keys: Array, labels: Dictionary, current: String, callback: Callable) -> void:
-	var row := _row(parent)
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	UI.set_spacing(row, 6)
 	for key: String in keys:
-		var button := Dossier.choice(row, GameText.five_class(labels[key]), current == key, callback.bind(key))
+		var button := Dossier.tab(row, GameText.five_class(labels[key]), current == key, callback.bind(key))
 		button.name = "Activity_" + key
 
 
 func _camp_area(value: String) -> void:
 	camp_area = value
+	scroll.scroll_vertical = 0
 	_clear_salvage_confirm()
 	status.hide()
 	_render()
@@ -1099,19 +970,6 @@ func _candidate(parent: Control, id: String, action: String) -> void:
 
 
 func _market(parent: Control) -> void:
-	var f: Dictionary = state.five_class
-	var limit := _roster_limit()
-	var count_text := GameText.five_class("market.roster_count") % [state.roster.size(), limit]
-	_text(parent, CopyFormat.meta(count_text, GameText.five_class("panel.recruit.2")))
-	if state.roster.size() >= limit:
-		_text(parent, GameText.five_class("market.roster_full"))
-	var columns := HBoxContainer.new()
-	parent.add_child(columns)
-	UI.set_spacing(columns, 14)
-	if not f.first_used:
-		var first := _market_column(columns, GameText.five_class("nav.first"))
-		for id: String in catalog.roles:
-			if not state.roster.values().any(func(row: Dictionary) -> bool: return row.archetype == id): _candidate(first, id, "five_first")
 	preload("res://scripts/views/residence/tavern_panel.gd").render(self, parent)
 
 
@@ -1154,15 +1012,17 @@ func _building_effect(key: String, level: int) -> String:
 func _camp() -> void:
 	var f:Dictionary=state.five_class
 	if camp_area == "training": camp_area = "build"
-	_operations(content, ["build","stock","supplies"], {"build":"nav.build","stock":"nav.stock","supplies":"nav.supplies"}, camp_area, _camp_area)
-	if camp_area == "stock":
+	_operations(content, ["build","stock","idle","supplies"],
+		{"build":"nav.build","stock":"nav.stock","idle":"nav.idle","supplies":"nav.supplies"}, camp_area, _camp_area)
+	if camp_area == "idle":
 		Pages.drop_panel(self, content)
+		return
+	if camp_area == "stock":
 		_text(content, GameText.five_class("panel.camp.1") % [state.rates.gold, state.rates.wood])
 		_text(content, CopyFormat.meta(catalog.buildings.training[0], _building_effect("training", int(f.buildings.training))))
 		_text(content,GameText.five_class("material.gather_rate") % [Glossary.resource_name(f.gather),roundi(state.rates[f.gather])])
 		var perks: Dictionary = state.production_perks
 		_text(content, GameText.five_class("material.perks") % [perks.resident, perks.pet, perks.artisan, perks.elder])
-		_text(content,GameText.five_class("material.source"))
 		var targets := _row()
 		for key: String in catalog.materials.slots.values():
 			_act(targets,GameText.five_class("material.gather") % [Glossary.resource_name(key),roundi(int(catalog.materials.gather[state.band])*int(catalog.materials.yield_factor[key]) * (1.0 + perks.artisan / 100.0))],"five_gather",key)
@@ -1191,7 +1051,6 @@ func _camp() -> void:
 				_act(exchange,title,"five_exchange",key+"@"+str(f.gather))
 		return
 	if camp_area == "build":
-		var effects:={"fire":GameText.five_class("camp.party_slots") % int(state.party_cap),"tavern":GameText.five_class("panel.camp.3"),"forge":GameText.five_class("panel.camp.4"),"training":GameText.five_class("panel.camp.5")}
 		var grid := GridContainer.new()
 		grid.columns = 2
 		content.add_child(grid)
@@ -1208,10 +1067,12 @@ func _camp() -> void:
 			var level := int(f.buildings[key])
 			var limit: int = catalog.buildings[key].size() - 1
 			Dossier.label(line, "%d / %d" % [level, limit], &"section", 16, UI.GREEN)
-			_text(stack, effects[key])
-			_text(stack, _building_effect(key, level))
-			if level < limit:
-				_text(stack, GameText.five_class("camp.stats.next") % _building_effect(key, level + 1))
+			if key == "fire":
+				_text(stack, GameText.five_class("camp.party_slots") % int(state.party_cap))
+			var effect := _building_effect(key, level)
+			_text(stack, effect)
+			if level < limit and _building_effect(key, level + 1) != effect:
+				Dossier.label(stack, GameText.five_class("camp.stats.next") % _building_effect(key, level + 1), &"section", 15, UI.GREEN)
 			if key == "fire" and level < limit:
 				var next_effect := "camp.fire_step.%d" % (level + 1)
 				_text(stack, GameText.five_class(next_effect))
@@ -1282,7 +1143,7 @@ func _apt_lock_names(locks: Array) -> String:
 	for key: String in APT_KEYS:
 		if key in locks:
 			names.append(GameText.five_class(APT_LABELS[key]))
-	return CopyFormat.join_meta(names)
+	return GameText.five_class("aptitude.lock_names") % CopyFormat.join_meta(names)
 
 
 func _aptitude_controls(page: Dossier, id: String) -> void:
@@ -1301,6 +1162,8 @@ func _aptitude_controls(page: Dossier, id: String) -> void:
 	var has_pending := pending_raw is Dictionary and not (pending_raw as Dictionary).is_empty()
 	if has_pending:
 		if _apt_confirm != "retry": _apt_confirm = ""
+		page.aptitude_row.hide()
+		page.aptitude_header.hide()
 		var pend: Dictionary = pending_raw
 		var kind := String(pend.get("kind", "manual"))
 		var cand: Dictionary = pend.get("candidate", {})
@@ -1322,68 +1185,80 @@ func _aptitude_controls(page: Dossier, id: String) -> void:
 			_submit_aptitude.bind(id, "accept", revision, 0, accept_q),
 			keep_ok, accept_ok, p_reason, Dossier.retry_controls.bind(self, id, revision, p_locks))
 		return
-	var toggle_key := "aptitude.manage_hide" if _apt_open else "aptitude.manage"
-	var toggle_btn := _button(page.aptitude_header, GameText.five_class(toggle_key), func() -> void:
-		_apt_open = not _apt_open
-		if not _apt_open:
-			_apt_confirm = ""
-		_render())
-	toggle_btn.name = "AptitudeManageToggle"
-	if not _apt_open:
-		return
-	var panel := Dossier.paper(page.aptitude_block, UI.PAPER_RAISED, 14, 10)
-	panel.name = "AptitudeManagePanel"
-	var stack := VBoxContainer.new()
-	UI.set_spacing(stack, 6)
-	panel.add_child(stack)
-	var top_row := _row(stack)
-	UI.set_spacing(top_row, 12, 3)
-	var tier_name := GameText.five_class(APT_TIER_KEYS[clampi(quality, 0, catalog.aptitude_caps.size() - 1)])
-	Dossier.label(top_row, GameText.five_class("aptitude.quality_cap") % [tier_name, cap], &"section", 14, UI.INK).name = "AptitudeManageSummary"
-	Dossier.label(top_row, GameText.five_class("aptitude.balance") % [tickets, stones], &"caption", 13, UI.SEAL).name = "AptitudeBalance"
 	var manual_q := _apt_quote(id, "manual", _apt_locks, revision)
 	var promo_q := _apt_quote(id, "promotion", [], revision)
 	var deployed: bool = manual_q.code == "busy"
-	var lock_row := _row(stack)
-	UI.set_spacing(lock_row, 6, 4)
-	Dossier.label(lock_row, GameText.five_class("aptitude.lock_hint"), &"caption", 13, UI.MUTED)
+	var panel := Dossier.paper(page.aptitude_block, UI.PAPER_RAISED, 18, 16)
+	panel.name = "AptitudeManagePanel"
+	page.aptitude_block.move_child(panel, 0)
+	var stack := VBoxContainer.new()
+	UI.set_spacing(stack, 6)
+	panel.add_child(stack)
+	if _apt_confirm == "promotion":
+		_render_apt_confirm(stack, id, promo_q)
+	else:
+		var promo_row := HBoxContainer.new()
+		stack.add_child(promo_row)
+		UI.set_spacing(promo_row, 12)
+		var caption := GameText.five_class("aptitude.promote_btn")
+		var detail := ""
+		if promo_q.has("stones"):
+			var next_tier := GameText.five_class(APT_TIER_KEYS[int(promo_q.quality)])
+			caption = GameText.five_class("quality.promote") % next_tier
+			detail = GameText.five_class("aptitude.promote_cost") % [cap, int(promo_q.cap), stones, int(promo_q.stones)]
+		elif promo_q.code == "max_quality":
+			detail = GameText.five_class("aptitude.error.max_quality")
+		var cost := Dossier.label(promo_row, detail, &"section", 16, UI.INK)
+		cost.name = "AptitudePromoteCost"
+		cost.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var promo_btn := _button(promo_row, caption, _open_apt_confirm.bind(id, "promotion", revision, 0, promo_q))
+		promo_btn.name = "AptitudePromoteButton"
+		promo_btn.custom_minimum_size = Vector2(148, 38)
+		if promo_q.ok: UI.style_seal_button(promo_btn)
+		promo_btn.disabled = _apt_busy or not _apt_confirm.is_empty() or not bool(promo_q.get("ok", false))
+		promo_btn.visible = promo_q.code != "max_quality"
+		if promo_btn.disabled and promo_btn.visible and _apt_confirm.is_empty():
+			var p_code := "submitting" if _apt_busy else String(promo_q.get("code", "stale"))
+			Pages.shortfall(self, stack, "promotion_stones", p_code, _apt_error_text(p_code), maxi(0, int(promo_q.get("stones", 0)) - stones))
+	var header := page.aptitude_header
+	UI.set_spacing(header, 10)
+	Dossier.label(header, GameText.five_class("aptitude.lock_count") % _apt_locks.size(), &"caption", 13, UI.MUTED).name = "AptitudeLockCount"
 	for key: String in APT_KEYS:
 		var locked := key in _apt_locks
-		var lock_btn := Dossier.choice(lock_row, GameText.five_class(APT_LABELS[key]), locked, func() -> void:
-			_toggle_apt_lock(id, key))
+		var title := GameText.five_class("aptitude.unlock" if locked else "aptitude.lock_hint")
+		var lock_btn := Dossier.choice(page.aptitude_tiles[key], title, locked, _toggle_apt_lock.bind(id, key))
+		Dossier.style_lock(lock_btn, locked)
 		lock_btn.name = "AptitudeLock_" + key
-		lock_btn.disabled = deployed or _apt_busy or (not locked and _apt_locks.size() >= int(catalog.aptitude_max_locks))
-	Dossier.label(lock_row, GameText.five_class("aptitude.lock_count") % _apt_locks.size(), &"caption", 12, UI.MUTED).name = "AptitudeLockCount"
-	var mask := _apt_locks_to_mask(_apt_locks)
-	var manual_row := _row(stack)
-	UI.set_spacing(manual_row, 8, 4)
+		lock_btn.accessibility_name = CopyFormat.meta(GameText.five_class(APT_LABELS[key]), title)
+		lock_btn.disabled = deployed or _apt_busy or not _apt_confirm.is_empty() or (not locked and _apt_locks.size() >= int(catalog.aptitude_max_locks))
+		var tile := (page.aptitude_tiles[key] as Control).get_parent() as PanelContainer
+		if locked: UI.set_panel_style(tile, Dossier.surface(Dossier.SAGE, 14, 13))
+		if not lock_btn.disabled:
+			Dossier.clickable(tile, _toggle_apt_lock.bind(id, key), lock_btn.accessibility_name)
+	var washing := Dossier.paper(page.aptitude_block, Dossier.CREAM, 18, 16)
+	var wash := VBoxContainer.new()
+	washing.add_child(wash)
+	UI.set_spacing(wash, 6)
+	if _apt_confirm == "manual":
+		_render_apt_confirm(wash, id, manual_q)
+		return
+	var manual_row := HBoxContainer.new()
+	wash.add_child(manual_row)
+	UI.set_spacing(manual_row, 12)
+	var balance := Dossier.label(manual_row, GameText.five_class("aptitude.balance") % tickets, &"section", 15, UI.INK)
+	balance.name = "AptitudeBalance"
+	balance.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if manual_q.has("tickets"):
-		Dossier.label(manual_row, GameText.five_class("aptitude.manual_cost") % [int(manual_q.tickets), _apt_locks.size()], &"caption", 13, UI.MUTED).name = "AptitudeManualCost"
-	var manual_btn := _button(manual_row, GameText.five_class("aptitude.manual_btn"), func() -> void:
-		_open_apt_confirm(id, "manual", revision, mask, manual_q))
+		Dossier.label(manual_row, GameText.five_class("aptitude.manual_cost") % int(manual_q.tickets), &"section", 15, UI.MUTED).name = "AptitudeManualCost"
+	var mask := _apt_locks_to_mask(_apt_locks)
+	var manual_btn := _button(manual_row, GameText.five_class("aptitude.manual_btn"), _open_apt_confirm.bind(id, "manual", revision, mask, manual_q))
 	manual_btn.name = "AptitudeManualButton"
-	manual_btn.disabled = _apt_busy or not bool(manual_q.get("ok", false))
-	if manual_btn.disabled:
+	Dossier.secondary(manual_btn)
+	manual_btn.custom_minimum_size = Vector2(148, 38)
+	manual_btn.disabled = _apt_busy or not _apt_confirm.is_empty() or not bool(manual_q.get("ok", false))
+	if manual_btn.disabled and _apt_confirm.is_empty() and not deployed:
 		var m_code := "submitting" if _apt_busy else String(manual_q.get("code", "stale"))
-		Dossier.label(stack, _apt_error_text(m_code), &"caption", 12, UI.SEAL, true).name = "AptitudeManualReason"
-	var promo_row := _row(stack)
-	UI.set_spacing(promo_row, 8, 4)
-	if promo_q.has("stones"):
-		var next_tier := GameText.five_class(APT_TIER_KEYS[int(promo_q.quality)])
-		var next_cap := int(promo_q.cap)
-		var s_cost := int(promo_q.stones)
-		Dossier.label(promo_row, GameText.five_class("aptitude.promote_cost") % [next_tier, next_cap, s_cost], &"caption", 13, UI.MUTED).name = "AptitudePromoteCost"
-	elif promo_q.code == "max_quality":
-		Dossier.label(promo_row, GameText.five_class("aptitude.error.max_quality"), &"caption", 13, UI.MUTED).name = "AptitudePromoteCost"
-	var promo_btn := _button(promo_row, GameText.five_class("aptitude.promote_btn"), func() -> void:
-		_open_apt_confirm(id, "promotion", revision, 0, promo_q))
-	promo_btn.name = "AptitudePromoteButton"
-	promo_btn.disabled = _apt_busy or not bool(promo_q.get("ok", false))
-	if promo_btn.disabled and promo_q.code != "max_quality":
-		var p_code := "submitting" if _apt_busy else String(promo_q.get("code", "stale"))
-		Dossier.label(stack, _apt_error_text(p_code), &"caption", 12, UI.SEAL, true).name = "AptitudePromoteReason"
-	if not _apt_confirm.is_empty():
-		_render_apt_confirm(stack, id, promo_q if _apt_confirm == "promotion" else manual_q)
+		Pages.shortfall(self, wash, "aptitude_tickets", m_code, _apt_error_text(m_code), maxi(0, int(manual_q.get("tickets", 0)) - tickets))
 
 
 func _toggle_apt_lock(id: String, key: String) -> void:
@@ -1423,8 +1298,6 @@ func _render_apt_confirm(parent: Control, id: String, current: Dictionary) -> vo
 	UI.set_spacing(lines, 5)
 	box.add_child(lines)
 	var is_promo := _apt_confirm == "promotion"
-	var title_key := "aptitude.promote_confirm_title" if is_promo else "aptitude.manual_confirm_title"
-	Dossier.label(lines, GameText.five_class(title_key), &"section", 15, UI.SEAL).name = "AptitudeConfirmTitle"
 	var body_text := ""
 	if is_promo:
 		var next_tier := GameText.five_class(APT_TIER_KEYS[int(_apt_confirm_quote.quality)])
@@ -1484,10 +1357,12 @@ func _submit_aptitude(preview_uid: String, operation: String, preview_revision: 
 	if bool(result.get("ok", false)):
 		if operation in ["manual", "retry"] and skip_next:
 			host.pages.settings.confirm_aptitude_reroll.button_pressed = false
-		if operation == "keep" or operation == "accept":
-			_apt_open = true
-		status.show()
-		UI.set_copy(status, GameText.five_class(String(APT_DONE_KEYS.get(operation, "aptitude.stale"))))
+		status.visible = operation in ["keep", "accept"]
+		if status.visible:
+			UI.set_copy(status, GameText.five_class(String(APT_DONE_KEYS.get(operation, "aptitude.stale"))))
+			if section == "quality" and not section_trail.is_empty() and model.state.five_class.members[preview_uid].aptitude_pending.is_empty():
+				_section(section_trail.pop_back(), true)
+				return
 	else:
 		status.show()
 		var err_sub: Dictionary = result.get("aptitude", {}) if result.get("aptitude") is Dictionary else {}

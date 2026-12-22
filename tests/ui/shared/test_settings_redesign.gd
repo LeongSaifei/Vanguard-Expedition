@@ -622,7 +622,9 @@ func check_race_flow(game: Control, account: Control) -> void:
  lobby._invite.text="ab23cd"
  lobby.find_child("Join",true,false).pressed.emit()
  check(session.sent.back()==["join",{"code":"AB23CD"}],"join goes directly to the other player's room")
- var room:={"code":"AB23CD","seat":0,"stage":17,"phase":"wait","names":["host"],"heroes":[],"bans":[],"locked":[false,false]}
+ var room:={"race_version":int(lobby._cat.rules.race_version),"code":"AB23CD","seat":0,"stage":17,"phase":"wait","names":["host"],"heroes":[],"bans":[],"locked":[false,false]}
+ session.receive(room.merged({"race_version":2},true))
+ check(session._room.is_empty(),"client ignores a room from an incompatible combat version")
  session.receive(room)
  await frame()
  check(lobby.find_child("CopyCode",true,false)!=null and lobby._board.snapshot.map.id in maps,"waiting room shows the same battlefield and invitation")
@@ -641,6 +643,7 @@ func check_race_flow(game: Control, account: Control) -> void:
  session._leave_if_current("AB23CD","wait")
  check(session.sent.size()==sent_count,"stale room cancellation cannot end a newly joined match")
  lobby._buttons["s10"].pressed.emit()
+ check(lobby._detail.text.contains(lobby._cat.heroes.s10.ultimate) and lobby._buttons.rogue.accessibility_description.contains(lobby._cat.heroes.rogue.duty),"race ban shows the active career and talent skill")
  lobby._commit.pressed.emit()
  check(session.sent.back()==["ban",{"code":"AB23CD","hero":"s10"}],"selected ban sent")
  room.bans=["s10"]
@@ -655,12 +658,15 @@ func check_race_flow(game: Control, account: Control) -> void:
  check(not lobby._board.reserve_bench_space and game.expedition.battle_layer.battle_view.reserve_bench_space,"race layout does not change expedition bench spacing")
  check(lobby._board.snapshot.placements.size()==5 and lobby._buttons.size()==15,"same five and all fifteen equipment pieces are available")
  lobby._buttons.weapon0.pressed.emit()
- check(not lobby._detail.text.contains("%A"),"weapon details spell out the scaling stat")
+ check(lobby._detail.text.contains("+62") and lobby._detail.text.contains("2.8%")
+  and lobby._buttons.weapon0.accessibility_description.contains("2.8%"),"series gear shows its actual stat and two-piece bonus")
  lobby._buttons.weapon1.pressed.emit()
  check(session._plan.gear.weapon==[0,1,2,3,4] and lobby._source==-1,"equivalent equipment is not silently moved")
  lobby._buttons.weapon0.pressed.emit()
  lobby._buttons.weapon3.pressed.emit()
  check(session._plan.gear.weapon==[3,1,2,0,4],"weapons trade places without adding pieces")
+ check(not lobby._buttons.weapon0.accessibility_description.contains("2.8%") and not lobby._buttons.armor3.accessibility_description.contains("2.8%"),
+  "set bonuses move with the equipped pieces")
  var first: Array=session._plan.cells[0].duplicate()
  var second: Array=session._plan.cells[1].duplicate()
  lobby._board.deployment_drop_requested.emit("rogue",Vector2i(second[0],second[1]))

@@ -99,13 +99,12 @@ static func build(stage_index: int, party: Array, roster: Array, random_seed: in
 		var profile: Dictionary = Expedition._member(roster, player.hero_id).get("five", {})
 		if not profile.is_empty():
 			player.stats["kit_profile"] = profile.duplicate(true)
-			if not profile.get("race_rules", false):
-				var kit: Dictionary = player.stats.kit_profile
-				kit.progression_v2 = true
-				kit.gear_effects = kit.get("gear_effects", {})
-				if kit.get("job") == "cleric" and not kit.has("basic_heal_bp"):
-					var template := Five.template_id(player.hero_id)
-					kit.basic_heal_bp = roundi(Priest.HEAL * 10000.0 / float(Five.book.heroes[template].atk))
+			var kit: Dictionary = player.stats.kit_profile
+			kit.progression_v2 = true
+			kit.gear_effects = kit.get("gear_effects", {})
+			if kit.get("job") == "cleric" and not kit.has("basic_heal_bp"):
+				var template := Five.template_id(player.hero_id)
+				kit.basic_heal_bp = roundi(Priest.HEAL * 10000.0 / float(Five.book.heroes[template].atk))
 		var ally := party.find(profile.get("guard", ""))
 		if ally >= 0:
 			player.stats["guard_id"] = players[ally].id

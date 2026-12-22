@@ -1,7 +1,7 @@
 <!-- doc-meta: kind=reference status=active -->
 # 正式远征的成长战斗结算
 
-[开场配置](../../../scripts/models/expedition/v2_setup.gd) 将五职业成员的投影复制进 `kit_profile`。[职业运行时](../../../scripts/battle_core/pve_v2/hero_kits.gd) 检查 `progression_v2` 标记，整波双方采用同一护甲规则。无标记的竞速、实验室、引导及旧输入保留原有计算路径。每波绑定时按战斗单位 ID 缓存 `gear_effects`，没有装备投影的单位和中途召唤物使用空修正。战斗不重读仓库，重新绑定会清空上波缓存。
+[开场配置](../../../scripts/models/expedition/v2_setup.gd) 将五职业成员的投影复制进 `kit_profile`。[职业运行时](../../../scripts/battle_core/pve_v2/hero_kits.gd) 检查 `progression_v2` 标记，整波双方采用同一护甲规则。远征和双人竞速共用这套规则。无标记的实验室、引导及旧输入保留原有计算路径。每波绑定时按战斗单位 ID 缓存 `gear_effects`，没有装备投影的单位和中途召唤物使用空修正。战斗不重读仓库，重新绑定会清空上波缓存。
 
 ## 每次命中
 

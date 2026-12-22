@@ -6,9 +6,13 @@ var team: int
 var submit: Callable
 var pending := ""
 var feedback := ""
+var selection: Dictionary
+const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
+const Dossier = preload("res://scripts/views/residence/five_class_character_sheet.gd")
 
 
-func setup(source: RefCounted, which: int, send: Callable) -> void:
+func setup(source: RefCounted, which: int, send: Callable, remembered: Dictionary = {}) -> void:
+	selection = remembered
 	model = source
 	team = which
 	submit = send
@@ -50,22 +54,47 @@ func _render() -> void:
 	if book.selected.is_empty():
 		_label(_t("none"))
 		return
-	_label(_t("tip"))
 	var ids: Array = book.selected.keys()
-	if not book.active.is_empty():
-		ids.erase(book.active)
-		ids.push_front(book.active)
-	for id: String in ids:
-		var chosen: Dictionary = book.selected[id]
-		_label(_t("stage") % [int(chosen.index) + 1, book.best[id].seconds])
-		_record(chosen, book, "selected", {})
-		if book.pending.has(id):
-			_record(book.pending[id], book, "pending", chosen)
+	ids.sort_custom(func(a: String, b: String) -> bool: return book.selected[a].index > book.selected[b].index)
+	var id: String = selection.get(team, book.active)
+	if not book.selected.has(id): id = ids.front()
+	var active: Dictionary = book.selected.get(book.active, {})
+	if not active.is_empty():
+		_label(_t("active") % (int(active.index) + 1))
+	else:
+		_label(_t("inactive"))
+	var picker := OptionButton.new()
+	picker.name = "IdleStage"
+	add_child(picker)
+	for key: String in ids:
+		var caption := _t("stage") % [int(book.selected[key].index) + 1, book.best[key].seconds]
+		if key == book.active: caption += "　" + _t("current")
+		if book.pending.has(key): caption += "　" + _t("pending")
+		picker.add_item(caption)
+	picker.select(ids.find(id))
+	picker.item_selected.connect(func(index: int) -> void:
+		selection[team] = ids[index]
+		_ask(""))
+	var chosen: Dictionary = book.selected[id]
+	_record(chosen, book, "selected", {} if book.active == id else active)
+	if book.pending.has(id):
+		_record(book.pending[id], book, "pending", chosen if active.is_empty() else active)
+	_label(_t("tip") % [book.idle_pct, book.full_hours, book.slow_pct])
 
 
 func _hero(uid: String) -> String:
-	if not model.state.five_class.members.has(uid): return uid
-	return "%s (%s)" % [model.class_label(uid), uid]
+	if not model.state.five_class.members.has(uid): return _t("lost_hero")
+	return CopyFormat.meta(model.class_label(uid), CopyFormat.level(model.member_by_id(uid).get("level", 1)))
+
+
+func _gear(uid: String) -> String:
+	var item: Dictionary = model.state.five_class.inventory.get(uid, {})
+	if item.is_empty(): return _t("lost_item")
+	return "%s%s +%d" % [Dossier.gear_quality_name(item.q), GameText.gear_workshop(item.slot), item.get("enhance", 0)]
+
+
+func _rate(income: Dictionary, key: String) -> float:
+	return float(income.base[key]) + float(income.bonus[key])
 
 
 func _record(cert: Dictionary, book: Dictionary, field: String, previous: Dictionary) -> void:
@@ -74,16 +103,21 @@ func _record(cert: Dictionary, book: Dictionary, field: String, previous: Dictio
 	var income: Dictionary = cert.income
 	var status := "current" if current else field
 	_label(_t("rate") % [_t(status), cert.seconds, income.multiplier, _t("cap") if income.capped else ""])
-	_label(_t("income") % [income.base.gold, income.bonus.gold, income.base.handbooks, income.bonus.handbooks, income.base.xp, income.bonus.xp])
+	_label(_t("income") % [_rate(income,"gold"), _rate(income,"handbooks"), _rate(income,"xp")])
+	if not previous.is_empty():
+		var delta := []
+		for key: String in ["gold","handbooks","xp"]:
+			delta.append(_rate(income,key) - _rate(previous.income,key))
+		_label(_t("delta" if not book.active.is_empty() else "vs_saved") % delta)
 	var units := PackedStringArray()
 	for uid: String in cert.cells:
 		units.append("%s [%d,%d]" % [_hero(uid),cert.cells[uid][0],cert.cells[uid][1]])
-	_label(_t("holders") % [", ".join(units), _items(cert.equipment)])
+	_label(_t("holders") % ["、".join(units), _items(cert.equipment.map(_gear))])
 	if not previous.is_empty():
 		_label(_t("change") % [_diff(previous,cert), _diff(cert,previous)])
 	var conflict: Dictionary = book.conflicts[field].get(id,{})
 	if not conflict.is_empty():
-		var who := _hero(conflict.uid) if conflict.field == "cells" else "#" + str(conflict.uid)
+		var who := _hero(conflict.uid) if conflict.field == "cells" else _gear(str(conflict.uid))
 		if conflict.reason == "missing":
 			_label(_t("missing") + " " + who)
 		else:
@@ -102,7 +136,7 @@ func _record(cert: Dictionary, book: Dictionary, field: String, previous: Dictio
 
 
 func _items(items: Array) -> String:
-	return _t("empty") if items.is_empty() else ", ".join(items)
+	return _t("empty") if items.is_empty() else "、".join(items)
 
 
 func _diff(a: Dictionary,b: Dictionary) -> String:
@@ -110,7 +144,7 @@ func _diff(a: Dictionary,b: Dictionary) -> String:
 	for uid: String in a.cells:
 		if not b.cells.has(uid): items.append(_hero(uid))
 	for uid: String in a.equipment:
-		if uid not in b.equipment: items.append("#"+uid)
+		if uid not in b.equipment: items.append(_gear(uid))
 	return _items(items)
 
 

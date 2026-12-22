@@ -75,9 +75,6 @@ var corner_left_row: HBoxContainer
 var corner_right_row: HBoxContainer
 var team_drawer_row: HBoxContainer
 var command_drawer_row: HBoxContainer
-var gunbai_button: Button
-var _command_drawer_open := false
-var _command_drawer_pinned := false
 var _team_drawer_open := false
 var _dual_teams_active := false
 var _drawer_close_timer: Timer
@@ -163,7 +160,10 @@ var _motion_enabled := true
 var _current_speed := 1.0
 var _is_paused := false
 var _retreat_armed := false
-var _retreat_label_pressed := false
+var _retreat_controls := HBoxContainer.new()
+var _speed_hint := Button.new()
+var _speed_seen := false
+var _watch_exit := Button.new()
 var _retreat_arm_timer := 0.0
 var _primary_settle_button: Button
 
@@ -175,6 +175,36 @@ const ScrollRoller = preload("res://scripts/views/expedition/formation/expeditio
 const TriumphBanner = preload("res://scripts/views/expedition/formation/expedition_report_canvas.gd").TriumphBanner
 const TriumphBackdrop = preload("res://scripts/views/expedition/formation/expedition_report_canvas.gd").TriumphBackdrop
 const SquadPlinth = preload("res://scripts/views/expedition/formation/expedition_report_canvas.gd").SquadPlinth
+
+var _idle_art := {}
+var _art_ticket := [0, 0]
+
+
+func warm_idle(team: int, frame: Dictionary) -> void:
+	const Loader = preload("res://scripts/views/expedition/formation/expedition_departure_loader.gd")
+	var ids := []
+	for unit: Dictionary in frame.get("units", []):
+		var visual := str(unit.get("visual", ""))
+		if not visual.is_empty() and visual not in ids: ids.append(visual)
+	var paths := Loader.paths_for(battle_view._art._assets, battle_view._library.entries, [], ids)
+	const Config = preload("res://scripts/battle_art/board_art_config.gd")
+	var art: RefCounted = battle_view._art
+	var field := Config.field_theme(art.cached_settings(frame.map))
+	var prefix := "field/" + field + "/" if not field.is_empty() else "ferry/"
+	var keys := [art.background_id(frame.map), "ferry/mist", "ferry/cedar_00", prefix + "escarpment",
+		prefix + "cliff", prefix + "deck_h0", "ferry/strata" if field.is_empty() else prefix + "vista"]
+	for key: String in keys:
+		if not art._assets.has(key): continue
+		var path := "res://" + str(art._assets[key].atlas)
+		if path not in paths: paths.append(path)
+	_art_ticket[team] += 1
+	var ticket := int(_art_ticket[team])
+	var result := await Loader.prepare(get_tree(), paths, is_inside_tree)
+	if not is_inside_tree() or ticket != _art_ticket[team]: return
+	_idle_art[team] = result.resources
+	if not visible and not frame.get("map", {}).is_empty():
+		battle_view._art.plan(frame.map)
+
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -196,6 +226,7 @@ func _ready() -> void:
 	battle_view.follow_unit_changed.connect(_on_follow_unit_changed)
 	battle_view.pinned_unit_changed.connect(func(_id: String): _refresh_inspect_card())
 	_build_hud()
+	_build_commands()
 	_hud_idle_timer = Timer.new()
 	_hud_idle_timer.one_shot = true
 	_hud_idle_timer.wait_time = 1.50
@@ -275,7 +306,7 @@ func _process(delta: float) -> void:
 func _disarm_retreat() -> void:
 	set_process(false)
 	_retreat_armed = false
-	_retreat_label_pressed = false
+	_retreat_controls.hide()
 	_retreat_arm_timer = 0.0
 	if abort_button != null:
 		UI.set_copy(abort_button, GameText.battle_ui("expedition_provider.request_stage_4"))
@@ -285,7 +316,6 @@ func _disarm_retreat() -> void:
 			if not _is_deploying:
 				art.whisper_text = GameText.battle_ui("expedition_provider.request_stage_4")
 		Hud._set_battle_control_ink(self, abort_button)
-	_sync_command_drawer()
 	_wake_side_hud()
 
 
@@ -309,8 +339,46 @@ func _on_primary_command_pressed() -> void:
 		_on_abort_pressed()
 
 
+func _build_commands() -> void:
+	for control: Control in [_retreat_controls, _speed_hint, _watch_exit]:
+		add_child(control)
+		control.z_index = 20
+		control.hide()
+		control.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	var accept := Button.new()
+	var cancel := Button.new()
+	_retreat_controls.add_child(accept)
+	_retreat_controls.add_child(cancel)
+	UI.set_copy(accept, GameText.battle_ui("expedition_battle_layer.on_abort_pressed.abort_button_text"))
+	UI.set_copy(cancel, GameText.interface("beginner_guide.cancel"))
+	UI.style_seal_button(accept, 9, 5, true)
+	UI.style_tablet_button(cancel, 9, 5)
+	accept.pressed.connect(func():
+		if _retreat_armed: _on_abort_pressed())
+	cancel.pressed.connect(_disarm_retreat)
+	UI.set_copy(_watch_exit, GameText.interface("beginner_guide.leave"))
+	UI.style_tablet_button(_watch_exit, 10, 5)
+	_watch_exit.pressed.connect(func():
+		if _last_snapshot.get("background", false): abort_requested.emit())
+	UI.set_copy(_speed_hint, GameText.interface("beginner_guide.speed"))
+	UI.style_tablet_button(_speed_hint, 8, 5)
+	_speed_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_speed_hint.focus_mode = Control.FOCUS_NONE
+
+
+func _show_command(control: Control, y: float) -> void:
+	control.reset_size()
+	control.position = Vector2(size.x - control.size.x - 16, y)
+	control.show()
+
+
 func _on_abort_pressed() -> void:
+	if _last_snapshot.get("background", false):
+		abort_requested.emit()
+		return
 	if not _retreat_armed:
+		_speed_hint.hide()
+		_show_command(_retreat_controls, 82)
 		_retreat_armed = true
 		_retreat_arm_timer = RETREAT_CONFIRM_SECONDS
 		set_process(true)
@@ -318,12 +386,11 @@ func _on_abort_pressed() -> void:
 			UI.set_copy(abort_button, GameText.battle_ui("expedition_battle_layer.on_abort_pressed.abort_button_text"))
 			if abort_button is ArtifactBtn:
 				var art := abort_button as ArtifactBtn
-				art.whisper_text = abort_button.text
+				art.whisper_text = ""
 				art.set_armed(true)
 				art.trigger_impact(Color("e6563c"))
 			Hud._set_battle_control_ink(self, abort_button, true)
 		sound_requested.emit("gong_warn", -15.5)
-		_sync_command_drawer()
 		_wake_side_hud()
 		return
 	if abort_button is ArtifactBtn:
@@ -331,57 +398,6 @@ func _on_abort_pressed() -> void:
 	sound_requested.emit("gong_retreat", -14.0)
 	_disarm_retreat()
 	abort_requested.emit()
-
-
-func toggle_command_drawer() -> void:
-	_command_drawer_pinned = not _command_drawer_pinned
-	if gunbai_button is ArtifactBtn:
-		(gunbai_button as ArtifactBtn).trigger_impact(Color("f2cb72"))
-	sound_requested.emit("paper", -17.0)
-	_set_command_drawer_open(_command_drawer_pinned or _is_paused or _retreat_armed)
-	_wake_side_hud()
-
-
-func _sync_command_drawer(immediate := false) -> void:
-	var must_open := _is_paused or _retreat_armed or _command_drawer_pinned
-	if must_open:
-		_set_command_drawer_open(true, immediate)
-	else:
-		var hovering_right := false
-		if corner_right_dock != null and corner_right_dock.visible and is_inside_tree():
-			var ptr := get_global_mouse_position()
-			var zone := corner_right_dock.get_global_rect().grow(14.0)
-			if gunbai_button != null and gunbai_button.visible:
-				zone = zone.merge(gunbai_button.get_global_rect().grow(16.0))
-			hovering_right = zone.has_point(ptr)
-		_set_command_drawer_open(hovering_right, immediate)
-
-
-func _set_command_drawer_open(opened: bool, immediate := false) -> void:
-	if command_drawer_row == null:
-		return
-	if _command_drawer_open == opened and not immediate and command_drawer_row.visible == opened:
-		_sync_gunbai_visual()
-		return
-	_command_drawer_open = opened
-	TweenSlots.kill_tween(self, &"command_drawer_tween")
-	if immediate or not _motion_enabled or not is_inside_tree() or not get_window().visible:
-		command_drawer_row.visible = opened
-		command_drawer_row.modulate.a = 1.0 if opened else 0.0
-		_sync_gunbai_visual()
-		return
-	if opened:
-		command_drawer_row.visible = true
-		command_drawer_row.modulate.a = 0.0
-		var tw := TweenSlots.restart_tween(self, &"command_drawer_tween").set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_property(command_drawer_row, "modulate:a", 1.0, 0.14)
-	else:
-		var tw := TweenSlots.restart_tween(self, &"command_drawer_tween").set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.tween_property(command_drawer_row, "modulate:a", 0.0, 0.12)
-		tw.tween_callback(func():
-			if is_instance_valid(command_drawer_row) and not _command_drawer_open:
-				command_drawer_row.visible = false)
-	_sync_gunbai_visual()
 
 
 func _set_team_drawer_open(opened: bool, immediate := false) -> void:
@@ -410,19 +426,7 @@ func _set_team_drawer_open(opened: bool, immediate := false) -> void:
 
 
 func _collapse_hovered_drawers() -> void:
-	if not _is_paused and not _retreat_armed and not _command_drawer_pinned:
-		_set_command_drawer_open(false)
 	_set_team_drawer_open(false)
-
-
-func _sync_gunbai_visual() -> void:
-	if gunbai_button == null or not gunbai_button is ArtifactBtn:
-		return
-	var art := gunbai_button as ArtifactBtn
-	var fast := _current_speed >= 1.5
-	var v := ("fast|open" if _command_drawer_open else "fast") if fast else ("open" if _command_drawer_open else "calm")
-	art.set_variant(v)
-	art.whisper_text = GameText.battle_ui("expedition_artifacts.gunbai_close") if _command_drawer_pinned else ("2×" if fast else GameText.battle_ui("expedition_artifacts.gunbai_open"))
 
 
 func _wake_ally_strip() -> void:
@@ -454,15 +458,12 @@ func dismiss_inspection() -> bool:
 		return true
 	if disarm_retreat_if_armed():
 		return true
-	if _command_drawer_pinned:
-		toggle_command_drawer()
-		return true
 	return false
 
 
 func _can_dim_side_hud() -> bool:
 	return _motion_enabled and not _last_snapshot.is_empty() and not _is_deploying \
-		and not _is_paused and not _retreat_armed and not _command_drawer_open and not _settling and not _last_snapshot.get("finished", false) \
+		and not _is_paused and not _retreat_armed and not _settling and not _last_snapshot.get("finished", false) \
 		and is_visible_in_tree() and get_window().visible
 
 
@@ -509,50 +510,24 @@ func _dim_side_hud() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if get_parent().has_node("CertificateOverlay"): return
 	if not visible or not is_visible_in_tree():
 		return
-	# The confirmation is drawn outside the button's layout rectangle.
-	if _retreat_armed and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		var gong := abort_button as ArtifactBtn
-		if gong != null and gong.is_visible_in_tree() and not gong.disabled and not _settling:
-			var point: Vector2 = gong.get_global_transform_with_canvas().affine_inverse() * event.position
-			var over_label := gong._whisper_rect(UI.Typography.CAPTION).has_point(point)
-			if event.pressed:
-				_retreat_label_pressed = over_label
-				if over_label:
-					get_viewport().set_input_as_handled()
-					return
-			elif _retreat_label_pressed:
-				_retreat_label_pressed = false
-				get_viewport().set_input_as_handled()
-				if over_label:
-					_on_primary_command_pressed()
-				return
 	if event is InputEventMouseMotion:
 		var at: Vector2 = (event as InputEventMouseMotion).position
-		_wake_side_hud(at.y <= 120.0 or _command_drawer_open or _team_drawer_open)
+		_wake_side_hud(at.y <= 120.0 or _team_drawer_open)
 		if command_menu_available and not _is_deploying and not _settling:
-			var in_right := false
-			if corner_right_dock != null and corner_right_dock.visible:
-				var r_zone := gunbai_button.get_global_rect().grow(18.0) if (gunbai_button != null and gunbai_button.visible) else corner_right_dock.get_global_rect()
-				if _command_drawer_open:
-					r_zone = r_zone.merge(corner_right_dock.get_global_rect().grow(14.0))
-				in_right = r_zone.has_point(at)
 			var in_left := false
 			if corner_left_dock != null and corner_left_dock.visible and _dual_teams_active:
 				var l_zone := map_button.get_global_rect().grow(16.0) if map_button != null else corner_left_dock.get_global_rect()
 				if _team_drawer_open:
 					l_zone = l_zone.merge(corner_left_dock.get_global_rect().grow(14.0))
 				in_left = l_zone.has_point(at)
-			if in_right:
-				if _drawer_close_timer != null:
-					_drawer_close_timer.stop()
-				_set_command_drawer_open(true)
 			if in_left:
 				if _drawer_close_timer != null:
 					_drawer_close_timer.stop()
 				_set_team_drawer_open(true)
-			if not in_right and not in_left and (_command_drawer_open or _team_drawer_open):
+			if not in_left and _team_drawer_open:
 				if _drawer_close_timer != null and _drawer_close_timer.is_stopped():
 					_drawer_close_timer.start()
 	elif (event is InputEventMouseButton and event.pressed) or (event is InputEventKey and event.pressed and not event.echo):
@@ -608,6 +583,9 @@ func _input(event: InputEvent) -> void:
 func set_snapshot(snapshot: Dictionary) -> void:
 	var previous := _last_snapshot
 	_last_snapshot = snapshot
+	if snapshot.is_empty() or snapshot.get("finished", false) or snapshot.get("background", false) or not snapshot.get("show_speed_hint", false):
+		_speed_hint.hide()
+	if not snapshot.get("background", false) or snapshot.get("finished", false): _watch_exit.hide()
 	visible = not snapshot.is_empty()
 	if snapshot.is_empty():
 		Hud._set_deploy_commands(self, false)
@@ -616,8 +594,6 @@ func set_snapshot(snapshot: Dictionary) -> void:
 		_wake_side_hud()
 		_reset_ending()
 		_disarm_retreat()
-		_command_drawer_pinned = false
-		_set_command_drawer_open(false, true)
 		_set_team_drawer_open(false, true)
 		_saw_combat = false
 		battle_view.visible = false
@@ -660,6 +636,13 @@ func set_snapshot(snapshot: Dictionary) -> void:
 	var after_view := Time.get_ticks_usec()
 	view_us = after_view - start_us
 	Hud._update_hud(self, snapshot, previous)
+	if snapshot.get("background", false) and not snapshot.get("finished", false):
+		abort_button.hide()
+		if not _watch_exit.visible: _show_command(_watch_exit, 14)
+	elif not _speed_seen and snapshot.get("show_speed_hint", false) and speed_button.visible and not _is_deploying and not _retreat_armed:
+		_speed_seen = true
+		_show_command(_speed_hint, 82)
+		get_tree().create_timer(5.0).timeout.connect(_speed_hint.hide)
 	hud_us = Time.get_ticks_usec() - after_view
 	if previous.is_empty() or previous.get("phase") != snapshot.get("phase") 			or previous.get("paused", false) != snapshot.get("paused", false) 			or previous.get("finished", false) != snapshot.get("finished", false):
 		_wake_side_hud()
@@ -675,7 +658,7 @@ func set_motion_enabled(enabled: bool) -> void:
 	settle_sparks.set_active(enabled and settle_panel.visible and _last_won)
 	if settle_seal is TriumphBanner:
 		(settle_seal as TriumphBanner).set_motion_enabled(enabled)
-	for ctrl in [map_button, gunbai_button, reset_cam_button, speed_button, pause_button, abort_button, pause_redeploy_button, deploy_reset_button,
+	for ctrl in [map_button, reset_cam_button, speed_button, pause_button, abort_button, pause_redeploy_button, deploy_reset_button,
 			settle_codex_button, settle_map_button, settle_redeploy_button, settle_team_button, settle_retry_button, settle_next_button]:
 		if ctrl is ArtifactBtn:
 			(ctrl as ArtifactBtn).set_motion_enabled(enabled)
@@ -730,15 +713,13 @@ func _set_command_menu_visible(hovered: bool, immediate := false) -> void:
 	if controls_bar == null or (hovered == _hud_hovered and not immediate):
 		return
 	_hud_hovered = hovered
-	if not hovered and _retreat_armed:
-		_disarm_retreat()
+	if not hovered and _retreat_armed: return
 	Hud._present_hud_face(self, immediate)
 
 
 func _reset_hidden_hud() -> void:
 	if not is_visible_in_tree() or not get_window().visible:
 		_set_command_menu_visible(false, true)
-		_set_command_drawer_open(_is_paused or _retreat_armed or _command_drawer_pinned, true)
 		_set_team_drawer_open(false, true)
 		_clear_wave_notice()
 	_wake_side_hud()

@@ -1,4 +1,7 @@
 {
+  "seasonal.compact": "天时事件提醒 简洁提醒",
+  "seasonal.full": "天时事件提醒 完整展示",
+  "seasonal.silent": "天时事件提醒 静默模式",
   "save_store.replace_with_backup.warning": "当前存档受版本保护，无法覆盖。",
   "save_store.replace_with_backup.warning_2": "备份失败，已取消重新开始。",
   "save_store.replace_with_backup.warning_3": "新存档写入失败，当前[[term:GUILD_NAME]]保持不变。",

@@ -22,7 +22,7 @@ static func propose(member: Dictionary, catalog: Dictionary, context: Dictionary
 	patch.free_respec_used = bool(member.get("free_respec_used", false))
 	patch.has_specialized = bool(member.get("has_specialized", false))
 	var assigned := str(catalog.get("legacy_branches", {}).get(template, ""))
-	if not assigned.is_empty() and int(member.get("quality", 0)) in [2, 3, 4]:
+	if not assigned.is_empty():
 		if not Rules.branches(base, catalog).has(assigned):
 			return Quote.plan(context, "invalid_branch")
 		patch.branch_id = assigned

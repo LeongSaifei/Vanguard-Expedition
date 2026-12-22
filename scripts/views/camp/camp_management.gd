@@ -81,6 +81,7 @@ var growth_stock_button: Button
 var growth_build_button: Button
 
 signal room_changed
+signal lesson_requested(feature: String)
 var active_drawer := "":
 	set(value):
 		if active_drawer != value:

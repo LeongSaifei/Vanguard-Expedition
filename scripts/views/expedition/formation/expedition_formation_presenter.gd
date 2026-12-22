@@ -482,6 +482,14 @@ static func present_party(host: Control, projection: Dictionary) -> void:
 	var row: Dictionary = teams[host.selected_team] if host.selected_team < teams.size() else {}
 	var deployed: Array = row.get("ids", projection.get("party", []))
 	var limit  := int(row.get("cap", projection.get("party_limit", deployed.size())))
+	if host.roster_pill_button is ArtifactBtn:
+		var roster := host.roster_pill_button as ArtifactBtn
+		var caption := GameText.battle_ui("expedition_formation_presenter.build_team_picker.roster_pack")
+		if deployed.size() < limit:
+			caption = GameText.interface("beginner_guide.slots") % [deployed.size(), limit]
+		roster.action_caption = caption
+		roster.accessibility_name = caption
+		roster.queue_redraw()
 	var cost  := int(row.get("cost", projection.get("party_cost", 0)))
 	var budget  := int(row.get("budget", projection.get("party_budget", 0)))
 	var locked  := bool(row.get("locked", false))

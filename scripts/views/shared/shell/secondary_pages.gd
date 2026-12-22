@@ -29,7 +29,7 @@ static func mount(view: Control, key: String) -> Control:
 
 
 static func _bind_pvp(view: Control, page: Control) -> void:
-	page.settings_requested.connect(view._navigate.bind("settings", "account", true))
+	page.settings_requested.connect(view.facility_transition.link.bind(view, "settings", "account"))
 	page.online_requested.connect(view.online_requested.emit)
 	view.online_updated.connect(page.present_online)
 	view.race_frame.connect(page.present_race_frame)
@@ -65,7 +65,7 @@ static func _bind_forge(view: Control, page: Control) -> void:
 			view.pages.camp.open_drawer("expansion"))
 	if page.has_signal("camp_requested"):
 		page.camp_requested.connect(func():
-			view._navigate("camp"))
+			view.facility_transition.link(view, "camp", "", false))
 
 
 static func _bind_bag(view: Control, page: Control) -> void:
@@ -83,7 +83,7 @@ static func _bind_bag(view: Control, page: Control) -> void:
 		view._open_forge_station(st_key))
 	if page.has_signal("expedition_requested"):
 		page.expedition_requested.connect(func():
-			view._navigate("expedition", "map", true))
+			view.facility_transition.link(view, "expedition", "map"))
 	if page.has_signal("camp_lobby_requested"):
 		page.camp_lobby_requested.connect(func():
 			view._navigate("camp", "", true)
@@ -121,7 +121,7 @@ static func _bind_almanac(view: Control, page: Control) -> void:
 
 
 static func _bind_shop(view: Control, page: Control) -> void:
-	page.bag_requested.connect(view._navigate.bind("bag", "", true))
+	page.bag_requested.connect(view.facility_transition.link.bind(view, "bag"))
 	if view.pages.has("camp") and view.pages.camp.has_method("bind_shop_panel"):
 		view.pages.camp.bind_shop_panel(page)
 	page.shop_action_requested.connect(func(act: String, payload: String):
@@ -130,7 +130,7 @@ static func _bind_shop(view: Control, page: Control) -> void:
 		page.camp_requested.connect(func():
 			if view.pages.has("camp") and view.pages.camp.has_method("open_drawer"):
 				view.pages.camp.open_drawer("")
-			view._navigate("camp"))
+			view.facility_transition.link(view, "camp", "", false))
 	page.npc_interact_requested.connect(view._dispatch_npc_interact)
 	page.npc_codex_requested.connect(func(npc_id: String):
 		view.open_codex_entry("neighbors", npc_id))
@@ -169,7 +169,7 @@ static func bind_codex(view: Control, page: Control) -> void:
 			view._open_forge_station(st_key))
 	if page.has_signal("expedition_requested"):
 		page.expedition_requested.connect(func():
-			view._navigate("expedition", "map", true))
+			view.facility_transition.link(view, "expedition", "map"))
 	if page.has_signal("camp_neighbor_requested"):
 		page.camp_neighbor_requested.connect(func(npc_id: String):
 			if not npc_id.is_empty():

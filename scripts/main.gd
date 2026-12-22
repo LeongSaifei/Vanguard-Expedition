@@ -264,6 +264,7 @@ func _exit_tree() -> void:
 		expedition_controller.unbind_provider()
 	# Providers share this array. Empty it to release their peer references.
 	for provider in expedition_providers:
+		provider.close_idle()
 		provider.run.close()
 	expedition_providers.clear()
 	expedition_provider = null

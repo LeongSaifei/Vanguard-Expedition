@@ -187,6 +187,12 @@ func _build_expedition_ribbon() -> void:
 		set_team_status(team, {})
 
 
+func set_second_team_visible(enabled: bool) -> void:
+	if _team_rows.size() == 2:
+		_team_rows[1].button.visible = enabled
+		if expedition_ribbon.visible: arrange()
+
+
 func set_team_status(team: int, snapshot: Dictionary) -> void:
 	if team < 0 or team >= _team_rows.size():
 		return

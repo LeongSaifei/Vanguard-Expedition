@@ -36,6 +36,8 @@ var hover_only_plaque := false:
 		_apply_plaque_lighting()
 var attention_active := false
 var attention_color := Color("e66248")
+var locked_preview := ""
+var unlock_stage := 0
 var hover_whisper := ""
 var env_darkness := 0.0
 var env_twilight := 0.0
@@ -114,6 +116,15 @@ func set_attention(active: bool, col := Color("e66248")) -> void:
 	attention_color = col
 	if is_instance_valid(plaque_glow_layer):
 		plaque_glow_layer.queue_redraw()
+
+
+func set_unlock_stage(stage: int) -> void:
+	if unlock_stage == stage: return
+	unlock_stage = stage
+	for surface in building_materials:
+		surface.set_shader_parameter("facility_locked", stage > 0)
+	whisper_layer.queue_redraw()
+	_update_highlight()
 
 
 func set_hover_whisper(text: String) -> void:
@@ -199,14 +210,16 @@ func _apply_plaque_lighting() -> void:
 func _draw_hover_whisper() -> void:
 	if not is_instance_valid(whisper_layer) or plaque_node == null:
 		return
-	if disabled or hover_amount <= 0.08 or hover_whisper.is_empty():
+	var caption := GameText.interface("beginner_guide.lock_badge") % unlock_stage if unlock_stage > 0 else hover_whisper
+	if unlock_stage > 0 and hover_amount > 0.1 and not locked_preview.is_empty(): caption = locked_preview
+	if disabled or (unlock_stage == 0 and hover_amount <= 0.08) or caption.is_empty():
 		return
 	var font := ThemeDB.fallback_font
 	if font == null:
 		return
-	var fade := clampf((hover_amount - 0.08) / 0.72, 0.0, 1.0)
+	var fade := 1.0 if unlock_stage > 0 else clampf((hover_amount - 0.08) / 0.72, 0.0, 1.0)
 	var font_sz := 11
-	var tw := ceilf(UI.Typography.text_width(font, hover_whisper, font_sz))
+	var tw := ceilf(UI.Typography.text_width(font, caption, font_sz))
 	var bw := tw + 14.0
 	var bh := 17.0
 	var pr := plaque_node.get_rect()
@@ -218,7 +231,7 @@ func _draw_hover_whisper() -> void:
 	whisper_layer.draw_rect(Rect2(bx, by + 2.0, 2.0, bh - 4.0), Color(0.86, 0.67, 0.36, 0.85 * fade))
 	var ascent := font.get_ascent(font_sz)
 	var text_y := by + roundf((bh - font.get_height(font_sz)) * 0.5 + ascent)
-	UI.Typography.draw_text(whisper_layer, font, Vector2(bx + 7.5, text_y), hover_whisper, font_sz, Color(UI.SKY_INK.r, UI.SKY_INK.g, UI.SKY_INK.b, fade))
+	UI.Typography.draw_text(whisper_layer, font, Vector2(bx + 7.5, text_y), caption, font_sz, Color(UI.SKY_INK.r, UI.SKY_INK.g, UI.SKY_INK.b, fade))
 
 func _draw_plaque_inner_glow() -> void:
 	if not is_instance_valid(plaque_glow_layer):
@@ -252,7 +265,7 @@ func _update_highlight() -> void:
 	var plaque: Panel = plaque_node if plaque_node != null else Bindings.collect(self, "facility_ref").get("plaque")
 	var active := not disabled and (is_hovered() or has_focus() or button_pressed or window_active)
 	if plaque != null:
-		UI.set_panel_style(plaque, HIGHLIGHT if active else normal_style)
+		UI.set_panel_style(plaque, HIGHLIGHT if active and unlock_stage == 0 else normal_style)
 	if hover_tween != null:
 		hover_tween.kill()
 	if motion_enabled and is_inside_tree() and not Engine.is_editor_hint():

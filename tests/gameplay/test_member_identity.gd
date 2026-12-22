@@ -16,12 +16,19 @@ func check(ok: bool, note: String) -> void:
 		push_error(note)
 
 
+# These migration and identity cases expect the original templated cleric UID.
+func _legacy_model() -> Model:
+	var model := Model.new()
+	preload("res://tests/gameplay/test_lobby.gd").prepare_legacy_roster(model)
+	return model
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
 
 func _handbooks() -> void:
-	var model := Model.new()
+	var model := _legacy_model()
 	var f: Dictionary = model.state.five_class
 	var m: Dictionary = model.state.roster[0]
 	var d: Dictionary = f.members[m.id]
@@ -58,7 +65,7 @@ func _handbooks() -> void:
 
 func _aptitude_transactions() -> void:
 	const Reroll = preload("res://scripts/models/roster/aptitude_reroll.gd")
-	var model := Model.new()
+	var model := _legacy_model()
 	var f: Dictionary = model.state.five_class
 	var uid := "rogue"
 	var d: Dictionary = f.members[uid]
@@ -109,7 +116,7 @@ func _aptitude_transactions() -> void:
 func _run() -> void:
 	_aptitude_transactions()
 	_handbooks()
-	var model := Model.new()
+	var model := _legacy_model()
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
 	var legacy := model.export_state()
@@ -157,7 +164,7 @@ func _run() -> void:
 	var saved := Save.validate(JSON.parse_string(JSON.stringify(raw)))
 	check(not saved.is_empty(), "round trip")
 	if not saved.is_empty():
-		var restored := Model.new()
+		var restored := _legacy_model()
 		restored.restore_state(saved)
 		check(restored.state.formations.test.has(b) and restored.state.party == ["cleric",a] and restored.state.party_b == [b], "formation and deployment")
 		check(Rules.member_serial(Rules.add_individual(restored.state, "cleric")) == 3, "allocator resumes")
@@ -198,13 +205,14 @@ func _run() -> void:
 	_test_equipment_ledger_contract()
 	_test_v12_to_v13_migration_and_validation()
 	_test_v13_to_v14_migration_and_validation()
+	_test_dormant_branch()
 	_benchmark_scales()
 	print("RESULT: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
 
 
 func _test_all_25_templates() -> void:
-	var model := Model.new()
+	var model := _legacy_model()
 	var s: Dictionary = model.state
 	var templates: Array = Rules.book.heroes.keys()
 	check(templates.size() == 25, "catalog has 25 templates")
@@ -233,7 +241,7 @@ func _test_all_25_templates() -> void:
 
 
 func _test_same_template_independent_upgrade() -> void:
-	var model := Model.new()
+	var model := _legacy_model()
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
 	s.camp = 10
@@ -272,7 +280,7 @@ func _test_same_template_independent_upgrade() -> void:
 
 
 func _test_equipment_swap_and_ownership() -> void:
-	var model := Model.new()
+	var model := _legacy_model()
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
 	var a := Rules.add_individual(s, "ranger")
@@ -317,7 +325,7 @@ func _test_equipment_swap_and_ownership() -> void:
 
 
 func _test_training_and_guard() -> void:
-	var model := Model.new()
+	var model := _legacy_model()
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
 	var train_slots: Array = Rules.book.camp_progression.training_slots
@@ -358,7 +366,7 @@ func _test_training_and_guard() -> void:
 
 
 func _test_serial_gaps_and_corrupt_links() -> void:
-	var model := Model.new()
+	var model := _legacy_model()
 	var s: Dictionary = model.state
 	var a := Rules.add_individual(s, "cleric")
 	var b := Rules.add_individual(s, "cleric")
@@ -370,7 +378,7 @@ func _test_serial_gaps_and_corrupt_links() -> void:
 	var saved := Save.validate(JSON.parse_string(JSON.stringify(model.export_state())))
 	check(not saved.is_empty(), "serial gap save validates")
 	if not saved.is_empty():
-		var restored := Model.new()
+		var restored := _legacy_model()
 		restored.restore_state(saved)
 		var d := Rules.add_individual(restored.state, "cleric")
 		check(Rules.member_serial(d) == 4 and d != b, "gap never reuses removed serial")
@@ -379,7 +387,7 @@ func _test_serial_gaps_and_corrupt_links() -> void:
 		var gap_saved := Save.validate(JSON.parse_string(JSON.stringify(restored.export_state())))
 		check(not gap_saved.is_empty(), "large serial gap validates")
 		if not gap_saved.is_empty():
-			var resumed := Model.new()
+			var resumed := _legacy_model()
 			resumed.restore_state(gap_saved)
 			var e := Rules.add_individual(resumed.state, "cleric")
 			check(Rules.member_serial(e) == 11, "large gap advances past ceiling")
@@ -421,7 +429,7 @@ func _test_real_save_store_roundtrip() -> void:
 	var v8_path := "user://he05_v8_%s.json" % tag
 	var v9_path := "user://he05_v9_%s.json" % tag
 	# A: v8 migration over a real isolated SaveStore file.
-	var base := Model.new()
+	var base := _legacy_model()
 	var legacy := base.export_state()
 	legacy.five_class.version = 8
 	legacy.five_class.erase("member_serial")
@@ -445,7 +453,7 @@ func _test_real_save_store_roundtrip() -> void:
 			var second_v8 := Save.validate(loaded_v8)
 			check(not second_v8.is_empty() and JSON.stringify(second_v8, "", true) == JSON.stringify(loaded_v8, "", true), "disk v8 second validate idempotent")
 	# B: v9 write + read back via real isolated SaveStore.
-	var model := Model.new()
+	var model := _legacy_model()
 	var s: Dictionary = model.state
 	var a := Rules.add_individual(s, "cleric")
 	var b := Rules.add_individual(s, "knight")
@@ -460,7 +468,7 @@ func _test_real_save_store_roundtrip() -> void:
 		check(int(loaded_v9.five_class.member_serial) == 2 and loaded_v9.party_b == [b] and loaded_v9.formations.test.has(a), "disk v9 preserves identity and formation")
 		var second_v9 := Save.validate(loaded_v9)
 		check(not second_v9.is_empty() and JSON.stringify(second_v9, "", true) == JSON.stringify(loaded_v9, "", true), "disk v9 second validate idempotent")
-		var restored := Model.new()
+		var restored := _legacy_model()
 		restored.restore_state(loaded_v9)
 		check(Rules.member_serial(Rules.add_individual(restored.state, "cleric")) == 3, "disk v9 allocator resumes at 3")
 	_cleanup_save_files(v8_path)
@@ -471,7 +479,7 @@ func _benchmark_scales() -> void:
 	print("HW: os=%s cpu=%s cores=%d mem=%s" % [OS.get_name(), OS.get_processor_name(), OS.get_processor_count(), JSON.stringify(OS.get_memory_info())])
 	var templates: Array = Rules.book.heroes.keys()
 	for target: int in [2, 25, 100, 200]:
-		var model := Model.new()
+		var model := _legacy_model()
 		var s: Dictionary = model.state
 		var idx := 0
 		while s.roster.size() < target:
@@ -528,7 +536,7 @@ func _test_aptitude_module_bounds() -> void:
 
 
 func _test_aptitude_preview_and_projection() -> void:
-	var model := Model.new()
+	var model := _legacy_model()
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
 	for uid: String in f.members:
@@ -587,7 +595,7 @@ func _test_aptitude_migration_and_corrupt_saves() -> void:
 	var v9_path := "user://he01_v9_%s.json" % tag
 	var v10_path := "user://he01_v10_%s.json" % tag
 	# A: v8 deterministic migration with and without seed.
-	var base := Model.new()
+	var base := _legacy_model()
 	var legacy_v8 := base.export_state()
 	legacy_v8.seed = 424242
 	legacy_v8.five_class.version = 8
@@ -614,7 +622,7 @@ func _test_aptitude_migration_and_corrupt_saves() -> void:
 	var ns_b := Save.validate(no_seed)
 	check(not ns_a.is_empty() and JSON.stringify(ns_a.five_class.members, "", true) == JSON.stringify(ns_b.five_class.members, "", true), "missing seed migration has stable fallback")
 	# B: v9 preserves member_serial, UID, party, and equipment while filling aptitude.
-	var m9 := Model.new()
+	var m9 := _legacy_model()
 	var s9: Dictionary = m9.state
 	s9.seed = 7777
 	s9.five_class.member_serial = 6
@@ -647,7 +655,7 @@ func _test_aptitude_migration_and_corrupt_saves() -> void:
 			var reload_v9 := Save.validate(loaded_v9)
 			check(not reload_v9.is_empty() and JSON.stringify(reload_v9, "", true) == JSON.stringify(loaded_v9, "", true), "v9 migrated repeated load idempotent")
 	# C: Round-trip manual & promotion pending states through real SaveStore.
-	var m10 := Model.new()
+	var m10 := _legacy_model()
 	var s10: Dictionary = m10.state
 	var u1 := Rules.add_individual(s10, "cleric")
 	var u2 := Rules.add_individual(s10, "mage")
@@ -743,7 +751,7 @@ func _test_xp_settlement_and_training_catchup() -> void:
 	check(Model.resolve_xp_grant(1, 0, -20, target_10) == {"base": 0, "extra": 0, "total": 0}, "negative base grants zero")
 
 	# 2. First-clear vs repeat reward contract (both keys present, preview pure, return stages included).
-	var reward_model := Model.new()
+	var reward_model := _legacy_model()
 	var rs: Dictionary = reward_model.state
 	var rf: Dictionary = rs.five_class
 	var extra_hero := Rules.add_individual(rs, "cleric")
@@ -787,7 +795,7 @@ func _test_xp_settlement_and_training_catchup() -> void:
 		var special := Model.handbook_rates(6, training, [34, 39], [5, 5])
 		var mixed := Model.handbook_rates(6, training, [30, 39], [5, 5])
 		check(is_equal_approx(special.total, ordinary.total * 1.5) and is_equal_approx(mixed.total, ordinary.total * 1.25), "specialty scales with training %d" % training)
-	var idle := Model.new()
+	var idle := _legacy_model()
 	idle.five_victory(0, 1, 0, false)
 	var idle_result := idle._credit_production(3600.0)
 	check(idle_result.handbooks == 0 and idle_result.xp == 0 and idle.state.five_class.members.rogue.xp == 0, "no idle handbooks")
@@ -810,7 +818,7 @@ func _test_xp_settlement_and_training_catchup() -> void:
 	])
 
 	# 4. Same template split between active party and legacy training bench: legacy bench readable but produces 0.
-	var model := Model.new()
+	var model := _legacy_model()
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
 	s.camp = 9
@@ -856,8 +864,8 @@ func _test_xp_settlement_and_training_catchup() -> void:
 	check(f.members[bench_a].aptitude == apt_snapshot.bench_a and int(f.members[bench_a].quality) == qual_snapshot.bench_a, "xp never mutates bench aptitude or quality")
 
 	# 5. Cross-day segmentation and SaveStore reload preserve f.handbook_fraction independently.
-	var seg_a := Model.new()
-	var seg_b := Model.new()
+	var seg_a := _legacy_model()
+	var seg_b := _legacy_model()
 	for seg_m: Model in [seg_a, seg_b]:
 		seg_m.state.cleared = [Rules.Data.stage_id(0, 1)]
 		seg_m.state.unlocked = 6
@@ -874,7 +882,7 @@ func _test_xp_settlement_and_training_catchup() -> void:
 	var loaded_frac := Save.new(frac_path).read()
 	check(not loaded_frac.is_empty(), "load handbook_fraction mid-chunk")
 	if not loaded_frac.is_empty():
-		var seg_b_reloaded := Model.new()
+		var seg_b_reloaded := _legacy_model()
 		seg_b_reloaded.restore_state(loaded_frac)
 		var totals_p2 := seg_b_reloaded._produce(5400.0 - 1.5, start_ts + 7200.0)
 		check(int(seg_a.state.five_class.handbooks) == int(seg_b_reloaded.state.five_class.handbooks), "cross-day segmented + reloaded handbooks match whole")
@@ -885,7 +893,7 @@ func _test_xp_settlement_and_training_catchup() -> void:
 	_cleanup_save_files(frac_path)
 
 	# 6. Capped member stores excess XP without refunding handbooks; Lv 100 overflows 50% into handbooks.
-	var cap_model := Model.new()
+	var cap_model := _legacy_model()
 	var cs: Dictionary = cap_model.state
 	var cf: Dictionary = cs.five_class
 	cs.camp = 10
@@ -953,10 +961,10 @@ func _test_v12_to_v13_migration_and_validation() -> void:
 	var ovf_path := "user://he01_ovf_%s.json" % tag
 
 	# 1. Fresh v14 members have no enhance slot; new_item initializes enhance=0 without paid_*.
-	var model := Model.new()
+	var model := _legacy_model()
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
-	check(int(f.version) == 14 and Rules.VERSION == 14, "five_class VERSION is 14")
+	check(int(f.version) == 15 and Rules.VERSION == 15, "five_class VERSION is 15")
 	for uid: String in f.members:
 		check(not f.members[uid].has("enhance"), "fresh v14 member has no enhance slot " + uid)
 	var a := Rules.add_individual(s, "rogue")
@@ -1032,9 +1040,9 @@ func _test_v12_to_v13_migration_and_validation() -> void:
 		v12_out.store_string(JSON.stringify(v12))
 		v12_out.close()
 		var loaded := Save.new(v12_path).read()
-		check(not loaded.is_empty(), "SaveStore reads and migrates v12 to v14")
+		check(not loaded.is_empty(), "SaveStore reads and migrates v12 to v15")
 		if not loaded.is_empty():
-			check(int(loaded.five_class.version) == 14, "v12 migrated to version 14")
+			check(int(loaded.five_class.version) == 15, "v12 migrated to version 15")
 			check(int(loaded.gold) == 5000 + expected_gold_add, "v12 one-time gold compensation exact")
 			check(int(loaded.materials.iron) == 100 + int(expected_mat_add.iron) and int(loaded.materials.hide) == 50 + int(expected_mat_add.hide) and int(loaded.materials.dust) == 20 + int(expected_mat_add.dust), "v12 one-time material compensation exact including empty slots")
 			# Preserve all v12 resources (regression guard for <12 reset bug).
@@ -1073,7 +1081,7 @@ func _test_v12_to_v13_migration_and_validation() -> void:
 		check(rejected.is_empty(), "SaveStore rejects overflowing v12 save")
 		check(FileAccess.get_file_as_string(ovf_path) == raw_text, "overflowing v12 source file untouched")
 
-	# 4. v13 saves are strictly validated under old rules before migrating to v14.
+	# 4. v13 saves are strictly validated under old rules before migrating to v15.
 	var valid_v13 := model.export_state()
 	valid_v13.five_class.version = 13
 	valid_v13.five_class.erase("equipment")
@@ -1092,7 +1100,7 @@ func _test_v12_to_v13_migration_and_validation() -> void:
 		later.five_class.inventory[t_item].enhance = 3
 		var after := Save.validate(JSON.parse_string(JSON.stringify(later)))
 		check(not after.is_empty() and after.five_class.legacy_equipment_origin[t_item] == {"q": 0, "enhance": 2}, "later enhancement cannot change original basis")
-	check(not norm.is_empty() and int(norm.five_class.version) == 14 and typeof(norm.five_class.inventory[t_item].enhance) == TYPE_INT and not norm.five_class.inventory[t_item].has("paid_gold") and int(norm.five_class.equipment.legacy_paid[t_item].gold) == 300 and int(norm.five_class.equipment.legacy_paid[t_item].material) == 8, "v13 accepts whole JSON floats and archives legacy_paid")
+	check(not norm.is_empty() and int(norm.five_class.version) == 15 and typeof(norm.five_class.inventory[t_item].enhance) == TYPE_INT and not norm.five_class.inventory[t_item].has("paid_gold") and int(norm.five_class.equipment.legacy_paid[t_item].gold) == 300 and int(norm.five_class.equipment.legacy_paid[t_item].material) == 8, "v13 accepts whole JSON floats and archives legacy_paid")
 
 	var bad_cases := [
 		["missing_enhance", func(d: Dictionary) -> void: d.five_class.inventory[wa].erase("enhance")],
@@ -1132,7 +1140,7 @@ func _test_v12_to_v13_migration_and_validation() -> void:
 		(entry[1] as Callable).call(dirty)
 		check(Save.validate(dirty).is_empty(), "reject invalid v13 " + String(entry[0]))
 
-	# 5. Cross-version v11 save still migrates cleanly to v14.
+	# 5. Cross-version v11 save still migrates cleanly to v15.
 	var v11 := v12.duplicate(true)
 	v11.five_class.version = 11
 	v11.five_class.erase("aptitude_tickets")
@@ -1141,7 +1149,7 @@ func _test_v12_to_v13_migration_and_validation() -> void:
 		row.erase("aptitude_revision")
 		row.erase("promotion_spent")
 	var migrated_v11 := Save.validate(v11)
-	check(not migrated_v11.is_empty() and int(migrated_v11.five_class.version) == 14 and int(migrated_v11.five_class.aptitude_tickets) == 0 and int(migrated_v11.five_class.handbooks) == 420, "v11 migrates cleanly to v14")
+	check(not migrated_v11.is_empty() and int(migrated_v11.five_class.version) == 15 and int(migrated_v11.five_class.aptitude_tickets) == 0 and int(migrated_v11.five_class.handbooks) == 420, "v11 migrates cleanly to v15")
 
 	_cleanup_save_files(v12_path)
 	_cleanup_save_files(ovf_path)
@@ -1162,12 +1170,12 @@ func _test_v13_to_v14_migration_and_validation() -> void:
 	var upgraded := Rules.upgrade_legacy(pre_fc)
 	var u_uid: String = upgraded.five_class.members[upgraded.roster[0].id].items.weapon
 	var u_item: Dictionary = upgraded.five_class.inventory[u_uid]
-	check(int(upgraded.five_class.version) == 14 and int(u_item.q) == 2 and int(u_item.enhance) == 4 and not u_item.has("paid_gold") and not u_item.has("paid_material"), "upgrade_legacy maps old q=1->2 once and keeps +4")
+	check(int(upgraded.five_class.version) == 15 and int(u_item.q) == 2 and int(u_item.enhance) == 4 and not u_item.has("paid_gold") and not u_item.has("paid_material"), "upgrade_legacy maps old q=1->2 once and keeps +4")
 	var u_reloaded := Save.validate(JSON.parse_string(JSON.stringify(upgraded)))
 	check(not u_reloaded.is_empty() and int(u_reloaded.five_class.inventory[u_uid].q) == 2 and int(u_reloaded.five_class.inventory[u_uid].enhance) == 4, "upgrade_legacy reload does not re-map quality")
 
 	# 2. Rules.profile reads EquipmentRules.stats across q=0..4, rank=0..10 without consuming RNG.
-	var model := Model.new()
+	var model := _legacy_model()
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
 	var m_id := Rules.add_individual(s, "rogue")
@@ -1190,7 +1198,7 @@ func _test_v13_to_v14_migration_and_validation() -> void:
 	check(int(c_prof_base.wl) == 0 and int(c_prof_base.al) == 0 and float(c_prof_base.ti) == 0.0, "empty slots yield zero stats")
 
 	# 3. v13 -> v14 realistic SaveStore migration preserving legacy_paid and mapping q 0/1/2 -> 0/2/3.
-	var m13 := Model.new()
+	var m13 := _legacy_model()
 	var s13: Dictionary = m13.state
 	var f13: Dictionary = s13.five_class
 	var w_white := Rules.new_item(f13, "weapon", 0, 0, "rogue")
@@ -1230,7 +1238,7 @@ func _test_v13_to_v14_migration_and_validation() -> void:
 		v13_out.store_string(JSON.stringify(v13))
 		v13_out.close()
 		var loaded := Save.new(v13_path).read()
-		check(not loaded.is_empty() and int(loaded.five_class.version) == 14, "SaveStore migrates v13 to v14")
+		check(not loaded.is_empty() and int(loaded.five_class.version) == 15, "SaveStore migrates v13 to v15")
 		check(v13 == v13_source_copy, "migration never mutates source dict")
 		if not loaded.is_empty():
 			var lf: Dictionary = loaded.five_class
@@ -1306,3 +1314,23 @@ func _test_v13_to_v14_migration_and_validation() -> void:
 
 	_cleanup_save_files(v13_path)
 	_cleanup_save_files(bad_v13_path)
+
+
+func _test_dormant_branch() -> void:
+	var raw := _legacy_model().export_state()
+	raw.five_class.version = 14
+	var old: Dictionary = raw.five_class.members.rogue
+	old.merge({"branch_id": "rogue.a", "has_specialized": true, "free_respec_used": true,
+		"career_revision": 7, "quality": 2, "talent_ranks": {"rogue.force0": 3}}, true)
+	var migrated := Save.validate(JSON.parse_string(JSON.stringify(raw)))
+	check(not migrated.is_empty(), "v14 branch migrates")
+	if migrated.is_empty():
+		return
+	var f: Dictionary = migrated.five_class
+	var hero: Dictionary = f.members.rogue
+	check(f.version == 15 and hero.talent_ranks.is_empty() and hero.branch_id == "rogue.a"
+		and hero.has_specialized and hero.free_respec_used and hero.career_revision == 7, "preserve old specialization")
+	var catalog := Rules.Career.catalog()
+	check(Rules.Career.project(hero, catalog).branch_id == "", "old branch dormant")
+	hero.breaks = 2
+	check(Rules.Career.project(hero, catalog).branch_id == "rogue.a", "branch reactivates after second breakthrough")

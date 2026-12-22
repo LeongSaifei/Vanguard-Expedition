@@ -32,6 +32,12 @@ static func _cancel_deploy_drag(host: Control) -> void:
 
 
 static func _unit_at(host: Control, at: Vector2, red_only := false) -> Dictionary:
+	# A deployed unit owns the tile at its feet even when the next row's sprite covers it.
+	if host.is_deploying():
+		var tile := ArtLayout.cell_at(host._board_rect(), Vector2i(host._cols, host._rows), at)
+		for ally: Dictionary in host.snapshot.get("units", []):
+			if ally.get("team") == "red" and ally.get("hp", 0) > 0 and Vector2i(ally.position.floor()) == tile:
+				return ally
 	if host.snapshot.is_empty():
 		return {}
 	var best: Dictionary = {}
@@ -301,6 +307,27 @@ static func _input(host: Control, event: InputEvent) -> void:
 
 
 static func _draw_deployment_overlay(host: Control, canvas: CanvasItem, cell: Vector2) -> void:
+	var map: Dictionary = host.snapshot.get("map", {})
+	for x in int(map.get("width", 0)):
+		for y in int(map.get("height", 0)):
+			var tile := Vector2i(x, y)
+			if ArtRenderer.deployment(map, tile) != "1" or ArtConfig.terrain(map, tile) == "#": continue
+			if not host._bench_drag.is_empty() and not _bench_hover_state(host, tile, host._bench_drag).valid: continue
+			if not host._dragging_unit_id.is_empty() and not _deploy_hover_state(host, tile).valid: continue
+			var rect := Rect2(Vector2(tile) * cell, cell).grow(-1.5)
+			canvas.draw_rect(rect, Color("7fefcc", 0.12))
+			canvas.draw_rect(rect, Color("ffefbd", 0.78), false, 1.5)
+	for ally: Dictionary in host.snapshot.get("units", []):
+		if ally.get("team") != "red" or ally.get("hp", 0) <= 0: continue
+		var name := str(ally.get("name", "")).left(4)
+		if name.is_empty(): name = str(host.snapshot.get("ally_names", {}).get(ally.id, ally.id)).left(4)
+		var size := clampi(int(cell.x / maxi(3, name.length() + 1)), 9, 13)
+		var font := UI.Typography.CAPTION
+		var width := UI.Typography.text_width(font, name, size)
+		var foot: Vector2 = ally.position * cell
+		var start := (foot + Vector2(-width / 2, cell.y * 0.4)).round()
+		canvas.draw_rect(Rect2(start - Vector2(3, size + 2), Vector2(width + 6, size + 5)), Color("28211b", 0.9))
+		UI.Typography.draw_text(canvas, font, start, name, size, Color("fff2cc"))
 	var focus_unit: Dictionary = {}
 	var preview_world  := Vector2.ZERO
 	var valid_preview  := true

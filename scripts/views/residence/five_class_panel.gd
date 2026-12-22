@@ -125,7 +125,6 @@ func setup(controller: RefCounted, view: Control) -> void:
 	host.management_window.visibility_changed.connect(_window_changed)
 	_sync_session()
 
-
 func _sync_session() -> void:
 	close()
 	_gear_mode = ""
@@ -148,17 +147,14 @@ func _sync_session() -> void:
 	_sync_decor()
 	_page_changed("", host.active_page)
 
-
 func _window_changed() -> void:
 	if not host.management_window.visible: close()
-
 
 func _page_changed(_previous: String, current: String) -> void:
 	close()
 	entry.visible = routes_enabled and current == "roster"
 	if routes_enabled and current == "forge":
 		host.pages.forge.install_equipment_route(_open_facility.bind("gear"))
-
 
 func _back() -> bool:
 	if not sheet.visible: return false
@@ -169,7 +165,6 @@ func _back() -> bool:
 	close()
 	if is_instance_valid(opener) and opener.is_visible_in_tree(): opener.grab_focus()
 	return true
-
 
 func _template_id(id: String, profile: Dictionary = {}) -> String:
 	if catalog.heroes.has(id): return id
@@ -187,12 +182,10 @@ func _template_id(id: String, profile: Dictionary = {}) -> String:
 		if catalog.heroes.has(origin_from_fallback): return origin_from_fallback
 	return ""
 
-
 func _roster_limit() -> int:
 	if state.has("roster_limit"): return int(state.roster_limit)
 	if model != null and model.has_method("roster_cap"): return int(model.roster_cap())
 	return 200
-
 
 func _rebuild_roster_cache() -> void:
 	_member_indices.clear()
@@ -219,21 +212,17 @@ func _rebuild_roster_cache() -> void:
 		for i in group.size():
 			_member_indices[group[i]] = i + 1
 
-
 func _member_index(id: String) -> int:
 	return int(_member_indices.get(id, 0))
-
 
 func _member_tag(id: String) -> String:
 	var index := _member_index(id)
 	return "" if index <= 0 else "#%d" % index
 
-
 func _member_name(id: String) -> String:
 	var base: String = model.class_label(id)
 	var index := _member_index(id)
 	return base if index <= 0 else GameText.five_class("member.indexed") % [base, index]
-
 
 func _member_caption(id: String, with_level := true) -> String:
 	var name_text := _member_name(id)
@@ -242,12 +231,10 @@ func _member_caption(id: String, with_level := true) -> String:
 	if row.is_empty(): return name_text
 	return CopyFormat.meta(name_text, CopyFormat.level(int(row.level)))
 
-
 func _open_selected() -> void:
 	var id := String(host.selected_hero)
 	var snap: Dictionary = model.class_snapshot()
 	_open_member(id if snap.roster.has(id) or catalog.heroes.has(id) else selected)
-
 
 func _open_candidate(id: String) -> void:
 	if not catalog.heroes.has(id): return
@@ -257,7 +244,6 @@ func _open_candidate(id: String) -> void:
 	tab = 2
 	section = "acquire"
 	open()
-
 
 func _open_member(id: String) -> void:
 	var snap: Dictionary = model.class_snapshot()
@@ -282,11 +268,9 @@ func _open_member(id: String) -> void:
 		section = "acquire"
 	open()
 
-
 func _travel_to_expedition() -> void:
 	close()
-	host._navigate("expedition", "map")
-
+	host.facility_transition.link(host, "expedition", "map", false)
 
 func _open_facility(area: String) -> void:
 	_reset_detail()
@@ -300,8 +284,26 @@ func _open_facility(area: String) -> void:
 			camp_area = "stock" if area == "stock" else "build"
 	open()
 
+func open_guide(feature: String) -> void:
+	if feature in ["campfire", "recruit"]:
+		_open_facility("camp" if feature == "campfire" else "market")
+		return
+	_reset_detail()
+	from_market = false
+	tab = 0
+	selected = "rogue" if model.state.five_class.members.has("rogue") else model.state.roster[0].id
+	var skill_lessons := {"talent":"basic", "break1":"tech", "break2":"passive", "break3":"ult", "break4":"basic"}
+	if skill_lessons.has(feature):
+		Pages.prepare_skill_lesson(self, skill_lessons[feature], feature == "talent")
+	if feature in ["equip", "enhance"]: Pages.prepare_gear_lesson(self, feature)
+	_reset_apt_state(selected)
+	_apt_open = feature == "promote"
+	section = "talents" if skill_lessons.has(feature) else ("gear" if feature in ["equip", "enhance"] else "level")
+	open()
 
 func open() -> void:
+	if not sheet.visible and host.management_window.visible and host.facility_transition.defer_scene(host, "roster", open):
+		return
 	if not sheet.visible:
 		origin = host.active_page
 		opener = host.management_window.gui_get_focus_owner()
@@ -312,14 +314,12 @@ func open() -> void:
 	_render()
 	sheet.grab_focus()
 
-
 func _clear_salvage_confirm() -> void:
 	confirm_action = ""
 	confirm_id = ""
 	_confirm_salvage_hero = ""
 	_confirm_salvage_uid = ""
 	_confirm_salvage_refund = {}
-
 
 func close() -> void:
 	tavern_confirm = ""
@@ -332,7 +332,6 @@ func close() -> void:
 	from_market = false
 	_clear_salvage_confirm()
 
-
 func _sync_decor() -> void:
 	var flags: Array = model.camp_decor() if model.state.has("five_class") else [false, false, false]
 	if flags!=decor_state:
@@ -342,7 +341,6 @@ func _sync_decor() -> void:
 func _dirty(force := false) -> void:
 	_structural_refresh = true
 	_model_dirty(force)
-
 
 func _model_dirty(force := false) -> void:
 	_sync_decor()
@@ -357,7 +355,6 @@ func _model_dirty(force := false) -> void:
 func _flush_pending() -> void:
 	if pending and not host.interaction_refresh.postpone(_flush_pending):
 		_render(true)
-
 
 func _text(parent: Control, value: String) -> Label:
 	var node := Label.new()
@@ -380,7 +377,6 @@ func _row(parent: Control = content) -> HFlowContainer:
 	UI.set_spacing(row, 8, 5)
 	parent.add_child(row)
 	return row
-
 
 func _act(parent: Control,title: String,action: String,id: String) -> Button:
 	var result:Dictionary=model.availability(action,id)
@@ -584,27 +580,19 @@ func _character(id: String, owned: bool) -> void:
 	page.sections(section, owned, _section)
 	if owned:
 		_choose(page.picker_row, state.roster.keys(), id, _select)
+	var feature: String = {"gear":"equip", "squad":"formation"}.get(section, "")
+	if not BeginnerGuide.allowed(model.state, feature):
+		_text(page.right, GameText.five_class("guide.locked"))
+		return
 	match section:
 		"level":
 			page.stats(profile, model.class_recruit_profile(id, true))
 			if owned:
 				page.aptitude(profile)
-				_aptitude_controls(page, id)
-			_growth(page, id, profile)
+				if BeginnerGuide.allowed(model.state, "promote"): _aptitude_controls(page, id)
+			if BeginnerGuide.allowed(model.state, "level"): _growth(page, id, profile)
 		"skills":
-			if state.core_enabled: _text(page.right, GameText.five_class("pending.skills"))
-			var hero: Dictionary = catalog.heroes[template_key]
-			if state.core_enabled and hero.role == catalog.heroes.cleric.role:
-				hero = hero.duplicate(true)
-				var basic_key := "support." + template_key
-				hero.kit.basic = GameText.five_class(basic_key)
-				hero.skill_cues.basic = GameText.five_class("support.basic")
-				if template_key == "cleric5":
-					for key in ["tech", "ult", "passive"]:
-						var copy_key := "support." + String(key)
-						hero.kit[key] = GameText.five_class(copy_key)
-						hero.skill_cues[key] = GameText.five_class(copy_key + "_title")
-			page.skills(hero, profile, skill, _skill)
+			page.skills(catalog.heroes[profile.id], profile, skill, _skill)
 		"talents": _talents(page.right, id, profile, owned)
 		"squad": _squad(page.right, id)
 		"gear": _gear(page.right)
@@ -690,7 +678,7 @@ func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
 	_study_panel(page.right, id, profile, level, max_level, personal_cap, camp_cap, profile_cap, maxed, camp_gated, needs_break)
 	var bar := page.actions()
 	if maxed:
-		_button(bar, GameText.five_class("nav.skills"), _section.bind("skills"))
+		_button(bar, GameText.five_class("nav.skills"), _section.bind("talents"))
 	elif camp_gated:
 		var camp_btn := _button(bar, GameText.five_class("nav.open_camp"), _open_facility.bind("camp"))
 		camp_btn.name = "OpenCampButton"
@@ -902,7 +890,6 @@ func _switch_workshop(mode: String) -> void:
 
 
 func _gear(parent: Control) -> void:
-	_button(parent, GameText.five_class("drop.open"), _open_facility.bind("stock"))
 	Pages.gear(self, parent)
 
 

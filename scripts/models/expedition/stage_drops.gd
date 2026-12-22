@@ -1,5 +1,6 @@
 extends RefCounted
 ## One independent roll per completed equipment interval. The caller owns time and deduplication.
+const Affixes = preload("res://scripts/models/roster/gear_affixes.gd")
 const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
 const Plans = preload("res://scripts/models/workshop/gear_blueprints.gd")
 const Gear = preload("res://scripts/models/roster/equipment_rules.gd")
@@ -66,7 +67,11 @@ static func roll(stage: int, preference: String, rng: RandomNumberGenerator) -> 
 	for q: int in weights.size():
 		point -= int(weights[q])
 		if point <= 0:
-			return {"q": q, "slot": slot, "job": job, "series": _pick(Plans.book.series, rng)}
+			var item := {"q": q, "slot": slot, "job": job, "series": _pick(Plans.book.series, rng)}
+			if q >= 2 and rng.randi_range(1, 100) <= book.affix_percent[q]:
+				var options := Affixes.roll_options(q)
+				item.affix = options[rng.randi_range(0, options.size() - 1)]
+			return item
 	return {}
 
 
@@ -116,11 +121,11 @@ static func grant(s: Dictionary, rewards: Dictionary) -> Dictionary:
 			target = f.drops.stones
 		elif key in Rules.RAW:
 			target = s.materials
-		elif key in ["handbooks", "promotion_stones", "aptitude_tickets"]:
+		elif key in ["idle_scrolls", "handbooks", "promotion_stones", "aptitude_tickets"]:
 			target = f
 		elif key in ["purple", "gold_mat", "stone"]:
 			target = f.equipment.wallet
-		elif key == "gold":
+		elif key in ["gold", "wood"]:
 			target = s
 		else:
 			continue

@@ -78,14 +78,16 @@ func _test_legacy_and_kit(check: Callable, catalog: Dictionary) -> void:
 	catalog["legacy_branches"] = {"s9": "mage.b"}
 	var assigned := Migration.propose({"quality": 2}, catalog, ctx)
 	check.call(assigned.changes.branch_id == "mage.b" and not assigned.changes.free_respec_used, "assigned")
-	catalog["kits"] = {"mage": {"basic": "hit", "tech": "cast"}, "mage.b": {"tech": "ice", "ult": "storm"}}
+	catalog["kits"] = {"mage": {"basic": "hit", "tech": "cast"}, "mage.b": {"passive": "ice", "ult": "storm"}}
 	var hero: Dictionary = assigned.changes
-	hero["quality"] = 0
-	check.call(Rules.resolve_kit(hero, catalog).tech == "", "white basic only")
-	hero.quality = 1
-	check.call(Rules.resolve_kit(hero, catalog).tech == "cast", "green base tech")
-	hero.quality = 2
-	var blue := Rules.resolve_kit(hero, catalog)
-	check.call(blue.tech == "ice" and blue.ult == "", "blue branch replacement")
-	hero.quality = 3
-	check.call(Rules.resolve_kit(hero, catalog).ult == "storm", "purple ultimate")
+	hero["quality"] = 4
+	check.call(Rules.resolve_kit(hero, catalog).tech == "", "gold basic only before break")
+	hero["breaks"] = 1
+	check.call(Rules.project(hero, catalog).branch_id == "" and hero.branch_id == "mage.b", "dormant")
+	hero.quality = 0
+	check.call(Rules.resolve_kit(hero, catalog).tech == "cast", "white base tech")
+	hero.breaks = 2
+	var active := Rules.resolve_kit(hero, catalog)
+	check.call(active.tech == "cast" and active.ult == "" and active.passive == "ice", "base tech retained")
+	hero.breaks = 3
+	check.call(Rules.resolve_kit(hero, catalog).ult == "storm", "white ultimate")

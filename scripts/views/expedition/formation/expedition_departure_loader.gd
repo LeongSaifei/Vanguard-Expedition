@@ -83,3 +83,12 @@ static func prepare(tree: SceneTree, paths: Array[String], is_current: Callable)
 	if is_current.is_valid() and bool(is_current.call()):
 		result.status = status
 	return result
+
+
+# Keep the prepared textures alive until the curtain hands control to the board.
+static func enter(page: Control, token: int, _loaded: Result) -> void:
+	if not page._is_departure_current(token) or not page.selection_valid or page.battle_running:
+		return
+	page.selection_valid = false
+	page._refresh_buttons()
+	page.start_requested.emit()

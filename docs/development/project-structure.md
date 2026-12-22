@@ -11,7 +11,7 @@
 | 维度 | 当前实测规模 | 唯一真相源 |
 | --- | --- | --- |
 | 存档格式版本 | `SaveStore.CURRENT_VERSION` = **v19** | `scripts/services/save_format.gd` |
-| 运行时脚本 / 场景 | **478** 份 `.gd` / **31** 份 `.tscn` | `scripts/` · `scenes/` |
+| 运行时脚本 / 场景 | **482** 份 `.gd` / **31** 份 `.tscn` | `scripts/` · `scenes/` |
 | 着色器 / 全局参数 | **46** 份 `.gdshader` / **20** 个 `[shader_globals]` | `assets/` · `project.godot` |
 | 角色 / 邻里 / 节庆 | **100** 角色 / **36** 邻里 / **12** 节庆事件 | `data/characters.json` · `camp_npcs.json` · `occasions.json` |
 | 远征关卡 / 文案表 | **100** 关 / **50** 份 JSON 文案表 | `data/expedition/stages/` · `data/copy/` |

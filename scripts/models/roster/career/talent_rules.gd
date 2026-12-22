@@ -12,22 +12,29 @@ static func _nodes(member: Dictionary) -> Dictionary:
 		return {}
 	var nodes := TalentTree.templates(identity.base_class_id, "common")
 	nodes.merge(TalentTree.templates(identity.branch_id, "branch"))
+	for node: Dictionary in nodes.values():
+		node["locked"] = int(member.get("breaks", 0)) < node.breaks
 	return nodes
 
 
 static func project(member: Dictionary) -> Dictionary:
 	var nodes := _nodes(member)
 	var ranks: Dictionary = member.get("talent_ranks", {}).duplicate()
-	var total := TalentTree.total(member)
-	var spent := TalentTree.spent(ranks)
+	var pools := TalentTree.pools(member, Rules.project(member, Rules.DATA.data).branch_id)
+	var total := 0
+	for pool: Dictionary in pools.values():
+		total += int(pool.total)
+	var spent := 0
 	var effects := []
-	for id: String in nodes:
-		if ranks.has(id):
-			var effect: Dictionary = nodes[id].effect.duplicate()
-			effect["source"] = id
-			effect.value *= int(ranks[id])
-			effects.append(effect)
+	for id: String in TalentTree.reachable(nodes, ranks):
+		var slot: String = nodes[id].slot
+		pools[slot].spent += 1
+		pools[slot].available -= 1
+		spent += 1
+		for effect: Dictionary in nodes[id].effects:
+			effects.append(effect.merged({"source": id, "slot": slot}, true))
 	return {
+		"pools": pools,
 		"total": total, "spent": spent, "available": total - spent,
 		"nodes": nodes, "ranks": ranks, "effects": effects,
 	}
@@ -67,19 +74,19 @@ static func repair(member: Dictionary) -> Dictionary:
 	var known := {}
 	for id: Variant in member.talent_ranks:
 		var rank: Variant = member.talent_ranks[id]
-		if not id is String or id.is_empty() or not _integer(rank, 1, 3):
+		if not id is String or id.is_empty() or not _integer(rank, 1, 1):
 			return Quote.plan(context, "invalid_rank")
 		if not nodes.has(id):
 			continue
-		if rank > nodes[id].max_rank or member.quality < nodes[id].quality:
+		if rank > nodes[id].max_rank or nodes[id].locked:
 			return Quote.plan(context, "locked")
 		for other: String in known:
 			if TalentTree.conflicts(nodes[id], nodes[other]):
 				return Quote.plan(context, "conflict")
 		known[id] = int(rank)
-	if TalentTree.spent(member.talent_ranks) > TalentTree.total(member):
+	if TalentTree.over_budget(nodes, known, TalentTree.pools(member, str(member.get("branch_id", "")))):
 		return Quote.plan(context, "over_budget")
-	return _plan(member, TalentTree.reachable(nodes, known, int(member.quality)), context)
+	return _plan(member, TalentTree.reachable(nodes, known), context)
 
 
 static func normalize(member: Dictionary) -> bool:
@@ -112,13 +119,13 @@ static func propose(member: Dictionary, edits: Array, context: Dictionary) -> Di
 	for edit: Variant in edits:
 		if not edit is Dictionary:
 			return Quote.plan(context, "invalid_edit")
-		error = _edit(nodes, ranks, edit, int(member.quality))
+		error = _edit(nodes, ranks, edit)
 		if not error.is_empty():
 			return Quote.plan(context, error)
-		ranks = TalentTree.reachable(nodes, ranks, int(member.quality))
+		ranks = TalentTree.reachable(nodes, ranks)
 		if int(edit.get("rank", 0)) > 0 and not ranks.has(edit.id):
 			return Quote.plan(context, "prerequisite")
-		if TalentTree.spent(ranks) > TalentTree.total(member):
+		if TalentTree.over_budget(nodes, ranks, TalentTree.pools(member, str(member.get("branch_id", "")))):
 			return Quote.plan(context, "over_budget")
 	if ranks == member.talent_ranks:
 		return Quote.plan(context, "no_change")
@@ -128,12 +135,12 @@ static func propose(member: Dictionary, edits: Array, context: Dictionary) -> Di
 	return result
 
 
-static func _edit(nodes: Dictionary, ranks: Dictionary, edit: Dictionary, quality: int) -> String:
+static func _edit(nodes: Dictionary, ranks: Dictionary, edit: Dictionary) -> String:
 	if edit.has("reset"):
-		if edit.size() != 1 or edit.reset not in ["all", "common", "branch"]:
+		if edit.size() != 1 or edit.reset not in ["all", "common", "branch", "basic", "tech", "passive", "ult"]:
 			return "invalid_reset"
 		for key: String in ranks.keys():
-			if edit.reset == "all" or nodes[key].tree == edit.reset:
+			if edit.reset == "all" or edit.reset in [nodes[key].tree, nodes[key].slot]:
 				ranks.erase(key)
 		return ""
 	if edit.size() != 2 or not nodes.has(edit.get("id")):
@@ -141,7 +148,7 @@ static func _edit(nodes: Dictionary, ranks: Dictionary, edit: Dictionary, qualit
 	var node: Dictionary = nodes[edit.id]
 	if not _integer(edit.get("rank"), 0, int(node.max_rank)):
 		return "invalid_rank"
-	if quality < node.quality:
+	if node.locked:
 		return "locked"
 	if edit.rank == 0:
 		ranks.erase(edit.id)

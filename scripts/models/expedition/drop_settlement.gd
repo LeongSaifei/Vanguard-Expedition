@@ -50,13 +50,22 @@ static func advance(model: RefCounted, elapsed: float, source: String) -> Dictio
 
 static func arrivals(s: Dictionary, number: int) -> Array[String]:
 	var result: Array[String] = []
-	for job: String in Drops.book.recruits.get(str(number), []):
+	var guided: bool = s.camp_hub.has("guide_tasks")
+	var gifts: Array = Drops.book.recruits.get(str(number), [])
+	if not guided:
+		if number == 4: gifts = ["ranger"]
+		if number == 5: gifts = Drops.book.recruits[str(int(Drops.book.squad_stage))]
+		if number == Drops.book.squad_stage: gifts = []
+	for job: String in gifts:
 		var uid := Rules.add_individual(s, job)
 		if uid.is_empty():
 			if not s.five_class.has("waiting_recruits"): s.five_class.waiting_recruits = []
 			s.five_class.waiting_recruits.append(job)
 			continue
+		if guided:
+			var points := 6 if number <= 4 else 4
+			s.five_class.members[uid].aptitude = {"hp":points, "atk":points, "def":points}
 		result.append(uid)
-	if number == Drops.book.squad_stage and s.party_b.is_empty():
+	if number == (Drops.book.squad_stage if guided else 5) and s.party_b.is_empty():
 		s.party_b.assign(result)
 	return result

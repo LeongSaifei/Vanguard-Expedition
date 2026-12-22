@@ -471,7 +471,7 @@
       "camp_road"
     ],
     "template": {
-      "desc": "孢子专打人群，半血后还会压低攻速。",
+      "desc": "炮台锁定最近目标连续轰击，半血时再召两名护卫。",
       "scale": 1.0,
       "duel": true,
       "waves": [
@@ -483,8 +483,8 @@
                 8,
                 3
               ],
-              "hp": 1046,
-              "dmg": 62,
+              "hp": 2210,
+              "dmg": 30,
               "armor": 15,
               "boss": true
             },
@@ -957,21 +957,21 @@
             {
               "class_id": "archer",
               "cell": [
-                9,
-                6
+                7,
+                3
               ],
               "hp": 270,
-              "dmg": 67,
+              "dmg": 45,
               "armor": 6
             },
             {
               "class_id": "archer",
               "cell": [
-                9,
-                1
+                7,
+                4
               ],
               "hp": 270,
-              "dmg": 67,
+              "dmg": 45,
               "armor": 6
             }
           ]
@@ -1005,19 +1005,19 @@
             {
               "class_id": "tank",
               "cell": [
-                8,
-                3
+                9,
+                7
               ],
               "hp": 2441,
-              "dmg": 93,
+              "dmg": 45,
               "armor": 21,
               "boss": true
             },
             {
               "class_id": "archer",
               "cell": [
-                9,
-                1
+                7,
+                2
               ],
               "hp": 209,
               "dmg": 41,
@@ -1026,8 +1026,8 @@
             {
               "class_id": "mage",
               "cell": [
-                9,
-                6
+                7,
+                1
               ],
               "hp": 233,
               "dmg": 28,

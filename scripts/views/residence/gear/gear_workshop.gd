@@ -122,6 +122,7 @@ func _render() -> void:
 	stock = query.call({"action": "page", "filters": filters, "page": ui.page})
 	ui.page = stock.page
 	var nav := _row(self)
+	nav.visible = snap.get("guide_tasks", {}).get("learning", "") != "equip"
 	for tab: String in TABS:
 		var caption := _t(tab) % stock.pending_count if tab == "Held" else _t(tab)
 		_button(nav, caption, _choose.bind("tab", tab), tab, ui.tab == tab)
@@ -153,6 +154,8 @@ func _list(parent: Control) -> VBoxContainer:
 func _summary(item: Dictionary) -> String:
 	var parts := [_quality(item.q), snap.series_names.get(item.get("series", ""), _t("legacy")),
 		snap.roles.get(item.job, "") + _t(item.slot), "+%d" % item.get("enhance", 0)]
+	if item.has("count") and item.has("affix"):
+		parts.append(_affix(item.affix))
 	if item.get("locked", false):
 		parts.append(_t("yes"))
 	return F.join_meta(parts)
@@ -283,6 +286,7 @@ func _detail(parent: Control, uid: String, worn: bool) -> void:
 		var comparison: Dictionary = query.call({"action": "compare", "id": id})
 		if comparison.get("before", "") != "":
 			_label(parent, F.arrow_step(comparison.before, comparison.after))
+	if snap.get("guide_tasks", {}).get("learning", "") == "equip": return
 	_action(row, {"action": "five_lock", "id": id}, GameText.five_class("gear.unlock" if item.get("locked", false) else "gear.lock"))
 	if ledger.pending.has(uid):
 		var pending: Dictionary = ledger.pending[uid]
@@ -291,7 +295,7 @@ func _detail(parent: Control, uid: String, worn: bool) -> void:
 		for action: String in ["keep", "accept"]:
 			_action(choices, {"action": action, "target_uid": uid, "candidate_id": pending.id})
 		return
-	_action(row, {"action": "enhance", "target_uid": uid})
+	if snap.get("enhance_open", true): _action(row, {"action": "enhance", "target_uid": uid})
 	if not worn and not item.get("locked", false):
 		_action(row, {"action": "refund", "target_uid": uid})
 	if item.q >= 2 and item.has("series"):
@@ -360,10 +364,38 @@ func _held(left: Control, right: Control) -> void:
 func _auto(left: Control, right: Control) -> void:
 	_label(left, _t("auto_hint"))
 	_label(right, _t("gold_warning"), true)
+	auto_controls(left, _preview)
+
+
+func auto_controls(left: Control, preview: Callable) -> void:
 	for q in 5:
-		var enabled: bool = stock.warehouse.auto[q]
-		var caption := F.join_meta([_t("off" if enabled else "on"), _quality(q), _t("auto_salvage")])
-		_action(left, {"action": "auto_salvage", "q": q, "enabled": not enabled}, caption)
+		var saved: Variant = stock.warehouse.auto[q]
+		var current := str(saved)
+		if saved is bool:
+			current = "plain" if saved else "off"
+		var choices := {"off": _t("auto_none"), "plain": _t("auto_plain") if q >= 2 else _t("auto_all")}
+		if q >= 2:
+			choices["below_max"] = _t("auto_below_max")
+			choices["all"] = _t("auto_all")
+		var row := _row(left)
+		_label(row, _quality(q))
+		var caption := row.get_child(0) as Label
+		caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+		caption.custom_minimum_size.x = 54
+		UI.set_ink(caption, Dossier.gear_quality_ink(q))
+		_picker(row, choices, current, _change_auto.bind(q, choices, current, preview))
+		var picker := row.get_child(1) as OptionButton
+		picker.fit_to_longest_item = false
+		picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+func _change_auto(mode: String, q: int, choices: Dictionary, current: String, preview: Callable) -> void:
+	if current == mode: return
+	var req := {"action": "auto_salvage", "q": q, "enabled": mode != "off"}
+	if mode in ["below_max", "all"]: req.mode = mode
+	var title := F.join_meta([_t("auto_salvage"), _quality(q), choices[mode]])
+	if mode == "all" and q == 3: title = F.meta(title, _t("purple_warning"))
+	preview.call(req, title)
 
 
 func _bundle(resources: Dictionary) -> String:

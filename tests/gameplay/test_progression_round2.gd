@@ -36,6 +36,8 @@ func _step(req: Dictionary, success := true) -> Dictionary:
 
 
 func _run() -> void:
+	# Pre-guide save: exercise the transaction gates independently of lesson order.
+	model.state.camp_hub.erase("guide_tasks")
 	_talents()
 	_bag()
 	print("RESULT: %d checks, %d failures" % [checks, failures])
@@ -45,29 +47,33 @@ func _run() -> void:
 func _talents() -> void:
 	var s: Dictionary = model.state
 	var other := Rules.add_individual(s, "rogue")
+	model.member_by_id("rogue").level = 40
+	s.five_class.members.rogue.breaks = 2
 	s.five_class.members.rogue.quality = 2
 	s.five_class.members[other].quality = 2
 	_step({"action": "career", "target_uid": "rogue", "choice_id": "rogue.a"})
 	var before := model.class_talent_tree("rogue")
-	check(before.total == 4 and before.spent == 0, "blue shared pool")
+	check(before.pools.basic.total == 5 and before.pools.passive.total == 1 and before.spent == 0, "independent pools")
 	var req := {"action": "talents", "target_uid": "rogue", "edits": [
-		{"id": "rogue.force0", "rank": 3}, {"id": "rogue.a.force0", "rank": 1}]}
+		{"id": "rogue.basic.a1", "rank": 1}, {"id": "rogue.a.passive.a1", "rank": 1}]}
 	var result := _step(req)
 	if not result.ok:
 		return
-	check(result.plan.preview.available == 0 and model.class_talent_tree(other).spent == 0, "independent identity")
+	check(result.plan.preview.pools.passive.available == 0 and model.class_talent_tree(other).spent == 0, "independent identity")
 	var profile: Dictionary = s.roster[0].five
-	check(profile.gear_effects.affixes.atk > 0, "talent appears in panel projection")
-	var damage := Combat.hit(100.0, 50.0, profile.gear_effects, "normal")
+	check(profile.talent_effects.size() == 2, "talent appears in panel projection")
+	var slots := preload("res://scripts/battle_core/progression/rogue_talents.gd").compile_slots(profile.talent_effects)
+	check(slots.get("basic", {}).get("power") == 3, "combat receives basic skill modifier")
+	var damage := Combat.hit(100.0, 50.0, profile.get("gear_effects", {}), "normal")
 	check(damage.hp_loss > 0.0 and damage.hp_loss < 100.0, "combat consumes projected effects")
 	var saved := Save.validate(JSON.parse_string(JSON.stringify(model.export_state())))
 	check(not saved.is_empty() and saved.five_class.members.rogue.talent_ranks.size() == 2, "invested reload")
-	req.edits = [{"id": "rogue.life0", "rank": 1}]
+	req.edits = [{"id": "rogue.a.passive.b1", "rank": 1}]
 	_step(req, false)
-	req.edits = [{"id": "rogue.force0", "rank": 1.5}]
+	req.edits = [{"id": "rogue.basic.a1", "rank": 1.5}]
 	_step(req, false)
 	_step({"action": "career", "target_uid": "rogue", "choice_id": "rogue.b"})
-	check(model.class_talent_tree("rogue").ranks == {"rogue.force0": 3}, "return only branch points")
+	check(model.class_talent_tree("rogue").ranks == {"rogue.basic.a1": 1}, "return only branch points")
 	req.edits = [{"reset": "all"}]
 	_step(req)
 	check(model.class_talent_tree("rogue").spent == 0, "free reset")

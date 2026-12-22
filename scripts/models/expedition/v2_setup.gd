@@ -32,6 +32,10 @@ static func _stats(member: Dictionary, arch: String, mods: Dictionary) -> Dictio
 		stats["initial_energy"] = int(energy[0]) + bonus
 		stats["release_energy"] = int(energy[1])
 		stats["energy_rate"] = int(energy[2])
+		if p.has("branch_passive") and not p.ult:
+			stats.initial_energy = 0
+			stats.release_energy = 0
+			stats.energy_rate = 0
 		match int(p.get("armor", -1)):
 			0: stats["first_hit_guard"] = true
 			1: stats["low_hp_regen"] = true
@@ -125,12 +129,25 @@ static func build(stage_index: int, party: Array, roster: Array, random_seed: in
 			var stats := {"hp": def.hp, "damage": def.damage, "range": def.range,
 				"attack_interval": def.attack_interval, "is_boss": boss, "armor": def.armor,
 				"move_speed": def.move_speed, "ability": def.ability, "first": def.first, "cooldown": def.cooldown}
+			if stage_index == 4 and boss:
+				stats.erase("ability")
+				stats["ruin_turret"] = true
 			templates[cid] = {"class_id": cid}
 			enemies.append({"id": "e%02d" % enemies.size(), "class_id": cid, "template_id": cid,
 				"cell": cell, "unit_id": "e%02d" % enemies.size(), "fixed": false, "position": Vector2(cell) + Vector2.ONE * 0.5,
 				"visual": Expedition.enemy_visual(stage_index, String(raw.class_id), boss),
 				"is_boss": boss, "stats": stats})
-		waves.append({"enemies": enemies})
+		var reserves := []
+		if stage_index == 4:
+			for enemy: Dictionary in enemies:
+				if enemy.is_boss:
+					enemy.fixed = true
+					continue
+				var guard: Dictionary = enemy.duplicate(true)
+				guard.id += "_reserve"
+				guard.unit_id = guard.id
+				reserves.append(guard)
+		waves.append({"enemies": enemies, "reserves": reserves})
 	return {"ok": true, "errors": errors, "expedition": true, "map": map_data, "race_ability": race_ability,
 		"placements": players, "classes": _classes(), "templates": templates, "waves": waves,
 		"rules": {"default_seed": random_seed, "total_ticks": roundi(STAGE_SECONDS / Expedition.STEP), "timeout": STAGE_SECONDS}}

@@ -43,6 +43,7 @@ func restore_state(value: Dictionary) -> void:
 	Rules.fill_slots(restored)
 	if not restored.five_class.has("drops"): restored.five_class.drops = StageDrops.initial()
 	var f: Dictionary = restored.five_class
+	if not f.has("idle_scrolls"): f.idle_scrolls = 0
 	if not f.has("team_gold"):
 		f.team_gold = [float(f.fraction[0]), 0.0]
 		f.fraction[0] = 0.0
@@ -67,13 +68,21 @@ func sync_profiles() -> void:
 func roster_cap() -> int:
 	return Rules.MEMBER_LIMIT if state.has("five_class") else super()
 
+func _notify_party_changed(team := 0) -> void:
+	for uid: String in state.party:
+		for task: String in BeginnerGuide.JOIN:
+			if Rules.job(uid) == BeginnerGuide.JOIN[task]: BeginnerGuide.record(state, task)
+	super(team)
+
+
 func second_squad_open() -> bool:
-	return Rules.cleared_stage(state, int(StageDrops.book.squad_stage))
+	return Rules.second_open(state)
 
 
 func party_cap() -> int:
 	if not state.has("five_class"): return super()
 	var early := 5 if Rules.cleared_stage(state, 4) else 4 if Rules.cleared_stage(state, 3) else 3
+	if state.camp_hub.has("guide_tasks"): return early if Rules.cleared_stage(state, 2) else 2
 	return maxi(early, int(Rules.book.camp_progression.party_slots[int(state.camp) - 1]))
 
 func camp_cap() -> int:
@@ -214,7 +223,13 @@ func five_victory(region: int, stage: int, team: int, mutual: bool) -> Dictionar
 		var number := region * Data.STAGES_PER_REGION + stage
 		payout.stage_bonus = StageDrops.grant(state, payout.stage_bonus)
 		payout.recruits = DropSettlement.arrivals(state, number)
-		payout.squad = number == StageDrops.book.squad_stage
+		payout.squad = number == (StageDrops.book.squad_stage if state.camp_hub.has("guide_tasks") else 5)
+		if number == 1:
+			BeginnerGuide.record(state, "expedition")
+			var kit := []
+			for slot: String in Rules.SLOTS:
+				kit.append({"q":0, "slot":slot, "job":"rogue" if slot == "weapon" else "", "series":"atk"})
+			payout.kit = DropSettlement.Transactions.receive_loot(self, kit, "starter").ok
 	if int(payout.handbooks) > 0:
 		payout.handbooks = Rules.credit_handbooks(state.five_class, int(payout.handbooks))
 	if int(payout.get("aptitude_tickets", 0)) > 0:
@@ -244,6 +259,8 @@ func five_reward_text(payout: Dictionary) -> String:
 		text = CopyFormat.meta(GameText.five_class("reward.aptitude_tickets") % int(payout.aptitude_tickets), text)
 	if int(payout.get("promotion_stones", 0)) > 0:
 		text = CopyFormat.meta(GameText.five_class("reward.promotion_stones") % int(payout.promotion_stones), text)
+	if payout.get("kit", false):
+		text = CopyFormat.meta(text, GameText.five_class("drop.starter"))
 	for key: String in payout.get("stage_bonus", {}):
 		text = CopyFormat.meta(text, "%s ×%d" % [GameText.stage_drop(key), payout.stage_bonus[key]])
 	if payout.get("squad", false):
@@ -486,7 +503,26 @@ func class_career_data(uid: String) -> Dictionary:
 	var config := Rules.Career.catalog()
 	var member: Dictionary = state.five_class.members[uid].duplicate(true)
 	member.merge(Rules.Career.initial(member, Rules.template_id(uid), Rules.job(uid)))
+	var row := member_by_id(uid)
+	member.level = int(row.level)
+	var previews := {}
+	var future_row := row.duplicate()
+	future_row.level = 100
+	var future: Dictionary = state.five_class.duplicate()
+	future.members = future.members.duplicate()
+	for branch: String in [""] + Rules.Career.branches(member.base_class_id, config):
+		var draft := member.duplicate(true)
+		draft.level = 100
+		draft.breaks = 4
+		draft.branch_id = branch
+		draft.has_specialized = not branch.is_empty()
+		draft.talent_ranks = {}
+		future.members[uid] = draft
+		previews[branch] = {"talents": Operations.Transactions.Talents.project(draft),
+			"career": Rules.Career.project(draft, config), "kit": Rules.Career.resolve_kit(draft, config),
+			"profile": Rules.profile(future_row, future)}
 	return {"uid": uid, "quality": member.quality, "revision": tree.revision,
+		"level": member.level, "breaks": member.breaks, "previews": previews, "profile": Rules.profile(row, state.five_class),
 		"career": Rules.Career.project(member, config), "talents": tree,
 		"kit": Rules.Career.resolve_kit(member, config), "respec_cost": config.respec_cost}
 
@@ -530,7 +566,7 @@ func class_workshop_data(uid: String) -> Dictionary:
 	var definitions: Dictionary = preload("res://data/progression/gear_effects.json").data.effects
 	var result := {"series_names": {}, "affix_names": {}, "roles": {}, "uid": uid, "job": Rules.job(uid),
 		"reserve": preload("res://scripts/models/workshop/gear_blueprints.gd").reserve(ledger),
-		"revision": ledger.revision, "guided": state.get("camp_hub", {}).get("guide_workshop_done", false)}
+		"revision": ledger.revision, "guided": state.camp_hub.has("guide_tasks") or state.camp_hub.get("guide_workshop_done", false)}
 	for key: String in definitions:
 		result.series_names[key] = definitions[key].series_name
 		result.affix_names[key] = definitions[key].name
@@ -549,6 +585,24 @@ func class_certificates(team: int) -> Dictionary:
 			record.command = Operations.CertActions.request(team, action, record)
 			record.income = Income.preview(self, int(record.index) + 1, record.seconds)
 	return book
+
+
+func idle_status(team: int, stage_id := "") -> Dictionary:
+	var f: Dictionary = state.five_class
+	var cert := Income.Certificates.active(f, team)
+	var unlocked := team == 0 or second_squad_open()
+	var running := not cert.is_empty() and Income.eligible(state, team, cert.stage_id)
+	var records: Dictionary = f.get("certificates", {}).get(str(team), {}).get("selected", {})
+	return {"unlocked": unlocked, "number": int(cert.index) + 1 if running else 0,
+		"active": str(cert.stage_id) if running else "", "known": records.has(stage_id)}
+
+
+func idle_preview(team: int, id: String) -> Dictionary:
+	var number := Income.Certificates.Expedition.index_of_id(id) + 1
+	if number < 1: return {}
+	var data := StageDrops.snapshot(self, team, number)
+	data.weights = StageDrops._weights(number).duplicate()
+	return data
 
 
 func class_drop_data(team: int) -> Dictionary:
@@ -576,6 +630,7 @@ func class_snapshot() -> Dictionary:
 	return {"tavern": Tavern.snapshot(self), "core_enabled":preload("res://scripts/models/expedition/core_switch.gd").enabled(), "payments":payments, "gear_refunds":gear_refunds,
 		"gold":state.gold,"wood":state.wood,"metals":state.metals,"materials":state.materials.duplicate(),"unlocked":state.unlocked,"band":Rules.band(state.unlocked),"roster":rows,
 		"party":state.party.duplicate(),"party_b":state.party_b.duplicate(),"cleared":state.cleared.duplicate(),
+		"guide_tasks":state.camp_hub.get("guide_tasks", {}).duplicate(true),
 		"production_perks":CampNpcs.production_perks(state),"rates":class_hourly_income(),"party_cap":party_cap(),
 		"exchange_seconds":Rules.exchange_seconds(state.camp),
 		"five_class":state.five_class.duplicate(true),"candidates":Rules.candidates(state)}

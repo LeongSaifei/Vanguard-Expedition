@@ -1,6 +1,6 @@
 class_name BeginnerGuide
 extends RefCounted
-## Pure evaluator for the 5-step beginner guide ("初启手札").
+## Stage lessons for new expeditions and compatibility evaluator for legacy saves.
 ## Reads either raw model state or projected UI snapshots with zero scene/model coupling.
 
 const REWARD_GOLD := 200
@@ -16,7 +16,212 @@ const STEP_SPECS: Array[Dictionary] = [
 ]
 
 
+const LESSONS := ["expedition", "equip", "formation", "level", "scroll", "enhance", "campfire", "recruit", "promote", "talent", "team_b", "join_mage", "join_cleric"]
+const JOIN := {"formation": "knight", "join_mage": "mage", "join_cleric": "cleric"}
+const ORDER := [0, 1, 2, 11, 3, 12, 4, 5, 6, 7, 8, 9, 10]
+
+
+# Each pair is a one-time gold and wood award, independent of first-clear supplies.
+const TASK_REWARDS := {
+	"expedition": [40, 20], "equip": [40, 20], "formation": [60, 20],
+	"level": [60, 30], "scroll": [80, 30], "enhance": [80, 40],
+	"campfire": [100, 40], "recruit": [100, 50], "promote": [120, 50],
+	"talent": [120, 60], "team_b": [150, 80], "join_mage": [30, 10], "join_cleric": [30, 10],
+}
+
+const FACILITY_STAGES := {"roster": 1, "achievements": 3, "idle": 4, "forge": 5, "camp": 5, "shop": 5, "pvp": 5}
+
+
+static func locked_until(state: Dictionary, key: String) -> int:
+	var stage := int(FACILITY_STAGES.get(key, 0))
+	if not state.get("camp_hub", {}).has("guide_tasks") or _reached(state, stage):
+		return 0
+	return stage
+
+
+static func fresh() -> Dictionary:
+	return {"skip_all": false, "learning": "", "done": [], "claimed": []}
+
+
+static func valid_tasks(value: Variant) -> bool:
+	if not value is Dictionary or not value.get("skip_all") is bool or not value.get("done") is Array:
+		return false
+	if not value.get("learning") is String or (value.skip_all and value.learning != "") or (value.learning != "" and value.learning not in LESSONS):
+		return false
+	var seen := {}
+	for entry: Variant in value.done:
+		if not entry is String or entry not in LESSONS or seen.has(entry):
+			return false
+		seen[entry] = true
+	for key in ["paused", "map_seen"]:
+		if value.has(key) and not value[key] is bool: return false
+	var high: Variant = value.get("break_tip", 0)
+	if not (high is int or high is float) or high != int(high) or high < 0 or high > 4: return false
+	var claimed: Variant = value.get("claimed", [])
+	if not claimed is Array: return false
+	var paid := {}
+	for id: Variant in claimed:
+		if not id is String or id not in LESSONS or paid.has(id): return false
+		paid[id] = true
+	return not seen.has(value.learning)
+
+
+static func _reached(state: Dictionary, index: int) -> bool:
+	if index == 11: index = 3
+	if index == 12: index = 4
+	if index == LESSONS.find("talent"):
+		var tasks: Dictionary = state.get("camp_hub", {}).get("guide_tasks", {})
+		if "talent" in tasks.get("done", []) or "talent" in tasks.get("claimed", []): return true
+		for hero: Dictionary in state.get("roster", []):
+			if int(hero.get("level", 1)) >= 10: return true
+		return false
+	return index == 0 or "stage_%03d" % index in state.get("cleared", [])
+
+
+static func allowed(state: Dictionary, feature: String) -> bool:
+	var tasks: Dictionary = state.get("camp_hub", {}).get("guide_tasks", {})
+	if tasks.is_empty() or feature.is_empty():
+		return true
+	var index := LESSONS.find(feature)
+	return index >= 0 and _reached(state, index)
+
+
+static func record(state: Dictionary, feature: String) -> void:
+	var tasks: Dictionary = state.get("camp_hub", {}).get("guide_tasks", {})
+	if tasks.is_empty() or tasks.skip_all or feature not in LESSONS or not allowed(state, feature):
+		return
+	if feature not in tasks.done:
+		tasks.done.append(feature)
+	if tasks.learning == feature:
+		tasks.learning = ""
+
+
+static func can_select(state: Dictionary, id: String, skip: bool) -> bool:
+	var tasks: Dictionary = state.camp_hub.guide_tasks
+	if not skip and id == "idle_preview": return allowed(state, "scroll") and not _finished(state, "scroll")
+	if not skip and id == "map_seen": return not tasks.get("map_seen", false)
+	if not skip and id in ["pause", "resume"]: return not tasks.skip_all
+	if skip and id == "all":
+		return not state.camp_hub.guide_tasks.skip_all
+	return id in LESSONS and _reached(state, LESSONS.find(id)) and not _finished(state, id)
+
+
+static func select_task(state: Dictionary, id: String, skip: bool) -> void:
+	var tasks: Dictionary = state.camp_hub.guide_tasks
+	if id == "idle_preview":
+		record(state, "scroll")
+		return
+	if id == "map_seen":
+		tasks.map_seen = true
+		return
+	if id in ["pause", "resume"]:
+		tasks.paused = id == "pause"
+		tasks.learning = ""
+		return
+	tasks.paused = false
+	if skip and id == "all":
+		tasks.skip_all = true
+		tasks.learning = ""
+	else:
+		tasks.learning = id
+		if skip:
+			record(state, id)
+
+
+static func _finished(state: Dictionary, id: String) -> bool:
+	var tasks: Dictionary = state.camp_hub.guide_tasks
+	if tasks.skip_all or id in tasks.done or id in tasks.get("claimed", []):
+		return true
+	match id:
+		"expedition": return _reached(state, 1)
+		"formation", "join_mage", "join_cleric":
+			for uid: String in state.get("party", []):
+				if state.get("five_class", {}).get("members", {}).get(uid, {}).get("base_class_id", "") == JOIN[id]: return true
+			return false
+		"campfire": return int(state.get("camp", 1)) >= 2
+	return false
+
+
+static func prerequisite(state: Dictionary, feature: String) -> String:
+	if feature == "enhance" and not _finished(state, "equip"):
+		return "equip"
+	return ""
+
+
+static func _lessons(state: Dictionary, hub: Dictionary) -> Dictionary:
+	var tasks: Dictionary = hub.guide_tasks
+	var steps: Array[Dictionary] = []
+	var features := {}
+	var completed := 0
+	var current := -1
+	var ready := []
+	var paid: Array = tasks.get("claimed", [])
+	for index in LESSONS.size():
+		var id: String = LESSONS[index]
+		var reached := _reached(state, index)
+		var done := reached and _finished(state, id)
+		var page := "roster"
+		if id in JOIN or id in ["expedition", "scroll", "team_b"]:
+			page = "expedition"
+		elif id in ["recruit", "campfire"]:
+			page = "camp"
+		var status := "locked"
+		if done:
+			completed += 1
+			status = "claimed" if id in paid else "ready"
+			if status == "ready": ready.append(id)
+		elif reached:
+			status = "learning" if tasks.learning == id else "pending"
+			if current == -1 or tasks.learning == id:
+				current = index
+		features[id] = allowed(state, id)
+		steps.append({"id": id, "page": page, "stage": {11:3, 12:4}.get(index, index), "status": status, "done": done,
+			"requires": prerequisite(state, id) if reached and not done else ""})
+	var claimed := bool(hub.get("guide_reward_claimed", false))
+	var paused: bool = tasks.skip_all or tasks.get("paused", false)
+	var seen: bool = tasks.get("map_seen", false) or steps[0].done or tasks.learning != ""
+	if current >= 0 and steps[current].status != "learning":
+		for i: int in ORDER:
+			if steps[i].status == "pending":
+				current = i
+				break
+	if not paused and seen and current >= 0: steps[current].status = "learning"
+	var next_stage := 0
+	for i: int in ORDER:
+		var step: Dictionary = steps[i]
+		if step.status == "locked" and step.id != "talent":
+			next_stage = step.stage
+			break
+	return {
+		"map_seen": seen, "paused": paused, "next_stage": next_stage,
+		"ready": ready, "features": features, "visible": not (claimed and completed == steps.size() and ready.is_empty()), "dismissed": tasks.skip_all, "reward_claimed": claimed,
+		"all_done": completed == steps.size(), "completed": completed,
+		"total": steps.size(), "current_index": current, "steps": steps,
+		"current_step": steps[current] if current >= 0 else {},
+		"reward_gold": REWARD_GOLD, "reward_wood": REWARD_WOOD,
+	}
+
+
+static func payout(summary: Dictionary, target: String) -> Dictionary:
+	var ids := []
+	var bonus: bool = bool(summary.all_done) and not summary.reward_claimed and target in ["", "all"]
+	if summary.has("ready"):
+		if target == "all": ids = summary.ready.duplicate()
+		elif target in summary.ready: ids.append(target)
+	elif target != "":
+		return {}
+	if not bonus and ids.is_empty(): return {}
+	var gold := REWARD_GOLD if bonus else 0
+	var wood := REWARD_WOOD if bonus else 0
+	for id: String in ids:
+		gold += int(TASK_REWARDS[id][0])
+		wood += int(TASK_REWARDS[id][1])
+	return {"gold":gold, "wood":wood, "ids":ids, "bonus":bonus}
+
+
 static func evaluate_state(state: Dictionary) -> Dictionary:
+	if state.get("camp_hub", {}).has("guide_tasks"):
+		return _lessons(state, state.camp_hub)
 	var hub: Dictionary = state.get("camp_hub", {}) if state.get("camp_hub") is Dictionary else {}
 	var cleared_arr: Array = state.get("cleared", []) if state.get("cleared") is Array else []
 	var cleared_count := cleared_arr.size()
@@ -45,6 +250,8 @@ static func evaluate_snapshot(snapshot: Dictionary) -> Dictionary:
 	# Full game snapshots carry the exact predicates used by the reward action.
 	if hub.get("guide_summary") is Dictionary:
 		return hub.guide_summary.duplicate(true)
+	if hub.has("guide_tasks"):
+		return _lessons(snapshot, hub)
 	var cleared_arr: Array = snapshot.get("cleared", []) if snapshot.get("cleared") is Array else []
 	var cleared_count := cleared_arr.size()
 	var wins := int(snapshot.get("wins", 0))

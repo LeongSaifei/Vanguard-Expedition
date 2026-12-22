@@ -10,8 +10,7 @@ const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
 
 
 static func sync_expedition_entry(view: Control) -> void:
-	var team: int = view.expedition.viewing_team
-	var caption := TeamStatus.destination(team, view.expedition.team_snaps.get(team, {}))
+	var caption := TeamStatus.destination(-1, {})
 	view.camp_dock.set_expedition_destination(caption)
 	view.floating_status.set_expedition_destination(caption)
 	if view.active_page == "expedition":
@@ -301,6 +300,9 @@ static func toggle_navigate(view: Control, key: String) -> void:
 			view._return_to_camp()
 			return
 	if showing and view.active_page == key:
+		if key == "expedition" and view.expedition.viewing_team >= 0:
+			view._navigate(key, "map", true)
+			return
 		if key == "camp" and not pages.camp.active_drawer.is_empty():
 			pages.camp.open_drawer("")
 			view.management_window.title = Glossary.window_title("camp")
@@ -323,7 +325,7 @@ static func toggle_navigate(view: Control, key: String) -> void:
 		return
 	var target := ""
 	if key == "expedition":
-		target = "team" if view.expedition.viewing_team >= 0 else "map"
+		target = "map"
 	view._navigate(key, target, true)
 
 

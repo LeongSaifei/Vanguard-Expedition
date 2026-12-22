@@ -35,6 +35,8 @@ func _step(request: Dictionary, success := true) -> Dictionary:
 
 
 func _run() -> void:
+	# Pre-guide save: exercise the transaction gates independently of lesson order.
+	model.state.camp_hub.erase("guide_tasks")
 	var s: Dictionary = model.state
 	s.gold = 100000
 	s.materials.merge({"iron": 10000, "hide": 10000, "dust": 10000}, true)
@@ -53,6 +55,11 @@ func _run() -> void:
 	_workshop()
 	s.five_class.members.rogue.quality = 2
 	var branch := {"action": "career", "target_uid": "rogue", "choice_id": "rogue.a"}
+	_step(branch, false) # Blue quality alone cannot bypass the second breakthrough.
+	model.member_by_id("rogue").level = 40
+	s.five_class.members.rogue.breaks = 2
+	s.five_class.members.rogue.quality = 0
+	model.sync_profiles()
 	gold = s.gold
 	_step(branch)
 	branch.choice_id = "rogue.b"

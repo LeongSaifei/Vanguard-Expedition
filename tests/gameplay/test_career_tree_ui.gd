@@ -8,7 +8,7 @@ const Quote = preload("res://scripts/models/roster/career/career_quote.gd")
 
 var checks := 0
 var failures := 0
-var hero := {"uid": "one", "quality": 2, "level": 1}
+var hero := {"uid": "one", "quality": 2, "level": 1, "breaks": 0}
 var ui := {}
 var sent := []
 var editor := Editor.new()
@@ -33,7 +33,13 @@ func _quote(request: Dictionary) -> Dictionary:
 
 func _refresh() -> void:
 	var catalog := Rules.catalog()
-	editor.setup(hero.uid, {"ui": ui, "quality": hero.quality, "revision": hero.career_revision,
+	var previews := {}
+	var options: Array = Rules.branches(hero.base_class_id, catalog)
+	options.append("")
+	for branch: String in options:
+		var sample := hero.merged({"branch_id":branch, "breaks":4, "level":100, "talent_ranks":{}}, true)
+		previews[branch] = {"kit":Rules.resolve_kit(sample, catalog), "talents":Talents.project(sample), "profile":{}}
+	editor.setup(hero.uid, {"previews":previews, "profile":{}, "breaks":hero.breaks,"ui": ui, "quality": hero.quality, "revision": hero.career_revision,
 		"career": Rules.project(hero, catalog), "talents": Talents.project(hero),
 		"kit": Rules.resolve_kit(hero, catalog), "respec_cost": catalog.respec_cost}, _quote)
 
@@ -51,12 +57,36 @@ func _initialize() -> void:
 
 func _run() -> void:
 	root.add_child(editor)
-	editor.size.x = 760
+	editor.size.x = 620
 	editor.confirmed.connect(func(request: Dictionary) -> void: sent.append(request))
 	hero.merge(Rules.initial({}, "mage", "mage"))
 	_refresh()
 	_click("Branch0")
+	await process_frame
+	await process_frame
+	_check(editor.get_combined_minimum_size().x <= 620, "preview fits right pane")
 	_check(sent.is_empty() and hero.branch_id == "", "preview only")
+	_check(editor.find_child("ConfirmBranch", true, false).disabled, "locked branch")
+	_check(editor.find_child("Node17", true, false) != null and not editor.find_child("Add0", true, false), "read-only future tree")
+	_click("CancelDraft")
+	_check(editor.find_child("Add0", true, false).disabled, "no points at start")
+	ui.lesson_slot = "tech"
+	_refresh()
+	_check(ui.career_editor.tree == "tech", "guide slot")
+	_check(not editor.find_child("Add0", true, false), "locked tech")
+	hero.level = 10
+	hero.quality = 0
+	ui.lesson_slot = "basic"
+	_refresh()
+	_click("Add0")
+	_click("Skill_passive")
+	_click("CancelDraft")
+	_check(hero.talent_ranks.is_empty(), "cancel from unchosen branch")
+	hero.breaks = 2
+	hero.level = 41
+	hero.quality = 0
+	_refresh()
+	_click("Branch0")
 	_click("ConfirmBranch")
 	_check(sent.size() == 1 and sent[0].choice_id == "mage.a", "branch confirmation")
 	if not sent.is_empty():
@@ -68,19 +98,25 @@ func _run() -> void:
 	_check(editor.find_child("ProgressionError", true, false) != null, "prerequisite survives refresh")
 	_check(int(ui.career_editor.notice.until) > Time.get_ticks_msec() + 3000, "readable lifetime")
 	_click("Add0")
+	await process_frame
+	await process_frame
+	_check(editor.get_combined_minimum_size().x <= 620, "draft fits right pane")
 	_check(editor.find_child("ProgressionError", true, false) == null, "valid edit clears warning")
-	_click("BranchTree")
+	_click("Skill_passive")
 	_click("Add0")
 	_refresh()
-	_check(ui.career_editor.plan.get("preview", {}).get("available") == 2, "shared budget")
+	var pools: Dictionary = ui.career_editor.plan.preview.pools
+	_check(pools.basic.spent == 1 and pools.passive.spent == 1 and pools.tech.spent == 0, "independent pools")
+	_check(editor.find_child("Add12", true, false).disabled, "depth five locked")
 	_check(hero.talent_ranks.is_empty() and sent.is_empty(), "no mutation")
 	_click("ResetTree")
-	_check(ui.career_editor.plan.get("preview", {}).get("available") == 3, "single tree reset")
+	pools = ui.career_editor.plan.preview.pools
+	_check(pools.basic.spent == 1 and pools.passive.spent == 0, "single tree reset")
 	_click("CancelDraft")
 	_check(ui.career_editor.request.is_empty() and sent.is_empty(), "cancel")
-	_click("CommonTree")
+	_click("Skill_basic")
 	_click("Add0")
-	_click("BranchTree")
+	_click("Skill_passive")
 	_click("Add0")
 	_click("ConfirmTalents")
 	_check(sent.size() == 1 and sent[0].edits.size() == 2, "single submission")
@@ -90,8 +126,8 @@ func _run() -> void:
 	_click("Branch1")
 	_check(ui.career_editor.plan.get("refund_points") == 1, "refund exclusive points")
 	_click("CancelDraft")
-	_click("ResetAll")
-	_check(ui.career_editor.plan.get("refund_points") == 2, "reset all")
+	_click("ResetTree")
+	_check(ui.career_editor.plan.get("refund_points") == 1, "reset current")
 	hero.career_revision += 1
 	_refresh()
 	_check(ui.career_editor.request.is_empty(), "discard stale request")

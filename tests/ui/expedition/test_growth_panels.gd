@@ -2564,7 +2564,7 @@ func check_equipment_v14_ui(tree: SceneTree, game: Control, check: Callable) -> 
 		and int(blue_w_refund.purple) == 0 and int(blue_w_refund.gold_mat) == 0,
 		"he04-v14: blue weapon +10 refund matches E.refund (5472 gold, 557 iron)")
 	var blue_text := Sheet.refund_text("iron", blue_w_refund)
-	check.call(blue_text.contains("5,490") and blue_text.contains("557") and not blue_text.contains("紫材") and not blue_text.contains("金材"),
+	check.call(blue_text.contains("5,472") and blue_text.contains("557") and not blue_text.contains("紫材") and not blue_text.contains("金材"),
 		"he04-v14: refund_text hides zero rare material entries")
 	var purple_text := Sheet.refund_text("hide", EquipmentRules.refund("armor", 3, 10))
 	var gold_text := Sheet.refund_text("dust", EquipmentRules.refund("trinket", 4, 10))

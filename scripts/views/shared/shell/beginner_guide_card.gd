@@ -13,12 +13,22 @@ var _host: Control
 var _page: Control
 var _services: AppServices
 var _growth: CanvasLayer
+var _browse := -1
+var _confirm := ""
+var _break_tip := ""
+var _board := preload("res://scripts/views/shared/shell/guide_task_board.gd").new()
+var _drag_active := false
+var _collapse_button: Button
 var _lesson := ""
 var _destination := ""
 var _crafted_uid := ""
 var _last_scroll_target := ""
 var _collapsed := true
-var _pending_open := false
+var _journal := MarginContainer.new()
+var _list := preload("res://scripts/views/shared/shell/guide_task_board.gd").new()
+var _tasks := Button.new()
+var _welcome := Button.new()
+var _dock_first := true
 var _queued := false
 var _located := false
 var _summary: Dictionary = {}
@@ -40,6 +50,45 @@ func setup(controller: RefCounted, view: Control, app_services: AppServices = nu
 	_host = view
 	_page = view.expedition
 	_growth = growth
+	_host.facility_transition.facility_gate = _locked_until
+	_page.second_team_blocked = _block_second_team
+	var tab: Button = _host.nav.expedition
+	_tasks.name = "StarterTasks"
+	_welcome.name = "FirstMapHint"
+	for button: Button in [_tasks, _welcome]:
+		tab.get_parent().add_child(button)
+		button.hide()
+		button.focus_mode = Control.FOCUS_NONE
+		UI.style_seal_button(button, 6, 2, true)
+	_tasks.pressed.connect(_show_tasks)
+	_journal.visible = false
+	_journal.name = "JourneyTasks"
+	_host.pages.settings.get_parent().add_child(_journal)
+	_host.pages["tasks"] = _journal
+	_host._services().pages.register("tasks", _journal)
+	_list.theme = THEME
+	_list.standalone = true
+	_journal.add_child(_list)
+	_list.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_list.closed.connect(_host._handle_back_action)
+	_list.collect.connect(_claim_task)
+	_list.tracked.connect(_track)
+	_list.selected.connect(func(id: String):
+		if id == "map" and not _summary.map_seen: _track("resume")
+		_start_task(id))
+	_list.skip_requested.connect(func():
+		_list.confirming = false
+		_controller.request_action("beginner_guide_dismiss", "all")
+		refresh())
+	_welcome.pressed.connect(func():
+		if not _summary.map_seen: tab.pressed.emit()
+		else: _start_task(_summary.current_step.get("id", "map")))
+	UI.set_copy(_welcome, GameText.interface("beginner_guide.dock.first"))
+	tab.item_rect_changed.connect(_position_hint)
+	_welcome.draw.connect(_draw_map_hint)
+	_page.arena_host.child_entered_tree.connect(_overlay_changed)
+	_page.arena_host.child_exiting_tree.connect(_overlay_changed)
+	_sync_access()
 	_services = app_services if app_services != null else AppServices.of(view)
 	layer = 7
 	_build_ui()
@@ -51,6 +100,7 @@ func setup(controller: RefCounted, view: Control, app_services: AppServices = nu
 		_growth.sheet.visibility_changed.connect(_schedule)
 		_growth.content_rebuilt.connect(_on_growth_rebuilt)
 		_host.pages.camp.room_changed.connect(_schedule)
+		_host.pages.camp.lesson_requested.connect(_focus_task)
 		_host.pages.camp.transition_veil.visibility_changed.connect(_schedule)
 		var neighbors: Control = _host.pages.camp.neighbors_panel
 		neighbors.dossier_slot.visibility_changed.connect(_schedule)
@@ -70,12 +120,119 @@ func setup(controller: RefCounted, view: Control, app_services: AppServices = nu
 	refresh()
 
 
+func _block_second_team() -> bool:
+	if not _host.facility_transition.locked(_host, "team_b"): return false
+	if not _page.team_cards.is_empty():
+		_page.team_cards[_page.selected_team].set_pressed_no_signal(true)
+	return true
+
+
+func _overlay_changed(child: Node) -> void:
+	if child.name == "CertificateOverlay": _schedule()
+
+
+func _locked_until(key: String) -> int:
+	if key == "team_b" and _controller.model.state.get("camp_hub", {}).has("guide_tasks"):
+		return 0 if _controller.model.second_squad_open() else BeginnerGuide.LESSONS.find(key)
+	return BeginnerGuide.locked_until(_controller.model.state, key)
+
+
+func _draw_map_hint() -> void:
+	if _summary.get("map_seen", false): return
+	var tab: Button = _host.nav.expedition
+	var rect := Rect2(tab.position - _welcome.position, tab.size)
+	var ink := Color("ffdf97")
+	_welcome.draw_rect(rect.grow(1), ink, false, 1.5)
+	var tip := Vector2(rect.get_center().x, rect.end.y + 4)
+	_welcome.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-5, 7), tip + Vector2(5, 7)]), ink)
+
+
+func _position_hint() -> void:
+	var tab: Button = _host.nav.expedition
+	_welcome.position = Vector2(tab.position.x + (tab.size.x - _welcome.size.x) * 0.5, 68)
+	_welcome.queue_redraw()
+
+
+func _show_tasks() -> void:
+	if _host.modal.visible or not _summary.get("visible", false): return
+	_list.reset_board()
+	_list.confirming = false
+	_list.expanded = true
+	_list.full = true
+	_list.present(_summary, Rect2())
+	if _growth != null and _growth.sheet.visible: _growth.close()
+	_host._navigate("tasks", "", true)
+
+
+func _track(id: String) -> void:
+	if not _controller.perform("beginner_guide_visit", id).ok: return
+	_browse = -1
+	_confirm = ""
+	_lesson = ""
+	_collapsed = id == "pause"
+	refresh()
+
+
+func _dock_guide() -> void:
+	var available: bool = _summary.has("features") and _summary.visible
+	var first: bool = available and not _summary.map_seen and not _summary.paused
+	if _journal.visible:
+		if available: _list.present(_summary, Rect2())
+		elif _host.active_page == "tasks": _host._handle_back_action()
+	var was_visible := _tasks.visible
+	_tasks.visible = available
+	if available:
+		var reward: bool = not _summary.ready.is_empty() or (_summary.all_done and not _summary.reward_claimed)
+		UI.set_copy(_tasks, GameText.interface("beginner_guide.dock.reward" if reward else "beginner_guide.dock.tasks"))
+	if was_visible != available: _host.camp_dock._arrange_center_tabs()
+	var tracking: bool = available and not _summary.paused and _summary.map_seen and (_summary.current_index >= 0 or _summary.next_stage > 0)
+	_welcome.visible = ((first and _dock_first) or tracking) and not _host.management_window.visible and not _host.modal.visible and not _controller.awaiting_account
+	if _welcome.visible:
+		var caption := GameText.interface("beginner_guide.dock.first")
+		if tracking:
+			var title_key := "beginner_guide.step." + str(_summary.current_step.get("id", "expedition")) + ".title"
+			caption = GameText.interface(title_key) if _summary.current_index >= 0 else GameText.interface("beginner_guide.next") % _summary.next_stage
+		else: _collapsed = false
+		UI.set_copy(_welcome, caption)
+		_welcome.reset_size()
+		_position_hint()
+
+
+func _sync_access() -> void:
+	for key in ["roster", "forge", "camp", "achievements", "pvp"]:
+		var preview_key := "beginner_guide.preview." + str(key)
+		_host.nav[key].locked_preview = GameText.interface(preview_key)
+		_host.nav[key].set_unlock_stage(_locked_until(key))
+	if _page.selected_team == 1 and _locked_until("team_b") > 0:
+		_page._set_selected_team(0, true)
+	var available := _locked_until("idle") == 0
+	var row: Control = _host.nav.expedition.get_parent().get_node("IdleTeams")
+	row.visible = available
+	var second := _locked_until("team_b") == 0
+	row.get_child(1).visible = second
+	_host.camp_dock._topbar_ribbons.set_second_team_visible(second)
+	_host.floating_status.team_b_caption.get_parent().visible = second
+	_page.idle_available = available
+	for bar: Control in [_page.preparation_row, _page.battle_layer.corner_left_row]:
+		bar.get_node("CertificateEntry").visible = available
+	if not available:
+		var overlay: Node = _page.arena_host.get_node_or_null("CertificateOverlay")
+		if overlay != null: overlay.queue_free()
+	_page._sync_idle_entry()
+
+
 func _reset() -> void:
+	_break_tip = ""
+	_sync_access()
+	_journal.hide()
+	_board.reset_board()
+	_browse = -1
+	_confirm = ""
 	_lesson = ""
 	_destination = ""
 	_crafted_uid = ""
 	_last_scroll_target = ""
-	_pending_open = false
+	_dock_first = true
 	_collapsed = true
 	_located = false
 	refresh()
@@ -86,7 +243,9 @@ func open_after_login() -> void:
 	var summary := BeginnerGuide.evaluate_state(_controller.model.state)
 	if not summary.visible or summary.current_index != 0 or not _page.team_snaps.is_empty():
 		return
-	_pending_open = true
+	if summary.has("features"): _dock_first = true
+	else: _host._navigate("expedition", "map")
+	_collapsed = false
 	_schedule()
 
 
@@ -109,6 +268,7 @@ func _on_pinned(unit_id: String) -> void:
 
 
 func _build_ui() -> void:
+	set_process(false)
 	_shade.name = "GuideSpotlight"
 	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_shade)
@@ -141,6 +301,7 @@ func _build_ui() -> void:
 	header.add_child(_progress_lbl)
 
 	var collapse := Button.new()
+	_collapse_button = collapse
 	collapse.name = "CollapseButton"
 	collapse.theme_type_variation = &"CaptionButton"
 	UI.set_copy(collapse, GameText.interface("beginner_guide.collapse"))
@@ -167,8 +328,13 @@ func _build_ui() -> void:
 	_dismiss_btn.theme_type_variation = &"CaptionButton"
 	UI.set_copy(_dismiss_btn, GameText.interface("beginner_guide.dismiss"))
 	UI.style_tablet_button(_dismiss_btn, 8.0, 2.0)
-	_dismiss_btn.pressed.connect(_controller.request_action.bind("beginner_guide_dismiss", ""))
+	_dismiss_btn.pressed.connect(_ask_skip.bind(false))
 	actions.add_child(_dismiss_btn)
+	_board.theme = THEME
+	add_child(_board)
+	_board.selected.connect(_start_task)
+	_board.collect.connect(_claim_task)
+	_board.skip_requested.connect(_ask_skip.bind(true))
 	for button: Button in [_pill_btn, collapse, _primary_btn, _dismiss_btn]:
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_card.resized.connect(_place)
@@ -177,7 +343,11 @@ func _build_ui() -> void:
 
 
 func _set_collapsed(value: bool) -> void:
+	_break_tip = ""
+	_confirm = ""
+	_browse = -1
 	_collapsed = value
+	if value and _summary.has("features"): _lesson = ""
 	refresh()
 
 
@@ -185,6 +355,13 @@ func _set_collapsed(value: bool) -> void:
 func _on_model_changed() -> void:
 	var updated := BeginnerGuide.evaluate_state(_controller.model.state)
 	if updated != _summary:
+		if updated.has("features") and _summary.has("features") and not updated.dismissed:
+			for id: String in updated.ready:
+				if id not in _summary.ready and not _done(id):
+					var title_key := "beginner_guide.step." + id + ".title"
+					_services.notifications.notify(GameText.interface("beginner_guide.notice") % GameText.interface(title_key), &"", "", 0)
+					break
+		_sync_access()
 		_summary = updated
 		_schedule()
 
@@ -196,23 +373,52 @@ func refresh() -> void:
 
 func _present() -> void:
 	_queued = false
+	_board.hide()
+	_dock_guide()
+	set_process(false)
+	_drag_active = false
 	for anchor in _anchors:
 		if is_instance_valid(anchor):
 			anchor.item_rect_changed.disconnect(_follow_target)
+	if not _anchors.is_empty() and is_instance_valid(_anchors[0]) and _anchors[0].tree_exited.is_connected(_schedule):
+		_anchors[0].tree_exited.disconnect(_schedule)
 	_anchors.clear()
 	hide()
-	if not is_inside_tree() or _host.modal.visible or _controller.awaiting_account or not _summary.visible:
+	if not is_inside_tree() or _host.modal.visible or _controller.awaiting_account: return
+	if not _break_tip.is_empty() and _host.management_window.visible and _growth != null and _growth.sheet.visible:
+		_spot = Rect2()
+		_destination = _break_tip
+		_card.show()
+		_shade.hide()
+		_pill_btn.hide()
+		_dismiss_btn.hide()
+		_reward_lbl.hide()
+		_primary_btn.show()
+		UI.set_copy(_title_lbl, GameText.five_class("nav.skills"))
+		UI.set_copy(_progress_lbl, "")
+		var message_key := "beginner_guide." + _break_tip
+		UI.set_copy(_hint_lbl, GameText.interface(message_key))
+		UI.set_copy(_primary_btn, GameText.interface("beginner_guide.go"))
+		UI.set_copy(_collapse_button, GameText.interface("beginner_guide.collapse"))
+		show()
+		_place()
 		return
-	if _pending_open:
-		_pending_open = false
-		_collapsed = false
-		_host._navigate("expedition", "map")
+	if _growth == null or not _growth.sheet.visible or not _host.management_window.visible: _break_tip = ""
+	if _growth != null and _growth.sheet.visible and _summary.has("features"):
+		var confirmation := _field("GearConfirm")
+		if confirmation != null and confirmation.is_visible_in_tree():
+			return
+	if not _summary.visible or _host.active_page == "tasks":
+		return
 	if not _host.management_window.visible:
 		return
 	var on_map := _page.is_visible_in_tree()
-	if on_map and _page.training_panel != null:
+	if on_map and (_page.training_panel != null or _page.arena_host.has_node("CertificateOverlay")):
 		return
-	if not on_map and (_lesson.is_empty() or _growth == null or not _growth.routes_enabled):
+	var staged := _summary.has("features")
+	if staged and not on_map and _host.active_page not in ["camp", "roster", "forge"] and (_growth == null or not _growth.sheet.visible):
+		return
+	if not staged and not on_map and (_lesson.is_empty() or _growth == null or not _growth.routes_enabled):
 		return
 	for popup: Control in [_page.chapter_popup, _page.dual_roster, _page.formation, _page.supply_slip]:
 		if popup.is_visible_in_tree():
@@ -220,6 +426,32 @@ func _present() -> void:
 	var deploying: bool = _page.battle_layer.is_deploying()
 	if on_map and _page.battle_running and (not deploying or _collapsed or _summary.current_index != 0):
 		return
+	if staged:
+		if _done(_lesson):
+			_lesson = ""
+			_board.reset_board()
+		if _browse >= 0 and _summary.steps[_browse].done: _browse = -1
+		if _summary.paused and _confirm.is_empty() and _browse < 0:
+			_lesson = ""
+			if not _summary.dismissed: return
+			_collapsed = true
+		var first: bool = not _done("expedition") and _browse < 0 and _summary.current_index == 0
+		var sheet_open: bool = _growth != null and _growth.sheet.visible
+		if _confirm.is_empty() and _browse < 0 and _lesson.is_empty() and not deploying:
+			if sheet_open and not _collapsed and not _summary.paused and _summary.current_index >= 0 and _task_target(_summary.current_step.id) != null:
+				_lesson = _summary.current_step.id
+			elif not first or _collapsed or not on_map:
+				_card.hide()
+				_pill_btn.hide()
+				_spot = Rect2()
+				_shade.hide()
+				_destination = _summary.current_step.get("id", "")
+				_board.present(_summary, _host.refs.management_surface.get_global_rect())
+				if sheet_open: _board.position.y = _host.refs.management_surface.get_global_rect().end.y - _board.size.y - 16
+				show()
+				return
+		if deploying: set_process(true)
+		UI.set_copy(_collapse_button, GameText.interface("beginner_guide.board.exit"))
 	_card.visible = not _collapsed
 	_pill_btn.visible = _collapsed
 	_spot = Rect2()
@@ -231,6 +463,8 @@ func _present() -> void:
 		_pill_btn.reset_size()
 		var surface: Rect2 = _host.refs.management_surface.get_global_rect()
 		_pill_btn.position = Vector2(surface.get_center().x - _pill_btn.size.x * 0.5, surface.position.y + 14)
+	elif staged:
+		_present_task(on_map, deploying)
 	elif not on_map:
 		if not _present_lesson():
 			return
@@ -279,7 +513,7 @@ func _point(target: Button, hint: String, number: int) -> bool:
 	if not is_instance_valid(target) or target.disabled or not _highlight(target, hint):
 		return false
 	UI.set_copy(_title_lbl, _step_title("expedition"))
-	UI.set_copy(_progress_lbl, GameText.interface("beginner_guide.progress") % [number, 4])
+	UI.set_copy(_progress_lbl, GameText.interface("beginner_guide.board.step") % [number, 4])
 	return true
 
 
@@ -287,6 +521,8 @@ func _highlight(target: Control, hint: String) -> bool:
 	if not is_instance_valid(target) or not target.is_visible_in_tree():
 		return false
 	# Containers lay out the bench and reparent the fight button after the board changes phase.
+	# Gear confirmation replaces its own controls without rebuilding the parent sheet.
+	target.tree_exited.connect(_schedule, CONNECT_ONE_SHOT)
 	var anchor: Control = target
 	while anchor != null:
 		_anchors.append(anchor)
@@ -309,6 +545,9 @@ func _follow_target() -> void:
 
 
 func _on_growth_rebuilt() -> void:
+	if _summary.has("features"):
+		_schedule()
+		return
 	if _lesson.is_empty() or _collapsed or not _summary.visible:
 		return
 	if _lesson == "roster" and _growth.tab == 0 and _growth.section == "skills" and _growth.skill == "ult" and not _done("roster"):
@@ -356,7 +595,7 @@ func _tip(target: Control, hint: String, destination := "") -> bool:
 		return false
 	if not destination.is_empty():
 		_offer(destination)
-	if _growth.content.is_ancestor_of(target):
+	if _growth != null and _growth.content.is_ancestor_of(target):
 		var key := _lesson + str(target.name) if not target.has_meta("growth_action") else str(target.get_meta("growth_action")) + str(target.get_meta("growth_target"))
 		if _last_scroll_target != key:
 			_last_scroll_target = key
@@ -552,8 +791,41 @@ func _place() -> void:
 	if _spot.has_area():
 		pos.x = _spot.get_center().x - _card.size.x * 0.5
 		pos.y = _spot.position.y - _card.size.y - 24 if _spot.get_center().y > bounds.get_center().y else _spot.end.y + 24
+	# The portrait column stays clear of tabs and action rows during sheet rebuilds.
+	if _summary.has("features") and _growth != null and _growth.sheet.visible and _growth.tab == 0:
+		pos = bounds.position + Vector2(10, 52)
 	_card.position = pos.clamp(bounds.position, bounds.end - _card.size).round()
 	_shade.queue_redraw()
+
+
+func _deployment_zone() -> Rect2:
+	if not _page.battle_layer.is_deploying(): return Rect2()
+	var battle: Control = _page.battle_layer.battle_view
+	var data: Dictionary = battle.snapshot.get("map", {})
+	var board: Rect2 = battle._board_rect()
+	var width := int(data.get("width", 0))
+	if width <= 0: return Rect2()
+	var cell := board.size.x / width
+	var zone := Rect2()
+	for y in int(data.get("height", 0)):
+		for x in width:
+			if preload("res://scripts/battle_art/board_art_renderer.gd").deployment(data, Vector2i(x, y)) != "1": continue
+			var tile := Rect2(board.position + Vector2(x, y) * cell, Vector2.ONE * cell)
+			zone = zone.merge(tile) if zone.has_area() else tile
+	if not zone.has_area(): return Rect2()
+	return battle.get_global_transform_with_canvas() * zone.grow(3)
+
+
+func _process(_delta: float) -> void:
+	if not visible or not _shade.is_inside_tree(): return
+	var battle: Control = _page.battle_layer.battle_view
+	var dragging: bool = not battle._dragging_unit_id.is_empty() or not battle._bench_drag.is_empty()
+	if dragging != _drag_active:
+		_drag_active = dragging
+		_shade.visible = _spot.has_area()
+		_card.visible = not _collapsed
+		_shade.queue_redraw()
+		if not dragging: _place()
 
 
 func _draw_spotlight() -> void:
@@ -561,10 +833,24 @@ func _draw_spotlight() -> void:
 		return
 	var bounds: Rect2 = _host.refs.management_surface.get_global_rect()
 	var tint := Color(0.08, 0.06, 0.04, 0.32)
-	_shade.draw_rect(Rect2(bounds.position, Vector2(bounds.size.x, _spot.position.y - bounds.position.y)), tint)
-	_shade.draw_rect(Rect2(bounds.position.x, _spot.end.y, bounds.size.x, bounds.end.y - _spot.end.y), tint)
-	_shade.draw_rect(Rect2(bounds.position.x, _spot.position.y, _spot.position.x - bounds.position.x, _spot.size.y), tint)
-	_shade.draw_rect(Rect2(_spot.end.x, _spot.position.y, bounds.end.x - _spot.end.x, _spot.size.y), tint)
+	var pieces: Array[Rect2] = [bounds]
+	for hole: Rect2 in [_spot, _deployment_zone()]:
+		if not hole.has_area(): continue
+		var rest: Array[Rect2] = []
+		for part in pieces:
+			var cut := part.intersection(hole)
+			if not cut.has_area():
+				rest.append(part)
+				continue
+			rest.append(Rect2(part.position, Vector2(part.size.x, cut.position.y - part.position.y)))
+			rest.append(Rect2(part.position.x, cut.end.y, part.size.x, part.end.y - cut.end.y))
+			rest.append(Rect2(part.position.x, cut.position.y, cut.position.x - part.position.x, cut.size.y))
+			rest.append(Rect2(cut.end.x, cut.position.y, part.end.x - cut.end.x, cut.size.y))
+		pieces = rest
+	for piece in pieces:
+		if piece.has_area(): _shade.draw_rect(piece, tint)
+	if _spot.get_center().x < _card.position.x or _spot.get_center().x > _card.position.x + _card.size.x:
+		return
 	var above := _card.position.y < _spot.position.y
 	var base := Vector2(_spot.get_center().x, _card.position.y + _card.size.y if above else _card.position.y)
 	var tip := base + Vector2(0, 14 if above else -14)
@@ -572,6 +858,15 @@ func _draw_spotlight() -> void:
 
 
 func _on_primary_pressed() -> void:
+	if not _break_tip.is_empty():
+		var route := _break_tip
+		_break_tip = ""
+		_growth.open_guide(route)
+		refresh()
+		return
+	if _summary.has("features"):
+		_open_task()
+		return
 	if _destination == "claim":
 		_controller.request_action("beginner_guide_claim", "")
 		return
@@ -596,14 +891,26 @@ func _on_primary_pressed() -> void:
 
 
 func _on_action_executed(action: String, _id: String, _domain: StringName, result: Dictionary) -> void:
+	if action == "five_break" and result.has("break_tip"):
+		_break_tip = "break%d" % int(result.break_tip)
 	if result.get("ok", false) and action in ["five_gift", "five_craft"]:
 		_crafted_uid = str(result.get("uid", ""))
 	refresh()
 
 
 func _on_page_navigated(_from_page: String, to_page: String) -> void:
+	if to_page == "expedition":
+		_dock_first = false
+		if _summary.has("features") and not _summary.map_seen and _page.viewing_team < 0:
+			_controller.perform("beginner_guide_visit", "map_seen")
+			_collapsed = _summary.get("paused", false)
 	_lesson = ""
 	_last_scroll_target = ""
+	if _summary.has("features"):
+		_confirm = ""
+		_browse = -1
+		refresh()
+		return
 	if to_page == "pvp" and _summary.get("visible", false):
 		_controller.request_action("beginner_guide_visit", "")
 	refresh()
@@ -649,3 +956,157 @@ static func _step_hint(step_id: String) -> String:
 			return GameText.interface("beginner_guide.step.workshop.hint")
 		_:
 			return GameText.interface("beginner_guide.step.social.hint")
+
+
+func _focus_task(feature: String) -> void:
+	_browse = BeginnerGuide.LESSONS.find(feature)
+	_lesson = ""
+	_confirm = ""
+	_collapsed = false
+	refresh()
+
+
+func _claim_task(id: String) -> void:
+	_controller.request_action("beginner_guide_claim", id)
+	refresh()
+
+
+func _start_task(id: String) -> void:
+	_board.reset_board()
+	_collapsed = false
+	_confirm = ""
+	_destination = id
+	_browse = BeginnerGuide.LESSONS.find(id)
+	_open_task()
+
+
+func _ask_skip(all: bool) -> void:
+	if not _summary.has("features"):
+		_controller.request_action("beginner_guide_dismiss", "")
+		return
+	if not _confirm.is_empty():
+		_confirm = ""
+	else:
+		_collapsed = false
+		_confirm = "all" if all else _destination
+		if not all:
+			_browse = BeginnerGuide.LESSONS.find(_destination)
+	_schedule()
+
+
+func _present_task(on_map: bool, deploying: bool) -> void:
+	var index := _browse if _browse >= 0 else BeginnerGuide.LESSONS.find(_lesson)
+	if index < 0: index = maxi(0, int(_summary.current_index))
+	var step: Dictionary = _summary.steps[index]
+	_destination = step.id
+	_reward_lbl.hide()
+	_dismiss_btn.visible = step.status in ["pending", "learning"]
+	_primary_btn.show()
+	UI.set_copy(_dismiss_btn, GameText.interface("beginner_guide.skip"))
+	UI.set_copy(_progress_lbl, GameText.interface("beginner_guide.progress") % [_summary.completed, _summary.total])
+	var prefix := "beginner_guide.step." + str(step.id)
+	UI.set_copy(_title_lbl, GameText.interface(prefix + ".title"))
+	var hint := GameText.interface(prefix + ".hint")
+	if not _confirm.is_empty():
+		if _confirm == "all":
+			UI.set_copy(_title_lbl, GameText.interface("beginner_guide.skip_all"))
+		UI.set_copy(_hint_lbl, GameText.interface("beginner_guide.confirm_all" if _confirm == "all" else "beginner_guide.confirm"))
+		UI.set_copy(_primary_btn, GameText.interface("beginner_guide.accept"))
+		UI.set_copy(_dismiss_btn, GameText.interface("beginner_guide.cancel"))
+		_dismiss_btn.show()
+		return
+	if step.status == "locked":
+		_destination = "map"
+		UI.set_copy(_hint_lbl, GameText.interface("beginner_guide.locked") % [step.stage, hint])
+		UI.set_copy(_primary_btn, GameText.interface("beginner_guide.return_map"))
+		return
+	if not step.requires.is_empty():
+		UI.set_copy(_hint_lbl, hint)
+		UI.set_copy(_primary_btn, GameText.interface("beginner_guide.need_gear" if step.requires == "equip" else "beginner_guide.need_promotion"))
+		return
+	if on_map and index == 0 and not step.done and (_growth == null or not _growth.sheet.visible) and _guide_first_battle(deploying):
+		return
+	UI.set_copy(_hint_lbl, hint)
+	UI.set_copy(_primary_btn, GameText.interface("beginner_guide.learn"))
+	if _growth != null and _growth.sheet.visible and _growth.tab == 0:
+		var sections := {"equip":"gear", "enhance":"gear", "level":"level", "promote":"level", "talent":"talents"}
+		if sections.get(step.id, "") == _growth.section:
+			_primary_btn.hide()
+			var control := _task_target(step.id)
+			if control != null and not control.is_queued_for_deletion():
+				_tip(control, hint)
+			return
+	if _lesson == step.id and not deploying:
+		var target := _task_target(step.id)
+		if step.id in ["recruit", "campfire", "join_mage", "join_cleric"] or target == null:
+			_card.hide()
+			_shade.hide()
+			_board.present(_summary, _host.refs.management_surface.get_global_rect())
+			_board.position.y = _host.refs.management_surface.get_global_rect().end.y - _board.size.y - 15
+			return
+		if _tip(target, hint):
+			_dismiss_btn.visible = not step.done
+		elif _growth != null and _growth.sheet.visible:
+			_card.hide()
+			_board.present(_summary, _host.refs.management_surface.get_global_rect())
+			_board.position.y = _host.refs.management_surface.get_global_rect().end.y - _board.size.y - 15
+
+
+func _open_task() -> void:
+	if not _confirm.is_empty():
+		_controller.request_action("beginner_guide_dismiss", _confirm)
+		_confirm = ""
+		_browse = -1
+		_lesson = ""
+		refresh()
+		return
+	var id := _destination
+	if id in ["enhance", "talent"]:
+		var requirement: String = _summary.steps[BeginnerGuide.LESSONS.find(id)].requires
+		if not requirement.is_empty():
+			id = requirement
+			_browse = BeginnerGuide.LESSONS.find(id)
+	if id != "map" and not _done(id):
+		if not _controller.perform("beginner_guide_visit", id).ok:
+			refresh()
+			return
+		_browse = -1
+	if _growth != null and _growth.sheet.visible:
+		_growth.close()
+	if id == "expedition" and _page.selected_team != 0 and not _done(id):
+		_page._set_selected_team(0, true)
+	if id in BeginnerGuide.JOIN or id in ["map", "expedition", "scroll", "team_b"]:
+		_host._navigate("expedition", "map")
+		if id in BeginnerGuide.JOIN and _page.roster_pill_button != null:
+			_page._set_selected_team(0, true)
+			_page.roster_pill_button.call_deferred("emit_signal", "pressed")
+		_collapsed = id == "map" and (_summary.current_index != 0 or _summary.paused)
+	elif _growth != null:
+		if not _host.management_window.visible or _host.active_page == "tasks": _host._navigate("camp" if id in ["campfire", "recruit"] else "roster")
+		_growth.open_guide(id)
+	_lesson = "" if id == "map" else id
+	refresh()
+
+
+func _task_target(id: String) -> Control:
+	if id in BeginnerGuide.JOIN or id == "team_b":
+		return _page.roster_pill_button
+	if id == "scroll":
+		return _page.preparation_row.get_node_or_null("CertificateEntry") as Control
+	if _growth == null: return null
+	if id in ["recruit", "campfire"] and _growth.content.is_visible_in_tree():
+		return _action_button("five_hire" if id == "recruit" else "five_build", "" if id == "recruit" else "fire")
+	if not _growth.sheet.visible: return null
+	match id:
+		"level": return _action_button("five_study")
+		"talent": return _field("Add0")
+		"promote": return _field("AptitudePromoteButton") if _growth._apt_open else _field("AptitudeManageToggle")
+		"equip", "enhance":
+			var legacy := _action_button("five_wear" if id == "equip" else "five_enhance")
+			if legacy != null:
+				return legacy
+			for key: String in ["GearAction_five_wear" if id == "equip" else "GearAction_enhance", "GearItem*" if id == "equip" else "GearWorn", "GearEquip"]:
+				var found := _field(key)
+				if found != null:
+					return found
+	return null

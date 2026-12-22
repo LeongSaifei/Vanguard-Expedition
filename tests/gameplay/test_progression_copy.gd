@@ -39,6 +39,7 @@ func _initialize() -> void:
 	if result.ok:
 		var target: Dictionary = result.state
 		var tf: Dictionary = target.five_class
+		check(tf.version == 15, "copy migrates to independent skill pools")
 		var cost := Converter.Gear.standard_cost("weapon", 2, 4)
 		check(tf.inventory[uid].q == 2 and tf.members.rogue.items.weapon == uid, "identity, slot and colour")
 		check(target.gold == raw.gold + maxi(0, 3600 - cost.gold), "gold delta")

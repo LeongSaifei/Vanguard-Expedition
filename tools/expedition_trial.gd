@@ -11,7 +11,10 @@ const RATES := [1, 2, 5, 10, 30, 60, 300, 600, 3600]
 const BATTLE_RATE := 10
 const TIMED_BATTLE_RATE := 60
 const BATTLE_STEP := 0.05 # At 2x local playback this is six simulation frames.
-var _index := 0
+var _rate := 1
+var _console: Window
+var _line: LineEdit
+var _feedback: Label
 var _shown_rate := 1
 var _until := -1.0
 var _active_teams := 0
@@ -23,8 +26,12 @@ var _last_notice := 0
 func _initialize() -> void:
 	var core := OS.get_environment("DUELIST_BATTLE_CORE")
 	var directory := OS.get_user_data_dir().replace("\\", "/").to_lower()
+	var profile := OS.get_environment("R9_CASE").to_lower()
+	var isolated := directory.contains("/duelist-expedition-stage51/" + core + "/")
+	if core == "v2" and profile in ["fresh", "mid", "late", "limit", "astra", "r96", "r97", "r97-fresh"]:
+		isolated = isolated or directory.contains("/r9-acceptance/" + profile + "/godot/app_userdata/")
 	if not OS.has_feature("editor") or OS.get_environment("DUELIST_BATTLE_TEST") != "1" \
-			or core not in ["v2", "legacy"] or not directory.contains("/duelist-expedition-stage51/" + core + "/"):
+			or core not in ["v2", "legacy"] or not isolated:
 		push_error("An isolated battle test profile is required.")
 		quit(1)
 		return
@@ -39,6 +46,8 @@ func _open_trial(core: String) -> void:
 	if current_scene.controller.saves.path != "user://battle_test_%s.json" % core:
 		quit(1)
 		return
+	if OS.get_environment("R9_CASE").to_lower() == "r96":
+		current_scene.controller.beginner_guide_requested.emit()
 	for action: StringName in KEYS:
 		var event := InputEventKey.new()
 		event.keycode = KEYS[action]
@@ -65,6 +74,7 @@ func _open_trial(core: String) -> void:
 	_hide_notice.one_shot = true
 	_notice.add_child(_hide_notice)
 	_hide_notice.timeout.connect(_notice.hide)
+	_build_console()
 	window.visibility_changed.connect(_on_window_visibility)
 	_on_window_visibility()
 	window.window_input.connect(_on_input.bind(window))
@@ -74,7 +84,7 @@ func _open_trial(core: String) -> void:
 
 
 func _reset_speed() -> void:
-	_index = 0
+	_rate = 1
 	_shown_rate = 1
 	_until = -1.0
 	_active_teams = 0
@@ -82,7 +92,7 @@ func _reset_speed() -> void:
 
 
 func _on_window_visibility() -> void:
-	if current_scene.view.management_window.visible and _index == 0 and _until < 0.0:
+	if current_scene.view.management_window.visible and _rate == 1 and _until < 0.0:
 		_show_notice(GameText.five_class("trial.keys"))
 
 
@@ -104,6 +114,10 @@ func _on_input(event: InputEvent, window: Window) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo or event.get_modifiers_mask() != 0: return
 	var router: InputRouter = current_scene.services.input
 	if event.keycode != KEY_F6 and (router.is_text_input_focused(window) or current_scene.view.has_active_dialog()): return
+	if event.keycode in [KEY_F5, KEY_QUOTELEFT] or event.physical_keycode == KEY_QUOTELEFT:
+		window.set_input_as_handled()
+		_open_console(window)
+		return
 	for action: StringName in KEYS:
 		if not router.match_action(event, action): continue
 		window.set_input_as_handled()
@@ -122,22 +136,27 @@ func _on_input(event: InputEvent, window: Window) -> void:
 			if action == &"trial_reset": return
 		match action:
 			&"trial_reset": _reset_speed()
-			&"trial_slower": _index = maxi(0, _index - 1)
-			&"trial_faster": _index = mini(RATES.size() - 1, _index + 1)
-		_show_speed(effective_rate(RATES[_index], current_scene.expedition_providers, current_scene.expedition_controller))
+			&"trial_slower": _rate = RATES[maxi(0, RATES.bsearch(_rate) - 1)]
+			&"trial_faster": _rate = RATES[mini(RATES.size() - 1, RATES.bsearch(_rate, false))]
+		_show_speed(effective_rate(_rate, current_scene.expedition_providers, current_scene.expedition_controller))
 		return
 
 
 func _show_speed(rate: int) -> void:
 	_shown_rate = rate
 	var message := GameText.five_class("trial.speed") % rate
-	if rate != RATES[_index]:
-		message = GameText.five_class("trial.combat") % [rate, RATES[_index]]
+	if rate != _rate:
+		message = GameText.five_class("trial.combat") % [rate, _rate]
 	_show_notice(message)
 
 
 func _advance_frame() -> void:
-	if (_index == 0 and _until < 0.0) or current_scene == null or paused: return
+	if (_rate == 1 and _until < 0.0) or current_scene == null or paused or _console.visible: return
+	for team: Provider in current_scene.expedition_providers:
+		if team.certificate_view().get("showing", false):
+			_reset_speed()
+			_show_notice(GameText.five_class("trial.busy"))
+			return
 	var controller: RefCounted = current_scene.controller
 	if not controller.saves.writable or not controller.model.state.has("five_class"):
 		_reset_speed()
@@ -152,8 +171,13 @@ func _advance_frame() -> void:
 			_stop_timed("trial.stopped")
 			return
 		_active_teams = running
-		advance_extra(controller.model, delta, RATES[-1], teams, teaching,
-			current_scene.view.camp_dock.advance_game_clock, _until)
+		if running == 0:
+			# Bound loot generation per frame, even when both squads are earning.
+			var step := clampf(_until - float(controller.model.state.game_seconds), 0.0, 21600.0)
+			advance_online(controller.model, step, current_scene.view.camp_dock.advance_game_clock)
+		else:
+			advance_extra(controller.model, delta, RATES[-1], teams, teaching,
+				current_scene.view.camp_dock.advance_game_clock, _until)
 		var remaining := _until - float(controller.model.state.game_seconds)
 		if remaining <= 0.000001:
 			_stop_timed("trial.done")
@@ -164,7 +188,7 @@ func _advance_frame() -> void:
 			_show_notice(GameText.five_class("trial.remaining") % [floori(seconds / 3600.0),
 				floori(seconds / 60.0) % 60, seconds % 60], true)
 		return
-	var rate := effective_rate(RATES[_index], teams, teaching)
+	var rate := effective_rate(_rate, teams, teaching)
 	if rate != _shown_rate: _show_speed(rate)
 	advance_extra(controller.model, delta, rate, teams, teaching,
 		current_scene.view.camp_dock.advance_game_clock)
@@ -187,7 +211,7 @@ static func _needs_input(teams: Array, teaching: RefCounted) -> bool:
 
 
 static func effective_rate(requested: int, teams: Array, teaching: RefCounted = null) -> int:
-	if requested not in RATES: return 1
+	if requested < 1 or requested > RATES[-1]: return 1
 	var fighting: bool = _running_mask(teams) != 0 or (teaching != null and teaching.training_active())
 	return mini(requested, BATTLE_RATE) if fighting else requested
 
@@ -234,3 +258,134 @@ static func _buffered(teams: Array, teaching: RefCounted, seconds: float) -> boo
 		if team.run.active() and not team.paused and not team.run.has_playback_time(seconds * team.playback_speed):
 			return false
 	return teaching == null or teaching.training_buffered(seconds)
+
+
+func _build_console() -> void:
+	_console = Window.new()
+	_console.title = GameText.five_class("trial.console")
+	_console.visible = false
+	_console.size = Vector2i(540, 140)
+	_console.unresizable = true
+	_console.always_on_top = true
+	root.add_child(_console)
+	_console.close_requested.connect(_console.hide)
+	_console.window_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE, KEY_F5, KEY_F6]:
+			if event.keycode == KEY_F6: _reset_speed()
+			_console.set_input_as_handled()
+			_console.hide())
+	var panel := PanelContainer.new()
+	_console.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	panel.add_child(box)
+	_feedback = Label.new()
+	box.add_child(_feedback)
+	_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_line = LineEdit.new()
+	box.add_child(_line)
+	_line.max_length = 48
+	_line.text_submitted.connect(_submit)
+	var execute := Button.new()
+	box.add_child(execute)
+	UI.set_copy(execute, GameText.five_class("trial.execute"))
+	execute.pressed.connect(func() -> void: _submit(_line.text))
+
+
+func _open_console(window: Window) -> void:
+	if _console.visible: return
+	_line.clear()
+	UI.set_copy(_feedback, GameText.five_class("trial.examples"))
+	_console.current_screen = window.current_screen
+	var area := DisplayServer.screen_get_usable_rect(window.current_screen)
+	_console.position = area.get_center() - _console.size / 2
+	_console.show()
+	_console.grab_focus()
+	_line.grab_focus.call_deferred()
+
+
+static func parse_command(raw: String) -> Dictionary:
+	var parts := raw.strip_edges().to_lower().split(" ", false)
+	if parts.size() != 2 or raw.length() > 48: return {}
+	var value := parts[1]
+	if parts[0] == "speed":
+		if not value.is_valid_int() or value.length() > 4: return {}
+		var rate := int(value)
+		return {"op":"speed", "value":rate} if rate >= 1 and rate <= RATES[-1] else {}
+	if parts[0] not in ["time", "offline"]: return {}
+	var scale := {"d":86400, "h":3600, "m":60, "s":1}
+	var total := 0
+	var digits := ""
+	var previous := 86401
+	for ch: String in value:
+		if ch >= "0" and ch <= "9":
+			digits += ch
+			if digits.length() > 10: return {}
+		elif scale.has(ch) and not digits.is_empty() and scale[ch] < previous:
+			previous = scale[ch]
+			total += int(digits) * previous
+			digits = ""
+		else: return {}
+	if not digits.is_empty() or total <= 0 or total > 2147483647: return {}
+	return {"op":parts[0], "value":total}
+
+
+static func advance_online(model: CLASS_MODEL, seconds: float, camp: Callable) -> void:
+	if not model.use_camp_clock or seconds <= 0 or not model.state.has("five_class"): return
+	model.begin_change_batch()
+	camp.call(seconds)
+	model.tick(seconds)
+	model.notify_changed()
+	model.end_change_batch()
+
+
+static func simulate_offline(model: CLASS_MODEL, seconds: int, camp: Callable) -> Dictionary:
+	if not model.use_camp_clock or seconds <= 0 or not model.state.has("five_class"): return {}
+	# Apply the real offline rules, but never persist a synthetic wall-clock timestamp.
+	var seen := int(model.state.last_seen)
+	var now := int(Time.get_unix_time_from_system())
+	model.begin_change_batch()
+	model.state.last_seen = now - seconds
+	var report := model.apply_offline(now)
+	model.state.last_seen = seen
+	camp.call(float(report.seconds))
+	model.notify_changed()
+	model.end_change_batch()
+	return report
+
+
+func _submit(raw: String) -> void:
+	if not _console.visible: return
+	var command := parse_command(raw)
+	var ctl: RefCounted = current_scene.controller
+	var view: Control = current_scene.view
+	var teams: Array = current_scene.expedition_providers
+	if command.is_empty():
+		UI.set_copy(_feedback, GameText.five_class("trial.invalid"))
+		return
+	if not ctl.saves.writable or not ctl.model.state.has("five_class") or not ctl.model.use_camp_clock:
+		UI.set_copy(_feedback, GameText.five_class("trial.unavailable"))
+		return
+	var blocked: bool = view.has_active_dialog()
+	for team: Provider in teams:
+		if team.certificate_view().get("showing", false): blocked = true
+	if command.op != "speed" and _needs_input(teams, current_scene.expedition_controller): blocked = true
+	if command.op == "offline" and _running_mask(teams) != 0: blocked = true
+	if blocked and not (command.op == "speed" and command.value == 1):
+		UI.set_copy(_feedback, GameText.five_class("trial.busy"))
+		return
+	_reset_speed()
+	_console.hide()
+	match command.op:
+		"speed":
+			_rate = command.value
+			_show_speed(effective_rate(_rate, teams, current_scene.expedition_controller))
+		"time":
+			_until = float(ctl.model.state.game_seconds) + command.value
+			_last_notice = -1000
+		"offline":
+			var report := simulate_offline(ctl.model, command.value, view.camp_dock.advance_game_clock)
+			ctl.flush_pending_save()
+			view.offline_reward = report
+			view.show_offline()

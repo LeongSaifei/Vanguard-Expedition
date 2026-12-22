@@ -39,7 +39,7 @@ static func project(member: Dictionary, config: Dictionary) -> Dictionary:
 	var base := str(member.get("base_class_id", ""))
 	var options := branches(base, config)
 	var branch := str(member.get("branch_id", ""))
-	var available := int(member.get("quality", 0)) in [2, 3, 4]
+	var available := int(member.get("breaks", 0)) >= 2
 	var invalid := not branch.is_empty() and not options.has(branch)
 	return {
 		"base_class_id": base, "template_id": str(member.get("template_id", "")),
@@ -55,7 +55,7 @@ static func project(member: Dictionary, config: Dictionary) -> Dictionary:
 ## 只解析显式技能引用，尚未配置的槽为空。
 static func resolve_kit(member: Dictionary, config: Dictionary) -> Dictionary:
 	var identity := project(member, config)
-	var quality := int(member.get("quality", 0))
+	var breaks := int(member.get("breaks", 0))
 	var kits: Dictionary = config.get("kits", {})
 	var result := {"basic": "", "tech": "", "ult": "", "passive": "", "sources": {}, "options": {}}
 	for branch: String in identity.branches:
@@ -65,12 +65,9 @@ static func resolve_kit(member: Dictionary, config: Dictionary) -> Dictionary:
 		if source.is_empty():
 			continue
 		var kit: Dictionary = kits.get(source, {})
-		for slot: String in ["basic", "tech", "ult", "passive"]:
-			if slot == "tech" and quality < 1:
-				continue
-			if slot in ["ult", "passive"] and source != identity.branch_id:
-				continue
-			if slot == "ult" and quality < 3:
+		var slots := ["basic", "tech"] if source == identity.base_class_id else ["passive", "ult"]
+		for slot: String in slots:
+			if breaks < int(TalentTree.DATA.data.unlock[slot]):
 				continue
 			if not str(kit.get(slot, "")).is_empty():
 				result[slot] = kit[slot]

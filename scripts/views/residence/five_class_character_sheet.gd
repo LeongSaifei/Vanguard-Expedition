@@ -1,6 +1,7 @@
 extends RefCounted
 ## Builds the two-column character dossier from a read-only character profile.
 const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
+const Skills = preload("res://scripts/battle_core/skill_description.gd")
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
 const DOJO = preload("res://assets/residence/interior/room_floor1.png")
 const CUSHION = preload("res://assets/residence/interior/zabuton_owned.png")
@@ -400,7 +401,7 @@ func sections(current: String, owned: bool, callback: Callable) -> HBoxContainer
 	picker_row.add_child(tabs)
 	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UI.set_spacing(tabs, 5)
-	var areas := ["level", "skills", "talents", "gear", "squad"] if owned else ["acquire", "skills", "talents"]
+	var areas := ["level", "talents", "gear", "squad"] if owned else ["acquire", "skills"]
 	for area: String in areas:
 		var key: String = "nav.preview" if area == "skills" and not owned else AREA_LABELS[area]
 		var button := choice(tabs, GameText.five_class(key), area == current, callback.bind(area))
@@ -420,7 +421,7 @@ func skills(hero: Dictionary, profile: Dictionary, selected: String, callback: C
 	UI.set_spacing(grid, grid.get_theme_constant("h_separation"), 5)
 	right.add_child(grid)
 	for key: String in SKILL_LABELS:
-		var cue := String(hero.skill_cues[key])
+		var cue := _skill_gate(key) if key in ["passive", "ult"] else String(hero.skill_cues[key])
 		var category := GameText.five_class(SKILL_LABELS[key])
 		var active := key == selected
 		var button := choice(grid, "", active, callback.bind(key))
@@ -441,13 +442,12 @@ func skills(hero: Dictionary, profile: Dictionary, selected: String, callback: C
 	var lines := VBoxContainer.new()
 	detail.add_child(lines)
 	UI.set_spacing(lines, 3)
-	var unlock: int = {"basic":1, "tech":2, "ult":4, "passive":12}[selected]
-	var state := ""
-	if int(profile.level) < unlock: state = GameText.five_class("skill.unlock") % CopyFormat.level(unlock)
-	if selected == "ult": state = CopyFormat.meta(state, GameText.five_class("skill.energy")) if not state.is_empty() else GameText.five_class("skill.energy")
-	var title := String(hero.skill_cues[selected])
-	label(lines, title if state.is_empty() else CopyFormat.meta(title, state), &"section", 17, UI.SEAL).name = "SkillHeader"
-	label(lines, skill_value(hero.kit[selected]), &"body", 16, UI.INK, true).name = "SkillDescription"
+	var state := _skill_gate(selected)
+	if selected == "ult":
+		state = CopyFormat.meta(state, GameText.five_class("skill.energy"))
+	var title := GameText.five_class(SKILL_LABELS[selected]) if selected in ["passive", "ult"] else String(hero.skill_cues[selected])
+	label(lines, CopyFormat.meta(title, state), &"section", 17, UI.SEAL).name = "SkillHeader"
+	label(lines, Skills.describe(profile, selected), &"body", 16, UI.INK, true).name = "SkillDescription"
 
 
 static func skill_value(source: String, _rank := 0) -> String:
@@ -580,3 +580,11 @@ static func salvage_item_name(snap: Dictionary, catalog: Dictionary, uid: String
 		style_name = trinket_styles[clampi(int(item.get("style", 0)), 0, trinket_styles.size() - 1)]
 	style_name = style_name.replace("%A", GameText.five_class("panel.skills.6")).replace("%H", GameText.five_class("panel.skills.7"))
 	return CopyFormat.meta("%s +%d" % [gear_quality_name(tier), enhancement], style_name)
+
+
+static func _skill_gate(slot: String) -> String:
+	match slot:
+		"tech": return GameText.career_tree("open_tech")
+		"passive": return GameText.career_tree("open_passive")
+		"ult": return GameText.career_tree("open_ult")
+	return GameText.career_tree("open_basic")

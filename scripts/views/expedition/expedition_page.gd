@@ -39,6 +39,13 @@ const MAP_OVERLAY_Z = Specs.MAP_OVERLAY_Z
 const Library=preload("res://scripts/views/shared/characters/character_library.gd")
 signal stage_selection_requested
 signal certificates_requested
+var watch_transition: Callable
+var depart_transition: Callable
+signal idle_requested(team_index: int, stage: String)
+signal idle_changed(team_index: int, caption: String)
+var second_team_blocked := Callable()
+var idle_available := true
+var idle_entries := [{}, {}]
 signal training_requested(command: String, args: Dictionary)
 var training_panel: TrainingPanel
 var training_button: Button
@@ -274,6 +281,14 @@ func _ready() -> void:
 		if row == preparation_row:
 			row.move_child(entry, training_button.get_index())
 		entry.pressed.connect(certificates_requested.emit)
+	var quick := Button.new()
+	quick.name = "IdleStage"
+	preparation_row.add_child(quick)
+	preparation_row.move_child(quick, preparation_row.get_node("CertificateEntry").get_index())
+	quick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UI.style_cedar_slip_button(quick, 12, 8)
+	quick.pressed.connect(func() -> void: idle_requested.emit(selected_team, str(_selected_details.get("id", ""))))
+	quick.hide()
 	_ambient_audio = ExpeditionAmbientAudio.new()
 	_ambient_audio.name = "ExpeditionAmbientAudio"
 	add_child(_ambient_audio)
@@ -281,6 +296,26 @@ func _ready() -> void:
 	resized.connect(_arrange);visibility_changed.connect(_on_page_visibility_changed)
 	get_window().visibility_changed.connect(_on_page_visibility_changed)
 	_arrange();_refresh_buttons();_sync_ambient_audio()
+
+
+func show_idle_status(team: int, info: Dictionary) -> void:
+	idle_entries[team] = info
+	var title := Glossary.team_name(team)
+	var caption := GameText.five_class("cert.idle") % title if info.unlocked else GameText.five_class("cert.team_locked")
+	if info.number > 0: caption = GameText.five_class("cert.running") % [title, info.number]
+	idle_changed.emit(team, caption)
+	if team == selected_team: _sync_idle_entry()
+
+
+func _sync_idle_entry() -> void:
+	var quick := preparation_row.get_node_or_null("IdleStage") as Button
+	if quick == null: return
+	var data: Dictionary = idle_entries[selected_team]
+	var id := str(_selected_details.get("id", ""))
+	quick.visible = idle_available and not id.is_empty() and _locked_preview.is_empty() and data.get("unlocked", false)
+	if quick.visible:
+		var key := "cert.here_active" if data.active == id else "cert.here" if data.known else "cert.preview"
+		UI.set_copy(quick, GameText.five_class(key))
 
 
 func refresh_certificate_display(context: Dictionary) -> void:
@@ -293,8 +328,11 @@ func refresh_certificate_display(context: Dictionary) -> void:
 
 
 func open_certificates(context: Dictionary, send: Callable, toggle: Callable) -> void:
-	if arena_host.has_node("CertificateOverlay"):
-		return
+	if not idle_available: return
+	var previous := arena_host.get_node_or_null("CertificateOverlay")
+	if previous != null:
+		arena_host.remove_child(previous)
+		previous.queue_free()
 	var overlay := PanelContainer.new()
 	overlay.name = "CertificateOverlay"
 	overlay.z_index = MAP_OVERLAY_Z + 8
@@ -315,19 +353,27 @@ func open_certificates(context: Dictionary, send: Callable, toggle: Callable) ->
 	UI.style_cedar_slip_button(display, 16, 8)
 	controls.add_child(display)
 	refresh_certificate_display(context)
-	display.pressed.connect(func() -> void:
-		if toggle.call():
-			overlay.queue_free()
-		else:
-			UI.set_copy(display, GameText.battle_ui("certificate.unavailable")))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(scroll)
 	var panel := preload("res://scripts/views/residence/certificate_panel.gd").new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.custom_minimum_size.x = 650
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.add_child(panel)
+	panel.bind_watch(display, overlay, toggle, Callable() if context.showing else watch_transition)
+	panel.focus_id = context.get("focus", "")
 	panel.setup(context.model, context.team, send)
+	for team in int(context.get("teams", 1)):
+		var tab := Button.new()
+		controls.add_child(tab)
+		UI.set_copy(tab, Glossary.team_name(team))
+		if team == context.team:
+			UI.style_seal_button(tab, 14, 6)
+			tab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tab.focus_mode = Control.FOCUS_NONE
+			continue
+		tab.pressed.connect(func() -> void:
+			idle_requested.emit(team, ""))
 	close.grab_focus()
 
 
@@ -623,6 +669,7 @@ func view_team_from_camp(index: int) -> void:
 
 func _set_selected_team(index: int, announce: bool) -> void:
 	var next_team := clampi(index, 0, GameCatalogView.EXPEDITION_TEAMS - 1)
+	if next_team == 1 and second_team_blocked.is_valid() and second_team_blocked.call(): return
 	if next_team != selected_team:
 		if _departing:
 			_cancel_departure()
@@ -767,6 +814,7 @@ func _set_war_letter_folded(folded: bool, animate := true) -> void:
 
 
 func _show_stage() -> void:
+	_sync_idle_entry()
 	_resume_team = -1
 	map_view.set_outline_selection(str(_locked_preview.get("id", map_view.selected_id)))
 	var previewing := not _locked_preview.is_empty()
@@ -891,6 +939,9 @@ func close_formation() -> void:
 		sound_requested.emit("paper", -18.0)
 
 func handle_back() -> bool:
+	if arena_host.has_node("CertificateOverlay"):
+		arena_host.get_node("CertificateOverlay").queue_free()
+		return true
 	if training_panel != null:
 		training_panel.handle_back()
 		return true
@@ -953,6 +1004,7 @@ func _quick_toggle_member(id: String) -> void:
 	FormationPresenter._quick_toggle_member(self, id)
 
 func _input(event: InputEvent) -> void:
+	if arena_host != null and arena_host.has_node("CertificateOverlay"): return
 	PageContract.route_standalone_shortcut(self, event)
 	if chapter_popup != null and chapter_popup.visible and event is InputEventMouseButton and event.pressed:
 		var at: Vector2 = event.position
@@ -1174,6 +1226,7 @@ func _render_preparation() -> void:
 	_refresh_buttons()
 
 func reset_preparation() -> void:
+	if arena_host.has_node("CertificateOverlay"): arena_host.get_node("CertificateOverlay").queue_free()
 	_locked_preview = {}
 	close_formation()
 	_cancel_departure()
@@ -1382,12 +1435,10 @@ func _request_start() -> void:
 		DepartureLoader.Status.LOAD_FAILED:
 			_show_loading_error(CopyCatalog.EXPEDITION["load_failed_hint"])
 		DepartureLoader.Status.READY:
-			if not selection_valid:
-				return
 			_departing = false
-			selection_valid = false
 			_refresh_buttons()
-			start_requested.emit()
+			if depart_transition.is_valid(): depart_transition.call(DepartureLoader.enter.bind(self, token, result))
+			else: DepartureLoader.enter(self, token, result)
 
 
 func _is_departure_current(token: int) -> bool:
@@ -1414,6 +1465,9 @@ func finish_session_reset(_snapshot: Dictionary) -> void:
 
 
 func handle_shortcut(event: InputEventKey, viewport: Viewport) -> bool:
+	if arena_host.has_node("CertificateOverlay"):
+		if event.keycode == KEY_ESCAPE: handle_back()
+		return true
 	if training_panel != null: return training_panel.shortcut(event.keycode)
 	var focus_owner := viewport.gui_get_focus_owner()
 	var kc := event.keycode

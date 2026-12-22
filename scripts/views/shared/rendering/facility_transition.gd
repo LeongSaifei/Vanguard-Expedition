@@ -1,5 +1,5 @@
 extends RefCounted
-## Only physical dock requests wait for the curtain. Programmatic navigation stays synchronous.
+## Cover expensive scene changes before building their first frame.
 const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
 const Glossary = preload("res://scripts/contracts/glossary.gd")
 const Motion = preload("res://scripts/views/shared/rendering/ui_motion.gd")
@@ -14,16 +14,71 @@ var _spread := 1.0
 var _disabled := OS.get_environment("DUELIST_FACILITY_TRANSITION") == "0"
 
 
-func request(view: Control, key: String) -> void:
+var facility_gate := Callable()
+
+
+func locked(view: Control, key: String) -> bool:
+	if not facility_gate.is_valid(): return false
+	var stage := int(facility_gate.call(key))
+	if stage == 0: return false
+	if view.nav.has(key): view.nav[key].set_pressed_no_signal(false)
+	view.show_message(GameText.interface("beginner_guide.facility_locked") % stage)
+	return true
+
+
+func bind_navigation(view: Control) -> void:
+	view.expedition.watch_transition = watch.bind(view)
+	view.expedition.depart_transition = scene.bind(view, "expedition")
+	for key in view.nav:
+		view.nav[key].pressed.connect(request.bind(view, key))
+
+
+func defer_link(view: Control, key: String, action: Callable) -> bool:
+	if view.management_window.visible and view.active_page == key: return false
+	return defer_scene(view, key, action)
+
+
+func defer_scene(view: Control, key: String, action: Callable) -> bool:
+	if locked(view, key): return true
+	if _entering or _disabled or not view.defer_secondary_pages or DisplayServer.get_name() == "headless":
+		return false
+	request(view, key, action)
+	return true
+
+
+func scene(action: Callable, view: Control, key: String) -> void:
+	if not defer_scene(view, key, action): action.call()
+
+
+func link(view: Control, key: String, volume := "", linked := true) -> void:
+	scene(view._navigate.bind(key, volume, linked), view, key)
+
+
+func watch(action: Callable, view: Control) -> void:
+	if _visited.has("idle_watch") or _disabled or DisplayServer.get_name() == "headless":
+		action.call()
+	elif _key.is_empty() and view.management_window.visible:
+		request(view, "expedition", action, true)
+
+
+func request(view: Control, key: String, action := Callable(), watching := false) -> void:
+	if locked(view, key): return
 	if view.modal.visible:
 		return
-	if _disabled or not view.defer_secondary_pages or DisplayServer.get_name() == "headless":
+	view.seasonal_notice.clear_overlay(view)
+	if action.is_null() and (_disabled or not view.defer_secondary_pages or DisplayServer.get_name() == "headless"):
 		view._toggle_navigate(key)
 		return
-	if _key == key:
+	if not _key.is_empty() and _key != key and action.is_null() and not _from_dock and view.active_page == key:
+		if view.nav.has(_key): view.nav[_key].set_pressed_no_signal(false)
+		cancel()
+		view.management_window.title = Glossary.window_title(key)
+		if view.nav.has(key): view.nav[key].set_pressed_no_signal(true)
+		return
+	if _key == key and action.is_null():
 		return
 	if _key.is_empty():
-		if _visited.has(key) or (view.management_window.visible and view.active_page == key):
+		if action.is_null() and (view.management_window.visible and view.active_page == key):
 			view._toggle_navigate(key)
 			return
 		_from_dock = not view.management_window.visible
@@ -40,23 +95,24 @@ func request(view: Control, key: String) -> void:
 		if view.ui_audio != null:
 			view.ui_audio.play("paper", -19.0)
 	else:
+		if view.nav.has(_key) and view.active_page != _key: view.nav[_key].set_pressed_no_signal(false)
 		Motion.kill_tween(_paper)
 		_paper.modulate.a = 1.0
-	_spread = 0.0 if view.motion_feedback.enabled else 1.0
+	_spread = 0.0 if view.motion_feedback.enabled and not _visited.has(key) else 1.0
 	_key = key
 	_serial += 1
 	_paper.queue_redraw()
-	view.management_window.title = Glossary.window_title(key)
+	if action.is_null(): view.management_window.title = Glossary.window_title(key)
 	if not view.management_window.visible:
 		view.window_mode.set_management_layout("map" if key == "expedition" else "panel")
 		# Normal navigation will refresh DPI, bounds and focus once under cover.
 		if view.management_window.mode == Window.MODE_MINIMIZED:
 			view.management_window.mode = Window.MODE_WINDOWED
 		view.management_window.show()
-	_run(view, _serial)
+	_run(view, _serial, action, watching)
 
 
-func _run(view: Control, token: int) -> void:
+func _run(view: Control, token: int, action: Callable, watching: bool) -> void:
 	# The first opaque frame must reach the compositor before expensive page work.
 	await RenderingServer.frame_post_draw
 	if token != _serial or not is_instance_valid(view):
@@ -77,10 +133,14 @@ func _run(view: Control, token: int) -> void:
 		cancel()
 		return
 	_entering = true
-	if _from_dock:
+	if not action.is_null():
+		if action.is_valid():
+			var result: Variant = action.call()
+			if watching and result == true: _visited["idle_watch"] = true
+	elif _from_dock:
 		var target := ""
 		if _key == "expedition":
-			target = "team" if view.expedition.viewing_team >= 0 else "map"
+			target = "map"
 		view._navigate(_key, target)
 	else:
 		view._toggle_navigate(_key)
@@ -127,7 +187,7 @@ func _paint(view: Control) -> void:
 	_paper.draw_texture_rect(UI.WASHI_TEX, bounds, true, Color(1, 1, 1, 0.55))
 	_paper.draw_rect(bounds.grow(-20), Color(UI.GOLD, 0.48), false, 1.0)
 	_paper.draw_rect(bounds.grow(-24), Color(UI.GOLD, 0.22), false, 1.0)
-	var icon: Texture2D = view.nav[_key].get("plaque_icon")
+	var icon: Texture2D = view.nav[_key].get("plaque_icon") if view.nav.has(_key) else null
 	if icon != null:
 		var extent := icon.get_size()
 		extent *= 48.0 / maxf(1.0, maxf(extent.x, extent.y))

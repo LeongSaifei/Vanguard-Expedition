@@ -1,0 +1,1222 @@
+{
+  "nodes": {
+    "rogue.basic.a1": {
+      "name": "砺刃",
+      "description": "主击伤害提高3%",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "power",
+          "value": 3
+        }
+      ]
+    },
+    "rogue.basic.a2": {
+      "name": "穿甲",
+      "description": "主击忽略4点护甲",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "pierce",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.basic.a3": {
+      "name": "断命",
+      "description": "对半血以下敌人主击伤害提高7%",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "execute",
+          "value": 7
+        }
+      ]
+    },
+    "rogue.basic.a4": {
+      "name": "开锋",
+      "description": "主击伤害提高4%",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "power",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.basic.a5": {
+      "name": "追刺",
+      "description": "追加一次攻击力10%的追击",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "echo",
+          "value": 10
+        }
+      ]
+    },
+    "rogue.basic.a6": {
+      "name": "三连刺",
+      "description": "改为单体连刺，主击后追加两次攻击力16%的追击",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "flurry",
+          "value": 16
+        }
+      ],
+      "group": "rogue.basic.form"
+    },
+    "rogue.basic.b1": {
+      "name": "横扫",
+      "description": "对两名邻敌各追加攻击力8%的伤害",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "sweep",
+          "value": 8
+        }
+      ]
+    },
+    "rogue.basic.b2": {
+      "name": "乱战",
+      "description": "有邻敌时主击伤害提高5%",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "crowd",
+          "value": 5
+        }
+      ]
+    },
+    "rogue.basic.b3": {
+      "name": "裂伤",
+      "description": "连续两秒每秒造成攻击力4%的流血伤害",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "bleed",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.basic.b4": {
+      "name": "圆斩",
+      "description": "对两名邻敌各追加攻击力10%的伤害",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "sweep",
+          "value": 10
+        }
+      ]
+    },
+    "rogue.basic.b5": {
+      "name": "碎甲",
+      "description": "命中后破甲4点，持续三秒",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "expose",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.basic.b6": {
+      "name": "旋风斩",
+      "description": "改为旋风斩，主击后对目标和最多三名邻敌各追加攻击力23%的伤害",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "nova",
+          "value": 23
+        }
+      ],
+      "group": "rogue.basic.form"
+    },
+    "rogue.basic.c1": {
+      "name": "汲血",
+      "description": "回复主击实伤的3%",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "drain",
+          "value": 3
+        }
+      ]
+    },
+    "rogue.basic.c2": {
+      "name": "护身",
+      "description": "获得攻击力6%的护盾，持续三秒",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "guard",
+          "value": 6
+        }
+      ]
+    },
+    "rogue.basic.c3": {
+      "name": "绊足",
+      "description": "使目标攻速降低8%，持续两秒",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "slow",
+          "value": 8
+        }
+      ]
+    },
+    "rogue.basic.c4": {
+      "name": "绝境",
+      "description": "自身半血以下时主击伤害提高10%",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "desperate",
+          "value": 10
+        }
+      ]
+    },
+    "rogue.basic.c5": {
+      "name": "饮血",
+      "description": "回复主击实伤的4%",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "drain",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.basic.c6": {
+      "name": "疾风",
+      "description": "自身攻速提高12%，持续三秒",
+      "effects": [
+        {
+          "slot": "basic",
+          "kind": "haste",
+          "value": 12
+        }
+      ]
+    },
+    "rogue.tech.a1": {
+      "name": "砺刃",
+      "description": "主击伤害提高3%",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "power",
+          "value": 3
+        }
+      ]
+    },
+    "rogue.tech.a2": {
+      "name": "穿甲",
+      "description": "主击忽略4点护甲",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "pierce",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.tech.a3": {
+      "name": "断命",
+      "description": "对半血以下敌人主击伤害提高7%",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "execute",
+          "value": 7
+        }
+      ]
+    },
+    "rogue.tech.a4": {
+      "name": "开锋",
+      "description": "主击伤害提高4%",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "power",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.tech.a5": {
+      "name": "追刺",
+      "description": "追加一次攻击力20%的追击",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "echo",
+          "value": 20
+        }
+      ]
+    },
+    "rogue.tech.a6": {
+      "name": "三连刺",
+      "description": "改为单体连刺，主击后追加两次攻击力32%的追击",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "flurry",
+          "value": 32
+        }
+      ],
+      "group": "rogue.tech.form"
+    },
+    "rogue.tech.b1": {
+      "name": "横扫",
+      "description": "对两名邻敌各追加攻击力16%的伤害",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "sweep",
+          "value": 16
+        }
+      ]
+    },
+    "rogue.tech.b2": {
+      "name": "乱战",
+      "description": "有邻敌时主击伤害提高5%",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "crowd",
+          "value": 5
+        }
+      ]
+    },
+    "rogue.tech.b3": {
+      "name": "裂伤",
+      "description": "连续两秒每秒造成攻击力8%的流血伤害",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "bleed",
+          "value": 8
+        }
+      ]
+    },
+    "rogue.tech.b4": {
+      "name": "圆斩",
+      "description": "对两名邻敌各追加攻击力20%的伤害",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "sweep",
+          "value": 20
+        }
+      ]
+    },
+    "rogue.tech.b5": {
+      "name": "碎甲",
+      "description": "命中后破甲4点，持续三秒",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "expose",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.tech.b6": {
+      "name": "旋风斩",
+      "description": "改为旋风斩，主击后对目标和最多三名邻敌各追加攻击力46%的伤害",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "nova",
+          "value": 46
+        }
+      ],
+      "group": "rogue.tech.form"
+    },
+    "rogue.tech.c1": {
+      "name": "汲血",
+      "description": "回复主击实伤的3%",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "drain",
+          "value": 3
+        }
+      ]
+    },
+    "rogue.tech.c2": {
+      "name": "护身",
+      "description": "获得攻击力12%的护盾，持续三秒",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "guard",
+          "value": 12
+        }
+      ]
+    },
+    "rogue.tech.c3": {
+      "name": "绊足",
+      "description": "使目标攻速降低8%，持续两秒",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "slow",
+          "value": 8
+        }
+      ]
+    },
+    "rogue.tech.c4": {
+      "name": "绝境",
+      "description": "自身半血以下时主击伤害提高10%",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "desperate",
+          "value": 10
+        }
+      ]
+    },
+    "rogue.tech.c5": {
+      "name": "饮血",
+      "description": "回复主击实伤的4%",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "drain",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.tech.c6": {
+      "name": "疾风",
+      "description": "自身攻速提高12%，持续三秒",
+      "effects": [
+        {
+          "slot": "tech",
+          "kind": "haste",
+          "value": 12
+        }
+      ]
+    },
+    "rogue.a.passive.a1": {
+      "name": "砺刃",
+      "description": "战技主击时，主击伤害提高3%",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "power",
+          "value": 3
+        }
+      ]
+    },
+    "rogue.a.passive.a2": {
+      "name": "穿甲",
+      "description": "战技主击时，主击忽略4点护甲",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "pierce",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.a.passive.a3": {
+      "name": "断命",
+      "description": "战技主击时，对半血以下敌人主击伤害提高7%",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "execute",
+          "value": 7
+        }
+      ]
+    },
+    "rogue.a.passive.a4": {
+      "name": "开锋",
+      "description": "战技主击时，主击伤害提高4%",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "power",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.a.passive.a5": {
+      "name": "追刺",
+      "description": "战技主击时，追加一次攻击力10%的追击",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "echo",
+          "value": 10
+        }
+      ]
+    },
+    "rogue.a.passive.a6": {
+      "name": "三连刺",
+      "description": "战技主击时，改为单体连刺，主击后追加两次攻击力16%的追击",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "flurry",
+          "value": 16
+        }
+      ],
+      "group": "rogue.a.passive.form"
+    },
+    "rogue.a.passive.b1": {
+      "name": "横扫",
+      "description": "战技主击时，对两名邻敌各追加攻击力8%的伤害",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "sweep",
+          "value": 8
+        }
+      ]
+    },
+    "rogue.a.passive.b2": {
+      "name": "乱战",
+      "description": "战技主击时，有邻敌时主击伤害提高5%",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "crowd",
+          "value": 5
+        }
+      ]
+    },
+    "rogue.a.passive.b3": {
+      "name": "裂伤",
+      "description": "战技主击时，连续两秒每秒造成攻击力4%的流血伤害",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "bleed",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.a.passive.b4": {
+      "name": "圆斩",
+      "description": "战技主击时，对两名邻敌各追加攻击力10%的伤害",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "sweep",
+          "value": 10
+        }
+      ]
+    },
+    "rogue.a.passive.b5": {
+      "name": "碎甲",
+      "description": "战技主击时，命中后破甲4点，持续三秒",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "expose",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.a.passive.b6": {
+      "name": "旋风斩",
+      "description": "战技主击时，改为旋风斩，主击后对目标和最多三名邻敌各追加攻击力23%的伤害",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "nova",
+          "value": 23
+        }
+      ],
+      "group": "rogue.a.passive.form"
+    },
+    "rogue.a.passive.c1": {
+      "name": "汲血",
+      "description": "战技主击时，回复主击实伤的3%",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "drain",
+          "value": 3
+        }
+      ]
+    },
+    "rogue.a.passive.c2": {
+      "name": "护身",
+      "description": "战技主击时，获得攻击力6%的护盾，持续三秒",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "guard",
+          "value": 6
+        }
+      ]
+    },
+    "rogue.a.passive.c3": {
+      "name": "绊足",
+      "description": "战技主击时，使目标攻速降低8%，持续两秒",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "slow",
+          "value": 8
+        }
+      ]
+    },
+    "rogue.a.passive.c4": {
+      "name": "绝境",
+      "description": "战技主击时，自身半血以下时主击伤害提高10%",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "desperate",
+          "value": 10
+        }
+      ]
+    },
+    "rogue.a.passive.c5": {
+      "name": "饮血",
+      "description": "战技主击时，回复主击实伤的4%",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "drain",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.a.passive.c6": {
+      "name": "疾风",
+      "description": "战技主击时，自身攻速提高12%，持续三秒",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "haste",
+          "value": 12
+        }
+      ]
+    },
+    "rogue.a.ult.a1": {
+      "name": "砺刃",
+      "description": "主击伤害提高3%",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "power",
+          "value": 3
+        }
+      ]
+    },
+    "rogue.a.ult.a2": {
+      "name": "穿甲",
+      "description": "主击忽略4点护甲",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "pierce",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.a.ult.a3": {
+      "name": "断命",
+      "description": "对半血以下敌人主击伤害提高7%",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "execute",
+          "value": 7
+        }
+      ]
+    },
+    "rogue.a.ult.a4": {
+      "name": "开锋",
+      "description": "主击伤害提高4%",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "power",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.a.ult.a5": {
+      "name": "追刺",
+      "description": "追加一次攻击力40%的追击",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "echo",
+          "value": 40
+        }
+      ]
+    },
+    "rogue.a.ult.a6": {
+      "name": "三连刺",
+      "description": "改为单体连刺，主击后追加两次攻击力64%的追击",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "flurry",
+          "value": 64
+        }
+      ],
+      "group": "rogue.a.ult.form"
+    },
+    "rogue.a.ult.b1": {
+      "name": "横扫",
+      "description": "对两名邻敌各追加攻击力32%的伤害",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "sweep",
+          "value": 32
+        }
+      ]
+    },
+    "rogue.a.ult.b2": {
+      "name": "乱战",
+      "description": "有邻敌时主击伤害提高5%",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "crowd",
+          "value": 5
+        }
+      ]
+    },
+    "rogue.a.ult.b3": {
+      "name": "裂伤",
+      "description": "连续两秒每秒造成攻击力16%的流血伤害",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "bleed",
+          "value": 16
+        }
+      ]
+    },
+    "rogue.a.ult.b4": {
+      "name": "圆斩",
+      "description": "对两名邻敌各追加攻击力40%的伤害",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "sweep",
+          "value": 40
+        }
+      ]
+    },
+    "rogue.a.ult.b5": {
+      "name": "碎甲",
+      "description": "命中后破甲4点，持续三秒",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "expose",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.a.ult.b6": {
+      "name": "旋风斩",
+      "description": "改为旋风斩，主击后对目标和最多三名邻敌各追加攻击力92%的伤害",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "nova",
+          "value": 92
+        }
+      ],
+      "group": "rogue.a.ult.form"
+    },
+    "rogue.a.ult.c1": {
+      "name": "汲血",
+      "description": "回复主击实伤的3%",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "drain",
+          "value": 3
+        }
+      ]
+    },
+    "rogue.a.ult.c2": {
+      "name": "护身",
+      "description": "获得攻击力24%的护盾，持续三秒",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "guard",
+          "value": 24
+        }
+      ]
+    },
+    "rogue.a.ult.c3": {
+      "name": "绊足",
+      "description": "使目标攻速降低8%，持续两秒",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "slow",
+          "value": 8
+        }
+      ]
+    },
+    "rogue.a.ult.c4": {
+      "name": "绝境",
+      "description": "自身半血以下时主击伤害提高10%",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "desperate",
+          "value": 10
+        }
+      ]
+    },
+    "rogue.a.ult.c5": {
+      "name": "饮血",
+      "description": "回复主击实伤的4%",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "drain",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.a.ult.c6": {
+      "name": "疾风",
+      "description": "自身攻速提高12%，持续三秒",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "haste",
+          "value": 12
+        }
+      ]
+    },
+    "rogue.b.passive.a1": {
+      "name": "砺刃",
+      "description": "战技主击时，主击伤害提高3%",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "power",
+          "value": 3
+        }
+      ]
+    },
+    "rogue.b.passive.a2": {
+      "name": "穿甲",
+      "description": "战技主击时，主击忽略4点护甲",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "pierce",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.b.passive.a3": {
+      "name": "断命",
+      "description": "战技主击时，对半血以下敌人主击伤害提高7%",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "execute",
+          "value": 7
+        }
+      ]
+    },
+    "rogue.b.passive.a4": {
+      "name": "开锋",
+      "description": "战技主击时，主击伤害提高4%",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "power",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.b.passive.a5": {
+      "name": "追刺",
+      "description": "战技主击时，追加一次攻击力10%的追击",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "echo",
+          "value": 10
+        }
+      ]
+    },
+    "rogue.b.passive.a6": {
+      "name": "三连刺",
+      "description": "战技主击时，改为单体连刺，主击后追加两次攻击力16%的追击",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "flurry",
+          "value": 16
+        }
+      ],
+      "group": "rogue.b.passive.form"
+    },
+    "rogue.b.passive.b1": {
+      "name": "横扫",
+      "description": "战技主击时，对两名邻敌各追加攻击力8%的伤害",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "sweep",
+          "value": 8
+        }
+      ]
+    },
+    "rogue.b.passive.b2": {
+      "name": "乱战",
+      "description": "战技主击时，有邻敌时主击伤害提高5%",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "crowd",
+          "value": 5
+        }
+      ]
+    },
+    "rogue.b.passive.b3": {
+      "name": "裂伤",
+      "description": "战技主击时，连续两秒每秒造成攻击力4%的流血伤害",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "bleed",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.b.passive.b4": {
+      "name": "圆斩",
+      "description": "战技主击时，对两名邻敌各追加攻击力10%的伤害",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "sweep",
+          "value": 10
+        }
+      ]
+    },
+    "rogue.b.passive.b5": {
+      "name": "碎甲",
+      "description": "战技主击时，命中后破甲4点，持续三秒",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "expose",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.b.passive.b6": {
+      "name": "旋风斩",
+      "description": "战技主击时，改为旋风斩，主击后对目标和最多三名邻敌各追加攻击力23%的伤害",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "nova",
+          "value": 23
+        }
+      ],
+      "group": "rogue.b.passive.form"
+    },
+    "rogue.b.passive.c1": {
+      "name": "汲血",
+      "description": "战技主击时，回复主击实伤的3%",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "drain",
+          "value": 3
+        }
+      ]
+    },
+    "rogue.b.passive.c2": {
+      "name": "护身",
+      "description": "战技主击时，获得攻击力6%的护盾，持续三秒",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "guard",
+          "value": 6
+        }
+      ]
+    },
+    "rogue.b.passive.c3": {
+      "name": "绊足",
+      "description": "战技主击时，使目标攻速降低8%，持续两秒",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "slow",
+          "value": 8
+        }
+      ]
+    },
+    "rogue.b.passive.c4": {
+      "name": "绝境",
+      "description": "战技主击时，自身半血以下时主击伤害提高10%",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "desperate",
+          "value": 10
+        }
+      ]
+    },
+    "rogue.b.passive.c5": {
+      "name": "饮血",
+      "description": "战技主击时，回复主击实伤的4%",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "drain",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.b.passive.c6": {
+      "name": "疾风",
+      "description": "战技主击时，自身攻速提高12%，持续三秒",
+      "effects": [
+        {
+          "slot": "passive",
+          "kind": "haste",
+          "value": 12
+        }
+      ]
+    },
+    "rogue.b.ult.a1": {
+      "name": "砺刃",
+      "description": "主击伤害提高3%",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "power",
+          "value": 3
+        }
+      ]
+    },
+    "rogue.b.ult.a2": {
+      "name": "穿甲",
+      "description": "主击忽略4点护甲",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "pierce",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.b.ult.a3": {
+      "name": "断命",
+      "description": "对半血以下敌人主击伤害提高7%",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "execute",
+          "value": 7
+        }
+      ]
+    },
+    "rogue.b.ult.a4": {
+      "name": "开锋",
+      "description": "主击伤害提高4%",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "power",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.b.ult.a5": {
+      "name": "追刺",
+      "description": "追加一次攻击力40%的追击",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "echo",
+          "value": 40
+        }
+      ]
+    },
+    "rogue.b.ult.a6": {
+      "name": "三连刺",
+      "description": "改为单体连刺，主击后追加两次攻击力64%的追击",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "flurry",
+          "value": 64
+        }
+      ],
+      "group": "rogue.b.ult.form"
+    },
+    "rogue.b.ult.b1": {
+      "name": "横扫",
+      "description": "对两名邻敌各追加攻击力32%的伤害",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "sweep",
+          "value": 32
+        }
+      ]
+    },
+    "rogue.b.ult.b2": {
+      "name": "乱战",
+      "description": "有邻敌时主击伤害提高5%",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "crowd",
+          "value": 5
+        }
+      ]
+    },
+    "rogue.b.ult.b3": {
+      "name": "裂伤",
+      "description": "连续两秒每秒造成攻击力16%的流血伤害",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "bleed",
+          "value": 16
+        }
+      ]
+    },
+    "rogue.b.ult.b4": {
+      "name": "圆斩",
+      "description": "对两名邻敌各追加攻击力40%的伤害",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "sweep",
+          "value": 40
+        }
+      ]
+    },
+    "rogue.b.ult.b5": {
+      "name": "碎甲",
+      "description": "命中后破甲4点，持续三秒",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "expose",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.b.ult.b6": {
+      "name": "旋风斩",
+      "description": "改为旋风斩，主击后对目标和最多三名邻敌各追加攻击力92%的伤害",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "nova",
+          "value": 92
+        }
+      ],
+      "group": "rogue.b.ult.form"
+    },
+    "rogue.b.ult.c1": {
+      "name": "汲血",
+      "description": "回复主击实伤的3%",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "drain",
+          "value": 3
+        }
+      ]
+    },
+    "rogue.b.ult.c2": {
+      "name": "护身",
+      "description": "获得攻击力24%的护盾，持续三秒",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "guard",
+          "value": 24
+        }
+      ]
+    },
+    "rogue.b.ult.c3": {
+      "name": "绊足",
+      "description": "使目标攻速降低8%，持续两秒",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "slow",
+          "value": 8
+        }
+      ]
+    },
+    "rogue.b.ult.c4": {
+      "name": "绝境",
+      "description": "自身半血以下时主击伤害提高10%",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "desperate",
+          "value": 10
+        }
+      ]
+    },
+    "rogue.b.ult.c5": {
+      "name": "饮血",
+      "description": "回复主击实伤的4%",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "drain",
+          "value": 4
+        }
+      ]
+    },
+    "rogue.b.ult.c6": {
+      "name": "疾风",
+      "description": "自身攻速提高12%，持续三秒",
+      "effects": [
+        {
+          "slot": "ult",
+          "kind": "haste",
+          "value": 12
+        }
+      ]
+    }
+  },
+  "third": 24,
+  "copy": {
+    "rogue": "单体攻击造成攻击力{base}%的伤害，每第三击追加攻击力{third}%的伤害。",
+    "cleric": "治疗友军，基础回复攻击力75%。",
+    "s10": "治疗友军，基础回复攻击力55%。",
+    "cleric4": "治疗友军，基础回复攻击力75%，每第三次追加攻击力60%的护盾，持续3秒。",
+    "locked": "选择专精后确定技能。"
+  },
+  "passives": {
+    "s7": "消耗3势时，战技额外造成攻击力30%的伤害。",
+    "rogue5": "消耗3势时，战技冷却缩短2秒。",
+    "s8": "施放战技时，守护对象下次普攻提前0.4秒。大招首次分摊时也可触发。",
+    "s9": "战技叠至3印时，最多两名邻敌各受到攻击力35%的伤害。",
+    "mage4": "战技附加灼烧，连续3秒每秒造成攻击力30%的伤害，最后一跳再增加攻击力25%的伤害。",
+    "s10": "战技在2秒后额外治疗攻击力的25%。大招第三次治疗生效时再回复同等数值。",
+    "cleric4": "战技额外提供攻击力30%的护盾，持续4秒。盾破时治疗攻击力的35%。",
+    "ranger3": "战技消耗3标时，额外弹射一名邻敌，造成攻击力65%的伤害。"
+  }
+}

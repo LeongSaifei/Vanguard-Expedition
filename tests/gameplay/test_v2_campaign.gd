@@ -115,22 +115,32 @@ func _initialize() -> void:
 				var enemy: Dictionary = setup.waves[w].enemies[i]
 				var stats: Dictionary = enemy.stats
 				enemies += 1
-				if not skills.has(stats.ability):
+				var turret := stage == 4 and bool(enemy.is_boss)
+				if turret:
+					var actor: Dictionary = sim._units_by_id[enemy.id]
+					check(actor.fixed and actor.boss == "ruin_turret" and not actor.has("ability"), "independent turret weapon")
+					check(Expedition.boss_title(stage) == GameText.battle_ui("expedition_provider.ruin_turret"), "turret title")
+					check(setup.waves[w].reserves.size() == 2 and sim._units.size() == party.size() + 3, "guards in reserve")
+					skills[actor.boss] = Expedition.boss_title(stage)
+				elif not skills.has(stats.ability):
 					var profile: Dictionary = Expedition.CharacterNames.records[enemy.visual].profile
 					check(not profile.trait.is_empty() and not profile.skill_name.is_empty() and not profile.effect.is_empty() and not profile.counter.is_empty(), "codex explains each cast")
 					check(not skills.values().has(profile.skill_name), "unique monster skill names")
 					_monster_cast(sim, enemy)
 					skills[stats.ability] = profile.skill_name
-				if enemy.is_boss:
+				if enemy.is_boss and not turret:
 					check(Expedition.boss_title(stage) == Expedition.CharacterNames.title(enemy.visual), "same boss name in battle and codex")
 				check(stats.hp == authored[i].hp and stats.damage == authored[i].dmg, "fixed wave stats")
 				var expected_armor := 3 * floori(stage / 5.0) + (4 if authored[i].get("boss", false) else 0)
 				check(stats.armor == expected_armor and sim._units_by_id[enemy.id].armor == expected_armor, "regional armor reaches combat")
 				check(stats.move_speed > 0 and stats.first > 0 and stats.cooldown > 0, "monster clock")
-				check(sim._units_by_id[enemy.id].ability == stats.ability, "bound combat profile")
+				if turret:
+					check(stats.ruin_turret and not stats.has("ability"), "no inherited mushroom skill")
+				else:
+					check(sim._units_by_id[enemy.id].ability == stats.ability, "bound combat profile")
 	print([layouts.size(), waves, enemies, bridges, fixed])
 	check([layouts.size(), waves, enemies, bridges, fixed] == [23, 280, 909, 84, 43], "campaign coverage")
-	check(duel_layouts.size() == 14 and second_duels.size() == 10 and skills.size() == 50, "boss arenas and monster kits")
+	check(duel_layouts.size() == 14 and second_duels.size() == 10 and skills.size() == 51, "boss arenas and monster kits")
 	_rogue_weapon_hits()
 	_gear_recovery()
 	_hero_kits()
@@ -522,6 +532,8 @@ func _monster_targeting() -> void:
 func _progression() -> void:
 	var model := Model.new()
 	var state := Setup.Five.fresh()
+	# Pre-guide saves keep camp-based party capacity.
+	state.camp_hub.erase("guide_tasks")
 	var left := ["rogue", "cleric", "knight", "ranger", "mage"]
 	var right := ["s7", "s8", "s9", "s10", "s11"]
 	state.roster.clear()
@@ -638,13 +650,14 @@ func _save_compatibility() -> void:
 
 	var model := Model.new()
 	model.state.party = ["rogue"]
-	model.state.party_b = ["cleric"]
+	model.state.party_b = ["ranger"]
+	model.state.camp_hub.guide_tasks.skip_all = true
 	model.five_victory(0, 1, 0, true)
 	model.five_victory(0, 1, 1, false)
 	var f: Dictionary = model.state.five_class
 	f.repeats = 5
 	f.uses = [1, 2]
-	for stage in range(2, 6): model.five_victory(0, stage, 0, false)
+	for index in range(1, 10): model.five_victory(Expedition.region_of(index), Expedition.stage_of(index), 0, false)
 	for team in 2:
 		var certs = preload("res://scripts/models/expedition/certificates.gd")
 		var cell: Vector2i = Expedition.deployable_cells(Expedition.map_of(team)).all[0]
@@ -665,7 +678,7 @@ func _save_compatibility() -> void:
 	check(state.five_class.uses == [1, 2] and state.five_class.clock.wins.map(func(n): return int(n)) == f.clock.wins, "oil and daily quota survive")
 	var idle_start := int(state.last_seen)
 	var before_xp := {}
-	for id in ["rogue", "cleric"]:
+	for id in ["rogue", "ranger"]:
 		before_xp[id] = Setup.Five.total_xp(restored.member_by_id(id).level) + state.five_class.members[id].xp
 	check(state.five_class.assignments == [0, 1], "both assignments persist until offline settlement")
 	restored.apply_offline(idle_start + 900)
@@ -734,6 +747,7 @@ func _reward_preview_and_report() -> void:
 	var stone_fmt := GameText.five_class("reward.promotion_stones")
 	var model := RewardStubModel.new()
 	model.state = Setup.Five.fresh()
+	model.state.camp_hub.erase("guide_tasks")
 	model.state.party = ["rogue", "cleric", "knight"]
 	model.state.roster.clear()
 	for id: String in model.state.party:
@@ -851,10 +865,11 @@ func _aptitude_trial_income() -> void:
 		check(int(preview.aptitude_tickets) == expected_t and int(preview.promotion_stones) == expected_s, "aptitude first clear preview stage %d" % global_num)
 		var earned := model.five_victory(region, slot, 0, global_num == 1)
 		check(int(earned.aptitude_tickets) == expected_t and int(earned.promotion_stones) == expected_s, "aptitude first clear payout stage %d" % global_num)
+		check(int(earned.stage_bonus.get("promotion_stones", 0)) == (10 if global_num == 8 else 0), "promotion tutorial bonus")
 		total_tickets += expected_t
 		total_stones += expected_s
 	check(total_tickets == 84 and total_stones == 21, "100 first clears yield 84 tickets and 21 stones")
-	check(int(f.aptitude_tickets) == 84 and int(f.promotion_stones) == 21, "first clear aptitude credited to shared pool")
+	check(int(f.aptitude_tickets) == 84 and int(f.promotion_stones) == 31, "first clear aptitude credited to shared pool")
 	check(int(f.clock.wins[0]) == 0 and int(f.clock.wins[1]) == 0, "first clears do not consume daily repeat quota")
 	# 2. Same-day two-team race: both preview 12/1; team 0 claims first; team 1 gets 0 on live settle.
 	var team0 := Provider.new(model, 0)
@@ -871,7 +886,7 @@ func _aptitude_trial_income() -> void:
 	team0._settle(snap_win.duplicate())
 	var r0: Dictionary = team0._last_snap.settlement
 	check(int(r0.aptitude_tickets) == 12 and int(r0.promotion_stones) == 1, "team 0 wins daily first repeat")
-	check(int(f.aptitude_tickets) == 96 and int(f.promotion_stones) == 22, "shared pool updated after team 0 daily repeat")
+	check(int(f.aptitude_tickets) == 96 and int(f.promotion_stones) == 32, "shared pool updated after team 0 daily repeat")
 	team1._settle(snap_win.duplicate())
 	var r1: Dictionary = team1._last_snap.settlement
 	check(int(r1.aptitude_tickets) == 0 and int(r1.promotion_stones) == 0, "team 1 live settle sees team 0 already claimed")
@@ -894,7 +909,7 @@ func _aptitude_trial_income() -> void:
 		restored.use_camp_clock = true
 		restored.restore_state(loaded)
 		var rf: Dictionary = restored.state.five_class
-		check(int(rf.aptitude_tickets) == 96 and int(rf.promotion_stones) == 22, "aptitude balances survive reload")
+		check(int(rf.aptitude_tickets) == 96 and int(rf.promotion_stones) == 32, "aptitude balances survive reload")
 		var same_day_repeat := restored.five_victory(0, 1, 1, false)
 		check(int(same_day_repeat.aptitude_tickets) == 0 and int(same_day_repeat.promotion_stones) == 0, "same day after reload stays 0")
 		# 5. Next UTC day resets quota: 7 consecutive days yield 84 tickets (21 two-lock rerolls) and 7 stones.
@@ -1394,6 +1409,10 @@ func _hero_attributes() -> void:
 func _trinket_costs() -> void:
 	var model := Model.new()
 	var state := model.state
+	state.camp_hub.erase("guide_tasks")
+	state.roster.append(Setup.Five.member("cleric", 1))
+	state.five_class.members.cleric = Setup.Five.development(1)
+	model.sync_profiles()
 	var key := "rogue@trinket"
 	state.materials.dust = 5000
 	state.gold = 0
@@ -1437,8 +1456,8 @@ func _fixed_skill_tiers() -> void:
 		var d_before := d.duplicate(true)
 		var m := Setup.Five.member("rogue", level)
 		var p := Setup.Five.profile(m, f)
-		check(p.tech == (1 if level >= 2 else 0), "Lv%d tech projects %d" % [level, int(level >= 2)])
-		check(p.ult == (1 if level >= 4 else 0), "Lv%d ult projects %d" % [level, int(level >= 4)])
+		check(p.tech == 0, "Lv%d no break, no tech" % level)
+		check(p.ult == 0, "Lv%d no branch, no ultimate" % level)
 		check(f.members["rogue"] == d_before and p.spent == d_before.spent and p.spent_dust == d_before.spent_dust,
 			"Lv%d profile preserves legacy skill records and spending" % level)
 		check(p.hp > prev_hp and p.atk >= prev_atk, "Lv%d attributes grow independently of skill tier" % level)
@@ -1461,13 +1480,16 @@ func _fixed_skill_tiers() -> void:
 	for quality: int in [0, 1, 2]:
 		var q_state := Setup.Five.fresh()
 		var q_f: Dictionary = q_state.five_class
-		var q_dev := Setup.Five.development(10)
+		var q_dev := Setup.Five.development(65)
+		q_dev.merge(Setup.Five.Career.initial(q_dev, "rogue", "rogue"))
+		q_dev.branch_id = "rogue.a"
+		q_dev.has_specialized = true
 		q_dev.quality = quality
 		q_dev.tech = 5
 		q_dev.ult = 5
 		q_dev.aptitude = {"hp": 0, "atk": 0, "def": 0}
 		q_f.members["rogue"] = q_dev
-		var q_p := Setup.Five.profile(Setup.Five.member("rogue", 10), q_f)
+		var q_p := Setup.Five.profile(Setup.Five.member("rogue", 65), q_f)
 		check(q_p.tech == 1 and q_p.ult == 1 and q_p.quality == quality,
 			"quality %d keeps fixed skill tier 1" % quality)
 	# Race rules stay unchanged and explicit opt-out preserves synthetic tiers.
@@ -1488,11 +1510,16 @@ func _fixed_skill_tiers() -> void:
 	for variant: String in ["free", "legacy_paid", "opt_out_paid"]:
 		var state := Setup.Five.fresh()
 		var f: Dictionary = state.five_class
-		var party := ["rogue", "cleric", "s8"]
+		var party := ["rogue", "s10", "s8"]
 		var roster := []
 		for id: String in party:
-			var m := Setup.Five.member(id, 22)
-			var d := Setup.Five.development(22)
+			var m := Setup.Five.member(id, 65)
+			var d := Setup.Five.development(65)
+			var job := Setup.Five.job(id)
+			d.merge(Setup.Five.Career.initial(d, id, job))
+			if id != "rogue":
+				d.branch_id = job + ".a"
+				d.has_specialized = true
 			d.tech = 1 if variant == "free" else 5
 			d.ult = 1 if variant == "free" else 5
 			d.aptitude = {"hp": 0, "atk": 0, "def": 0}
@@ -1524,7 +1551,7 @@ func _fixed_skill_tiers() -> void:
 		check(is_equal_approx(attack_hits[variant], rogue.damage * expected_rogue_tech / 100.0), "rogue tech hit " + variant)
 		kits.hits.clear()
 		# Healing path: cleric ult + delayed follow-up heal unique mechanic
-		var expected_cleric_ult := float(book.heroes.cleric.rates.ult[0][0]) if variant != "opt_out_paid" else float(book.heroes.cleric.rates.ult[0][1])
+		var expected_cleric_ult := float(book.heroes.s10.rates.ult[0][0]) if variant != "opt_out_paid" else float(book.heroes.s10.rates.ult[0][1])
 		check(is_equal_approx(kits.rate(cleric, "ult"), expected_cleric_ult), "cleric ult rate " + variant)
 		rogue.hp = rogue.max_hp * 0.2
 		var hp_before := float(rogue.hp)
@@ -1583,7 +1610,7 @@ func _progression_skills() -> void:
 			if id == party.back(): state.five_class.inventory[dev.items.trinket].enhance = 3
 			if role == "mage" and id == party.front():
 				dev.items.weapon = Setup.Five.new_item(state.five_class, "weapon", 0, 0, role)
-			member.five = Setup.Five.profile(member, state.five_class)
+			member.five = Setup.Five.profile(member, state.five_class, false)
 			roster.append(member)
 		var cells := Expedition.resolve_placements(Expedition.map_of(0),party,roster,state.slots)
 		var setup := Setup.build(0,party,roster,7,cells,state.slots,{})
@@ -1677,8 +1704,11 @@ func _deployment() -> void:
 	provider._settle(terminal)
 	check(_wallet(model) == wallet, "duplicate leaves wallet unchanged")
 	check(model.state.five_class == balances, "duplicate terminal frame cannot pay twice")
-	check(provider._repeat_clock > 0.0, "auto countdown")
+	check(provider._repeat_clock == 0.0 and not terminal.settlement.auto, "first clear awaits manual next")
+	# Older saves may still contain a first-clear auto-advance checkpoint.
+	provider._repeat_clock = Provider.REPEAT_DELAY
 	var saved := provider.checkpoint()
+	provider._repeat_clock = 0.0
 	var resumed_model := Model.new()
 	resumed_model.state = model.state.duplicate(true)
 	var resumed := Provider.new(resumed_model)
@@ -1762,7 +1792,19 @@ func _playback(party: Array, roster: Array, slots: Dictionary) -> void:
 	check(not run.active() and run.drain_codex_events().defeated.is_empty(), "abort discards future")
 
 func _fresh_party() -> void:
-	var model := Model.new()
+	var fresh := Model.new()
+	check(fresh.state.party == ["rogue", "ranger"], "new starter duo")
+	_starter_playback(fresh, false)
+	var legacy := Model.new()
+	legacy.state.camp_hub.erase("guide_tasks")
+	legacy.state.roster[1] = Setup.Five.member("cleric", 1)
+	legacy.state.five_class.members.cleric = Setup.Five.development(1)
+	legacy.state.party = ["rogue", "cleric"]
+	legacy.sync_profiles()
+	_starter_playback(legacy, true)
+
+
+func _starter_playback(model: Model, healer: bool) -> void:
 	var provider := Provider.new(model)
 	provider.stage_index = 0
 	provider.request_start()
@@ -1799,11 +1841,11 @@ func _fresh_party() -> void:
 		healed += stats.healing
 		damage += stats.damage_dealt
 		deaths += stats.deaths
-	check(healer_seen and not hostile_lock, "live priest never locks an enemy")
+	check(healer_seen == healer and not hostile_lock, "live priest never locks an enemy")
 	print("Fresh ", [final.result, final.elapsed, healed, damage, deaths])
 	check(provider.run.finished() and final.result == "victory" and damage > 0 and feedback, "fresh party wins with combat feedback")
 	check(charging and released, "enemy windup and release reach the live playback snapshots")
-	check(healed > 0 and provider.run.drain_revives().is_empty(), "priest heals without legacy revive")
+	check((healed > 0 if healer else healed == 0) and provider.run.drain_revives().is_empty(), "priest heals without legacy revive")
 	provider.run.close()
 
 
@@ -1814,7 +1856,8 @@ func _hit_energy() -> void:
 	for id in team:
 		var member := Setup.Five.member(id, 1)
 		state.five_class.members[id] = Setup.Five.development(1)
-		member.five = Setup.Five.profile(member, state.five_class)
+		state.five_class.members[id].merge({"tech":1, "ult":1}, true)
+		member.five = Setup.Five.profile(member, state.five_class, false)
 		roster.append(member)
 	var cells := Expedition.resolve_placements(Expedition.map_of(19), team, roster, state.slots)
 	var setup := Setup.build(19, team, roster, 42, cells, state.slots, {})
@@ -1869,7 +1912,8 @@ func _hero_kits() -> void:
 			team.append(id)
 			var member := Setup.Five.member(id, 22)
 			state.five_class.members[id] = Setup.Five.development(22)
-			member.five = Setup.Five.profile(member, state.five_class)
+			state.five_class.members[id].merge({"tech":1, "ult":1}, true)
+			member.five = Setup.Five.profile(member, state.five_class, false)
 			roster.append(member)
 		var cells := Expedition.resolve_placements(Expedition.map_of(19), team, roster, state.slots)
 		var setup := Setup.build(19, team, roster, 42, cells, state.slots, {})
@@ -2077,12 +2121,17 @@ func _effect_setup() -> Dictionary:
 	var model := Model.new()
 	var state: Dictionary = model.state
 	state.party = ["rogue", "knight", "cleric"]
+	state.roster[1] = Setup.Five.member("cleric", 1)
+	state.five_class.members.cleric = Setup.Five.development(1)
 	state.roster.append(Setup.Five.member("knight", 1))
 	var f: Dictionary = state.five_class
 	f.members.knight = Setup.Five.development(1)
 	f.members.knight.guard = "rogue"
 	f.members.rogue.items.trinket = Setup.Five.new_item(f, "trinket", 0, 2, "rogue")
 	model.sync_profiles()
+	# Synthetic energy probe needs a caster with an active ultimate.
+	var caster: Dictionary = state.roster[0].five
+	caster.ult = 1
 	var cells := Expedition.resolve_placements(Expedition.map_of(0), state.party, state.roster, state.slots)
 	return Setup.build(0, state.party, state.roster, 62, cells, state.slots, {})
 

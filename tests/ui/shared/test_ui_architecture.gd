@@ -369,6 +369,7 @@ func _test_batch_g_shell_regressions(tree: SceneTree, game: Control, services: A
 
 	# #79: Coinciding occasion + major solar term Day 1 does not swallow the solar term slip
 	var saved_cond: Dictionary = game.camp_dock.conditions.duplicate(true)
+	game.pages.settings.seasonal_mode.select(0)
 	game._seasonal_slip_primed = true
 	game._last_slip_day = 1
 	game._last_slip_occ = ""
@@ -380,16 +381,24 @@ func _test_batch_g_shell_regressions(tree: SceneTree, game: Control, services: A
 		"solar_term_hint": "春回", "solar_term_phenology": "东风解冻", "solar_term_custom": "迎春",
 	}, true)
 	SeasonalSlips.check_seasonal_arrival_slips(game)
-	var caravan_allows_term: bool = game.seasonal_slip_mgmt != null and game.seasonal_slip_mgmt.current_title() == "立春"
+	var caravan_allows_term: bool = game.seasonal_slip_mgmt != null and game.seasonal_notice.latest[0] == "立春"
 	game._last_slip_occ = ""
 	game._last_slip_term = "大寒"
 	game.camp_dock.conditions["occasion_id"] = "new_year"
 	game.camp_dock.conditions["occasion_name"] = "元旦"
 	game.camp_dock.conditions["occasion_kind"] = "festival"
 	SeasonalSlips.check_seasonal_arrival_slips(game)
-	var fest_kept_term_unseen: bool = game.seasonal_slip_mgmt.current_title() == "元旦" and game._last_slip_term == "大寒"
+	var fest_kept_term_unseen: bool = game.seasonal_notice.latest[0] == "元旦" and game._last_slip_term == "大寒"
 	SeasonalSlips.check_seasonal_arrival_slips(game)
-	var term_after_fest: bool = game.seasonal_slip_mgmt.current_title() == "立春"
+	var term_after_fest: bool = game.seasonal_notice.latest[0] == "立春"
+	check.call(game.seasonal_notice.marker.visible and not game.seasonal_showcase_window.visible, "Natural arrivals mark the almanac without a topmost window")
+	check.call(game.seasonal_notice.read_latest(game) and game.seasonal_slip_mgmt.current_title() == "立春", "Explicit almanac click reopens the latest event")
+	game.seasonal_slip_mgmt.dismiss(false)
+	game.pages.settings.seasonal_mode.select(2)
+	game._last_slip_term = ""
+	SeasonalSlips.check_seasonal_arrival_slips(game)
+	check.call(not game.seasonal_notice.marker.visible and not game.seasonal_notice.banner.visible, "Silent arrivals skip notices")
+	game.pages.settings.seasonal_mode.select(0)
 	game.camp_dock.conditions = saved_cond
 	if is_instance_valid(game.seasonal_showcase_window):
 		game.seasonal_showcase_window.visible = false

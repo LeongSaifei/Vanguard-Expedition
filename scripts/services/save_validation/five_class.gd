@@ -89,7 +89,9 @@ static func validate_slice(source: Dictionary, result: Dictionary) -> bool:
 	if int(f.version) >= 6 and (not Format.whole(f.get("repeat_wood_day"), 0, 10000000)
 			or not Format.whole(f.get("repeat_wood_wins"), 0, 10000000)): return false
 	if int(f.version) >= 8 and not _valid_clock(f): return false
+	if not Format.whole(f.get("idle_scrolls", 0), 0, Rules.BALANCE_CAP): return false
 	result.five_class = f.duplicate(true)
+	result.five_class.idle_scrolls = int(f.get("idle_scrolls", 0))
 	if f.version >= 3:
 		if f.get("gather") not in Rules.RAW or not f.get("gather_fraction") is Dictionary: return false
 		for key: String in Rules.RAW:
@@ -106,7 +108,7 @@ static func validate_slice(source: Dictionary, result: Dictionary) -> bool:
 			if not Income.eligible(result, int(team), stage_id): return false
 	if f.has("conversion_receipt"):
 		if not f.conversion_receipt is String or f.conversion_receipt != "r6.1" or f.has("legacy_equipment_origin"): return false
-		if f.version != Rules.VERSION or not f.equipment.legacy_paid.is_empty(): return false
+		if f.version < 14 or not f.equipment.legacy_paid.is_empty(): return false
 	for field in ["team_books","team_gold"]:
 		if not f.has(field): continue
 		if not f[field] is Array or f[field].size() != 2: return false

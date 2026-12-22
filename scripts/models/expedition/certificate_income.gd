@@ -30,7 +30,7 @@ static func hourly(base: Dictionary, seconds: float, victory_seconds: float) -> 
 
 
 static func eligible(state: Dictionary, team: int, stage_id: String) -> bool:
-	return stage_id in state.cleared and (team == 0 or (team == 1 and Rules.cleared_stage(state, int(Drops.book.squad_stage))))
+	return stage_id in state.cleared and (team == 0 or (team == 1 and Rules.second_open(state)))
 
 
 static func rates(model: RefCounted, team: int, training := -1) -> Dictionary:
@@ -55,13 +55,14 @@ static func gold_rate(model: RefCounted) -> float:
 	return rates(model, 0).gold + rates(model, 1).gold
 
 
-static func credit(model: RefCounted, elapsed: float) -> Dictionary:
+static func credit(model: RefCounted, elapsed: float, only_team := -1) -> Dictionary:
 	var f: Dictionary = model.state.five_class
 	var totals := {"gold": 0, "wood": 0, "handbooks": 0, "xp": 0}
 	var batch := int(Rules.book.income.payout.gold)
-	if model.state.cleared.is_empty():
+	if only_team < 0 and model.state.cleared.is_empty():
 		totals.gold = batch * _units(f.team_gold, 0, elapsed * gold_rate(model) / (3600.0 * batch))
 	for team in 2:
+		if only_team >= 0 and team != only_team: continue
 		var rate := rates(model, team)
 		if rate.xp <= 0:
 			continue
@@ -69,7 +70,11 @@ static func credit(model: RefCounted, elapsed: float) -> Dictionary:
 		var books := _units(f.team_books, team, elapsed * rate.handbooks / 3600.0)
 		totals.gold += batch * _units(f.team_gold, team, elapsed * rate.gold / (3600.0 * batch))
 		totals.xp += xp
-		totals.handbooks += Rules.credit_handbooks(f, books) + model._grant_team_natural_xp(team, xp, Certificates.active(f, team).cells.keys())
+		totals.handbooks += Rules.credit_handbooks(f, books)
+		var overflow: int = model._grant_team_natural_xp(team, xp, Certificates.active(f, team).cells.keys())
+		totals.handbooks += overflow
+		totals["xp_team_" + str(team)] = xp
+		totals["converted"] = int(totals.get("converted", 0)) + overflow
 	if totals.xp > 0:
 		model.sync_profiles()
 	totals.gold = mini(totals.gold, Rules.BALANCE_CAP - int(model.state.gold))

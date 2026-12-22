@@ -65,6 +65,7 @@ func _provider() -> void:
 	var f: Dictionary = model.state.five_class
 	provider.set_playback_speed(2.0)
 	provider._settle({"result": "victory", "elapsed": 120.0})
+	check(provider._repeat_clock == 0 and not provider._last_snap.settlement.auto, "first report waits for input")
 	check(C.active(f, 0).get("seconds") == 120.0 and C.valid(f), "manual simulation seconds")
 	var saved := preload("res://scripts/services/save_schema.gd").validate(JSON.parse_string(JSON.stringify(model.export_state())))
 	check(not saved.is_empty() and C.active(saved.five_class, 0).stage_id in saved.cleared, "first victory persists with certificate")
@@ -85,7 +86,11 @@ func _provider() -> void:
 	provider.abort_run()
 	check(C.active(f, 0) == before, "stopping display preserves income")
 	const Commands = preload("res://scripts/models/actions/certificate_command.gd")
-	var release := model.execute("five_certificate", Commands.request(0, "stop", before))
+	var stop := Commands.request(0, "stop", before)
+	check(not model.execute("five_certificate", stop).ok and C.active(f, 0) == before, "read only before stage four")
+	for stage in range(2, 5):
+		model.five_victory(0, stage, 0, false)
+	var release := model.execute("five_certificate", stop)
 	check(release.ok and C.active(f, 0).is_empty(), "pause certificate: %s" % str(release))
 	var resume := model.execute("five_certificate", Commands.request(0, "start", before))
 	check(resume.ok and C.active(f, 0) == before, "resume certificate: %s" % str(resume))

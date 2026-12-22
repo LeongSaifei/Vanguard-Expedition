@@ -219,7 +219,7 @@ func scene_crown_height() -> float:
 
 
 func preferred_canvas_size() -> Vector2i:
-	var extra_h := 24 if (note != null and note.visible) else 0
+	var extra_h := (24 + 18 * note.text.count("\n")) if (note != null and note.visible) else 0
 	if entries.is_empty():
 		return Vector2i(536, 404 + extra_h)
 	if entries.size() <= 2:
@@ -239,7 +239,8 @@ func present(reward: Dictionary) -> void:
 	var hours := seconds / 3600
 	var minutes := (seconds % 3600) / 60
 	UI.set_copy(duration, GameText.camp_ui("offline_receipt.present.duration_text") % [hours, minutes] if hours > 0 else (GameText.camp_ui("offline_receipt.present.duration_text_2") % [minutes, seconds % 60] if seconds >= 5 else GameText.camp_ui("offline_receipt.present")))
-	var has_rewards := not entries.is_empty()
+	var details := _details(reward)
+	var has_rewards := not entries.is_empty() or not details.is_empty()
 	var has_rare := false
 	for e in entries:
 		if str(e.id) == "metals":
@@ -259,8 +260,9 @@ func present(reward: Dictionary) -> void:
 		footer_parts.append_array(_bonus_tags)
 	if capped:
 		footer_parts.append(GameText.camp_ui("offline_receipt.present.note_text") % CopyFormat.duration_words(cap_sec))
-	UI.set_copy(note, CopyFormat.join_meta(footer_parts) if not footer_parts.is_empty() else "")
-	note.visible = not footer_parts.is_empty()
+	if not footer_parts.is_empty(): details.append(CopyFormat.join_meta(footer_parts))
+	UI.set_copy(note, "\n".join(details))
+	note.visible = not details.is_empty()
 	UI.set_copy($Empty/Message, GameText.camp_ui("offline_receipt.present.message_text"))
 
 	if is_instance_valid(vignette):
@@ -300,6 +302,36 @@ func present(reward: Dictionary) -> void:
 	rewards.queue_redraw()
 	$Summary.queue_redraw()
 	$Empty.queue_redraw()
+
+
+func _amounts(bundle: Dictionary) -> String:
+	var parts := PackedStringArray()
+	for key: String in bundle:
+		var title := str(ResourceText.NAMES[key]) if ResourceText.NAMES.has(key) else GameText.stage_drop(key)
+		parts.append(GameText.five_class("drop.stock") % [title, bundle[key]])
+	return CopyFormat.join_meta(parts)
+
+
+func _details(reward: Dictionary) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var gains := PackedStringArray()
+	if reward.has("handbooks"):
+		gains.append(GameText.battle_ui("idle.progress") % [reward.handbooks, reward.get("converted", 0)])
+	for team in 2:
+		var xp := int(reward.get("xp_team_" + str(team), 0))
+		if xp > 0:
+			gains.append(GameText.battle_ui("idle.xp") % [GameText.five_class("drop.team0") if team == 0 else GameText.five_class("drop.team1"), xp])
+	if not gains.is_empty(): lines.append(CopyFormat.join_meta(gains))
+	var drops: Dictionary = reward.get("drops", {})
+	if drops.is_empty(): return lines
+	if not drops.get("ok", false):
+		lines.append(GameText.battle_ui("idle.failed"))
+		return lines
+	var receipt: Dictionary = drops.plan.receipt
+	lines.append(GameText.battle_ui("idle.items") % [receipt.stored, receipt.held, receipt.salvaged, receipt.paused])
+	if not drops.materials.is_empty(): lines.append(GameText.battle_ui("idle.special") % _amounts(drops.materials))
+	if not receipt.auto_gain.is_empty(): lines.append(GameText.battle_ui("idle.auto") % _amounts(receipt.auto_gain))
+	return lines
 
 
 func _read_entries(reward: Dictionary) -> Array[Dictionary]:

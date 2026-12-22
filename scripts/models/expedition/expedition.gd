@@ -299,6 +299,8 @@ static func enemy_visual(stage_index: int, class_id: String, is_boss := false) -
 
 ## 结算、关卡和图鉴共用魔物名。
 static func boss_title(stage_index: int) -> String:
+	if stage_index == 4:
+		return GameText.battle_ui("expedition_provider.ruin_turret")
 	if stage_index < 0 or stage_index >= total_stages():
 		return ""
 	return CharacterNames.title(enemy_visual(stage_index, "tank", true))
@@ -640,7 +642,7 @@ func _install_wave() -> void:
 	_falls.clear()
 	_swings.clear()
 	_swing_ticks.clear()
-	for row: Dictionary in _setup.placements + _setup.waves[_wave].enemies:
+	for row: Dictionary in _setup.placements + _setup.waves[_wave].enemies + _setup.waves[_wave].get("reserves", []):
 		var uid := String(row.id)
 		var visual := String(row.visual)
 		_visuals[uid] = visual
@@ -690,7 +692,7 @@ func _tick_v2(delta: float) -> void:
 		close()
 
 
-func begin(stage_index: int, party: Array, roster: Array, random_seed := 0, custom_placements: Dictionary = {}, slots: Dictionary = {}, unit_mods: Dictionary = {}, supply_options: Dictionary = {}, fixed: Dictionary = {}, race_ability: String = "") -> Array[String]:
+func begin(stage_index: int, party: Array, roster: Array, random_seed := 0, custom_placements: Dictionary = {}, slots: Dictionary = {}, unit_mods: Dictionary = {}, supply_options: Dictionary = {}, fixed: Dictionary = {}, race_ability: String = "", idle_preview := false) -> Array[String]:
 	close()
 	_stage = -1
 	_sim = null
@@ -749,7 +751,7 @@ func begin(stage_index: int, party: Array, roster: Array, random_seed := 0, cust
 			_stage = -1
 			return _setup.errors
 		_play = Session.new()
-		errors = _play.begin(_setup)
+		errors = _play.begin(_setup, {}, {"prefill_ticks": 1} if idle_preview else {})
 		if not errors.is_empty():
 			close()
 			_stage = -1

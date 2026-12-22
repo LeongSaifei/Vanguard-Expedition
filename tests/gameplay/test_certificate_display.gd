@@ -29,13 +29,40 @@ func _press(root_node: Node, key: String) -> void:
 	check(false, key)
 
 
+func _trial_commands() -> void:
+	const Trial = preload("res://tools/expedition_trial.gd")
+	check(Trial.parse_command(" time 1d6h30m ").value == 109800, "Compound online duration")
+	check(Trial.parse_command("offline 30s").value == 30, "Offline seconds")
+	check(Trial.parse_command("speed 100").value == 100, "Custom integer rate")
+	for bad: String in ["time -5s", "offline 0h", "time 1d2d", "time 5m6", "speed 3601", "speed 0", "speed 1.5", "time 9999999999999d", "give 1"]:
+		check(Trial.parse_command(bad).is_empty(), "Reject " + bad)
+	var model := Model.new()
+	var clock := [0.0]
+	var camp := func(dt: float) -> void: clock[0] += dt
+	var start := float(model.state.game_seconds)
+	var seen := int(model.state.last_seen)
+	Trial.advance_online(model, 60, camp)
+	check(Trial.simulate_offline(model, 60, camp).is_empty() and model.state.game_seconds == start, "No test clock on a real save")
+	model.use_camp_clock = true
+	var free := int(Model.Tavern.snapshot(model).free)
+	Trial.advance_online(model, 14400, camp)
+	check(Model.Tavern.snapshot(model).free == free + 1, "Four hours restore one refresh")
+	var report := Trial.simulate_offline(model, 9 * 86400, camp)
+	check(report.seconds == 604800 and model.state.last_seen == seen, "Seven day cap without writing a future date")
+	check(clock[0] == 619200 and model.state.game_seconds == start + clock[0], "Single credit and aligned clocks")
+
+
 func _run() -> void:
+	_trial_commands()
 	var model := Model.new()
 	var provider := Provider.new(model)
 	provider.stage_index = 0
 	provider.request_start()
 	provider._settle({"result": "victory", "elapsed": 90.0})
 	provider.abort_run()
+	for stage in range(2, 5): model.five_victory(0, stage, 0, false)
+	model.state.camp_hub.guide_tasks.done.append("equip")
+	model.state.camp_hub.guide_tasks.learning = "scroll"
 	var f: Dictionary = model.state.five_class
 	var alternative := provider._saved_placements_for_stage()
 	const Expedition = preload("res://scripts/models/expedition/expedition.gd")
@@ -66,6 +93,23 @@ func _run() -> void:
 	check(overlay.is_visible_in_tree() and overlay.size.x >= 650, "certificate scroll viewport")
 	var watch: Button = overlay.find_child("WatchCertificates", true, false)
 	check(not watch.disabled, "certified team may display")
+	check(page.idle_entries[0].number == 1, "active stage mirrored to camp")
+	check(f.idle_scrolls == 1, "stage four awards one scroll")
+	for caption: String in [GameText.battle_ui("idle.use") % 1, GameText.battle_ui("idle.confirm")]:
+		for button: Button in overlay.find_children("*", "Button", true, false):
+			if button.text == caption:
+				button.pressed.emit()
+				break
+	check(f.idle_scrolls == 0 and "scroll" in model.state.camp_hub.guide_tasks.done, "confirm through the panel completes the scroll lesson")
+	_press(overlay, "cert.settings")
+	var filters := overlay.find_children("*", "OptionButton", true, false)
+	check(filters.size() == 5, "idle management shares five salvage filters")
+	if filters.size() == 5:
+		filters[2].item_selected.emit(2)
+		_press(overlay, "cert.confirm")
+		f = model.state.five_class
+		check(str(f.progression.warehouse.auto[2]) == "below_max", "apply blue salvage filter from idle")
+	_press(overlay, "cert.back")
 	_press(overlay, "cert.replace")
 	check(Cert.active(f, 0).seconds == 90, "replace waits for confirmation")
 	_press(overlay, "cert.confirm")
@@ -73,12 +117,21 @@ func _run() -> void:
 	_press(overlay, "cert.stop")
 	_press(overlay, "cert.confirm")
 	check(watch.disabled and Cert.active(f, 0).is_empty(), "stop updates watch button")
+	check(page.idle_entries[0].number == 0, "stopped stage clears camp")
 	_press(overlay, "cert.start")
 	_press(overlay, "cert.confirm")
 	check(not watch.disabled and Cert.active(f, 0).get("seconds") == 110, "reactivate via UI")
+	for i in 15:
+		provider.tick(0.05)
+		await process_frame
+	var hidden := provider._idle_run
+	check(hidden != null and hidden.active() and not provider.run.active() and provider.checkpoint().is_empty(), "idle playback is independent of manual state")
 	watch.pressed.emit()
 	await process_frame
 	await process_frame
+	check(provider.run == hidden, "watch attaches without rebuilding")
+	provider.set_playback_speed(2.0)
+	check(provider.playback_speed == 1.0 and not page.battle_layer.speed_button.visible, "watch hides speed and stays at 1x")
 	check(provider.run.active() and page.viewing_team == 0, "display starts")
 	check(page.battle_layer.speed_button.disabled, "display locked to 1x")
 	page.battle_pause_toggled.emit()
@@ -94,9 +147,30 @@ func _run() -> void:
 	watch.pressed.emit()
 	await process_frame
 	check(not provider.run.active() and page.viewing_team == -1, "display returns to map")
+	check(provider._idle_run == hidden and hidden.active(), "leaving keeps simulation running")
 	check(not Cert.active(model.state.five_class, 0).is_empty(), "certificate remains active")
+	provider.request_stage(Expedition.stage_id_at(0))
+	await process_frame
+	var quick: Button = page.preparation_row.get_node("IdleStage")
+	check(quick.visible and quick.text == GameText.five_class("cert.here_active"), "map selected active stage shortcut")
+	quick.pressed.emit()
+	await process_frame
+	check(page.arena_host.has_node("CertificateOverlay") and page.handle_back(), "stage management closes with back")
+	await process_frame
+	provider.request_start()
+	provider.run.close() # The synthetic terminal frame must also end the active simulation.
+	provider._settle({"result":"victory", "elapsed":85.0})
+	page.focus_team(0)
+	await process_frame
+	var shortcut: Button = page.battle_layer.find_child("SettleIdle", true, false)
+	check(shortcut.visible and page.viewing_team == 0, "winning report shows idle shortcut")
+	shortcut.pressed.emit()
+	await process_frame
+	check(page.arena_host.has_node("CertificateOverlay") and page.viewing_team == -1
+		and provider._repeat_clock <= 0.0, "settlement shortcut cancels repeat and opens management")
 	controller.unbind_provider()
 	provider.reset_session()
+	check(provider._idle_run == null, "session reset releases detached simulation")
 	page.queue_free()
 	status.queue_free()
 	await process_frame

@@ -9,8 +9,8 @@ const Reroll = preload("res://scripts/models/roster/aptitude_reroll.gd")
 const Stock = preload("res://scripts/models/camp/camp_resources.gd")
 const EquipmentRules = preload("res://scripts/models/roster/equipment_rules.gd")
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
-const ACTIONS: Array[String] = ["five_certificate","five_drop","five_tavern_refresh","five_tavern_lock","five_hire","five_mark","five_dismiss","five_progression","five_gather","five_exchange","five_cancel_exchange","five_first","five_buy","five_direct","five_refresh","five_study","five_aptitude","five_break","five_path","five_guard","five_build","five_decor","five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
-const RETIRED := ["five_tech","five_ult","five_refund","five_train","five_untrain"]
+const ACTIONS: Array[String] = ["five_scroll","five_certificate","five_drop","five_tavern_refresh","five_tavern_lock","five_hire","five_mark","five_dismiss","five_progression","five_gather","five_exchange","five_cancel_exchange","five_first","five_buy","five_direct","five_refresh","five_study","five_aptitude","five_break","five_guard","five_build","five_decor","five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
+const RETIRED := ["five_path","five_tech","five_ult","five_refund","five_train","five_untrain"]
 const Transactions = preload("res://scripts/models/actions/progression_transactions.gd")
 const GEAR := ["five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
 
@@ -135,6 +135,52 @@ static func price(s: Dictionary, gold: int, wood: int, apply: bool, materials: D
 		"code":"" if reason.is_empty() else "five.resources","args":[]}
 
 static func resolve(model: RefCounted,action: String,raw: String,apply: bool) -> Dictionary:
+	var feature := _lesson(action, raw) if model.state.get("camp_hub", {}).has("guide_tasks") else ""
+	if not BeginnerGuide.allowed(model.state, feature):
+		return fail(GameText.five_class("guide.locked"), "lesson")
+	var track := apply and not feature.is_empty()
+	if track: model.begin_change_batch()
+	var answer := _resolve(model, action, raw, apply)
+	if track:
+		if answer.ok and _completes(action, raw):
+			BeginnerGuide.record(model.state, feature)
+			model.notify_changed()
+		model.end_change_batch()
+	return answer
+
+
+static func _lesson(action: String, raw: String) -> String:
+	match action:
+		"five_scroll", "five_drop": return "scroll"
+		"five_study": return "level"
+		"five_aptitude": return "promote"
+		"five_build": return "campfire"
+		"five_tavern_refresh", "five_hire", "five_tavern_lock", "five_mark", "five_dismiss", "five_buy", "five_direct", "five_refresh", "five_first": return "recruit"
+		"five_enhance", "five_upgrade": return "enhance"
+		"five_progression":
+			var req: Variant = JSON.parse_string(raw)
+			if req is Dictionary:
+				match req.get("action"):
+					"talents": return "talent"
+					"enhance": return "enhance"
+					"career": return ""
+			return "equip"
+	return "equip" if action in GEAR else ""
+
+
+static func _completes(action: String, raw: String) -> bool:
+	match action:
+		"five_aptitude": return raw.get_slice("@", 1) == "promotion"
+		"five_build": return raw == "fire"
+		"five_progression":
+			var req: Dictionary = JSON.parse_string(raw)
+			return req.action in ["wear", "equip", "enhance"] or (req.action == "talents" and not req.edits.is_empty())
+	return action in ["five_wear", "five_enhance", "five_study", "five_hire"]
+
+
+static func _resolve(model: RefCounted, action: String, raw: String, apply: bool) -> Dictionary:
+	if action == "five_scroll":
+		return CertActions.scroll(model, raw, apply)
 	if action == "five_certificate":
 		return CertActions.resolve(model, raw, apply)
 	if action in Tavern.ACTIONS:
@@ -152,7 +198,6 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 	var parts:=raw.split("@")
 	var id:=String(parts[0])
 	var arg:=String(parts[1]) if parts.size()>1 else ""
-	var choice:=int(arg) if arg.is_valid_int() else -1
 	var m: Dictionary=model.member_by_id(id)
 	var d: Dictionary=f.members.get(id,{})
 	var gold:=0
@@ -270,12 +315,6 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 					var key := "break_%d" % (index + 1)
 					if int(f.drops.stones[key]) < 1:
 						return fail(GameText.five_class("material.have_need") % [GameText.stage_drop(key), 0, 1], "stones")
-				"five_path":
-					if parts.size()!=3 or choice not in [0,1] or parts[2] not in ["1","2"]: return fail(GameText.five_class("action.resolve.19"))
-					if m.level<Rules.book.talent_levels[choice] or (choice==1 and d.paths[0]==0): return fail(GameText.five_class("action.resolve.20"),"level")
-					if d.paths[choice]==int(parts[2]): return fail(GameText.five_class("action.resolve.21"),"selected")
-					if int(d.paths[choice]) == 0:
-						materials.metals = 1
 				"five_guard":
 					if arg!="" and (not f.members.has(arg) or id==arg): return fail(GameText.five_class("action.resolve.22"))
 				_: return fail(GameText.five_class("action.resolve.25"))
@@ -317,8 +356,11 @@ static func resolve(model: RefCounted,action: String,raw: String,apply: bool) ->
 			if not d.has("break_stones"): d.break_stones = {}
 			d.break_stones[result.stone] = 1
 			d.breaks+=1
+			var guide: Dictionary = s.camp_hub.get("guide_tasks", {})
+			if not guide.is_empty() and int(d.breaks) > int(guide.get("break_tip", 0)):
+				guide.break_tip = int(d.breaks)
+				if not guide.skip_all: result.break_tip = int(d.breaks)
 			Rules.add_xp(m, d, 0, int(s.camp))
-		"five_path": d.paths[choice]=int(parts[2])
 		"five_guard": d.guard=arg
 	model.sync_profiles()
 	model.notify_changed()

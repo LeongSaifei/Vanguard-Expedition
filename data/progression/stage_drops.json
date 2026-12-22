@@ -1,9 +1,43 @@
 {
   "workshop_stage": 1,
+  "affix_percent": [
+    0,
+    0,
+    20,
+    60,
+    100
+  ],
   "first": {
     "1": {
       "stone": 6,
       "break_1": 1
+    },
+    "3": {
+      "handbooks": 300
+    },
+    "4": {
+      "idle_scrolls": 1
+    },
+    "5": {
+      "gold": 500,
+      "handbooks": 1500,
+      "iron": 10,
+      "hide": 10,
+      "dust": 10,
+      "stone": 30
+    },
+    "6": {
+      "wood": 1000
+    },
+    "7": {
+      "gold": 10000,
+      "handbooks": 3000
+    },
+    "8": {
+      "promotion_stones": 10
+    },
+    "9": {
+      "handbooks": 2000
     },
     "21": {
       "break_2": 1
@@ -13,13 +47,6 @@
     },
     "61": {
       "break_4": 1
-    },
-    "5": {
-      "gold": 500,
-      "handbooks": 1500,
-      "iron": 10,
-      "hide": 10,
-      "dust": 10
     }
   },
   "specialties": [
@@ -141,9 +168,9 @@
       "mage"
     ],
     "4": [
-      "ranger"
+      "cleric"
     ],
-    "5": [
+    "10": [
       "rogue",
       "cleric",
       "knight",
@@ -151,5 +178,5 @@
       "ranger"
     ]
   },
-  "squad_stage": 5
+  "squad_stage": 10
 }

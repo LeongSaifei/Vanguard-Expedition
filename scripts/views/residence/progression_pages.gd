@@ -13,7 +13,7 @@ static func can_reuse(panel: Variant, next: Dictionary) -> bool:
 	var prev: Dictionary = panel.state
 	if not prev.has("five_class") or not next.roster.has(panel.selected):
 		return false
-	for key: String in ["roster", "party", "party_b", "party_cap", "core_enabled", "unlocked", "cleared"]:
+	for key: String in ["roster", "party", "party_b", "party_cap", "core_enabled", "unlocked", "cleared", "guide_tasks"]:
 		if prev.get(key) != next.get(key):
 			return false
 	var old: Dictionary = prev.five_class
@@ -56,7 +56,28 @@ static func command(request: Dictionary, panel: Variant, uid: String, revision: 
 	return result
 
 
+static func prepare_gear_lesson(panel: Variant, feature: String) -> void:
+	panel._gear_mode = "modern"
+	var f: Dictionary = panel.model.state.five_class
+	var slot := "weapon"
+	if feature == "enhance":
+		for uid: String in f.members:
+			var items: Dictionary = f.members[uid].items
+			for key: String in items:
+				if not str(items[key]).is_empty():
+					panel.selected = uid
+					slot = key
+					panel._gear_ui[uid] = {"tab":"Equip", "slot":slot, "item":items[key]}
+					return
+	panel._gear_ui[panel.selected] = {"tab":"Equip", "slot":slot}
+
+
 static func gear(panel: Variant, parent: Control) -> void:
+	if not BeginnerGuide.allowed(panel.model.state, "equip"):
+		panel._text(parent, GameText.five_class("guide.locked"))
+		return
+	if BeginnerGuide.allowed(panel.model.state, "scroll"):
+		panel._button(parent, GameText.five_class("drop.open"), panel._open_facility.bind("stock"))
 	var info: Dictionary = panel.model.class_workshop_data(panel.selected)
 	# Craft completes the guide flag before its wear and enhance steps.
 	if panel._gear_mode.is_empty():
@@ -65,12 +86,14 @@ static func gear(panel: Variant, parent: Control) -> void:
 	var switch: Button = panel._button(parent, GameText.five_class("progression.legacy" if modern else "progression.gear"),
 		panel._switch_workshop.bind("legacy" if modern else "modern"))
 	switch.name = "SwitchWorkshop"
+	switch.visible = panel.state.get("guide_tasks", {}).get("learning", "") != "equip"
 	if modern:
 		if not panel._gear_ui.has(panel.selected):
 			panel._gear_ui[panel.selected] = {}
 		var snap: Dictionary = panel.state.duplicate()
 		snap.merge(info, true)
 		snap.ui = panel._gear_ui[panel.selected]
+		snap.enhance_open = BeginnerGuide.allowed(panel.model.state, "enhance")
 		var workshop := preload("res://scripts/views/residence/gear/gear_workshop.gd").new()
 		workshop.name = "GearWorkshop"
 		parent.add_child(workshop)
@@ -78,6 +101,24 @@ static func gear(panel: Variant, parent: Control) -> void:
 			command.bind(panel, panel.selected, int(info.revision), true))
 		return
 	panel._legacy_gear(parent)
+
+
+static func prepare_skill_lesson(panel: Variant, slot: String, first_point: bool) -> void:
+	var highest := -1
+	for uid: String in panel.model.state.five_class.members:
+		if first_point:
+			var tree: Dictionary = panel.model.class_talent_tree(uid)
+			if tree.get("pools", {}).get("basic", {}).get("available", 0) > 0:
+				panel.selected = uid
+				break
+		else:
+			var stage := int(panel.model.state.five_class.members[uid].get("breaks", 0))
+			if stage > highest:
+				highest = stage
+				panel.selected = uid
+	var session: Dictionary = panel._career_ui.get(panel.selected, {})
+	session["lesson_slot"] = slot
+	panel._career_ui[panel.selected] = session
 
 
 static func career_editor(panel: Variant, parent: Control, id: String) -> void:

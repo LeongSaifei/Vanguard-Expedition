@@ -10,6 +10,9 @@ extends RefCounted
 const Game = preload("res://scenes/ui/game_view.tscn")
 
 
+const LobbyFixture = preload("res://tests/gameplay/test_lobby.gd")
+
+
 func run(tree: SceneTree, check: Callable) -> void:
 	check_class_growth(check)
 	var game := Game.instantiate()
@@ -831,6 +834,7 @@ func run(tree: SceneTree, check: Callable) -> void:
 
 func check_management_sheet(tree: SceneTree, game: Control, check: Callable) -> void:
 	var classes := preload("res://scripts/models/roster/five_class_model.gd").new()
+	LobbyFixture.prepare_legacy_roster(classes)
 	var controller := preload("res://scripts/controllers/game_controller.gd").new(classes, null, null)
 	var panel := preload("res://scripts/views/residence/five_class_panel.gd").new()
 	game.management_window.add_child(panel)
@@ -902,6 +906,7 @@ func check_aptitude_projection_ui(tree: SceneTree, game: Control, check: Callabl
 	check.call(all_boundaries_ok, "he04: aptitude tier boundaries match 白1-3 绿4-7 蓝8-11 紫12-15 金16-20")
 
 	var classes := AptitudeFixtureModel.new()
+	LobbyFixture.prepare_legacy_roster(classes)
 	var s: Dictionary = classes.state
 	var uid_a := "cleric"
 	var uid_b := Rules.add_individual(s, "cleric")
@@ -1026,6 +1031,7 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
 	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
 	var classes := ClassModel.new()
+	LobbyFixture.prepare_legacy_roster(classes)
 	var s: Dictionary = classes.state
 	var uid_a := "cleric"
 	var uid_b := Rules.add_individual(s, "cleric")
@@ -1123,7 +1129,9 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 	check.call(panel.selected == uid_b and tag_b_node != null and tag_b_node.text == "#2"
 		and panel._member_name(uid_a) == name_a_before and panel._member_name(uid_b) == name_b_before,
 		"he03: index tags stay stable after roster reorder")
-	var skills_section := panel.content.find_child("Section_skills", true, false) as Button
+	var skills_section := panel.content.find_child("Section_talents", true, false) as Button
+	check.call(skills_section != null and panel.content.find_child("Section_skills", true, false) == null,
+		"R97: unified skills and talents section")
 	if skills_section:
 		skills_section.pressed.emit()
 		await tree.process_frame
@@ -1238,6 +1246,7 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 func check_class_growth(check: Callable) -> void:
 	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
 	var model := ClassModel.new()
+	LobbyFixture.prepare_legacy_roster(model)
 	model.state.gold = 10000
 	model.state.materials.dust = 1000
 	model.state.materials.iron = 1000
@@ -1245,7 +1254,12 @@ func check_class_growth(check: Callable) -> void:
 	var f: Dictionary = model.state.five_class
 	var d: Dictionary = f.members.rogue
 	model.grant_team_xp(0, 100000)
-	check.call(d.tech == 1 and d.ult == 1, "growth: free skill unlocks")
+	var free := model.class_recruit_profile("rogue")
+	check.call(free.tech == 0 and free.ult == 0, "growth: XP alone cannot unlock skills")
+	d.breaks = 1
+	free = model.class_recruit_profile("rogue")
+	check.call(free.tech == 1 and free.ult == 0 and d.spent.tech == 0, "growth: free breakthrough skill")
+	d.breaks = 0
 	d.tech = 2
 	d.spent.tech = 100
 	d.paths = [1, 0]
@@ -1319,6 +1333,7 @@ func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, che
 	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
 	const Sheet = preload("res://scripts/views/residence/five_class_character_sheet.gd")
 	var classes := GrowthGuidanceFixtureModel.new()
+	LobbyFixture.prepare_legacy_roster(classes)
 	var s: Dictionary = classes.state
 	var uid_a := "cleric"
 	var uid_b := Rules.add_individual(s, "cleric")
@@ -1445,21 +1460,30 @@ func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, che
 		and Sheet.skill_value(sample_source, 1).contains("100%"),
 		"he04: skill_value displays fixed first-tier multiplier without rank interpolation")
 
-	# Locked projection (Lv 1, tech=0, ult=0)
-	classes.injected_profiles[uid_a] = {"tech": 0, "ult": 0}
+	# Inspect the branch before it can be chosen.
 	panel._open_member(uid_a)
-	panel._section("skills")
+	panel._section("talents")
 	await tree.process_frame
 	var locked_checks_ok := true
-	var expected_unlocks := {"tech": "2", "ult": "4", "passive": "12"}
+	var expected_unlocks := {"tech": "突破一次", "ult": "突破三次", "passive": "突破两次"}
+	var browse := panel.content.find_child("Branch0", true, false) as Button
+	if browse:
+		browse.pressed.emit()
+		await tree.process_frame
+	var confirm := panel.content.find_child("ConfirmBranch", true, false) as Button
+	check.call(confirm != null and confirm.disabled, "R97: early branch previews cannot commit")
 	for skill_key: String in ["basic", "tech", "ult", "passive"]:
-		panel._skill(skill_key)
+		var tab := panel.content.find_child("Skill_" + skill_key, true, false) as Button
+		if tab == null:
+			locked_checks_ok = false
+			continue
+		tab.pressed.emit()
 		await tree.process_frame
 		var hdr := panel.content.find_child("SkillHeader", true, false) as Label
 		var desc := panel.content.find_child("SkillDescription", true, false) as Label
 		if hdr == null or desc == null or not sheet_rect.encloses(desc.get_global_rect()):
 			locked_checks_ok = false
-		if expected_unlocks.has(skill_key) and (hdr == null or not hdr.text.contains("解锁") or not hdr.text.contains(expected_unlocks[skill_key])):
+		if expected_unlocks.has(skill_key) and (hdr == null or not hdr.text.contains("开放") or not hdr.text.contains(expected_unlocks[skill_key])):
 			locked_checks_ok = false
 		if skill_key == "ult" and (hdr == null or not hdr.text.contains("100 能量")):
 			locked_checks_ok = false
@@ -1468,17 +1492,23 @@ func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, che
 				locked_checks_ok = false
 	check.call(locked_checks_ok, "he04: locked skill projection shows unlock levels, energy, no paid buttons, and fits 1120x700")
 
-	# Unlocked projection (Lv 20, tech=1, ult=1) & same-template switch
-	classes.injected_profiles[uid_b] = {"tech": 1, "ult": 1}
+	# Switch to a specialized individual of the same class.
+	classes.member_by_id(uid_b).level = 60
+	s.five_class.members[uid_b].merge({"breaks": 3, "branch_id": "cleric.a", "has_specialized": true}, true)
+	classes.sync_profiles()
 	panel._open_member(uid_b)
-	panel._section("skills")
+	panel._section("talents")
 	await tree.process_frame
 	var unlocked_checks_ok := true
-	for skill_key: String in ["tech", "ult"]:
-		panel._skill(skill_key)
+	for skill_key: String in ["basic", "tech", "passive", "ult"]:
+		var tab := panel.content.find_child("Skill_" + skill_key, true, false) as Button
+		if tab == null:
+			unlocked_checks_ok = false
+			continue
+		tab.pressed.emit()
 		await tree.process_frame
 		var hdr := panel.content.find_child("SkillHeader", true, false) as Label
-		if hdr == null or hdr.text.contains("解锁"):
+		if hdr == null or not hdr.text.contains("自动习得"):
 			unlocked_checks_ok = false
 		if hdr != null and (hdr.text.ends_with(" I") or hdr.text.contains(" II") or hdr.text.contains(" III") or hdr.text.contains(" IV") or hdr.text.contains(" V")):
 			unlocked_checks_ok = false
@@ -1507,6 +1537,7 @@ class BreakPreviewFixtureModel extends "res://scripts/models/roster/five_class_m
 func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check: Callable) -> void:
 	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
 	var classes := BreakPreviewFixtureModel.new()
+	LobbyFixture.prepare_legacy_roster(classes)
 	var s: Dictionary = classes.state
 	var uid_a := "cleric"
 	var uid_b := Rules.add_individual(s, "cleric")
@@ -1701,6 +1732,7 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	const Reroll = preload("res://scripts/models/roster/aptitude_reroll.gd")
 	const PanelScript = preload("res://scripts/views/residence/five_class_panel.gd")
 	var classes := ClassModel.new()
+	LobbyFixture.prepare_legacy_roster(classes)
 	var s: Dictionary = classes.state
 	var uid_a := "cleric"
 	var uid_b := Rules.add_individual(s, "cleric")
@@ -1968,6 +2000,7 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 
 	# Use the real controller to cover dispatch changes after opening a confirmation.
 	var live := ClassModel.new()
+	LobbyFixture.prepare_legacy_roster(live)
 	var wallet: Dictionary = live.state.five_class
 	wallet.aptitude_tickets = 4
 	wallet.promotion_stones = 1
@@ -2085,6 +2118,7 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
 	const PanelScript = preload("res://scripts/views/residence/five_class_panel.gd")
 	var classes := GearLedgerFixtureModel.new()
+	LobbyFixture.prepare_legacy_roster(classes)
 	var s: Dictionary = classes.state
 	var uid_a := "rogue"
 	var uid_b := Rules.add_individual(s, "rogue")
@@ -2359,6 +2393,7 @@ func check_equipment_v14_ui(tree: SceneTree, game: Control, check: Callable) -> 
 	const Sheet = preload("res://scripts/views/residence/five_class_character_sheet.gd")
 	const PanelScript = preload("res://scripts/views/residence/five_class_panel.gd")
 	var classes := GearV14FixtureModel.new()
+	LobbyFixture.prepare_legacy_roster(classes)
 	var s: Dictionary = classes.state
 	var uid_a := "rogue"
 	var uid_b := Rules.add_individual(s, "rogue")

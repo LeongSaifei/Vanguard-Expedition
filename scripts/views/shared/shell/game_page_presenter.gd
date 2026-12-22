@@ -279,15 +279,15 @@ static func bind_camp_signals(view: Control) -> void:
 				view._open_forge_station("smelt", "", mat_id))
 	if camp.has_signal("frontier_expedition_requested"):
 		camp.frontier_expedition_requested.connect(func(region_idx: int = -1):
-			view._navigate("expedition", "map")
+			view.facility_transition.link(view, "expedition", "map", false)
 			if region_idx >= 0 and view.expedition != null and view.expedition.map_view != null and view.expedition.map_view.has_method("scroll_to_region"):
 				view.expedition.map_view.scroll_to_region.call_deferred(region_idx, true)
 			elif view.expedition != null and view.expedition.has_method("_jump_to_frontier"):
 				view.expedition._jump_to_frontier.call_deferred())
 	if camp.has_signal("bag_requested"):
-		camp.bag_requested.connect(func(): view._navigate("bag"))
+		camp.bag_requested.connect(func(): view.facility_transition.link(view, "bag", "", false))
 	if camp.has_signal("almanac_requested"):
-		camp.almanac_requested.connect(func(): view._navigate("almanac"))
+		camp.almanac_requested.connect(func(): view.facility_transition.link(view, "almanac", "", false))
 
 
 static func resolve_companion_state(snapshot: Dictionary) -> Dictionary:

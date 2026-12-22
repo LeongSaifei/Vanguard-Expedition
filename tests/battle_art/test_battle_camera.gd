@@ -155,16 +155,14 @@ func run() -> void:
 	check(state==before_state,"camera and HUD never mutate a combat snapshot")
 	await frame()
 	check(layer.hud.size.y < 90 and layer.hud_status_face.visible and not layer.controls_bar.visible
-		and layer.map_button.is_visible_in_tree() and layer.gunbai_button.is_visible_in_tree()
-		and not layer.command_drawer_row.visible and not layer.team_drawer_row.visible,
-		"live combat at rest surfaces only top-left map scroll and top-right gunbai fan")
-	layer.toggle_command_drawer()
+		and layer.map_button.is_visible_in_tree() and layer.find_child("BattleGunbaiFan", true, false) == null
+		and layer.command_drawer_row.visible and not layer.team_drawer_row.visible,
+		"live combat at rest surfaces map and persistent commands")
 	await frame()
-	var corner_artifacts: Array[Button] = [layer.map_button, layer.gunbai_button, layer.reset_cam_button, layer.speed_button, layer.pause_button, layer.abort_button]
+	var corner_artifacts: Array[Button] = [layer.map_button, layer.reset_cam_button, layer.speed_button, layer.pause_button, layer.abort_button]
 	var corners_ok := corner_artifacts.all(func(control: Button) -> bool: return control.is_visible_in_tree() and control.get("artifact_kind") != null)
 	check(not layer.reset_cam_button.disabled and layer.reset_cam_button.visible and layer.command_drawer_row.visible and corners_ok,
-		"opening gunbai command fan glides out offset camera reset peg and combat instruments cleanly")
-	layer.toggle_command_drawer()
+		"persistent commands include offset camera reset peg and combat instruments cleanly")
 	await frame()
 	var advancing := state.duplicate(true)
 	advancing.stage_name = "第四关"
@@ -233,13 +231,12 @@ func run() -> void:
 	await create_timer(0.18).timeout
 	var map_strip := live_layer.map_button.get_global_rect()
 	check(live_layer.corner_left_dock.visible and live_layer.corner_right_dock.visible
-		and live_layer.map_button.is_visible_in_tree() and live_layer.gunbai_button.is_visible_in_tree()
-		and not live_layer.command_drawer_row.visible
+		and live_layer.map_button.is_visible_in_tree() and live_layer.find_child("BattleGunbaiFan", true, false) == null
+		and live_layer.command_drawer_row.visible
 		and map_strip.position.x < live_layer.hud.global_position.x
 		and live_layer.hud.get_global_rect() == stage_strip
 		and live_layer.hud_status_face.visible and not live_layer.controls_bar.visible,
 		"top center remains pure status bar while corner artifacts collapse to 2 resting edge pieces")
-	live_layer._set_command_drawer_open(true, true)
 	await frame()
 	var retreat_rect := live_layer.abort_button.get_global_rect()
 	var retreats: Array[bool] = []
@@ -253,7 +250,6 @@ func run() -> void:
 		and bool(live_layer.abort_button.get("force_whisper")),
 		"arming the retreat gong shows the full confirmation past the old deadline without leaving combat")
 	live_layer.disarm_retreat_if_armed()
-	live_layer._set_command_drawer_open(false, true)
 	await frame()
 	# Verify dimmed shogi squad strip wakes immediately to 100% alpha when an ally takes damage.
 	live_layer.ally_strip.modulate.a = 0.55

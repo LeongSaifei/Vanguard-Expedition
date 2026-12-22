@@ -21,6 +21,8 @@ func check(ok: bool, label: String) -> void:
 func _initialize() -> void:
 	var path := "user://progression-journey-%d.json" % Time.get_ticks_usec()
 	var model := Model.new()
+	# Existing pre-guide campaigns keep their second squad after stage five.
+	preload("res://tests/gameplay/test_lobby.gd").prepare_legacy_roster(model)
 	for stage in range(1, 6):
 		model.five_victory(0, stage, 0, false)
 	var teams := [Provider.new(model), Provider.new(model, 1)]

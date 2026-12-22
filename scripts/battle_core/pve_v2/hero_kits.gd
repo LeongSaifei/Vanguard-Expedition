@@ -50,12 +50,6 @@ func gain(_unit: Dictionary) -> void:
 	pass
 
 
-func passive(unit: Dictionary) -> bool:
-	if progression and profiles.has(unit.id) and profiles[unit.id].has("branch_passive"):
-		return profiles[unit.id].branch_passive
-	return super.passive(unit)
-
-
 func constrained(unit: Dictionary) -> bool:
 	return unit.stunned or super.constrained(unit)
 
@@ -106,9 +100,9 @@ func heal(unit: Dictionary, patient: Dictionary, amount: float, store := false, 
 func support_basic(unit: Dictionary, patient: Dictionary, potential: float) -> float:
 	var actor: Dictionary = actors[unit.id]
 	actor.swings += 1
-	match profiles[unit.id].id:
+	match base_handler(profiles[unit.id]):
 		"cleric":
-			if passive(unit):
+			if passive(unit) and profiles[unit.id].id == "cleric":
 				var excess := maxf(0, potential - (patient.max_hp - patient.hp))
 				actor.reserve = minf(unit.damage * 0.8, actor.reserve + excess * 0.5)
 		"s10": potential = ceilf(potential * 55.0 / 75.0)
@@ -131,7 +125,7 @@ func _focus_bonus(unit: Dictionary, patient: Dictionary) -> float:
 func _announce(unit: Dictionary, target: Dictionary, friends: Array, slot: String) -> void:
 	var sim: RefCounted = owner_ref.get_ref()
 	var patient: Dictionary = target if not target.is_empty() else friends[0]
-	var key: String = profiles[unit.id].id
+	var key: String = base_handler(profiles[unit.id]) if slot == "tech" else profiles[unit.id].id
 	if key in ["s8", "cleric4"] and slot == "tech": patient = guard(unit)
 	if key == "knight" or key == "knight4": patient = unit
 	if slot == "tech": unit.cooldowns.tech = actors[unit.id].skill_at
@@ -139,15 +133,6 @@ func _announce(unit: Dictionary, target: Dictionary, friends: Array, slot: Strin
 
 
 func cast_tech(unit: Dictionary, target: Dictionary, friends: Array) -> void:
-	var profile: Dictionary = profiles[unit.id]
-	if profile.has("cast_haste"):
-		var actor: Dictionary = actors[unit.id]
-		actor.skill_at = now + roundi((actor.skill_at - now) * (1.0 - profile.cast_haste))
-	if profile.has("cast_energy"):
-		unit.energy = minf(100, unit.energy + profile.cast_energy)
-	if profile.has("double_cast") or profile.has("area_cast"):
-		_special_tech(unit, target, friends, profile)
-		return
 	_announce(unit, target, friends, "tech")
 	if profiles[unit.id].id == "cleric5":
 		var amount: float = unit.damage * rate(unit, "tech") * 0.005 * _focus_bonus(unit, friends[0])
@@ -156,30 +141,7 @@ func cast_tech(unit: Dictionary, target: Dictionary, friends: Array) -> void:
 			shield(unit, friends[0], unit.damage * 0.3, 3, "weapon")
 		return
 	super.cast_tech(unit, target, friends)
-
-
-func _special_tech(unit: Dictionary, target: Dictionary, friends: Array, profile: Dictionary) -> void:
-	var dual := profile.has("double_cast")
-	var factor := float(profile.get("double_cast", profile.get("area_cast", 0)))
-	var recipients := friends.slice(0, 3)
-	if profile.job == "knight" and dual:
-		recipients = [unit]
-	elif profile.job == "cleric" and dual:
-		recipients = [friends[0], friends[0]]
-	elif profile.job not in ["knight", "cleric"]:
-		recipients = [target, target] if dual else [target] + neighbors(target, 2)
 	unit.cooldowns.tech = actors[unit.id].skill_at
-	var sim: RefCounted = owner_ref.get_ref()
-	sim.effects._notify(sim, "cast", unit.id, recipients[0].id, "tech", 0)
-	for i in recipients.size():
-		var patient: Dictionary = recipients[i]
-		match profile.job:
-			"cleric": heal(unit, patient, unit.damage * factor)
-			"knight": shield(unit, patient, unit.damage * factor * (2 if dual else 1), 4, "tech")
-			_: strike(unit, patient, factor * 100, "tech" if i == 0 else "splash")
-		if profile.has("tech_followup") and (not dual or i == 0):
-			var effect: Dictionary = profile.tech_followup
-			tag(patient, effect.tag, effect.seconds, effect.amount)
 
 
 func cast_ult(unit: Dictionary, target: Dictionary, friends: Array, options: Array) -> void:

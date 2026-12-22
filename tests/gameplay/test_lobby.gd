@@ -15,6 +15,24 @@ const SaveStore = preload("res://scripts/services/save_store.gd")
 const Game = preload("res://scenes/ui/game_view.tscn")
 
 
+static func prepare_legacy_roster(model: RefCounted) -> void:
+	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+	# Recreate a pre-guide starter party for the original identity and dismissal checks.
+	var s: Dictionary = model.state
+	s.camp_hub.erase("guide_tasks")
+	s.party[1] = "cleric"
+	s.roster[1] = Rules.member("cleric", 1)
+	var progress := Rules.development(1)
+	Rules._init_aptitude(progress)
+	progress.aptitude = {"hp":6, "atk":6, "def":6}
+	progress.merge(Rules.Career.initial(progress, "cleric", "cleric"))
+	s.five_class.members.erase("ranger")
+	s.five_class.members.cleric = progress
+	s.codex.humans.erase(s.slots.ranger.visual)
+	s.codex.humans[s.slots.cleric.visual] = {"recruited":true}
+	model.sync_profiles()
+
+
 func run(tree: SceneTree, check: Callable) -> void:
 	_canonical_names(check)
 	_roll_is_deterministic(check)
@@ -310,6 +328,7 @@ func _five_class_independent_recruit(check: Callable) -> void:
 	const FiveModel = preload("res://scripts/models/roster/five_class_model.gd")
 	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
 	var model := FiveModel.new()
+	prepare_legacy_roster(model)
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
 	s.cleared = [Data.stage_id(0, 1), Data.stage_id(0, 2)]

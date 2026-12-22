@@ -159,6 +159,7 @@ func check_welcome(game: Control) -> void:
 
 func run() -> void:
  var preview:=preload("res://scenes/ui/pages/settings_page.tscn").instantiate()
+ check(preview.seasonal_mode==null,"unmounted settings previews create no detached seasonal selector")
  check(preview.account==null,"unmounted settings previews create no detached account form")
  preview.free()
  var game:=Game.instantiate();root.add_child(game)

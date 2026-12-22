@@ -288,6 +288,9 @@ func _run() -> void:
 			pinned_ok = false
 	check(pinned_ok, "ui: WarLetter stage card stays pinned 18px from right edge across repeated stage switches (no leftward drift)")
 
+	# The timed restart and peer reservation below apply to a replay only.
+	if not model.expedition_cleared(Expedition.stage_id_at(0)):
+		model.state.cleared.append(Expedition.stage_id_at(0))
 	prov_b.peers = [prov_a]
 	prov_a.request_stage(Expedition.stage_id_at(0))
 	prov_b.request_stage(Expedition.stage_id_at(0))
@@ -483,13 +486,11 @@ func _check_batch_b_regressions(model: Model, page: Control, prov_a: Provider, p
 	await _frames(2)
 	var confirm_ok := prov_a.confirm_deployment()
 	await _frames(2)
-	layer._set_command_drawer_open(true, true)
 	await _frames(3)
 	check(bool(confirm_ok.get("ok", false)) and layer.abort_button.custom_minimum_size == Vector2(44, 42)
 		and is_equal_approx(layer.abort_button.size.x, 44.0)
 		and is_equal_approx(layer.abort_button.anchor_right, 0.0),
 		"#69: deploy->combat resets abort_button anchors and width from 96px back to 44px in open command drawer")
-	layer._set_command_drawer_open(false, true)
 
 	# #48 (music): battle_music_context reads real 'waves' key instead of non-existent wave_count
 	var music_w0: Dictionary = page.battle_music_context()

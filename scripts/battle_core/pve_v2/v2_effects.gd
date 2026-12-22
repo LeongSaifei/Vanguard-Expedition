@@ -24,6 +24,9 @@ func bind(units: Array) -> void:
 
 
 func gain(unit: Dictionary, amount: float) -> void:
+	var kit: Dictionary = unit.get("kit_profile", {})
+	if kit.has("branch_passive") and not kit.ult:
+		return
 	if unit.has("energy") and unit.hp > 0:
 		unit.energy = clampf(unit.energy + amount, 0, 100)
 

@@ -40,38 +40,27 @@ def positive(value):
     return type(value) is int and 0 < value <= 1_000_000_000
 
 
-def talents(nodes):
-    for key, node in nodes.items():
-        require(positive(node["max_rank"]) and type(node["threshold"]) is int and node["threshold"] >= 0, key)
-        effect = node["effect"]
-        require(effect["kind"] in {"extra_pct", "double_cast", "area_cast", "cast_energy", "cast_haste"}
-                and type(effect["value"]) in (float, int) and 0 < effect["value"] <= 10000, key)
-        if effect["kind"] == "extra_pct":
-            require(effect["stat"] in {"atk", "hp", "armor"}, key)
-        seen, groups, current = set(), set(), key
-        while current:
-            require(current in nodes and current not in seen, f"{key} 前置缺失或成环 {current}")
-            seen.add(current)
-            for field in ("group", "replace_slot"):
-                group = nodes[current].get(field)
-                if group:
-                    require((field, group) not in groups, f"{key} 前置互斥 {group}")
-                    groups.add((field, group))
-            current = nodes[current]["requires"]
-        available = {}
-        pending = set(nodes) - {key}
-        while pending:
-            points = sum(available.values())
-            eligible = {k for k in pending if nodes[k]["threshold"] <= points
-                        and (not nodes[k]["requires"] or nodes[k]["requires"] not in pending | {key})
-                        and nodes[k].get("group") != node.get("group", "")}
-            if not eligible:
-                break
-            for k in eligible:
-                slot = nodes[k].get("group", k)
-                available[slot] = max(available.get(slot, 0), nodes[k]["max_rank"])
-            pending -= eligible
-        require(node["threshold"] <= sum(available.values()), f"不可达 {key}")
+def talents(tree):
+    caps = tree["caps"]
+    require(len(caps) == 5 and all(map(positive, caps)) and caps == sorted(caps) and caps[0] >= 7, "品质点数")
+    require(tree["unlock"] == {"basic": 0, "tech": 1, "passive": 2, "ult": 3}
+            and all(type(v) is int for v in tree["unlock"].values()), "技能解锁")
+    depths = tree["depth_breaks"]
+    require(len(depths) == 6 and all(type(v) is int and 0 <= v <= 4 for v in depths)
+            and depths == sorted(depths) and depths[0] == 0, "天赋深度")
+    rows = tree["basic_points"]
+    require(len(rows) == 3, "普攻突破阶段")
+    for row in rows:
+        require(len(row) == 5 and all(map(positive, row)) and row == sorted(row)
+                and all(v < cap for v, cap in zip(row, caps)), "普攻点数")
+    require(all(list(col) == sorted(col) for col in zip(*rows)), "普攻点数回退")
+    require(tree["catch_up"].keys() == {"tech", "passive", "ult"}, "技能追赶")
+    for slot, curve in tree["catch_up"].items():
+        require(len(curve) == 9 - 2 * tree["unlock"][slot] and all(map(positive, curve))
+                and curve == sorted(curve) and curve[-1] <= 6, slot)
+    placeholder = tree["placeholder"]
+    require(placeholder["name"] and placeholder["description"]
+            and placeholder["effects"] == [{"kind": "noop", "value": 0}], "占位节点")
 
 
 def exchange(edges):
@@ -108,7 +97,6 @@ def validate(data, stages, characters):
     require(classes.keys() == book["roles"].keys(), "职业引用")
     branches = [branch for row in classes.values() for branch in row["branches"]]
     require(len(set(branches)) == len(branches) and not set(branches).intersection(classes), "重复分支")
-    require(tree["variants"].keys() == set(branches), "分支天赋引用")
     require(career["kits"].keys() == set(classes) | set(branches), "技能包引用")
     for role, row in classes.items():
         require(len(row["branches"]) >= 2, role)
@@ -116,13 +104,7 @@ def validate(data, stages, characters):
             handler = career["kits"][key]["handler"]
             require(handler in book["roles"][role]["ids"] and handler in book["heroes"], f"{key} 技能 {handler}")
             require({"basic", "tech", "ult", "passive"} <= book["heroes"][handler]["skill_cues"].keys(), handler)
-    for key, variant in tree["variants"].items():
-        follow = variant["followup"]
-        require(follow["tag"] in {"breach", "slow", "haste", "wall", "chill"}
-                and 0 < follow["seconds"] <= 3600 and variant["swift"] and variant["steady"], key)
-    for key in ("common", "branch"):
-        talents(tree[key])
-    require(positive(tree["level_step"]), "天赋等级")
+    talents(tree)
     exchange(book["materials"]["exchange"])
     income = book["income"]
     require(positive(income["victory_seconds"]) and 1 <= income["handbooks"]["specialty_factor"] <= 10, "收益")
@@ -146,6 +128,9 @@ def validate(data, stages, characters):
         vector = data["gear_prices"][key]
         require(len(vector) == 5 and all(map(positive, vector)), key)
     previous = 0
+    rates = drops["affix_percent"]
+    require(isinstance(rates, list) and len(rates) == 5 and rates[:2] == [0, 0]
+            and all(type(rate) is int and 0 <= rate <= 100 for rate in rates), "装备掉落附魔概率")
     for band in drops["bands"]:
         weights = band["weights"]
         require(previous < band["stage"] <= stages and len(weights) == 5 and
@@ -161,11 +146,10 @@ def validate(data, stages, characters):
     for stage in [*drops["first"], drops["workshop_stage"], drops["squad_stage"]]:
         require(1 <= int(stage) <= stages, f"关卡 {stage}")
     sources = set()
-    for first in drops["first"].values():
-        require(first.keys() <= RESOURCES, "首通材料")
-    for row in drops["specialties"] + list(drops["first"].values()):
-        require(row and row.keys() <= RESOURCES | {"break_tier"} and all(map(positive, row.values())), f"掉落 {row}")
-        sources.update(row)
+    for rows, extra in [(drops["first"].values(), {"wood", "idle_scrolls"}), (drops["specialties"], {"break_tier"})]:
+        for row in rows:
+            require(row and row.keys() <= RESOURCES | extra and all(map(positive, row.values())), f"掉落 {row}")
+            sources.update(row)
     require(RESOURCES <= sources and drops["specialties"], f"材料无来源 {RESOURCES - sources}")
     for name, cost in plans["cost"].items():
         require(cost and cost.keys() <= sources and all(map(positive, cost.values())), f"图纸成本 {name}")

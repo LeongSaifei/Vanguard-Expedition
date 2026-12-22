@@ -61,7 +61,7 @@ const REFERENCE_LEVELS := [
 ## First stage using [gear quality, enhancement, hero quality, promoted crew count].
 ## Keep white/blue/purple gear and +0..+6. Promotions can use repeat rewards.
 const REFERENCE_LOADOUTS := {
-	1: [-1, 0, 0, 0], 5: [-1, 0, 1, 2], 7: [0, 0, 1, 2], 10: [0, 0, 1, 3],
+	1: [-1, 0, 0, 0], 5: [-1, 0, 0, 0], 7: [0, 0, 1, 2], 10: [0, 0, 1, 3],
 	11: [0, 1, 1, 5], 16: [2, 2, 1, 5], 21: [2, 2, 2, 5], 29: [2, 3, 2, 5],
 	35: [3, 4, 3, 5], 51: [3, 5, 3, 5], 91: [3, 6, 3, 5],
 }
@@ -1716,8 +1716,10 @@ func _test_expedition_ladder() -> void:
 		if REFERENCE_LOADOUTS.has(number):
 			rows = REFERENCE_LOADOUTS[number]
 		var level: int = REFERENCE_LEVELS[stage]
-		var size := 2 if number <= 2 else (3 if number <= 5 else (4 if number <= 8 else 5))
-		var crew := ["rogue", "cleric", "knight", "ranger", "mage"].slice(0, size)
+		var crew := ["rogue", "cleric", "knight", "ranger", "mage"]
+		if number <= 4:
+			crew = ["rogue", "ranger", "knight", "mage"].slice(0, maxi(2, number))
+		var size := crew.size()
 		var state := Five.fresh()
 		var fire := Five.fire_cap(state)
 		check(level <= Five.level_cap(fire, 4) and size <= int(Five.book.camp_progression.party_slots[fire - 1]),
@@ -1756,13 +1758,12 @@ func _reference_roster(state: Dictionary, crew: Array, level: int, rows: Array, 
 		var mid := ceili(Five.Aptitude.cap(d.quality) / 2.0)
 		d.aptitude = {"hp": mid, "atk": mid, "def": mid}
 		d.aptitude_pending = {}
-		if d.quality >= 2:
+		if d.breaks >= 2:
 			var branches := Five.Career.branches(d.base_class_id, Five.Career.DATA.data)
 			d.branch_id = branches[1 if Five.job(id) in ["cleric", "ranger"] else 0]
 			d.has_specialized = true
 			d.career_revision = 1
-		if d.quality >= 1:
-			_reference_talents(d, level)
+		_reference_talents(d, level)
 		if rows[0] >= 0:
 			for slot in Five.SLOTS:
 				var uid := Five.new_item(f, slot, 0, rows[0], Five.job(id))
@@ -1778,17 +1779,17 @@ func _reference_roster(state: Dictionary, crew: Array, level: int, rows: Array, 
 
 func _reference_talents(d: Dictionary, level: int) -> void:
 	d.level = level
-	var points := Five.Career.TalentTree.total(d)
-	for tree in [d.base_class_id, d.branch_id]:
-		if tree == "":
-			continue
-		for stat in ["force", "life"]:
-			for i in 3:
-				if points <= 0:
+	var pools := Five.Career.TalentTree.pools(d, d.branch_id)
+	var gates: Array = Five.Career.TalentTree.DATA.data.depth_breaks
+	for slot: String in pools:
+		var remaining := int(pools[slot].total)
+		var owner := str(d.base_class_id if slot in ["basic", "tech"] else d.branch_id)
+		for lane: String in ["a", "b", "c"]:
+			for i in gates.size():
+				if remaining == 0 or gates[i] > d.breaks or (lane == "b" and i == 5):
 					break
-				var rank := mini(3, points)
-				d.talent_ranks[tree + "." + stat + str(i)] = rank
-				points -= rank
+				d.talent_ranks["%s.%s.%s%d" % [owner, slot, lane, i + 1]] = 1
+				remaining -= 1
 	var plan := preload("res://scripts/models/roster/career/talent_rules.gd").repair(d)
 	check(plan.ok and plan.refund_points == 0, "ladder: legal talent allocation for %s at level %d" % [d.base_class_id, level])
 	d.erase("level")
@@ -1799,6 +1800,8 @@ func _campaign_clear(stage: int, crew: Array, roster: Array, slots: Dictionary, 
 	for j in crew.size():
 		preferred[crew[j]] = positions[j]
 	var cells := Expedition.resolve_placements(Expedition.map_of(stage), crew, roster, slots, preferred)
+	if stage < 5:
+		cells = Expedition.smart_default_placements(Expedition.map_of(stage), crew, roster, slots)
 	var setup := CampaignSetup.build(stage, crew, roster, 31, cells, slots, {})
 	if not setup.ok:
 		return false
@@ -2884,7 +2887,7 @@ func _test_progression_saves() -> void:
 	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
 	var model := ClassModel.new()
 	var fresh := model.export_state()
-	check(fresh.party == ["rogue", "cleric"] and fresh.roster.size() == 2 and fresh.roster.all(
+	check(fresh.party == ["rogue", "ranger"] and fresh.camp_hub.has("guide_tasks") and fresh.roster.size() == 2 and fresh.roster.all(
 		func(member: Dictionary) -> bool: return member.level == 1), "production starts two level-one members")
 	check(fresh.gold == 0 and fresh.wood == 0 and fresh.materials.values().all(
 		func(count: Variant) -> bool: return count == 0) and fresh.cleared.is_empty() and fresh.unlocked == 0,
@@ -2924,6 +2927,8 @@ func _test_aptitude_actions() -> void:
 	const Reroll = preload("res://scripts/models/roster/aptitude_reroll.gd")
 	const Aptitude = preload("res://scripts/models/roster/hero_aptitude.gd")
 	var model := ClassModel.new()
+	# Preserve pre-guide action availability for this isolated subsystem.
+	model.state.camp_hub.erase("guide_tasks")
 	check("five_aptitude" in Ops.ACTIONS, "he01: five_aptitude registered in ACTIONS")
 	# 同模板双个体隔离：新招出的 rogue 分身使用独立 UID，且不会回退到模板。
 	model.state.gold = 20000
@@ -3146,6 +3151,8 @@ func _test_handbook_study_actions() -> void:
 	const Rules = ClassModel.Rules
 	const Ops = ClassModel.Operations
 	var model := ClassModel.new()
+	# Preserve pre-guide action availability for this isolated subsystem.
+	model.state.camp_hub.erase("guide_tasks")
 	check("five_study" in Ops.ACTIONS, "he02: five_study registered in ACTIONS")
 	for retired_action: String in ["five_train", "five_untrain"]:
 		check(retired_action not in Ops.ACTIONS, "he02: retired action removed from ACTIONS: " + retired_action)
@@ -3296,6 +3303,8 @@ func _test_spoil_gifts() -> void:
 	const Shop = preload("res://scripts/models/workshop/bag_shop.gd")
 	const Neighbors = preload("res://scripts/models/neighbors/camp_npcs.gd")
 	var m := ClassModel.new()
+	# Preserve pre-guide action availability for this isolated subsystem.
+	m.state.camp_hub.erase("guide_tasks")
 	var id := "spoil_mire_gill"
 	var who := "blacksmith_genzo"
 	var key := id + "@" + who
@@ -3356,6 +3365,8 @@ func _test_exchange_queue() -> void:
 func _test_talent_payment() -> void:
 	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
 	var model := ClassModel.new()
+	# Preserve pre-guide action availability for this isolated subsystem.
+	model.state.camp_hub.erase("guide_tasks")
 	var member := model.member_by_id("rogue")
 	var dev: Dictionary = model.state.five_class.members.rogue
 	model.state.metals = 0
@@ -3370,15 +3381,15 @@ func _test_talent_payment() -> void:
 	member.level = int(tiers[0]) - 1
 	check(not model.execute("five_path","rogue@0@1").ok and model.state.metals == 1, "talent: level lock")
 	member.level = int(tiers[0])
-	check(model.availability("five_path","rogue@0@1").ok and model.state.metals == 1, "talent: quote is free")
-	check(model.execute("five_path","rogue@0@1").ok and model.state.metals == 0, "talent: first payment")
-	check(not model.execute("five_path","rogue@0@1").ok and model.execute("five_path","rogue@0@2").ok and model.state.metals == 0, "talent: free switch")
+	check(not model.availability("five_path","rogue@0@1").ok, "talent: legacy purchase unavailable")
+	check(not model.execute("five_path","rogue@0@1").ok and model.state.metals == 1, "talent: no legacy payment")
+	check(not model.execute("five_path","rogue@0@2").ok and dev.paths[0] == 0, "talent: no legacy switch")
 	member.level = int(tiers[1])
-	check(not model.execute("five_path","rogue@1@2").ok and dev.paths[1] == 0, "talent: insufficient balance")
+	check(not model.execute("five_path","rogue@1@2").ok and dev.paths[1] == 0, "talent: second legacy tier retired")
 	model.state.metal_clock = Data.METAL_PERIOD - 2
 	model.tick(1.0)
 	var report := model.apply_offline(int(model.state.last_seen) + 1)
-	check(report.metals == 1 and model.execute("five_path","rogue@1@2").ok and model.state.metals == 0, "talent: offline production and second payment")
+	check(report.metals == 1 and not model.execute("five_path","rogue@1@2").ok and model.state.metals == 2, "talent: offline production without legacy payment")
 	model.tick(Data.METAL_PERIOD * 24.0)
 	check(model.state.metals == Data.METAL_CAP, "talent: production respects storage limit")
 
@@ -3386,6 +3397,8 @@ func _test_talent_payment() -> void:
 func _test_class_camp_progression() -> void:
 	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
 	var model := ClassModel.new()
+	# Preserve pre-guide action availability for this isolated subsystem.
+	model.state.camp_hub.erase("guide_tasks")
 	model.state.gold = 500000
 	model.state.wood = 386000
 	for resource in ["iron","hide","dust"]: model.state.materials[resource] = 4000
@@ -3494,6 +3507,7 @@ func _test_class_camp_progression() -> void:
 			check(development == retired_dev, "retired actions preserve skill ranks, spent, and spent_dust")
 			# Breakthrough: same price across qualities, independent by UID, insufficient gold, repeat click, preserves aptitude/pending.
 			var twin_model := ClassModel.new()
+			twin_model.state.camp_hub.erase("guide_tasks")
 			twin_model.state.gold = 50000
 			twin_model.state.metals = ClassModel.Rules.Data.METAL_CAP
 			twin_model.state.five_class.drops.stones.break_1 = 2
@@ -3588,12 +3602,15 @@ func _test_class_camp_progression() -> void:
 		and int(model.state.materials.hide) == hide_before_salvage + int(expected_armor_refund.material),
 		"salvage refunds EquipmentRules four-key quote")
 	model.state.metals = 3
-	check(model.execute("five_path","rogue@0@2").ok and model.execute("five_path","rogue@1@2").ok, "talent: activate both tiers")
+	check(not model.execute("five_path","rogue@0@2").ok and not model.execute("five_path","rogue@1@2").ok and model.state.metals == 3, "talent: old routes cannot charge")
+	model.state.five_class.members.rogue.paths = [2, 2]
+	model.state.metals = 1
 	var paid_model := ClassModel.new()
 	var paid := SaveStore.validate(JSON.parse_string(JSON.stringify(model.export_state())))
 	if not paid.is_empty(): paid_model.restore_state(paid)
 	check(paid_model.state.five_class.members.rogue.paths == [2,2] and paid_model.state.metals == 1, "talent: save retains both choices and balance")
 	var previous := ClassModel.new().export_state()
+	previous.camp_hub.erase("guide_tasks")
 	previous.roster[0].level = 30
 	previous.five_class.members.rogue = ClassModel.Rules.development(30)
 	previous.five_class.members.rogue.breaks = 2
@@ -3625,6 +3642,8 @@ func _test_equipment_ledger() -> void:
 	const Stock = preload("res://scripts/models/camp/camp_resources.gd")
 	const Bag = preload("res://scripts/models/workshop/bag_shop.gd")
 	var model := ClassModel.new()
+	# Preserve pre-guide action availability for this isolated subsystem.
+	model.state.camp_hub.erase("guide_tasks")
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
 	# Explicit v14 equipment fixture (He01 owns schema creation/normalization).
@@ -3969,6 +3988,7 @@ func _test_progression_wood() -> void:
 	var late := model._produce(3600, float(ts+32400))
 	check(late.gold == 720 and late.xp == 54 and late.handbooks == 3000, "certified income without ten-hour slowdown")
 	var previous := ClassModel.new().export_state()
+	previous.camp_hub.erase("guide_tasks")
 	for old_member: Dictionary in previous.five_class.members.values(): old_member.enhance = {"weapon":0,"armor":0,"trinket":0}
 	previous.five_class.version = 5
 	previous.five_class.erase("repeat_wood_day")

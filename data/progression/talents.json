@@ -1,345 +1,79 @@
 {
-  "level_step": 5,
-  "per_break": 2,
-  "per_quality": 2,
-  "common": {
-    "force0": {
-      "name": "力源",
-      "max_rank": 3,
-      "requires": "",
-      "threshold": 0,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "atk",
-        "value": 0.01
-      }
-    },
-    "force1": {
-      "name": "力脉",
-      "max_rank": 3,
-      "requires": "force0",
-      "threshold": 3,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "atk",
-        "value": 0.01
-      }
-    },
-    "force2": {
-      "name": "力心",
-      "max_rank": 3,
-      "requires": "force1",
-      "threshold": 6,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "atk",
-        "value": 0.01
-      }
-    },
-    "guard0": {
-      "name": "守源",
-      "max_rank": 3,
-      "requires": "",
-      "threshold": 0,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "armor",
-        "value": 0.01
-      }
-    },
-    "guard1": {
-      "name": "守脉",
-      "max_rank": 3,
-      "requires": "guard0",
-      "threshold": 3,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "armor",
-        "value": 0.01
-      }
-    },
-    "guard2": {
-      "name": "守心",
-      "max_rank": 3,
-      "requires": "guard1",
-      "threshold": 6,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "armor",
-        "value": 0.01
-      }
-    },
-    "life0": {
-      "name": "生源",
-      "max_rank": 3,
-      "requires": "",
-      "threshold": 0,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "hp",
-        "value": 0.01
-      }
-    },
-    "life1": {
-      "name": "生脉",
-      "max_rank": 3,
-      "requires": "life0",
-      "threshold": 3,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "hp",
-        "value": 0.01
-      }
-    },
-    "life2": {
-      "name": "生心",
-      "max_rank": 3,
-      "requires": "life1",
-      "threshold": 6,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "hp",
-        "value": 0.01
-      }
-    }
+  "caps": [
+    7,
+    8,
+    10,
+    12,
+    14
+  ],
+  "depth_breaks": [
+    0,
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "unlock": {
+    "basic": 0,
+    "tech": 1,
+    "passive": 2,
+    "ult": 3
   },
-  "branch": {
-    "force0": {
-      "name": "力源",
-      "max_rank": 3,
-      "requires": "",
-      "threshold": 0,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "atk",
-        "value": 0.01
+  "placeholder": {
+    "name": "待开放",
+    "description": "此节点暂时没有战斗效果。",
+    "effects": [
+      {
+        "kind": "noop",
+        "value": 0
       }
-    },
-    "force1": {
-      "name": "力脉",
-      "max_rank": 3,
-      "requires": "force0",
-      "threshold": 3,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "atk",
-        "value": 0.01
-      }
-    },
-    "force2": {
-      "name": "力心",
-      "max_rank": 3,
-      "requires": "force1",
-      "threshold": 6,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "atk",
-        "value": 0.01
-      }
-    },
-    "guard0": {
-      "name": "守源",
-      "max_rank": 3,
-      "requires": "",
-      "threshold": 0,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "armor",
-        "value": 0.01
-      }
-    },
-    "guard1": {
-      "name": "守脉",
-      "max_rank": 3,
-      "requires": "guard0",
-      "threshold": 3,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "armor",
-        "value": 0.01
-      }
-    },
-    "guard2": {
-      "name": "守心",
-      "max_rank": 3,
-      "requires": "guard1",
-      "threshold": 6,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "armor",
-        "value": 0.01
-      }
-    },
-    "life0": {
-      "name": "生源",
-      "max_rank": 3,
-      "requires": "",
-      "threshold": 0,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "hp",
-        "value": 0.01
-      }
-    },
-    "life1": {
-      "name": "生脉",
-      "max_rank": 3,
-      "requires": "life0",
-      "threshold": 3,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "hp",
-        "value": 0.01
-      }
-    },
-    "life2": {
-      "name": "生心",
-      "max_rank": 3,
-      "requires": "life1",
-      "threshold": 6,
-      "effect": {
-        "kind": "extra_pct",
-        "stat": "hp",
-        "value": 0.01
-      }
-    },
-    "swift": {
-      "name": "迅法",
-      "max_rank": 1,
-      "requires": "force0",
-      "threshold": 2,
-      "group": "tech",
-      "effect": {
-        "kind": "double_cast",
-        "value": 0.8
-      },
-      "replace_slot": "tech"
-    },
-    "steady": {
-      "name": "定法",
-      "max_rank": 1,
-      "requires": "guard0",
-      "threshold": 2,
-      "group": "tech",
-      "effect": {
-        "kind": "area_cast",
-        "value": 1.05
-      },
-      "replace_slot": "tech"
-    },
-    "sun": {
-      "name": "日轮",
-      "max_rank": 1,
-      "requires": "swift",
-      "threshold": 5,
-      "group": "core",
-      "effect": {
-        "kind": "cast_energy",
-        "value": 10
-      }
-    },
-    "moon": {
-      "name": "月轮",
-      "max_rank": 1,
-      "requires": "steady",
-      "threshold": 5,
-      "group": "core",
-      "effect": {
-        "kind": "cast_haste",
-        "value": 0.2
-      }
-    }
+    ]
   },
-  "variants": {
-    "rogue.a": {
-      "swift": "连斩",
-      "steady": "裂地",
-      "followup": {
-        "tag": "breach",
-        "seconds": 2,
-        "amount": 8
-      }
-    },
-    "rogue.b": {
-      "swift": "反刃",
-      "steady": "震荡",
-      "followup": {
-        "tag": "slow",
-        "seconds": 2,
-        "amount": 0.12
-      }
-    },
-    "knight.a": {
-      "swift": "坚守",
-      "steady": "铁壁",
-      "followup": {
-        "tag": "haste",
-        "seconds": 2,
-        "amount": 0.12
-      }
-    },
-    "knight.b": {
-      "swift": "固守",
-      "steady": "壁垒",
-      "followup": {
-        "tag": "wall",
-        "seconds": 2,
-        "amount": true
-      }
-    },
-    "mage.a": {
-      "swift": "星火",
-      "steady": "流星",
-      "followup": {
-        "tag": "chill",
-        "seconds": 2,
-        "amount": 0.2
-      }
-    },
-    "mage.b": {
-      "swift": "焰击",
-      "steady": "火雨",
-      "followup": {
-        "tag": "slow",
-        "seconds": 2,
-        "amount": 0.12
-      }
-    },
-    "cleric.a": {
-      "swift": "回春",
-      "steady": "祈福",
-      "followup": {
-        "tag": "haste",
-        "seconds": 2,
-        "amount": 0.12
-      }
-    },
-    "cleric.b": {
-      "swift": "灵泉",
-      "steady": "圣佑",
-      "followup": {
-        "tag": "wall",
-        "seconds": 2,
-        "amount": true
-      }
-    },
-    "ranger.a": {
-      "swift": "双矢",
-      "steady": "散射",
-      "followup": {
-        "tag": "breach",
-        "seconds": 2,
-        "amount": 8
-      }
-    },
-    "ranger.b": {
-      "swift": "穿云",
-      "steady": "箭雨",
-      "followup": {
-        "tag": "chill",
-        "seconds": 2,
-        "amount": 0.2
-      }
-    }
+  "basic_points": [
+    [
+      2,
+      2,
+      3,
+      3,
+      3
+    ],
+    [
+      3,
+      4,
+      5,
+      5,
+      6
+    ],
+    [
+      5,
+      5,
+      7,
+      8,
+      9
+    ]
+  ],
+  "catch_up": {
+    "tech": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      6
+    ],
+    "passive": [
+      1,
+      2,
+      4,
+      5,
+      6
+    ],
+    "ult": [
+      1,
+      3,
+      6
+    ]
   }
 }

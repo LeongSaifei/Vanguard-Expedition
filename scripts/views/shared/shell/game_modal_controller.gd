@@ -262,8 +262,9 @@ static func present_toast_notice(view: Control, value: String, level: StringName
 		refs.toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 		refs.toast.offset_left = -280.0
 		refs.toast.offset_right = 280.0
-		refs.toast.offset_bottom = -10.0
-		refs.toast.offset_top = -42.0
+		var margin := 102.0 if view.active_page == "expedition" and not in_combat else 28.0
+		refs.toast.offset_bottom = -margin
+		refs.toast.offset_top = -margin - 32.0
 		UI.set_copy(refs.toast, trimmed)
 		refs.toast.show()
 		refs.toast.get_node("MessageTimer").start()

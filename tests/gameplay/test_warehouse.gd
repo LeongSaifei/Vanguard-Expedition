@@ -17,6 +17,7 @@ func check(ok: bool, note: String) -> void:
 func _initialize() -> void:
 	_capacity()
 	_auto()
+	_affix_filters()
 	_protection()
 	print("RESULT: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
@@ -83,6 +84,41 @@ func _auto() -> void:
 	balances.purple = W.Rules.BALANCE_CAP
 	var overflow := W.receive(f, [DROP], "offline", balances)
 	check(overflow.gain.is_empty() and overflow.receipt.held == 1, "retain on overflow")
+
+
+func _affix_filters() -> void:
+	var f := _filled(0)
+	var balances := {"gold": 0, "iron": 0, "purple": 0, "gold_mat": 0}
+	var blue := DROP.duplicate()
+	blue.q = 2
+	var low := blue.duplicate()
+	low.affix = W.Affixes.roll_options(2, "received")[8]
+	var best := blue.duplicate()
+	best.affix = W.Affixes.roll_options(2, "received").back()
+	var purple := DROP.duplicate()
+	purple.affix = W.Affixes.roll_options(3, "atk")[0]
+	var gold := DROP.duplicate()
+	gold.q = 4
+	gold.affix = W.Affixes.roll_options(4, "hp")[0]
+	var req := {"action": "auto_salvage", "q": 2, "enabled": true, "mode": "below_max"}
+	check(W.commit(f, W.quote(f, req).changes), "blue below maximum")
+	req = {"action": "auto_salvage", "q": 3, "enabled": true}
+	check(W.commit(f, W.quote(f, req).changes), "legacy purple plain only")
+	var items := [blue, low, best, DROP, purple, gold]
+	for source in ["online", "offline"]:
+		var plan := W.receive(f, items, source, balances)
+		check(plan.ok and plan.receipt.salvaged == 3 and plan.receipt.stored == 3
+			and plan.changes.add[0].affix == best.affix and plan.changes.add[1].affix == purple.affix
+			and plan.changes.add[2].affix == gold.affix, source + " independent filters")
+	var full := _filled(600)
+	var held := W.receive(full, [low, best, best], "offline", balances)
+	var saved := W.restore(JSON.parse_string(JSON.stringify(held.changes.warehouse)))
+	check(saved.batches.size() == 2 and saved.batches[W._key(best)].count == 2, "stack by exact roll")
+	f.progression.warehouse = saved
+	var claim := W.quote(f, {"action":"claim_batch", "batch_id":W._key(best), "count":1})
+	check(claim.ok and claim.changes.add[0].affix == best.affix, "claim preserves affix")
+	saved.batches[W._key(best)].affix.bp += 1
+	check(not W.valid(saved), "invalid roll rejected")
 
 
 func _protection() -> void:

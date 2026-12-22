@@ -45,14 +45,10 @@ class ProgressionEditing(unittest.TestCase):
         careers = self.docs["careers"]
         careers["classes"]["rogue"]["branches"].append("rogue.sample")
         careers["kits"]["rogue.sample"] = {"handler": "rogue3"}
-        variants = self.docs["talents"]["variants"]
-        variants["rogue.sample"] = deepcopy(variants["rogue.a"])
-        self.publish("careers", "talents")
+        self.publish("careers")
 
     def test_skill(self):
-        nodes = self.docs["talents"]["branch"]
-        nodes["echo"] = dict(nodes["swift"], name="回响", requires="life0",
-                             effect={"kind": "double_cast", "value": 0.65})
+        self.docs["talents"]["catch_up"]["tech"][1] = 3
         self.publish("talents")
 
     def test_material(self):
@@ -85,11 +81,14 @@ class ProgressionEditing(unittest.TestCase):
         original = deepcopy(self.docs)
         for patch in (
             lambda d: d["careers"]["kits"]["rogue.a"].update(handler="unknown"),
-            lambda d: d["talents"]["branch"]["force0"].update(requires="force2"),
-            lambda d: d["talents"]["branch"]["steady"].update(requires="swift"),
-            lambda d: d["talents"]["branch"]["sun"].update(threshold=1000),
+            lambda d: d["talents"]["unlock"].update(tech=9),
+            lambda d: d["talents"]["catch_up"].update(ult=[1]),
+            lambda d: d["talents"]["basic_points"].pop(),
+            lambda d: d["talents"]["depth_breaks"].append(5),
+
             lambda d: d["stage_drops"]["bands"][0].update(weights=[10001, -1, 0, 0, 0]),
             lambda d: d["stage_drops"]["recipes"][0].update(up=1, down=2),
+            lambda d: d["stage_drops"].update(affix_percent=[0, 0, 20, 60, 101]),
             lambda d: d["stage_drops"]["specialties"].pop(9),
             lambda d: d["five_class"]["materials"]["exchange"]["iron"].update(hide=[1, 10]),
             lambda d: d["gear_blueprints"]["cost"]["normal"].update(phantom=1),

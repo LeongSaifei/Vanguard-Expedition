@@ -7,7 +7,7 @@ const Plans = preload("res://scripts/models/workshop/gear_blueprints.gd")
 const Gear = preload("res://scripts/models/roster/equipment_rules.gd")
 const CAPACITY := 600
 const PAGE_SIZE := 30
-const PENDING_LIMIT := 2016
+const PENDING_LIMIT := 4032 # Two teams, 168 hours, 12 items per hour.
 const SERIAL_LIMIT := 2000000000
 
 

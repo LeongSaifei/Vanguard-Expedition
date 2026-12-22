@@ -54,7 +54,7 @@ func _run() -> void:
 	check(Drops.materials(8).iron == old_iron + 2 and Drops.materials(7).get("iron", 0) == 0, "stage-specific refining")
 	Drops.book = original_book
 	var gift := Drops.first_clear(1)
-	check(gift.purple == 20 and gift.iron >= 18 and gift.hide == 9 and gift.dust == 3, "plans")
+	check(gift.purple == 20 and gift.iron >= 24 and gift.hide == 12 and gift.dust == 4, "plans")
 	check(Drops.grant(state, gift) == gift and Drops.first_clear(2).is_empty(), "workshop")
 	for i: int in range(1, 4):
 		var key := "break_%d" % i
@@ -90,6 +90,7 @@ func _distribution() -> void:
 	var totals := [0, 0, 0, 0, 0]
 	var enchanted := [0, 0, 0, 0, 0]
 	for i: int in 30000:
+		if i < 1000: valid = valid and Drops.roll(100, "mage", rng, true).q < 2
 		var item := Drops.roll(100, "mage" if i < 15000 else "", rng)
 		totals[item.q] += 1
 		if item.has("affix"):
@@ -151,11 +152,14 @@ func _integration() -> void:
 		cert.record(f, team, cert.freeze(f, team, {live.party_of(team)[0]: cell}), 90)
 		live.dispatch(team, team)
 	var stock := int(f.inventory.size())
-	live.tick(599.5)
+	live.tick(299.5)
 	check(f.inventory.size() == stock, "not yet due")
+	var raw_before: Dictionary = s.materials.duplicate()
+	live.tick(300.0)
+	check(f.inventory.size() == stock + 2 and raw_before == s.materials, "basic gear only at five minutes")
 	live.dispatch(0, 0)
 	live.tick(0.5)
-	check(f.inventory.size() == stock + 2 and f.drops.seconds == [0.0, 0.0], "two payouts")
+	check(f.inventory.size() == stock + 4 and f.drops.seconds == [0.0, 0.0], "two payouts")
 	live.tick(4.125)
 	var next_cell: Vector2i = cert.Expedition.deployable_cells(cert.Expedition.map_of(2)).all[0]
 	var opening := cert.freeze(f, 2, {live.party_of(0)[0]: next_cell})
@@ -169,7 +173,7 @@ func _integration() -> void:
 		live.restore_state(raw)
 		check(live.state.five_class.drops.seconds == [0.0, 4.125], "persisted remainder")
 		live.advance_offline(live.state.last_seen, live.state.last_seen + 600)
-		check(live.state.five_class.inventory.size() == stock + 4, "offline through same receiver")
+		check(live.state.five_class.inventory.size() == stock + 8, "offline through same receiver")
 	var waiting := preload("res://scripts/models/roster/five_class_model.gd").new()
 	var w: Dictionary = waiting.state
 	var spare := ""
@@ -212,10 +216,10 @@ func _lessons() -> void:
 				if index == 3:
 					for uid: String in s.party:
 						check(s.five_class.members[uid].aptitude == original, "fixed aptitude")
-					check(s.five_class.idle_scrolls == 1 and not live.execute("five_scroll", "0:1").ok, "no certificate")
+					check(s.five_class.idle_scrolls == 3 and not live.execute("five_scroll", "0:1").ok, "no certificate")
 					check(live.execute("beginner_guide_visit", "idle_preview").ok, "preview completes guide")
 					check(not live.availability("beginner_guide_visit", "idle_preview").ok, "no duplicate preview")
-					check(s.five_class.idle_scrolls == 1, "no scroll lost")
+					check(s.five_class.idle_scrolls == 3, "no scroll lost")
 			5:
 				var req := {"action":"enhance", "expected_revision":s.five_class.progression.revision, "target_uid":"1"}
 				check(live.execute("five_progression", JSON.stringify(req)).ok, "enhance")

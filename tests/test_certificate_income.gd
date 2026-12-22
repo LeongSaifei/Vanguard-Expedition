@@ -46,7 +46,7 @@ func _check_scroll(model: RefCounted) -> void:
 	f.idle_scrolls = 2
 	var result: Dictionary = model.execute("five_scroll", "0:2")
 	check(result.ok and f.idle_scrolls == 0 and s.gold == before.gold + 1440 and f.handbooks == before.five_class.handbooks + 1200, "two hours for A only")
-	check(result.get("receipt", {}).get("stored") == 12, "six rolls per hour")
+	check(result.get("receipt", {}).get("stored") == 24, "twelve rolls per hour")
 	check(f.drops.seconds == before.five_class.drops.seconds and s.game_seconds == before.game_seconds and s.last_seen == before.last_seen and s.wood == before.wood, "scroll never advances camp")
 	for uid: String in Cert.active(f, 1).cells:
 		check(f.members[uid] == before.five_class.members[uid], "B unaffected")

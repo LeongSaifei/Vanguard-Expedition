@@ -38,7 +38,9 @@ static func cumulative(slot: String, q: int, rank: int) -> Dictionary:
 
 
 static func _base(slot: String, q: int) -> Dictionary:
-	return {"gold": int(BASE_GOLD[q]), "material": int(BASE_UNITS[q]) * int(FACTOR[slot]),
+	var raw := int(BASE_UNITS[q]) * int(FACTOR[slot])
+	if q < 2: raw = ceili(raw * 0.5)
+	return {"gold": int(BASE_GOLD[q]), "material": raw,
 		"purple": int(prices.base_purple) if q == 3 else 0, "gold_mat": int(prices.base_gold_mat) if q == 4 else 0}
 
 

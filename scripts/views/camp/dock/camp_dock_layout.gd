@@ -371,17 +371,20 @@ static func _draw_sky_chrome(host: Control) -> void:
 	if has_bag_tab:
 		top_tabs.append(host.nav.bag)
 	top_tabs.append(host.nav.codex)
+	var tasks := host.nav.expedition.get_parent().get_node_or_null("StarterTasks") as Button
+	if tasks != null and tasks.visible:
+		top_tabs.append(tasks)
 	top_tabs.append(host.nav.expedition)
 	var exp_idx := top_tabs.size() - 1
 	for i in range(top_tabs.size()):
 		var button: Button = top_tabs[i]
-		var selected := button.button_pressed
+		var selected: bool = host.active_page == "tasks" if button == tasks else button.button_pressed
 		var hovered := button.is_hovered() or (button.has_focus() and kb_focus)
 		var seg_rect := button.get_rect().grow_individual(-2, 0, -2, 0)
 		if selected or hovered:
 			var bg := Color(0.07, 0.065, 0.06, 0.40 if selected else 0.34)
 			target.draw_style_box(host._make_sky_slip_box(bg, Color(1.0, 0.96, 0.88, 0.22), 4), seg_rect)
-		if has_bag_tab and i == 0 and host._bag_unseen:
+		if (has_bag_tab and i == 0 and host._bag_unseen) or (button == tasks and button.get_meta("reward", false)):
 			var bpip = Vector2(seg_rect.end.x - 5.5, seg_rect.position.y + 5.0)
 			target.draw_circle(bpip, 3.2, Color(0.95, 0.72, 0.32, 0.32))
 			target.draw_circle(bpip, 1.9, Color("f0b95a"))
@@ -399,7 +402,7 @@ static func _draw_sky_chrome(host: Control) -> void:
 			var ebar_y: float = seg_rect.end.y - 1.5
 			target.draw_rect(Rect2(ebar_x, ebar_y, ebar_w, 1.5), Color(1.0, 0.96, 0.88, 0.16))
 			target.draw_rect(Rect2(ebar_x, ebar_y, maxf(2.0, roundf(ebar_w * clampf(float(host._expedition_progress), 0.0, 1.0))), 1.5), Color("8cc07c"))
-	# Consistent whisper 1x10px vertical hairlines dividing the 3 center navigation items
+	# Consistent whisper 1x10px vertical hairlines dividing the center navigation items
 	for sep_i in range(1, top_tabs.size()):
 		var sep_x := top_tabs[sep_i].position.x
 		_draw_sky_hairline(host, target, sep_x)

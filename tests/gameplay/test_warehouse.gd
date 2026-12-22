@@ -35,15 +35,15 @@ func _filled(count: int) -> Dictionary:
 
 
 func _capacity() -> void:
-	var f := _filled(2617)
+	var f := _filled(4633)
 	var view := W.page(f, {}, 90)
-	check(view.used == 600 and view.pending_count == 2016 and f.serial == 600, "capacity")
+	check(view.used == 600 and view.pending_count == 4032 and f.serial == 600, "capacity")
 	check(view.page == 19 and view.pages == 20 and view.items[29].uid == "1", "last page")
 	var w: Dictionary = view.warehouse
-	check(w.batches.size() == 1 and w.batches[ID].count == 2016, "single stack")
+	check(w.batches.size() == 1 and w.batches[ID].count == 4032, "single stack")
 	check(W.restore(JSON.parse_string(JSON.stringify(w))) == w, "round trip")
 	w.batches[ID].count += 1
-	check(not W.valid(w) and W.page(f).pending_count == 2016, "reject overfull, detached")
+	check(not W.valid(w) and W.page(f).pending_count == 4032, "reject overfull, detached")
 	w.batches[ID].count = 1.1
 	check(not W.valid(w), "fraction")
 	w.batches[ID].count = 1
@@ -60,9 +60,9 @@ func _capacity() -> void:
 	plan = W.quote(f, req)
 	check(W.commit(f, plan.changes) and f.serial == 602 and not f.inventory.has("2"), "fresh IDs")
 	req.action = "salvage_batch"
-	req.count = 2014
+	req.count = 4030
 	plan = W.quote(f, req)
-	check(plan.gain.iron == 22 * 2014 and plan.gain.purple == 9 * 2014, "round per unit")
+	check(plan.gain.iron == 22 * 4030 and plan.gain.purple == 9 * 4030, "round per unit")
 	check(W.commit(f, plan.changes) and f.serial == 602 and not W.quote(f, req).ok, "single payout")
 
 

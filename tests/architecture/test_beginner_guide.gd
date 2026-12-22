@@ -77,6 +77,8 @@ func _test_first_login() -> void:
 	for i in 6: await process_frame
 	if game.model.state.get("camp_hub", {}).has("guide_tasks"):
 		_check(guide._welcome.visible and guide._tasks.visible, "new player sees map hint and tasks")
+		_check(guide._tasks.icon != null and guide._welcome.icon != null, "camp tasks and journey hint have icons")
+		_check(not guide._tasks.get_rect().intersects(view.nav.expedition.get_rect()), "tasks leave map clickable")
 		guide._tasks.pressed.emit()
 		for i in 3: await process_frame
 		_check(guide._journal.visible and view.management_window.visible and view.active_page == "tasks" and not guide._summary.map_seen, "journal opens independently")

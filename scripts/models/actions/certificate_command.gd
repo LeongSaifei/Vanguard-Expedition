@@ -74,7 +74,8 @@ static func scroll(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 	var blocked := _blocked(GameText.battle_ui("idle.full"))
 	var stock := Warehouse._warehouse(f)
 	var slots := mini(Warehouse.CAPACITY - Income.Rules.bag_size(f), Warehouse.SERIAL_LIMIT - int(f.serial))
-	var rolls := count * (3600 / Settlement.INTERVAL)
+	var bundles := count * (3600 / Settlement.INTERVAL)
+	var rolls := count * (3600 / Settlement.BASIC_INTERVAL)
 	var pending := Warehouse.PENDING_LIMIT - Warehouse._held(stock)
 	if int(f.get("progression", {}).get("revision", 0)) >= Settlement.Transactions.MAX_REVISION: return blocked
 	if rolls > pending + slots or (stock.auto.any(func(mode: Variant) -> bool: return not mode is bool or mode) and rolls > pending):
@@ -94,7 +95,7 @@ static func scroll(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 	books += halves >> 1
 	var stage := int(cert.index) + 1
 	var materials := Settlement.Drops.materials(stage)
-	for key: String in materials: materials[key] *= rolls
+	for key: String in materials: materials[key] *= bundles
 	var draft: Dictionary = model.state.duplicate(true)
 	draft.gold += gold
 	draft.five_class.handbooks += books
@@ -107,8 +108,7 @@ static func scroll(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 	if not apply: return result
 	var items := []
 	var rng := RandomNumberGenerator.new()
-	for i in rolls:
-		items.append(Settlement.Drops.roll(stage, f.drops.preferences[team], rng))
+	Settlement.append_gear(items, stage, f.drops.preferences[team], rng, 0.0, count * 3600.0)
 	var plan := Warehouse.receive(f, items, "online", Settlement.Transactions._balances(model.state))
 	if not plan.ok or plan.receipt.paused > 0: return blocked
 	var balances := Settlement.Transactions._balances(draft)

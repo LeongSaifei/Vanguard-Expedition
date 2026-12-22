@@ -94,13 +94,13 @@ func _run() -> void:
 	var watch: Button = overlay.find_child("WatchCertificates", true, false)
 	check(not watch.disabled, "certified team may display")
 	check(page.idle_entries[0].number == 1, "active stage mirrored to camp")
-	check(f.idle_scrolls == 1, "stage four awards one scroll")
+	check(f.idle_scrolls == 3, "stage four awards three scrolls")
 	for caption: String in [GameText.battle_ui("idle.use") % 1, GameText.battle_ui("idle.confirm")]:
 		for button: Button in overlay.find_children("*", "Button", true, false):
 			if button.text == caption:
 				button.pressed.emit()
 				break
-	check(f.idle_scrolls == 0 and "scroll" in model.state.camp_hub.guide_tasks.done, "confirm through the panel completes the scroll lesson")
+	check(f.idle_scrolls == 2 and "scroll" in model.state.camp_hub.guide_tasks.done, "confirm through the panel completes the scroll lesson")
 	_press(overlay, "cert.settings")
 	var filters := overlay.find_children("*", "OptionButton", true, false)
 	check(filters.size() == 5, "idle management shares five salvage filters")

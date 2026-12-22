@@ -337,7 +337,7 @@ static func arrange_center_tabs(host: Control) -> void:
 		return
 	var cx := roundf(host.size.x * 0.5)
 	var tasks := host.nav.expedition.get_parent().get_node_or_null("StarterTasks") as Button
-	var extra := 92.0 if tasks != null and tasks.visible else 0.0
+	var extra := 64.0 if tasks != null and tasks.visible else 0.0
 	var rail_left: float = cx - host.TAB_WIDTH - extra * 0.5
 	var top_tabs: Array[Button] = []
 	if host.nav.has("bag") and is_instance_valid(host.nav.bag):
@@ -353,7 +353,7 @@ static func arrange_center_tabs(host: Control) -> void:
 		var x1 := roundf(cx + host.TAB_WIDTH) if is_map else roundf(rail_left + seg_w * float(i + 1))
 		if is_map and extra > 0:
 			tasks.position = Vector2(x0, 4)
-			tasks.size = Vector2(extra - 4, 24)
+			tasks.size = Vector2(extra, 24)
 			x0 += extra
 			x1 += extra * 0.5
 		var bw := x1 - x0
@@ -627,24 +627,85 @@ static func arrange_resources(host: Control) -> void:
 	host._sync_resource_colors()
 
 
+static func _style_tab(button: Button) -> void:
+	_sky_button(button, 12)
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.expand_icon = true
+	button.add_theme_constant_override("h_separation", UI.Typography.inline_gap(12))
+	button.add_theme_constant_override("icon_max_width", 14)
+	button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	UI.set_icon_surface(button, &"dark")
+	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var pad := StyleBoxEmpty.new()
+		pad.content_margin_left = 8.0
+		pad.content_margin_right = 8.0
+		button.add_theme_stylebox_override(st, pad)
+
+
+# One source pixel per logical pixel, matching the small atlas icons on the dock.
+static func _journey_icon(rows: Array[String]) -> Texture2D:
+	var colors := {"#": "35272b", "w": "885232", "g": "d59748", "y": "ffda83",
+		"p": "fff1c9", "s": "d9b982", "i": "74513b", "r": "ad382c", "h": "fa7550"}
+	var image := Image.create(rows[0].length(), rows.size(), false, Image.FORMAT_RGBA8)
+	for y in rows.size():
+		for x in rows[y].length():
+			var pixel := rows[y][x]
+			if colors.has(pixel): image.set_pixel(x, y, Color(colors[pixel]))
+	return ImageTexture.create_from_image(image)
+
+
+static func style_journey(tasks: Button, hint: Button) -> void:
+	_style_tab(tasks)
+	tasks.icon = _journey_icon([
+		"..##########..",
+		".#gyyyyyyyyg#.",
+		"#w##########w#",
+		"..#ppppppps#..",
+		"..#piiiiips#..",
+		"..#ppppppps#..",
+		"..#piiiprrr#..",
+		"..#ppppprhr#..",
+		"..#piiiprrr#..",
+		"..#ppppppps#..",
+		"..#ssssssss#..",
+		"#w##########w#",
+		".#gyyyyyyyyg#.",
+		"..##########.."])
+	hint.icon = _journey_icon([
+		"...#............",
+		"..#y#...........",
+		"..#g########....",
+		"..#w#hhrrrrh##..",
+		"..#w#rrryrrrr#..",
+		"..#w#rrhhhrr#...",
+		"..#w#####rrrh#..",
+		"..#w#....#####..",
+		".##########.....",
+		"#gyyyyyyyyg#....",
+		"#wwggggggggw#...",
+		".###########....",
+		"..#w#...........",
+		"..#w#...........",
+		".#ggw#..........",
+		"######.........."])
+	hint.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_sky_button(hint, 12)
+	hint.add_theme_constant_override("h_separation", 6)
+	for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		var hot: bool = state != "normal"
+		var slip := UI.sky_slip(Color("382819ed") if hot else Color("191a20d9"),
+			Color("fbd185") if hot else Color("c6a36c"), 4, 9, 4)
+		slip.content_margin_right = 22
+		hint.add_theme_stylebox_override(state, slip)
+
+
 static func style_chrome(host: Control) -> void:
 	var chrome_btns: Array = [host.nav.expedition, host.nav.codex]
 	if host.nav.has("bag"):
 		chrome_btns.append(host.nav.bag)
 	for button in chrome_btns:
-		_sky_button(button, 12)
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.expand_icon = true
-		button.add_theme_constant_override("h_separation", UI.Typography.inline_gap(12))
-		button.add_theme_constant_override("icon_max_width", 14)
-		button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		UI.set_icon_surface(button, &"dark")
-		for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-			var pad := StyleBoxEmpty.new()
-			pad.content_margin_left = 8.0
-			pad.content_margin_right = 8.0
-			button.add_theme_stylebox_override(st, pad)
+		_style_tab(button)
 	host._expedition_caption = ExpeditionCaption.new()
 	host._expedition_caption.setup(host.nav.expedition)
 	for entry in host.RESOURCES:

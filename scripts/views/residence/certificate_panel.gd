@@ -164,7 +164,7 @@ func _process(_delta: float) -> void:
 	var seconds := int(model.state.five_class.drops.seconds[team])
 	if seconds == last_tick: return
 	last_tick = seconds
-	var left := 600 - seconds
+	var left := 300 - seconds % 300
 	UI.set_copy(clock_label, _t("timer") % [floori(left / 60.0), left % 60])
 
 

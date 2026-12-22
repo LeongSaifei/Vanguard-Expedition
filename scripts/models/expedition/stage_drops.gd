@@ -55,15 +55,15 @@ static func _pick(pool: Array, rng: RandomNumberGenerator) -> String:
 	return pool[rng.randi_range(0, pool.size() - 1)]
 
 
-static func roll(stage: int, preference: String, rng: RandomNumberGenerator) -> Dictionary:
+static func roll(stage: int, preference: String, rng: RandomNumberGenerator, basic := false) -> Dictionary:
 	if stage < 1 or (preference != "" and not Rules.book.roles.has(preference)):
 		return {}
-	var point := rng.randi_range(1, 10000)
+	var weights := _weights(stage)
+	var point := rng.randi_range(1, int(weights[0] + weights[1]) if basic else 10000)
 	var slot := _pick(Gear.SLOTS, rng)
 	var job := ""
 	if slot == "weapon":
 		job = preference if preference != "" else _pick(Rules.book.roles.keys(), rng)
-	var weights := _weights(stage)
 	for q: int in weights.size():
 		point -= int(weights[q])
 		if point <= 0:
@@ -109,6 +109,11 @@ static func first_clear(stage: int) -> Dictionary:
 		result.purple = int(Plans.price("purple").purple) + int(craft.purple)
 		result.gold = int(craft.gold)
 		result.iron += int(craft.material)
+		# Reserve enough for a green kit after buying the introductory plans.
+		for slot: String in Gear.SLOTS:
+			var kit := Gear.craft_cost(slot, 1)
+			result[Gear.RAW[slot]] += int(kit.material)
+			result.gold += int(kit.gold)
 	return result
 
 

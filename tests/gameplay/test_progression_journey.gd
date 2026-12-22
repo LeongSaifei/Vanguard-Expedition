@@ -122,11 +122,17 @@ func _run(model: Model, teams: Array, store: Store) -> void:
 	check(not slower.get("pending", false) and Cert.active(f, 0) == old, "same formation after load retains faster certificate")
 	var faster := Cert.record(f, 0, repeated, old.seconds * 0.9)
 	check(faster.ok and Cert.active(f, 0).seconds < old.seconds and Cert.valid(f), "faster post-load refresh remains saveable")
-	var end := int(model.state.last_seen) + 200 * 3600
-	var expected := Income.gold_rate(model)
+	# Align the capped window to seven full UTC days. Each party pays in 20-gold batches.
+	var end := (int(model.state.last_seen) / 86400 + 10) * 86400
+	model.state.last_seen = end - 200 * 3600
+	var expected := 0
+	for team in 2:
+		var hourly := float(Income.rates(model, team, -1, true).gold)
+		var batches := float(f.team_gold[team]) + hourly * 7.0 * (10.0 + 14.0 * 0.2) / 20.0
+		expected += 20 * floori(batches + 1e-9)
 	var before: Variant = model.state.cleared.duplicate()
 	var credit := model.apply_offline(end)
-	check(credit.seconds == Income.OFFLINE_CAP and absf(credit.gold - 168.0 * expected) < 2.0, "offline cap and combined rate")
+	check(credit.seconds == Income.OFFLINE_CAP and credit.gold == expected, "offline cap and combined rate")
 	check(model.state.cleared == before, "offline cannot push campaign")
 	check(store.write(model.export_state()) == OK, "save credited interval")
 	var reloaded := Store.new(store.path).read()

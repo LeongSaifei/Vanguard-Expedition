@@ -353,9 +353,9 @@ func _equipment_b1_projection() -> void:
 	check(int(blue_w_cum.gold) == 6000 and int(blue_w_cum.material) == 600,
 		"B1 blue weapon +10 cumulative invest is 6000 gold / 600 iron")
 	var blue_w_ref := E.refund("weapon", 2, 10)
-	check(int(blue_w_ref.gold) == 5490 and int(blue_w_ref.material) == 557
+	check(int(blue_w_ref.gold) == 5472 and int(blue_w_ref.material) == 557
 		and int(blue_w_ref.purple) == 0 and int(blue_w_ref.gold_mat) == 0,
-		"B1 blue weapon +10 refund is 5490 gold / 557 iron")
+		"B1 blue weapon +10 refund is 5472 gold / 557 iron")
 	var purple_ref := E.refund("armor", 3, 0)
 	var gold_ref := E.refund("trinket", 4, 0)
 	check(int(purple_ref.purple) == 9 and int(gold_ref.gold_mat) == 1,

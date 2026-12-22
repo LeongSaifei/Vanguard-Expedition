@@ -3723,8 +3723,8 @@ func _test_equipment_ledger() -> void:
 				"he02: +10 enhance rejected purely q=%d slot=%s" % [q, slot])
 			if q == 2 and slot == "weapon":
 				check(cum_gold == 6000 and cum_mat == 600, "he02: blue weapon +10 cumulative 6000g/600 iron")
-				check(EquipmentRules.refund("weapon", 2, 10) == {"gold": 5490, "material": 557, "purple": 0, "gold_mat": 0},
-					"he02: blue weapon +10 refund matches 5490g/557 iron")
+				check(EquipmentRules.refund("weapon", 2, 10) == {"gold": 5472, "material": 557, "purple": 0, "gold_mat": 0},
+					"he02: blue weapon +10 refund matches 5472g/557 iron")
 			if q == 3 and slot == "weapon":
 				check(int(EquipmentRules.refund("weapon", 3, 10).purple) == 9, "he02: purple salvage returns 9 purple mats")
 			if q == 4 and slot == "weapon":

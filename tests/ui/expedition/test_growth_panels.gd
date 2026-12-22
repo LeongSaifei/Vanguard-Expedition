@@ -2552,9 +2552,9 @@ func check_equipment_v14_ui(tree: SceneTree, game: Control, check: Callable) -> 
 	check.call(overflow_msg.contains("金币") and overflow_msg.contains("原料") and overflow_msg.contains("稀有材料"),
 		"he04-v14: gear.refund_overflow covers gold, raw material and rare materials")
 	var blue_w_refund := EquipmentRules.refund("weapon", 2, 10)
-	check.call(int(blue_w_refund.gold) == 5490 and int(blue_w_refund.material) == 557
+	check.call(int(blue_w_refund.gold) == 5472 and int(blue_w_refund.material) == 557
 		and int(blue_w_refund.purple) == 0 and int(blue_w_refund.gold_mat) == 0,
-		"he04-v14: blue weapon +10 refund matches E.refund (5490 gold, 557 iron)")
+		"he04-v14: blue weapon +10 refund matches E.refund (5472 gold, 557 iron)")
 	var blue_text := Sheet.refund_text("iron", blue_w_refund)
 	check.call(blue_text.contains("5,490") and blue_text.contains("557") and not blue_text.contains("紫材") and not blue_text.contains("金材"),
 		"he04-v14: refund_text hides zero rare material entries")

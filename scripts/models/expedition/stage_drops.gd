@@ -74,6 +74,9 @@ static func materials(stage: int) -> Dictionary:
 	if stage < 1:
 		return {}
 	var result: Dictionary = book.specialties[stage % book.specialties.size()].duplicate()
+	# Keep handbook drops useful as the hourly dispatch rate grows.
+	if result.has("handbooks"):
+		result.handbooks = int(result.handbooks) * (3 if stage >= 81 else (2 if stage >= 41 else 1))
 	if result.has("break_tier"):
 		var tier := 0
 		for recipe: Dictionary in book.recipes:

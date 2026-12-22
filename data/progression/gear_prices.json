@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "factor": {
     "weapon": 6,
     "armor": 3,
@@ -22,7 +22,7 @@
   "base_gold": [
     30,
     60,
-    100,
+    80,
     150,
     200
   ],

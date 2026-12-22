@@ -45,12 +45,15 @@ func _initialize() -> void:
 		"faster certification matters without multiplying gear drops")
 	# One late ordinary run and one specialty at maximum training. Only the five
 	# main members receive their own team's natural XP; the other team shares books.
-	var ordinary := Income.preview(model, 31, 40.0, 10)
-	var specialty := Income.preview(model, 35, 40.0, 10)
+	var ordinary := Income.preview(model, 91, 40.0, 10)
+	var specialty := Income.preview(model, 95, 40.0, 10)
 	var daily: float = 10.0 * (ordinary.handbooks + specialty.handbooks + 5 * ordinary.xp)
-	check(is_equal_approx(ordinary.handbooks, 1345.5) and is_equal_approx(specialty.handbooks, 1681.875)
-		and is_equal_approx(daily, 34586.25),
+	check(is_equal_approx(ordinary.handbooks, 2346.0) and is_equal_approx(specialty.handbooks, 2463.3)
+		and is_equal_approx(daily, 52405.5),
 		"endgame handbook supply includes training, specialty and one victory bonus")
+	for stage in range(4, 101, 10):
+		var expected := 10 if stage < 41 else (20 if stage < 81 else 30)
+		check(Income.Drops.materials(stage).handbooks == expected, "handbook specialty %d" % stage)
 	check(Income.Drops.materials(34).handbooks == 10, "the ten-minute drop supplements the hourly rate")
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class

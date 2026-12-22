@@ -23,6 +23,7 @@ func _initialize() -> void:
 
 
 func _prices() -> void:
+	check(Rules.craft_cost("armor", 2).gold == 80 and Rules.refund("armor", 2, 0).gold == 72, "blue base and refund")
 	check(Rules.standard_cost("weapon", 3, 0) == {"gold":150, "material":24, "purple":10, "gold_mat":0}, "purple base")
 	check(Rules.refund("weapon", 3, 0).material * 2 == 44, "round individual pieces")
 	check(Rules.refund("weapon", 4, 0) == {"gold":180, "material":27, "purple":0, "gold_mat":1}, "gold refund")

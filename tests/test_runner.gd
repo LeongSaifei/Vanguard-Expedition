@@ -3969,7 +3969,9 @@ func _test_progression_wood() -> void:
 	var opening := Cert.freeze(f, 10, {model.party_of(0)[0]: cell})
 	check(Cert.record(f, 0, opening, 90).ok, "certified after ten hours")
 	var late := model._produce(3600, float(ts+32400))
-	check(late.gold == 80 and late.xp == 6 and late.handbooks == 85 and late.wood == 24, "one slow hour retains 20 percent and fractional balances")
+	# Stage 11, 90s: 210 * (1 + 6/90) * 20% = 44.8 handbooks.
+	check(is_equal_approx(float(f.team_books[0]), 0.8), "slow income carries fractional handbooks")
+	check(late.gold == 80 and late.xp == 6 and late.handbooks == 44 and late.wood == 24, "one slow hour retains 20 percent and fractional balances")
 	var previous := ClassModel.new().export_state()
 	for old_member: Dictionary in previous.five_class.members.values(): old_member.enhance = {"weapon":0,"armor":0,"trinket":0}
 	previous.five_class.version = 5

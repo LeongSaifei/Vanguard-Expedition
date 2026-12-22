@@ -898,23 +898,29 @@ func check_management_sheet(tree: SceneTree, game: Control, check: Callable) -> 
 	panel._back()
 	check.call(panel.selected == "rogue" and panel.section == "talents"
 		and panel.content.find_child("BranchTree", true, false).disabled, "return keeps the original member and tree")
-	classes.state.five_class.promotion_stones = 3
+	classes.state.five_class.promotion_stones = 7  # White to green costs 1, green to blue costs 6.
 	panel._open_member("rogue")
 	(panel.content.find_child("NextGrowth", true, false) as Button).pressed.emit()
 	check.call(panel.section == "quality" and panel.content.find_child("AptitudeConfirmYes", true, false) != null
-		and classes.state.five_class.promotion_stones == 3, "upgrade shortcut goes directly to the quote without spending")
+		and classes.state.five_class.promotion_stones == 7, "upgrade shortcut goes directly to the quote without spending")
 	(panel.content.find_child("AptitudeConfirmYes", true, false) as Button).pressed.emit()
 	await tree.process_frame
 	(panel.content.find_child("AptitudeKeepButton", true, false) as Button).pressed.emit()
 	await tree.process_frame
 	check.call(panel.section == "level" and classes.state.five_class.members.rogue.quality == 1
-		and classes.state.five_class.promotion_stones == 2, "choosing an aptitude returns to the initiating tab")
+		and classes.state.five_class.promotion_stones == 6, "choosing an aptitude returns to the initiating tab")
 	panel._section("quality")
 	(panel.content.find_child("AptitudePromoteButton", true, false) as Button).pressed.emit()
-	(panel.content.find_child("AptitudeConfirmYes", true, false) as Button).pressed.emit()
+	var confirm := panel.content.find_child("AptitudeConfirmYes", true, false) as Button
+	check.call(confirm != null and not confirm.disabled, "green to blue promotion is available with six stones")
+	if confirm == null or confirm.disabled:
+		return
+	confirm.pressed.emit()
 	await tree.process_frame
 	(panel.content.find_child("AptitudeAcceptButton", true, false) as Button).pressed.emit()
 	await tree.process_frame
+	check.call(classes.state.five_class.members.rogue.quality == 2 and classes.state.five_class.promotion_stones == 0,
+		"second promotion consumes six stones and unlocks specialization")
 	panel._section("talents")
 	(panel.content.find_child("BranchTree", true, false) as Button).pressed.emit()
 	(panel.content.find_child("UnlockRoute", true, false) as Button).pressed.emit()
@@ -1786,9 +1792,11 @@ func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check:
 	# 8) Camp build & stock show permanent training production (+5% per level), no training tab
 	panel._open_facility("camp")
 	await tree.process_frame
+	const Format = preload("res://scripts/contracts/copy_format.gd")
+	var bonus := GameText.five_class("camp.stats.training") % [Format.level(4), 20]
 	var has_20_pct := false
 	for lbl: Label in panel.content.find_children("*", "Label", true, false):
-		if lbl.text.contains("常驻手札") and lbl.text.contains("+20%"):
+		if lbl.text.contains(bonus) and lbl.text.contains("+20%"):
 			has_20_pct = true
 	check.call(panel.content.find_child("Activity_training", true, false) == null and has_20_pct,
 		"he04: camp build removes training tab and displays permanent +5% per level bonus")
@@ -1796,7 +1804,7 @@ func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check:
 	await tree.process_frame
 	var stock_has_20_pct := false
 	for lbl: Label in panel.content.find_children("*", "Label", true, false):
-		if lbl.text.contains("常驻手札") and lbl.text.contains("+20%"):
+		if lbl.text.contains(bonus) and lbl.text.contains("+20%"):
 			stock_has_20_pct = true
 	check.call(stock_has_20_pct, "he04: camp stock displays training ground permanent production bonus")
 

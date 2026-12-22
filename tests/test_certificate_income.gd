@@ -43,14 +43,15 @@ func _initialize() -> void:
 	var normal := Income.preview(model, 1, 48.0, 0)
 	check(cap.capped and cap.handbooks == 250 and not normal.capped and normal.handbooks == 225,
 		"faster certification matters without multiplying gear drops")
-	# One late ordinary run and one specialty at maximum training. Only the five
-	# main members receive their own team's natural XP; the other team shares books.
-	var ordinary := Income.preview(model, 91, 40.0, 10)
-	var specialty := Income.preview(model, 95, 40.0, 10)
-	var daily: float = 10.0 * (ordinary.handbooks + specialty.handbooks + 5 * ordinary.xp)
-	check(is_equal_approx(ordinary.handbooks, 2346.0) and is_equal_approx(specialty.handbooks, 2463.3)
-		and is_equal_approx(daily, 52405.5),
-		"endgame handbook supply includes training, specialty and one victory bonus")
+	# Each region pays its own base. Training adds 50%, specialty 5% and a 40s win 15%.
+	for region in [[31, 280.0], [96, 1440.0]]:
+		var ordinary := Income.preview(model, region[0], 40.0, 10)
+		var specialty := Income.preview(model, region[0] + 4, 40.0, 10)
+		var books := float(region[1]) * 1.5 * 1.15
+		var daily: float = 10.0 * (ordinary.handbooks + specialty.handbooks + 5 * ordinary.xp)
+		check(is_equal_approx(ordinary.handbooks, books) and is_equal_approx(specialty.handbooks, books * 1.05)
+			and is_equal_approx(daily, 10.0 * (books * 2.05 + 5 * 75 * 1.15)),
+			"two teams share books and preserve personal XP from stage %d" % region[0])
 	for stage in range(4, 101, 10):
 		var expected := 10 if stage < 41 else (20 if stage < 81 else 30)
 		check(Income.Drops.materials(stage).handbooks == expected, "handbook specialty %d" % stage)

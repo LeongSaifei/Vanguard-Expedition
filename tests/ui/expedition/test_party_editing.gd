@@ -59,8 +59,11 @@ func run(tree: SceneTree, check: Callable) -> void:
 		"party: empty second team enters in-stage deployment directly without map formation drawer")
 	game.management_window.close_requested.emit()
 	game.nav.expedition.pressed.emit()
+	check.call(game.management_window.visible and page.map_view.visible and page.viewing_team == -1 and b._deploying,
+		"navigation: map entry does not discard the deployment")
+	game.camp_dock.expedition_team_requested.emit(1)
 	check.call(game.management_window.visible and page.viewing_team == 1 and page.battle_layer.is_deploying() and b._deploying
-		and game.nav.expedition.text != map_caption and game.floating_status.team_b_caption.get_parent().visible,
+		and game.nav.expedition.text == map_caption and game.floating_status.team_b_caption.get_parent().visible,
 		"navigation: a closed deployment opens on the same team and appears on both docks")
 	game.refs.home.pressed.emit()
 	check.call(page.viewing_team == -1 and page.map_view.visible and b._deploying and game.nav.expedition.text == map_caption,
@@ -141,9 +144,11 @@ func run(tree: SceneTree, check: Callable) -> void:
 	check.call(not game.management_window.visible and a.run.active() and b.run.active(),
 		"navigation: closing the management window leaves both battles running")
 	game.nav.expedition.pressed.emit()
-	check.call(team_caption != map_caption and game.nav.expedition.text == team_caption and page.viewing_team == 1
+	check.call(page.map_view.visible and a.run.active() and b.run.active(), "map entry leaves both battles running")
+	game.camp_dock.expedition_team_requested.emit(1)
+	check.call(team_caption == map_caption and game.nav.expedition.text == team_caption and page.viewing_team == 1
 		and game.management_window.visible and page.battle_layer.is_visible_in_tree() and b.run.active(),
-		"navigation: one click restores the last watched battlefield with both teams running")
+		"navigation: team flag restores the selected battlefield with both teams running")
 	game.nav.bag.pressed.emit()
 	game.nav.settings.pressed.emit()
 	game.refs.home.pressed.emit()
@@ -153,6 +158,8 @@ func run(tree: SceneTree, check: Callable) -> void:
 		"navigation: the next mouse back restores the battlefield without opening the map")
 	game.management_window.close_requested.emit()
 	game.floating_status.expedition_requested.emit()
+	check.call(game.management_window.visible and page.map_view.visible, "floating map opens map")
+	game.floating_status.team_requested.emit(1)
 	check.call(game.management_window.visible and page.battle_layer.is_visible_in_tree() and page.viewing_team == 1,
 		"navigation: floating expedition shortcut restores the same battlefield")
 	page.battle_layer.map_button.pressed.emit()

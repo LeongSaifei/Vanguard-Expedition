@@ -1698,8 +1698,8 @@ func _test_expedition_ladder() -> void:
 	var flank := [[2, 2], [1, 5], [2, 5], [0, 6], [0, 3]]
 	var center := [[2, 4], [0, 4], [2, 3], [1, 5], [1, 2]]
 	var alternatives := {
-		19: upper, 26: lower, 32: flank, 34: flank, 46: lower, 49: flank, 50: center,
-		55: split, 60: split, 65: split,
+		14: lower, 19: upper, 26: lower, 32: flank, 34: flank, 46: lower, 49: flank, 50: upper,
+		55: split, 60: split, 65: flank,
 		# Cells follow crew order: warrior, priest, tank, archer, mage.
 		68: [[1, 2], [0, 4], [2, 3], [1, 5], [2, 4]],
 		70: center,
@@ -1709,7 +1709,7 @@ func _test_expedition_ladder() -> void:
 		87: lower,
 		88: [[2, 5], [0, 5], [2, 4], [1, 4], [1, 5]],
 		89: center, 90: flank,
-		92: flank, 94: flank, 95: [[2, 1], [0, 4], [2, 6], [1, 2], [1, 5]], 99: flank, 100: split,
+		92: flank, 94: flank, 95: [[2, 1], [0, 4], [2, 6], [1, 2], [1, 5]], 99: flank, 100: center,
 	}
 	for stage in Expedition.total_stages():
 		var number := stage + 1
@@ -1731,8 +1731,9 @@ func _test_expedition_ladder() -> void:
 				"ladder: split deployment with legacy gear is vulnerable on stage %d" % number)
 		var roster := _reference_roster(state, crew, level, rows)
 		if number in [15, 90, 100]:
-			check(not _campaign_clear(stage, crew, roster, state.slots, center),
-				"ladder: center deployment loses with the same series gear on stage %d" % number)
+			var losing := split if number == 100 else center
+			check(not _campaign_clear(stage, crew, roster, state.slots, losing),
+				"ladder: counterexample deployment loses with the same series gear on stage %d" % number)
 		var passed := _campaign_clear(stage, crew, roster, state.slots, alternatives.get(number, split))
 		check(passed, "ladder: stage %d clears at reference level with %d members" % [number, size])
 		check(is_equal_approx(Expedition.wave_limit(stage), 250.0), "legacy wave budget %d" % number)
@@ -2548,23 +2549,14 @@ func _test_expedition_auto_continue() -> void:
 		guard += 1
 	check(provider.auto_repeat, "auto: the idle loop continues on its own without any button")
 	var settlement: Dictionary = pushed[-1].get("settlement", {}) if not pushed.is_empty() else {}
-	check(is_equal_approx(provider._repeat_clock, delay) and is_equal_approx(float(settlement.get("delay", 0.0)), delay),
-		"auto: a settled run starts a %.0f second countdown" % delay)
-	check(bool(settlement.get("auto", false)),
-		"auto: the settlement payload tells the UI to count down")
-	check(bool(settlement.get("auto_next", false)),
-		"auto: a first clear announces that the countdown leads to the next stage")
-	check(int(settlement.get("countdown", 0)) == int(ceilf(delay)),
-		"auto: the settlement payload carries the remaining seconds")
-	# 面板上那行「N 秒后…」要真的在递减，否则玩家看到的是一个冻住的 5。
-	provider.tick(2.0)
-	var ticked: Dictionary = pushed[-1].get("settlement", {})
-	check(int(ticked.get("countdown", 0)) == int(ceilf(delay)) - 2,
-		"auto: the settlement countdown keeps decrementing while it waits")
-	check(not provider.run.active() and provider.stage_index == 0,
-		"auto: nothing restarts before the countdown runs out")
-	for i in range(60 * int(delay)):
-		provider.tick(1.0 / 60.0)
+	check(settlement.first_clear and settlement.has_next, "first report offers manual next")
+	check(provider._repeat_clock == 0.0 and settlement.delay == 0.0 and settlement.countdown == 0,
+		"first report has no countdown")
+	check(not settlement.auto and not settlement.auto_next, "first report waits for input")
+	provider.tick(delay + 1.0)
+	check(not provider.run.active() and provider.stage_index == 0 and not provider._deploying,
+		"waiting never skips the first report")
+	provider.settle_next()
 	check(provider.stage_index == 1 and provider._deploying and not provider.run.active()
 		and pushed[-1].get("phase") == "deploy" and not model.expedition_party_locked(0),
 		"auto: a first clear opens editable deployment on the next stage")
@@ -2590,7 +2582,12 @@ func _test_expedition_auto_continue() -> void:
 	var farm_settle: Dictionary = farm_pushed[-1].settlement
 	check(bool(farm_settle.get("auto", false)) and not bool(farm_settle.get("auto_next", true)),
 		"auto: a repeat clear announces a replay instead of the next stage")
-	for i in range(60 * int(delay) + 4):
+	check(is_equal_approx(farm._repeat_clock, delay) and is_equal_approx(float(farm_settle.delay), delay)
+		and farm_settle.countdown == int(ceilf(delay)), "repeat clear carries the full countdown")
+	farm.tick(2.0)
+	check(farm_pushed[-1].settlement.countdown == int(ceilf(delay)) - 2 and not farm.run.active(),
+		"repeat countdown decreases without premature restart")
+	for i in range(60 * int(delay - 2) + 4):
 		farm.tick(1.0 / 60.0)
 	check(farm.stage_index == 0 and farm.run.active(),
 		"auto: a repeat clear replays the same stage once the countdown ends")
@@ -2627,7 +2624,12 @@ func _test_expedition_auto_continue() -> void:
 	laster._settle({"result": "victory", "elapsed": 25.0, "wave": 2, "waves": 3})
 	check(not bool(laster._last_snap.get("settlement", {}).get("auto_next", true)),
 		"auto: clearing the final stage never promises a next stage")
-	check(laster._repeat_clock > 0.0, "auto: the final stage still arms the countdown")
+	check(laster._repeat_clock == 0.0, "last stage first clear also waits for input")
+	laster.settle_map()
+	laster.stage_index = last_index
+	laster._settle({"result": "victory", "elapsed": 25.0, "wave": 2, "waves": 3})
+	check(laster._repeat_clock > 0.0 and not laster._last_snap.settlement.auto_next,
+		"repeating the final stage arms only a replay")
 
 	# 面板上的按钮必须能立刻打断倒计时，否则玩家点了「返回地图」几秒后还是会在后台开一场。
 	var cancel_model := Model.new()
@@ -2636,7 +2638,7 @@ func _test_expedition_auto_continue() -> void:
 	var cancel = Provider.new(cancel_model)
 	cancel.stage_index = 0
 	cancel._settle({"result": "victory", "elapsed": 12.0, "wave": 2, "waves": 3})
-	check(cancel._repeat_clock > 0.0, "auto: the countdown is armed before the buttons get their turn")
+	check(cancel._repeat_clock == 0.0 and cancel._last_snap.settlement.has_next, "manual next available on first report")
 	cancel.settle_next()
 	cancel.settle_next()
 	cancel.settle_retry()
@@ -2646,6 +2648,7 @@ func _test_expedition_auto_continue() -> void:
 	cancel.cancel_deployment()
 	cancel.request_stage(Expedition.stage_id_at(0))
 	cancel._settle({"result": "victory", "elapsed": 12.0, "wave": 2, "waves": 3})
+	check(cancel._repeat_clock > 0.0, "replay countdown starts before cancellation")
 	cancel.settle_map()
 	check(cancel._repeat_clock == 0.0 and not cancel.run.active(),
 		"auto: leaving to the map cancels the countdown instead of starting a hidden run")

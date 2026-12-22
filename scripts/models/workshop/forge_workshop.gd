@@ -240,15 +240,48 @@ static func batch_seconds(state: Dictionary) -> int:
 static func smelt_batch_duration(state: Dictionary, unit_out: int) -> int:
 	return batch_seconds(state) * maxi(1, unit_out)
 
+static var _exchange: Dictionary = preload("res://data/five_class.json").data.materials.exchange
+
+
+static func pair_rate(state: Dictionary, source: String, target: String) -> Dictionary:
+	var level := doctrine_level(state, "smelting")
+	var kind := "wood_to_spec" if source == "wood" else ("spec_to_wood" if target == "wood" else "spec_to_spec")
+	if not state.has("five_class"):
+		return smelt_ratio(kind, level)
+	var a := "iron" if source in ["ash","amber"] else source
+	var b := "iron" if target in ["ash","amber"] else target
+	if a == "wood":
+		var base := smelt_ratio(kind, level)
+		var cost := int(base.unit_in)
+		return {"unit_in":cost * int({"iron":1,"hide":2,"dust":6}[b]), "unit_out":int(base.unit_out)}
+	if b == "wood":
+		return {"unit_in":1,"unit_out":2}
+	if a == b: return {"unit_in":2,"unit_out":1}
+	var pair: Array = _exchange[a][b]
+	return {"unit_in":int(pair[0]),"unit_out":int(pair[1])}
+
+
+static func _pair_rates(state: Dictionary) -> Dictionary:
+	var rates := {}
+	if not state.has("five_class"): return rates
+	for a: String in SMELT_MATERIALS:
+		for b: String in SMELT_MATERIALS:
+			if a == b: continue
+			var pair := pair_rate(state, a, b)
+			rates[a + "@" + b] = {"input":pair.unit_in,"output":pair.unit_out,"unit_in":pair.unit_in,"unit_out":pair.unit_out}
+	return rates
+
+
 static func smelt_quote(state: Dictionary, from_mat: String, to_mat: String, batches := 1) -> Dictionary:
 	if not is_smelt_material(from_mat) or not is_smelt_material(to_mat) or from_mat == to_mat:
 		return {"ok": false}
 	if batches < 1 or batches > CampResources.MAX_SAVED_BALANCE:
 		return {"ok": false}
-	var kind := "wood_to_spec" if from_mat == "wood" else ("spec_to_wood" if to_mat == "wood" else "spec_to_spec")
-	var ratio := smelt_ratio(kind, doctrine_level(state, "smelting"))
+	var ratio := pair_rate(state, from_mat, to_mat)
 	var job: Dictionary = state.get("forge", {}).get("smelt_job", {})
 	var matches: bool = job.get("from", "") == from_mat and job.get("target", "") == to_mat
+	if matches and state.has("five_class"):
+		matches = int(job.cost_in) == int(job.paid) * int(ratio.unit_in) and int(job.unit) == int(ratio.unit_out)
 	if matches and int(job.cost_in) < int(job.paid): return {"ok":false}
 	if matches:
 		ratio = {"unit_in":roundi(float(job.cost_in) / int(job.paid)), "unit_out":int(job.unit)}
@@ -593,6 +626,7 @@ static func snapshot(model: RefCounted) -> Dictionary:
 		"batch_seconds": batch_seconds(state),
 		"smelt_level": doctrine_level(state, "smelting"),
 		"smelt_gold": discounted_gold(state, SMELT_BASE_GOLD),
+		"pair_rates": _pair_rates(state),
 		"smelt_ratios": {
 			"spec_to_spec": smelt_quote(state, "iron", "hide", 1),
 			"wood_to_spec": smelt_quote(state, "wood", "iron", 1),

@@ -12,6 +12,7 @@ const Expedition = preload("res://scripts/models/expedition/expedition.gd")
 
 
 func run(_tree: SceneTree, check: Callable) -> void:
+	_test_r9_rates(check)
 	_test_unlocks_and_smelt(check)
 	_test_bulk_smelt(check)
 	_test_append(check)
@@ -23,6 +24,29 @@ func run(_tree: SceneTree, check: Callable) -> void:
 	_test_spouse_decree_and_override_combat(check)
 	_test_achievements_and_save_v12(check)
 	_test_he01_contract_and_power_parity(check)
+
+
+func _test_r9_rates(check: Callable) -> void:
+	const Shop = preload("res://scripts/models/workshop/bag_shop.gd")
+	var s := {"five_class":{}, "forge":ForgeWorkshop.default_state()}
+	var values := {}
+	for mat: String in ForgeWorkshop.SMELT_MATERIALS:
+		values[mat] = Shop.highest_material_sale(mat, true)
+		check.call(values[mat] >= Shop.highest_material_sale(mat), "forge: covers direct sale " + mat)
+	for level in range(6):
+		s.forge.doctrines.smelting = level
+		for a: String in values:
+			for b: String in values:
+				if a == b: continue
+				var rate := ForgeWorkshop.pair_rate(s, a, b)
+				check.call(rate.unit_in * values[a] >= rate.unit_out * values[b],
+					"forge: no value creation %s -> %s at %d" % [a,b,level])
+	var row := {"kind":"material","target_id":"dust","qty":4,"base_price":84}
+	check.call(Shop.offer_unit_price(s,row,30) > 12 * Shop.highest_material_sale("iron"), "forge: dust resale floor")
+	s.forge.smelt_job = {"from":"iron","target":"dust","cost_in":2,"paid":1,"unit":1,"left":1}
+	check.call(ForgeWorkshop.smelt_quote(s,"iron","dust").busy, "forge: no legacy rate extension")
+	s.forge.smelt_job.cost_in = 12
+	check.call(not ForgeWorkshop.smelt_quote(s,"iron","dust").busy, "forge: matching extension")
 
 
 func _test_unlocks_and_smelt(check: Callable) -> void:

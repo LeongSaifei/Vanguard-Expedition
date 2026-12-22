@@ -1016,6 +1016,9 @@ func _emit_forge(action: String, payload: String, fx_station: String, snd: Strin
 
 
 func _smelt_unit_ratio() -> Dictionary:
+	var pairs: Dictionary = _forge.get("pair_rates", {})
+	var key := _smelt_from + "@" + _smelt_to
+	if pairs.has(key): return pairs[key]
 	var ratios: Dictionary = _forge.get("smelt_ratios", {})
 	if _smelt_from == "wood":
 		return ratios.get("wood_to_spec", GameCatalogView.forge_smelt_ratio("wood_to_spec"))
@@ -1029,6 +1032,8 @@ func _present_smelt_table() -> void:
 	var ratio := _smelt_unit_ratio()
 	var job: Dictionary = _forge.get("smelt_job", {})
 	var matches: bool = job.get("from", "") == _smelt_from and job.get("target", "") == _smelt_to
+	if matches and not _forge.get("pair_rates", {}).is_empty():
+		matches = int(job.cost_in) == int(job.paid) * int(ratio.unit_in) and int(job.unit) == int(ratio.unit_out)
 	if matches:
 		var unit_in := maxi(1, roundi(float(job.cost_in) / int(job.paid)))
 		ratio = {"input":unit_in, "output":int(job.unit), "unit_in":unit_in, "unit_out":int(job.unit)}

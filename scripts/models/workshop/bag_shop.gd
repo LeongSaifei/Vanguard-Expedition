@@ -481,34 +481,34 @@ static func immediate_item_value(state: Dictionary, def: Dictionary) -> int:
 	var camp := int(state.get("camp", 1))
 	match String(def.get("use_kind", "")):
 		"open_wood":
-			return effect_amount(def, camp) * highest_material_sale("wood")
+			return effect_amount(def, camp) * highest_material_sale("wood", state.has("five_class"))
 		"open_mats":
 			var value := 0
 			for id: String in ["iron", "hide", "dust", "ash", "amber"]:
-				value += highest_material_sale(id)
+				value += highest_material_sale(id, state.has("five_class"))
 			return value * effect_amount(def, camp)
 		"camp_harvest":
-			return harvest_liquidation_ceiling(camp, float(SANDGLASS_SECONDS), 1.0, true)
+			return harvest_liquidation_ceiling(camp, float(SANDGLASS_SECONDS), 1.0, true, state.has("five_class"))
 		"seasonal_brew":
-			return harvest_liquidation_ceiling(camp, 1200.0, 1.0, false)
+			return harvest_liquidation_ceiling(camp, 1200.0, 1.0, false, state.has("five_class"))
 		"weather_hearth":
-			return harvest_liquidation_ceiling(camp, 900.0, 1.40, false)
+			return harvest_liquidation_ceiling(camp, 900.0, 1.40, false, state.has("five_class"))
 		"seasonal_hearth":
-			return maxi(24, roundi(wood_bundle_amount(camp) * 0.5)) * highest_material_sale("wood") + 6 * highest_material_sale("iron")
+			return maxi(24, roundi(wood_bundle_amount(camp) * 0.5)) * highest_material_sale("wood", state.has("five_class")) + 6 * highest_material_sale("iron")
 		"weather_pray", "weather_talisman":
 			var best := 0
 			for tag: String in ["sunny", "rain", "snow"]:
 				var quote := weather_pray_yield(camp, tag, 2 if String(def.use_kind) == "weather_talisman" else 1)
-				var value := int(quote.gold) + int(quote.wood) * highest_material_sale("wood")
+				var value := int(quote.gold) + int(quote.wood) * highest_material_sale("wood", state.has("five_class"))
 				for id: String in quote.mats:
-					value += int(quote.mats[id]) * highest_material_sale(id)
+					value += int(quote.mats[id]) * highest_material_sale(id, state.has("five_class"))
 				best = maxi(best, value)
 			return best
 	return 0
 
 
 ## Bounds are independent of the equipped curios and current roster.
-static func harvest_liquidation_ceiling(camp: int, seconds: float, weather: float, includes_materials: bool) -> int:
+static func harvest_liquidation_ceiling(camp: int, seconds: float, weather: float, includes_materials: bool, via_exchange := false) -> int:
 	var curio_bonus := {"sandglass_bonus": 0.0, "camp_prod": 0.0, "mat_prod": 0.0}
 	for modifier: Dictionary in CURIO_DISPLAY_EFFECTS.values():
 		var key := String(modifier.key)
@@ -522,10 +522,10 @@ static func harvest_liquidation_ceiling(camp: int, seconds: float, weather: floa
 	var harvest := (1.0 + 0.45 + float(curio_bonus.sandglass_bonus)) * weather
 	var coins_max := 1.0 + CampNpcs.BOND_BLESSING_CAP + 0.08 + 0.35 + float(curio_bonus.camp_prod) + 0.12 + 0.10 + 0.08
 	var material_bonus := 1.35 * (1.0 + ForgeWorkshop.MAX_DOCTRINE_LEVEL * Data.SMELTING_MATERIAL_BONUS_PER_LEVEL) * (1.0 + 0.18 + 0.35 + float(curio_bonus.mat_prod) + 0.12 + 0.08) * harvest
-	var value := ceili(periods * Data.camp_gold(camp) * 1.35 * coins_max * harvest) + ceili(periods * Data.camp_wood(camp) * 1.30 * coins_max * harvest) * highest_material_sale("wood")
+	var value := ceili(periods * Data.camp_gold(camp) * 1.35 * coins_max * harvest) + ceili(periods * Data.camp_wood(camp) * 1.30 * coins_max * harvest) * highest_material_sale("wood", via_exchange)
 	if includes_materials:
 		for id: String in ["iron", "hide", "dust", "ash", "amber"]:
-			value += ceili(mat_ticks * Data.material_income(id, camp) * material_bonus) * highest_material_sale(id)
+			value += ceili(mat_ticks * Data.material_income(id, camp) * material_bonus) * highest_material_sale(id, via_exchange)
 	return value
 
 
@@ -545,8 +545,12 @@ static func record_limited_purchase(state: Dictionary, id: String, qty: int) -> 
 	purchased[id] = int(purchased.get(id, 0)) + qty
 
 
-static func highest_material_sale(id: String) -> int:
-	return _highest_sale(int(MATERIAL_SELL_BASE[id]))
+static func highest_material_sale(id: String, via_exchange := false) -> int:
+	var sale := _highest_sale(int(MATERIAL_SELL_BASE[id]))
+	if not via_exchange: return sale
+	# Include fractional batches and ignore fees for a conservative price floor.
+	var factor := float({"wood":0.4, "hide":1.5, "dust":3.0}.get(id, 0.0))
+	return maxi(sale, ceili(_highest_sale(int(MATERIAL_SELL_BASE.iron)) * factor))
 
 
 static func _highest_sale(base: int) -> int:
@@ -569,7 +573,7 @@ static func offer_unit_price(state: Dictionary, row: Dictionary, discount: int) 
 	var listed := buy_price_of(state, int(row.base_price), discount)
 	match String(row.kind):
 		"material":
-			return maxi(listed, int(row.qty) * highest_material_sale(target) + 1)
+			return maxi(listed, int(row.qty) * highest_material_sale(target, state.has("five_class")) + 1)
 		"item":
 			return item_buy_price(state, target, discount)
 	return listed

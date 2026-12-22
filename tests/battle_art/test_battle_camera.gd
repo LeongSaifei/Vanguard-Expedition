@@ -95,7 +95,8 @@ func run() -> void:
 	check(point.distance_to(anchor)<.0001,"zoom preserves the exact world point beneath the mouse")
 	check(is_equal_approx(battle.unit_height("r")/height,next.size.x/rect.size.x),"actors scale with terrain and architecture")
 	var camera_bars:=layer.find_children("*","HBoxContainer",false,false)
-	check(camera_bars.is_empty(),"battle has no bottom camera toolbar")
+	check(camera_bars.size() == 1 and camera_bars[0] == layer._retreat_controls and not layer._retreat_controls.visible,
+		"only the hidden retreat actions exist, no permanent bottom camera toolbar")
 	check(battle._effects.board_rect==next and battle._effects.materials.water.get_shader_parameter("board_origin")==next.position,"river and all shader layers share the camera transform")
 	check(is_equal_approx(battle._effects.life.leaves.scale.x,next.size.x/10),"GPU leaves scale in world units alongside the arena")
 	check(battle._art.build_count==builds,"camera movement does not rebuild terrain or navigation data")
@@ -246,8 +247,9 @@ func run() -> void:
 	live_layer._process(3.0)
 	check(live_layer.abort_button.text == "确认撤退" and live_layer.abort_button.get_global_rect() == retreat_rect
 		and live_layer.command_drawer_row.visible and retreats.is_empty()
-		and String(live_layer.abort_button.get("whisper_text")) == "确认撤退"
-		and bool(live_layer.abort_button.get("force_whisper")),
+		and live_layer._retreat_controls.is_visible_in_tree()
+		and live_layer._retreat_controls.get_child(0).text == "确认撤退"
+		and live_layer._retreat_controls.get_child(1).text == "取消",
 		"arming the retreat gong shows the full confirmation past the old deadline without leaving combat")
 	live_layer.disarm_retreat_if_armed()
 	await frame()
@@ -366,20 +368,40 @@ func run() -> void:
 	check(live_layer.abort_button.is_visible_in_tree() and live_layer.pause_redeploy_button.is_visible_in_tree(),
 		"paused combat offers both retreat and redeployment")
 	live_layer.abort_button.pressed.emit()
-	var gong := live_layer.abort_button as Layer.ArtifactBtn
-	var confirmation := gong._whisper_rect(Layer.UI.Typography.CAPTION)
-	var confirm_point := gong.get_global_transform_with_canvas() * confirmation.get_center()
-	check(confirmation.has_area() and not gong.get_global_rect().has_point(confirm_point),
-		"the drawn retreat confirmation extends outside the gong's layout rectangle")
+	await frame()
+	var accept := live_layer._retreat_controls.get_child(0) as Button
+	var confirm_point := accept.get_global_transform_with_canvas() * (accept.size / 2)
+	check(accept.is_visible_in_tree() and accept.get_global_rect().has_area()
+		and game.management_window.get_visible_rect().encloses(accept.get_global_rect())
+		and not live_layer.abort_button.get_global_rect().intersects(accept.get_global_rect()),
+		"retreat confirmation has a visible, independent hit area")
+	# Headless child windows dispatch motion to the hit control without a native
+	# hover notification. Only supply that notification if hit testing succeeded.
+	var hits: Array[bool] = []
+	var on_motion := func(event: InputEvent) -> void:
+		if event is InputEventMouseMotion: hits.append(true)
+	accept.gui_input.connect(on_motion)
+	game.management_window.notify_mouse_entered()
+	var pointer := InputEventMouseMotion.new()
+	pointer.window_id = game.management_window.get_window_id()
+	pointer.position = confirm_point
+	pointer.global_position = confirm_point
+	game.management_window.push_input(pointer, true)
+	accept.gui_input.disconnect(on_motion)
+	check(not hits.is_empty(), "pointer reaches the actual confirmation control")
+	if DisplayServer.get_name() == "headless" and not hits.is_empty() and not accept.is_hovered():
+		accept.notification(Control.NOTIFICATION_MOUSE_ENTER)
 	for down in [true, false]:
 		var confirm_click := InputEventMouseButton.new()
+		confirm_click.window_id = game.management_window.get_window_id()
 		confirm_click.position = confirm_point
 		confirm_click.global_position = confirm_point
 		confirm_click.button_index = MOUSE_BUTTON_LEFT
 		confirm_click.pressed = down
+		confirm_click.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
 		game.management_window.push_input(confirm_click, true)
 	check(retreats == [true] and not live_layer._retreat_armed,
-		"clicking the drawn confirmation while paused sends exactly one retreat for the viewed battle")
+		"clicking the confirmation button while paused sends exactly one retreat for the viewed battle")
 	# 战前布阵态交互：顶部共用菜单，拖拽落格仍触发 deployment_drop_requested。
 	var deploy_state := state.duplicate(true)
 	deploy_state.phase = "deploy"

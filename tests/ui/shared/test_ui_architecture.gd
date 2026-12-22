@@ -150,6 +150,11 @@ func run(tree: SceneTree, check: Callable) -> void:
 
 	var services := AppServices.new()
 	AppServices.push_test_scope(services)
+	var preview := GameViewScene.instantiate()
+	var notices = preview.seasonal_notice
+	preview.free()
+	check.call(not is_instance_valid(notices.marker) and not is_instance_valid(notices.banner),
+		"unmounted game previews leave no orphan seasonal controls")
 	var game := GameViewScene.instantiate()
 	tree.root.add_child(game)
 	AppServices.pop_test_scope()

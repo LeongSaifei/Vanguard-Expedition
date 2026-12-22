@@ -9,14 +9,17 @@ const AlmanacArt = preload("res://scripts/views/camp/almanac/almanac_art.gd")
 const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
 const Motion = preload("res://scripts/views/shared/rendering/ui_motion.gd")
 var latest: Array = []
-var marker := BaseButton.new()
-var banner := Control.new()
+var marker: BaseButton
+var banner: Control
 var message := ""
 var automatic := false
 var gold := false
 
 
 func bind_dock(view: Control) -> void:
+	# A preview may instantiate and discard GameView without ever mounting it.
+	marker = BaseButton.new()
+	banner = Control.new()
 	var button: Button = view.nav.almanac
 	marker.name = "ReadSeasonalNotice"
 	marker.focus_mode = Control.FOCUS_NONE

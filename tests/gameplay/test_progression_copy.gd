@@ -16,6 +16,10 @@ func _initialize() -> void:
 	var official: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/saves/v17.json"))
 	var legacy := Converter.plan(official, {"knight": "knight", "knight3": "knight"})
 	check(legacy.ok, str(legacy.get("reason")) + str(legacy.get("uid")))
+	if legacy.ok:
+		check(legacy.report.source_version == 17 and legacy.state.party_b.is_empty()
+			and legacy.state.squad_presets[1].party == [legacy.report.legacy_slots.cleric],
+			"legacy conversion keeps original report version and remaps the reserve preset")
 	var retired: Dictionary = official.duplicate(true)
 	retired.materials["retired"] = 1000
 	var rejected := Converter.plan(retired, {"knight": "knight", "knight3": "knight"})

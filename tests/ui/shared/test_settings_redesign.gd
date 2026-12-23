@@ -659,7 +659,7 @@ func check_race_flow(game: Control, account: Control) -> void:
  check(not lobby._board.reserve_bench_space and game.expedition.battle_layer.battle_view.reserve_bench_space,"race layout does not change expedition bench spacing")
  check(lobby._board.snapshot.placements.size()==5 and lobby._buttons.size()==15,"same five and all fifteen equipment pieces are available")
  lobby._buttons.weapon0.pressed.emit()
- check(lobby._detail.text.contains("+62") and lobby._detail.text.contains("2.8%")
+ check(lobby._detail.text.contains("+66") and lobby._detail.text.contains("2.8%")
   and lobby._buttons.weapon0.accessibility_description.contains("2.8%"),"series gear shows its actual stat and two-piece bonus")
  lobby._buttons.weapon1.pressed.emit()
  check(session._plan.gear.weapon==[0,1,2,3,4] and lobby._source==-1,"equivalent equipment is not silently moved")

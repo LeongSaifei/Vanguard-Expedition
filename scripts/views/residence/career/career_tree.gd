@@ -3,6 +3,13 @@ extends VBoxContainer
 
 signal confirmed(request: Dictionary)
 
+signal navigate(section: String)
+signal preview_changed
+signal form_preview(ranks: Dictionary)
+
+const FormCard := preload("res://scripts/views/codex/codex_card.gd")
+const Sheet = preload("res://scripts/views/residence/five_class_character_sheet.gd")
+
 const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
 const Glossary = preload("res://scripts/contracts/glossary.gd")
@@ -52,6 +59,11 @@ func _render() -> void:
 		return
 	var mode: String = _draft.request.get("action", "")
 	var talent: Dictionary = _draft.plan.preview if mode == "talents" else _data.talents
+	if _data.get("mode", "") == "career":
+		Notice.render(self, _draft)
+		_form_cards(mode)
+		return
+	form_preview.emit(talent.ranks)
 	_branches(mode)
 	Notice.render(self, _draft)
 	var slot: String = _draft.tree
@@ -143,7 +155,8 @@ func _branches(mode: String) -> void:
 
 
 func _branch_name(id: String) -> String:
-	return _data.kit.options[id].name
+	var title := GameCatalogView.career_title(id)
+	return title if not title.is_empty() else _data.kit.options[id].name
 
 
 func _draft_actions(actions: Control, talent: Dictionary) -> void:
@@ -235,12 +248,18 @@ func _preview(request: Dictionary) -> void:
 	if result.ok:
 		_draft.request = request
 		_draft.plan = result.plan
+		if request.action == "career" and _data.get("mode", "") == "career":
+			preview_changed.emit()
+			return
 	elif result.reason == "no_change":
 		_clear()
 		return
 	else:
 		var known := ["over_budget", "prerequisite", "locked", "insufficient_resources"]
 		Notice.show_error(_draft, _t(result.reason if result.reason in known else "blocked"))
+		if request.action == "career" and _data.get("mode") == "career":
+			preview_changed.emit()
+			return
 	_render()
 
 
@@ -271,8 +290,17 @@ func _button(parent: Control, key: String, value: String, action: Callable, disa
 	var button := Button.new()
 	button.name = key
 	parent.add_child(button)
-	UI.style_cedar_slip_button(button, 6, 2)
-	UI.Typography.apply(button, &"body", 14)
+	Sheet.style_button(button, false, true)
+	if key.begins_with("Reduce") or key.begins_with("Add"):
+		Sheet.secondary(button)
+		var available := key.begins_with("Add") and not disabled
+		Sheet.apply_style(button, {
+			"normal": Sheet.surface(Sheet.PINE if available else UI.PAPER_RECESS, 5, 2, false),
+			"hover": Sheet.surface(Sheet.OCHRE, 5, 2, false),
+			"disabled": Sheet.surface(Color.TRANSPARENT, 5, 2, false),
+		}, {"font_color": UI.IVORY} if available else {})
+	else:
+		button.custom_minimum_size.y = 36
 	UI.set_copy(button, value)
 	button.disabled = disabled
 	button.pressed.connect(action)
@@ -292,3 +320,200 @@ func _label(parent: Control, value: String, color: Color = INK, size_px: int = 1
 
 func _t(key: String) -> String:
 	return GameText.career_tree(key)
+
+
+func current_form() -> String:
+	var base: String = _career.base_class_id
+	var branch: String = _career.branch_id
+	if branch.is_empty(): return base
+	for id: String in _data.routes[branch].children:
+		if int(_data.talents.ranks.get(id, 0)) > 0: return id
+	return branch
+
+
+func preview_route() -> Dictionary:
+	if _draft.request.get("action") == "talents": return {}
+	var key := str(_draft.get("route", ""))
+	return _data.routes.get(key, {}) if key != current_form() else {}
+
+
+func preview_slot() -> String:
+	return str(_draft.get("slot", "tech"))
+
+
+func select_slot(slot: String) -> void:
+	_draft.slot = slot
+	preview_changed.emit()
+
+
+func _choose_route(key: String) -> void:
+	if _data.get("overview", false):
+		if _draft.request.get("action") == "talents":
+			navigate.emit("talents")
+			return
+		if key == current_form():
+			preview_changed.emit()
+			return
+	if _draft.request.get("action") == "talents": return
+	if key == current_form():
+		_clear()
+		return
+	_draft.request = {}
+	_draft.plan = {}
+	_draft.erase("notice")
+	_draft.erase("slot")
+	_draft.route = key
+	var node: Dictionary = _data.routes[key]
+	if not _data.get("offer", false) and _career.can_specialize and key == node.branch and key != _career.branch_id:
+		_preview({"action": "career", "target_uid": _uid, "choice_id": key})
+	elif _data.get("mode") == "career":
+		preview_changed.emit()
+	else:
+		_render()
+
+
+func _route_actions(mode: String, preview: Dictionary) -> void:
+	var bar := _row(self)
+	bar.name = "RouteActions"
+	bar.custom_minimum_size.y = 36
+	UI.set_spacing(bar, 10)
+	var offer: bool = _data.get("offer", false)
+	var current: String = _career.branch_id
+	var branch := str(preview.get("branch", ""))
+	var leaf := preview.has("effect")
+	var hint := ""
+	if not preview.is_empty() and branch.is_empty():
+		hint = _t("base")
+	elif offer:
+		hint = _t("locked_branch") if not leaf else _t("route_via") % _branch_name(branch)
+	elif not _career.can_specialize:
+		hint = _t("locked_branch")
+		if leaf: hint = CopyFormat.meta(hint, _t("route_via") % _branch_name(branch))
+	elif leaf and branch == current:
+		var talent: Dictionary = _data.talents
+		var spent := 0
+		for key: String in talent.ranks:
+			if talent.nodes[key].tree == "branch": spent += int(talent.ranks[key])
+		hint = _t("route_points") % talent.available
+		if not talent.ranks.has(preview.requires) or spent < preview.threshold:
+			hint = _t("route_requires") % [preview.prerequisite, preview.threshold]
+	elif current.is_empty():
+		hint = _t("reselect" if _career.needs_reselection else "free")
+	elif not _career.free_respec_used:
+		hint = _t("again")
+	else:
+		var price: Dictionary = _draft.plan.get("cost", _data.respec_cost)
+		var cost := CopyFormat.resource_bundle(price, CopyFormat.META_SPACE, false, false, "", true)
+		bar.add_child(ResourceText.description_label(cost, MUTED, 14))
+	var refund := int(_draft.plan.get("refund_points", 0))
+	if refund > 0: hint = CopyFormat.meta(hint, _t("retain") % refund)
+	var note := Sheet.label(bar, hint, &"body", 14, MUTED, true)
+	note.size_flags_horizontal = SIZE_EXPAND_FILL
+	if not preview.is_empty():
+		note.name = "BranchPreview"
+		_button(bar, "CancelDraft", _t("cancel" if mode == "career" else "route_back"), _clear)
+	if offer: return
+	var action: Button
+	if not _career.can_specialize:
+		action = _button(bar, "UnlockRoute", _t("to_quality"), func() -> void: navigate.emit("quality"))
+	elif mode == "career":
+		action = _button(bar, "ConfirmBranch", _t("confirm_choice") % _branch_name(branch), _confirm)
+	elif leaf and branch != current:
+		action = _button(bar, "RouteBranch", _t("route_via") % _branch_name(branch), _choose_route.bind(branch))
+	elif not current.is_empty() and (branch == current or preview.is_empty()):
+		action = _button(bar, "RouteTalents", _t("route_talents"), _open_technique.bind(preview.key if leaf else ""))
+	if action: UI.style_seal_button(action)
+
+
+static func _layout_routes(diagram: Control, nodes: Dictionary) -> void:
+	var area := diagram.size
+	if area.x <= 0 or area.y <= 0: return
+	var step := floorf(area.y / (2 if nodes.size() == 3 else 3))
+	var gap := clampf(roundf(step * 0.15), 14, 26)
+	var height := floorf(step - gap)
+	var width := floorf(minf(area.x * (0.38 if nodes.size() == 3 else 0.224), height * 1.54))
+	for tile: FormCard in nodes.values():
+		var tier := int(tile.get_meta("column"))
+		var index := int(tile.get_meta("row"))
+		var center := area.x * (index + 0.5) / (1 << tier)
+		tile.size = Vector2(width, height)
+		tile.position = Vector2(roundf(center - width * 0.5), tier * step + floorf(gap * 0.5))
+	diagram.queue_redraw()
+
+
+static func _draw_links(canvas: Control, tiles: Dictionary, forms: Dictionary, current: String, focus: String) -> void:
+	for layer in 3:
+		for key: String in forms:
+			var start: Vector2 = tiles[key].position + tiles[key].size * Vector2(0.5, 1)
+			for id: String in forms[key].children:
+				var preview := current != focus and (id == focus or focus.begins_with(id + "."))
+				var learned := id == current or current.begins_with(id + ".")
+				if layer != (2 if preview else (1 if learned else 0)): continue
+				var end: Vector2 = tiles[id].position + tiles[id].size * Vector2(0.5, 0)
+				var mid := roundf((start.y + end.y) * 0.5)
+				var ink := Color("bd802d") if preview else (Sheet.LEAF if learned else Color("a89a80"))
+				canvas.draw_polyline(PackedVector2Array([start, Vector2(start.x, mid), Vector2(end.x, mid), end]), ink, 2.8 if layer else 1.6, true)
+				canvas.draw_circle(Vector2(start.x, mid), 3, ink, true, -1, true)
+
+
+static func technique(job: String, effect: Dictionary) -> String:
+	var info := []
+	var target := job if job in ["cleric", "knight"] else "damage"
+	var scale := 200 if target == "knight" and effect.kind == "double_cast" else 100
+	info.append(GameText.career_tree(effect.kind + "_" + target) % roundi(effect.value * scale))
+	if effect.has("followup"):
+		var extra: Dictionary = effect.followup
+		var args := [int(extra.seconds)]
+		if extra.tag != "wall":
+			args.push_front(roundi(extra.amount * (1 if extra.tag == "breach" else 100)))
+		var follow_key := "follow_" + str(extra.tag)
+		info.append(GameText.career_tree(follow_key) % args)
+	return CopyFormat.join_meta(info)
+
+
+func _form_cards(mode: String) -> void:
+	var base: String = _career.base_class_id
+	var forms: Dictionary = _data.routes
+	var current := current_form()
+	var preview := preview_route()
+	var focus := str(preview.get("key", current))
+	var overview: bool = _data.get("overview", false)
+	var diagram := Control.new()
+	diagram.name = "FormTree"
+	add_child(diagram)
+	diagram.custom_minimum_size = Vector2(460, 290 if overview else 318)
+	diagram.size_flags_vertical = SIZE_EXPAND_FILL
+	size_flags_vertical = SIZE_EXPAND_FILL
+	diagram.mouse_filter = MOUSE_FILTER_IGNORE
+	var nodes := {}
+	for key: String in forms:
+		var form: Dictionary = forms[key]
+		var active := key == current
+		var known: bool = active or key == base or key == _career.branch_id
+		var tile := FormCard.new()
+		diagram.add_child(tile)
+		var column := 0 if key == base else (2 if form.has("effect") else 1)
+		var index := 0 if column == 0 else int(forms[base].children.find(form.branch))
+		if column == 2: index = index * 2 + forms[form.branch].children.find(key)
+		tile.name = ["BaseForm", "Branch%d" % index, "Technique%d" % index][column]
+		tile.set_meta("column", column)
+		tile.set_meta("row", index)
+		var title := GameCatalogView.character_title(form.visual)
+		tile.configure_form(_data.get("library"), form, title, known, key == focus, active, nodes.size() + 1)
+		if form.has("effect"):
+			tile.accessibility_description = CopyFormat.meta(tile.accessibility_description, technique(base, form.effect))
+		tile.disabled = not overview and (key == focus or mode == "talents")
+		tile.pressed.connect(_choose_route.bind(key))
+		nodes[key] = tile
+	diagram.resized.connect(_layout_routes.bind(diagram, nodes))
+	diagram.draw.connect(_draw_links.bind(diagram, nodes, forms, current, focus))
+	_layout_routes(diagram, nodes)
+	if not overview: _route_actions(mode, preview)
+
+
+func _open_technique(id: String) -> void:
+	_draft.tree = "passive"
+	_draft.focus_talent = id
+	_draft.erase("route")
+	_draft.erase("slot")
+	navigate.emit("talents")

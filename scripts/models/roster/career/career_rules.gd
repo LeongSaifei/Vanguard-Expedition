@@ -52,6 +52,53 @@ static func project(member: Dictionary, config: Dictionary) -> Dictionary:
 	}
 
 
+## Resolve the display form only from an active career and its chosen technique.
+## The source slot and combat handler never depend on this visual.
+static func active_key(base: String, member: Dictionary) -> String:
+	var branch := str(member.get("branch_id", ""))
+	if branch.is_empty() or int(member.get("breaks", 0)) < 2: return base
+	if member.get("base_class_id") != base: return base
+	return branch if branch in DATA.data.classes.get(base, {}).get("branches", []) else base
+
+
+static func form_visual(base: String, member: Dictionary) -> String:
+	var forms: Dictionary = DATA.data.forms
+	var owner := active_key(base, member)
+	if owner != base:
+		var ranks: Dictionary = member.get("talent_ranks", {})
+		for id: String in ranks:
+			if id.begins_with(owner + ".") and forms.has(id) and int(ranks[id]) > 0:
+				return forms[id]
+	return forms.get(owner, forms.get(base, ""))
+
+
+## One display tree per profession, built from the same kit and replacement nodes as combat.
+static func form_tree(base: String) -> Dictionary:
+	var config: Dictionary = DATA.data
+	var heroes: Dictionary = preload("res://data/five_class.json").data.heroes
+	var routes := {}
+	var owners := [base] + branches(base, config)
+	for owner: String in owners:
+		var handler: String = config.kits[owner].handler
+		var hero: Dictionary = heroes[handler]
+		var branch := "" if owner == base else owner
+		var route := {"key": owner, "branch": branch, "handler": handler, "visual": config.forms[owner],
+			"caption": hero.duty, "tech": heroes[base].skill_cues.tech, "children": []}
+		routes[owner] = route
+		if owner == base: continue
+		routes[base].children.append(owner)
+		var nodes := TalentTree.templates(owner, "branch")
+		for id: String in nodes:
+			var node: Dictionary = nodes[id]
+			if node.get("replace_slot") != "tech": continue
+			route.children.append(id)
+			routes[id] = {"key": id, "branch": branch, "handler": handler, "visual": config.forms[id],
+				"caption": node.name, "tech": node.name, "effect": node.effect,
+				"requires": node.requires, "prerequisite": nodes[node.requires].name,
+				"threshold": int(node.threshold), "children": []}
+	return routes
+
+
 ## 只解析显式技能引用，尚未配置的槽为空。
 static func resolve_kit(member: Dictionary, config: Dictionary) -> Dictionary:
 	var identity := project(member, config)

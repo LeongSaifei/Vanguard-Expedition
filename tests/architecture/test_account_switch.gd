@@ -189,3 +189,11 @@ func _test_welcome_register_keeps_welcome_contract() -> void:
 	session.finish_welcome()
 	_check(session.fresh_profiles == [false], "one welcome registration starts onboarding only once")
 	session.queue_free()
+	for unstarted in [false, true]:
+		var returning := _make_session(host_obj)
+		returning._welcome = true
+		returning._revision = 3
+		returning.finish_welcome(unstarted)
+		returning.finish_welcome(unstarted)
+		_check(returning.fresh_profiles.size() == int(unstarted), "first install only offers onboarding for unstarted cloud campaigns")
+		returning.queue_free()

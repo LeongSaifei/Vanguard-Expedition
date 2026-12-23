@@ -25,6 +25,8 @@ signal online_requested(action: String, args: Dictionary)
 signal online_updated(data: Dictionary)
 signal race_frame(snapshot: Dictionary)
 signal class_member_requested(id: String)
+signal linked_page_resumed(key: String)
+signal handbook_topic_opened(topic: String)
 var character_sheet_open := false
 signal save_requested
 signal new_game_requested
@@ -168,14 +170,7 @@ func render_model_snapshot(snapshot: Dictionary, domain_rev: Dictionary) -> void
 	_settlement_pending = false
 	_domain_rev = domain_rev
 	presentation = snapshot
-	if _visual_catalog != presentation.catalog:
-		_visual_catalog = presentation.catalog.duplicate(true)
-		visual_members.clear()
-		for hero in presentation.catalog:
-			var visual_id := str(hero.get("visual_id", ""))
-			if visual_id.begins_with("Humans/") and character_library.entries.has(visual_id):
-				visual_members[visual_id] = str(hero.id)
-		character_library.prewarm_party_from_snapshot(presentation)
+	PagePresenter.bind_character_forms(self)
 	if selected_visual.is_empty():
 		# Prefer the first owned hero instead of an unimplemented catalog placeholder.
 		for hero in presentation.catalog:
@@ -387,11 +382,7 @@ func _register_back_handlers(router: InputRouter) -> void:
 			_navigate("camp")
 			return true
 		return false)
-	router.register_back_handler(&"linked_page", InputRouter.PRIORITY_PAGE_FALLBACK, func() -> bool:
-		if not management_window.visible or _page_trail.is_empty():
-			return false
-		facility_transition.link(self, _page_trail.pop_back(), "resume", false)
-		return true)
+	router.register_back_handler(&"linked_page", InputRouter.PRIORITY_PAGE_FALLBACK, GameWindowShell.resume_link.bind(self))
 	router.register_back_handler(&"window_close", InputRouter.PRIORITY_WINDOW, func() -> bool:
 		if management_window.visible:
 			_return_to_camp()
@@ -472,8 +463,9 @@ func _bind_scene() -> void:
 	var battle_hud: Control = expedition.battle_layer.hud
 	battle_hud.mouse_default_cursor_shape = Control.CURSOR_MOVE
 	battle_hud.gui_input.connect(_drag_management_window)
-	refs.toast.get_node("MessageTimer").timeout.connect(func():
-		expedition.battle_layer.battle_notice.hide())
+	refs.toast.get_node("MessageTimer").timeout.connect(func() -> void:
+		expedition.battle_layer.battle_notice.hide()
+		GameModalController.dismiss_notice(refs.toast))
 	# Borderless handmade-washi semantic Toast slip (replaces legacy 1px bordered box!)
 	refs.toast.add_theme_stylebox_override("normal", UI.floating_slip(18.0, 16.0, 7.0))
 	UI.set_ink(refs.toast, UI.INK)
@@ -641,6 +633,9 @@ func _inspect_lobby_candidate(id: String) -> void:
 
 
 func _bind_settings_controls() -> void:
+	pages.settings.handbook_requested.connect(func(destination: String, topic: String) -> void:
+		_navigate(destination, "", true)
+		if active_page == destination: handbook_topic_opened.emit(topic))
 	pages.settings.account.action.connect(online_requested.emit)
 	online_updated.connect(pages.settings.account.present_account)
 	var slider: HSlider = refs.camp_time
@@ -1595,6 +1590,7 @@ func _navigate(key: String, initial_volume := "", linked := false) -> void:
 			motion_feedback.reveal(pages[key])
 	refs.management_surface.grab_focus()
 	registry.focus_page(key, page_changed)
+	GameWindowShell.sync_return(self)
 
 func _on_hall_character_clicked(visual_id: String) -> void:
 	if visual_id == selected_visual and refs.has("roster_browser") and refs.roster_browser.has_method("is_drawer_open") and refs.roster_browser.is_drawer_open():
@@ -1746,7 +1742,7 @@ func reset_session() -> void:
 	events.clear()
 	if active_page == "settings" and pages.settings.selected_section == pages.settings.ACCOUNT_SECTION:
 		return
-	_navigate("expedition")
+	_return_to_camp()
 
 
 func tick_display(delta: float) -> void:

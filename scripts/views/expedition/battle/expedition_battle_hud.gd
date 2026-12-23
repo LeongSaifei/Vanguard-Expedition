@@ -164,6 +164,8 @@ static func _build_hud(host: Control) -> void:
 	wave_right.offset_bottom = 12.0
 	caption_frame.add_child(wave_right)
 
+	host.wave_back = _wave_arrow(host, -1)
+	wave_right.add_child(host.wave_back)
 	host.wave_label = host._paper_label("", 12, UI.MUTED)
 	host.wave_label.add_theme_font_override("font", UI.Typography.HEADING)
 	host.wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -171,6 +173,8 @@ static func _build_hud(host: Control) -> void:
 	host.wave_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.wave_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	wave_right.add_child(host.wave_label)
+	host.wave_forward = _wave_arrow(host, 1)
+	wave_right.add_child(host.wave_forward)
 
 	host.wave_countdown = host._paper_label("", 13, UI.INK)
 	host.wave_countdown.name = "WaveCountdown"
@@ -830,6 +834,20 @@ static func _sync_deploy_bench(host: Control, snapshot: Dictionary) -> void:
 		host.deploy_bench_empty.visible = not has_bench
 
 
+static func _wave_arrow(host: Control, direction: int) -> Button:
+	var arrow := Button.new()
+	arrow.name = "PreviousWave" if direction < 0 else "NextWave"
+	arrow.flat = true
+	arrow.custom_minimum_size = Vector2(26, 24)
+	arrow.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	arrow.accessibility_name = GameText.battle_ui("expedition_battle_hud.previous_wave" if direction < 0 else "expedition_battle_hud.next_wave")
+	UI.set_copy(arrow, "‹" if direction < 0 else "›")
+	UI.set_ink(arrow, UI.INK)
+	arrow.pressed.connect(func(): host.deployment_wave_requested.emit(direction))
+	arrow.hide()
+	return arrow
+
+
 static func _set_deploy_commands(host: Control, deploying: bool) -> void:
 	if deploying == host._is_deploying:
 		return
@@ -936,6 +954,9 @@ static func _update_hud(host: Control, snapshot: Dictionary, previous: Dictionar
 	_sync_playback_speed(host, snapshot)
 	var waves  := maxi(1, int(snapshot.get("waves", 1)))
 	var wave  := clampi(int(snapshot.get("wave", 0)) + 1, 1, waves)
+	var browse: bool = deploying and waves > 1 and snapshot.has("bench_members")
+	host.wave_back.visible = browse
+	host.wave_forward.visible = browse
 	var title  := str(snapshot.get("stage_name", ""))
 	if title.is_empty():
 		title = CopyFormat.split_meta(str(snapshot.get("settlement", {}).get("stage", "")))[-1]
@@ -951,7 +972,9 @@ static func _update_hud(host: Control, snapshot: Dictionary, previous: Dictionar
 					pcount += 1
 		host.tug_of_war_bar.hide()
 		host.wave_bar.hide()
-		host.wave_label.hide()
+		host.wave_label.visible = browse
+		if browse:
+			_update_status_caption(host, snapshot, wave, waves, false, false)
 		host.wave_countdown.hide()
 		host.hud.show()
 		host.battle_view.set_camera_enabled(true)

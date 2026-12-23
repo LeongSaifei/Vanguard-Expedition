@@ -213,6 +213,8 @@ func run() -> void:
 	game.show_message("保存失败")
 	check(game.refs.toast.visible and not notice.visible, "a critical save failure stays in the management toast")
 	game.refs.toast.get_node("MessageTimer").timeout.emit()
+	# The timer starts a 240 ms fade when motion is enabled.
+	await create_timer(0.35).timeout
 	check(not game.refs.toast.visible, "the existing timer clears the critical notice")
 	var dragged: Array = []
 	game.window_mode.drag_handler = func(window): dragged.append(window)

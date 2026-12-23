@@ -382,6 +382,8 @@ func _present() -> void:
 			anchor.item_rect_changed.disconnect(_follow_target)
 	if not _anchors.is_empty() and is_instance_valid(_anchors[0]) and _anchors[0].tree_exited.is_connected(_schedule):
 		_anchors[0].tree_exited.disconnect(_schedule)
+	if not _anchors.is_empty() and is_instance_valid(_anchors[0]) and _anchors[0].visibility_changed.is_connected(_schedule):
+		_anchors[0].visibility_changed.disconnect(_schedule)
 	_anchors.clear()
 	hide()
 	if not is_inside_tree() or _host.modal.visible or _controller.awaiting_account: return
@@ -523,6 +525,7 @@ func _highlight(target: Control, hint: String) -> bool:
 	# Containers lay out the bench and reparent the fight button after the board changes phase.
 	# Gear confirmation replaces its own controls without rebuilding the parent sheet.
 	target.tree_exited.connect(_schedule, CONNECT_ONE_SHOT)
+	target.visibility_changed.connect(_schedule, CONNECT_ONE_SHOT)
 	var anchor: Control = target
 	while anchor != null:
 		_anchors.append(anchor)

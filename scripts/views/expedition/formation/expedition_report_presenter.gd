@@ -566,6 +566,7 @@ static func _finish_ending(host: Control) -> void:
 	if host.settle_sparks is TriumphBackdrop:
 		(host.settle_sparks as TriumphBackdrop).set_active(host._last_won and host._motion_enabled)
 	_set_actions_enabled(host, true)
+	host.report_ready.emit()
 	host.call_deferred("_focus_settlement")
 
 

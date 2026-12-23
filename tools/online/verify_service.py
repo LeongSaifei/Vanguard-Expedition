@@ -89,6 +89,7 @@ class Rooms(unittest.TestCase):
         self.code = ""
 
     def do(self, user, action, **fields):
+        fields.setdefault("race_version", service.RULES["race_version"])
         return service.room_action(user, user, action, dict(code=self.code, **fields), self.tasks)
 
     def test_ready_checks_real_dependencies(self):
@@ -229,19 +230,30 @@ class Rooms(unittest.TestCase):
                 self.code = room["code"]
                 self.assertEqual(room["stage"], n)
                 with self.assertRaises(HTTPException) as rejected:
-                    self.do("old", "join")
+                    self.do("old", "join", race_version=version - 1)
                 self.assertEqual(rejected.exception.status_code, 409)
                 joined = self.do(f"guest{n}", "join", race_version=version)
                 self.assertEqual(joined["race_version"], version)
                 self.assertEqual(joined["stage"], n)
-        with self.assertRaises(HTTPException):
-            self.do("old", "create", stage=96)
-        old = self.do("old", "create", stage=0)
-        self.assertIn(old["stage"], service.RULES["legacy_stages"])
-        self.code = old["code"]
-        self.assertEqual(self.do("new", "join", race_version=version)["race_version"], 1)
+        for old in (None, 1, 2):
+            with self.assertRaises(HTTPException) as rejected:
+                self.do("old", "create", stage=17, race_version=old)
+            self.assertEqual(rejected.exception.detail, "version")
+            self.assertEqual(self.do("host17", "status", race_version=old), {})
         with self.assertRaises(HTTPException):
             self.do("unknown", "create", stage=99, race_version=version)
+
+    def test_retired_room_is_not_rescored(self):
+        self.code = self.do("a", "create", stage=17)["code"]
+        self.do("b", "join")
+        room = service.rooms[self.code]
+        room.update(race_version=2, phase="running", seed=31, heroes=["rogue","mage","ranger","knight","cleric"])
+        service.persist_room(room)
+        with patch.object(service, "Thread") as thread:
+            service.recover_rooms()
+            thread.assert_not_called()
+        self.assertEqual(self.do("a", "status"), {})
+        self.assertEqual(self.do("a", "create", stage=17)["phase"], "wait")
 
     def test_two_seats(self):
         self.code = self.do("a", "create", stage=17)["code"]
@@ -259,6 +271,8 @@ class Rooms(unittest.TestCase):
         self.assertEqual(ready["heroes"], self.do("a", "status")["heroes"])
         gear = {"weapon": list(range(5)), "armor": list(range(5)), "trinket": [4,1,2,3,0]}
         plan = {"cells": [[2,3],[2,4],[0,3],[0,4],[1,2]], "gear": gear}
+        with self.assertRaises(HTTPException):
+            self.do("a", "lock", plan={**plan, "talent_ranks": {"mage.force0": 3}})
         with self.assertRaises(HTTPException):
             self.do("a", "lock", plan=dict(plan, gear=dict(gear, armor=[0]*5)))
         with self.assertRaises(HTTPException):

@@ -120,7 +120,7 @@ static func _valid_clock(f: Dictionary) -> bool:
 	if not f.get("clock") is Dictionary: return false
 	var clock: Dictionary = f.clock
 	if not Format.whole(clock.get("day"),0,10000000): return false
-	if typeof(clock.get("seconds")) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(clock.seconds) or clock.seconds < 0 or clock.seconds > 36000: return false
+	if typeof(clock.get("seconds")) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(clock.seconds) or clock.seconds < 0 or clock.seconds > maxf(36000.0, float(Rules.book.income.time.fullHours) * 3600.0): return false
 	for key in ["wins","xp"]:
 		if not clock.get(key) is Array or clock[key].size() != 2: return false
 	for wins in clock.wins:
@@ -281,6 +281,29 @@ static func _integer_fields(f: Dictionary) -> void:
 				d.aptitude_pending.candidate[stat] = int(d.aptitude_pending.candidate[stat])
 
 
+## A returning member may have paid the old price for a prefix of the
+## breakthroughs. Keep the exact sum for dismissal, including mixed histories.
+static func _valid_break_payment(member: Dictionary) -> bool:
+	const PREVIOUS := [1800, 4800, 10800, 21600]
+	var paid: Variant = member.get("break_stones", {})
+	if not paid is Dictionary: return false
+	var current := 0
+	for key: Variant in paid:
+		var index := StageDrops.TIERS.find(key)
+		if index < 0 or index >= member.breaks or not Format.whole(paid[key], 1, 1): return false
+		current += int(Rules.book.breakthrough.gold[index])
+		paid[key] = 1
+	var amount: Variant = member.get("break_gold", 0)
+	if not Format.whole(amount, 0, Rules.BALANCE_CAP): return false
+	for index in PREVIOUS.size():
+		if current == int(amount): break
+		if paid.has(StageDrops.TIERS[index]):
+			current += PREVIOUS[index] - int(Rules.book.breakthrough.gold[index])
+	if current != int(amount): return false
+	if member.has("break_gold"): member.break_gold = current
+	return true
+
+
 static func _normalize_tavern(f: Dictionary) -> bool:
 	var waiting: Variant = f.get("waiting_recruits", [])
 	if not waiting is Array or waiting.size() > 8: return false
@@ -292,16 +315,7 @@ static func _normalize_tavern(f: Dictionary) -> bool:
 	for member: Dictionary in f.members.values():
 		for flag in ["favorite","locked"]:
 			if not member.get(flag,false) is bool: return false
-		var paid: Variant = member.get("break_stones",{})
-		if not paid is Dictionary: return false
-		var gold := 0
-		for key: Variant in paid:
-			var index := StageDrops.TIERS.find(key)
-			if index < 0 or index >= member.breaks or not Format.whole(paid[key],1,1): return false
-			gold += int(Rules.book.breakthrough.gold[index])
-			paid[key] = 1
-		if not Format.whole(member.get("break_gold",0),gold,gold): return false
-		if member.has("break_gold"): member.break_gold = gold
+		if not _valid_break_payment(member): return false
 	if not f.has("tavern"): return true
 	var t: Variant = f.tavern
 	if not t is Dictionary or not t.get("offers") is Dictionary or t.offers.size() > 5: return false

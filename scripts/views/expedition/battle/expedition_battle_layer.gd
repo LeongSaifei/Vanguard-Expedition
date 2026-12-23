@@ -14,6 +14,7 @@ signal pause_toggled
 signal speed_requested(speed: float)
 signal battle_view_requested(index: int)
 signal settle_action(action: String)
+signal report_ready
 signal sound_requested(kind: String, volume_db: float)
 signal positioned_sound_requested(kind: String, volume_db: float, side: int)
 ## 结算面板点击新收录魔物直达图鉴。
@@ -24,6 +25,7 @@ signal bag_curio_requested(curio_id: String)
 signal deployment_move_requested(hero_id: String, cell: Vector2i)
 signal deployment_bench_drop_requested(hero_id: String, cell: Vector2i)
 signal deployment_bench_quick_requested(hero_id: String)
+signal deployment_wave_requested(offset: int)
 signal deployment_fixed_requested(hero_id: String)
 signal deployment_recall_requested(hero_id: String)
 signal deployment_reset_requested
@@ -61,6 +63,8 @@ var team_flag: TextureRect
 ## 参战名单（名字 · 职业），悬浮与小窗时可退化为人数提示。
 var roster_label: Label
 var wave_label: Label
+var wave_back: Button
+var wave_forward: Button
 var wave_countdown: Label
 var wave_bar: ProgressBar
 var tug_of_war_bar: Control

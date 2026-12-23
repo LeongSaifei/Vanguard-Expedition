@@ -780,7 +780,7 @@ func set_snapshot(value: Dictionary) -> void:
 		_shake_amp = 0.0
 		_shake_offset = Vector2.ZERO
 		_apply_world_shake()
-	if wave_key != _wave_key or wave < _last_wave or value.get("finished", false):
+	if wave_key != _wave_key or wave < _last_wave or value.get("finished", false) or value.get("phase") == "deploy":
 		_arrival_remaining = 0.0
 	elif _motion_enabled and wave > _last_wave:
 		var settings := ArtConfig.settings(map_data)

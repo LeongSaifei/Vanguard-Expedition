@@ -31,7 +31,7 @@ func _quote(request: Dictionary) -> Dictionary:
 	return {"ok": plan.ok, "reason": plan.reason, "plan": plan}
 
 
-func _refresh() -> void:
+func _refresh(mode := "") -> void:
 	var catalog := Rules.catalog()
 	var previews := {}
 	var options: Array = Rules.branches(hero.base_class_id, catalog)
@@ -41,6 +41,7 @@ func _refresh() -> void:
 		previews[branch] = {"kit":Rules.resolve_kit(sample, catalog), "talents":Talents.project(sample), "profile":{}}
 	editor.setup(hero.uid, {"previews":previews, "profile":{}, "breaks":hero.breaks,"ui": ui, "quality": hero.quality, "revision": hero.career_revision,
 		"career": Rules.project(hero, catalog), "talents": Talents.project(hero),
+		"mode": mode, "routes": Rules.form_tree(hero.base_class_id),
 		"kit": Rules.resolve_kit(hero, catalog), "respec_cost": catalog.respec_cost}, _quote)
 
 
@@ -60,6 +61,15 @@ func _run() -> void:
 	editor.size.x = 620
 	editor.confirmed.connect(func(request: Dictionary) -> void: sent.append(request))
 	hero.merge(Rules.initial({}, "mage", "mage"))
+	_refresh("career")
+	var diagram := editor.find_child("FormTree", true, false)
+	_check(diagram != null and diagram.find_children("*", "Button", false, false).size() == 3, "one base and two careers")
+	for id: String in ["Branch0", "Branch1"]:
+		_check(editor.find_child(id, true, false).get_meta("locked"), "grey until learned: " + id)
+	_click("Branch1")
+	_check(editor.preview_route().key == "mage.b" and sent.is_empty() and hero.branch_id.is_empty(), "preview locked branch without spending")
+	_refresh("career")
+	_click("CancelDraft")
 	_refresh()
 	_click("Branch0")
 	await process_frame

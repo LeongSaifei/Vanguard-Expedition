@@ -132,8 +132,26 @@ static func character_title(character_id: String) -> String:
 	return _CharacterNames.title(character_id)
 
 
+## Display a career's current form without changing the original art pool used for slot allocation.
+static func career_routes(base: String) -> Dictionary:
+	return preload("res://scripts/models/roster/career/career_rules.gd").form_tree(base)
+
+
+static func career_title(key: String) -> String:
+	var visual: String = preload("res://data/progression/careers.json").data.forms.get(key, "")
+	return character_title(visual) if not visual.is_empty() else ""
+
+
+static func career_key_for_visual(visual: String) -> String:
+	if not visual.begins_with("Humans/"): return ""
+	var forms: Dictionary = preload("res://data/progression/careers.json").data.forms
+	var key: Variant = forms.find_key(visual)
+	return str(key) if key != null else ""
+
+
 static func character_group_id(character_id: String) -> String:
-	return _CharacterNames.group_id(character_id)
+	var key := career_key_for_visual(character_id)
+	return key.get_slice(".", 0) if not key.is_empty() else _CharacterNames.group_id(character_id)
 
 
 static func character_group_label(group_key: String) -> String:
@@ -141,7 +159,7 @@ static func character_group_label(group_key: String) -> String:
 
 
 static func character_group_title(character_id: String) -> String:
-	return _CharacterNames.group_title(character_id)
+	return character_group_label(character_group_id(character_id))
 
 
 static func character_profiles() -> Dictionary:

@@ -164,7 +164,9 @@ func _online_command(action: String, args: Dictionary) -> void:
 			save(false)
 		if int(offline_reward.get("seconds", 0)) >= 60:
 			view.show_offline.call_deferred()
-		online.finish_welcome()
+		# A first install can restore a cloud save written before its first battle.
+		var guide := BeginnerGuide.evaluate_state(model.state)
+		online.finish_welcome(guide.visible and guide.completed == 0)
 		return
 	if not is_instance_valid(online):
 		online = OnlineSession.new()
@@ -431,7 +433,8 @@ func _switch_session(state: Dictionary, notice: String, records: Array = [], cat
 
 
 func new_game() -> void:
-	reset_for_new_account(GameText.interface("game_controller.new_game"))
+	if reset_for_new_account(GameText.interface("game_controller.new_game")):
+		beginner_guide_requested.emit()
 
 
 func reset_for_new_account(notice: String) -> bool:

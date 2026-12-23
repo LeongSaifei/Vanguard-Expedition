@@ -258,7 +258,7 @@ func _record(cert: Dictionary, book: Dictionary, field: String, previous: Dictio
 	var income: Dictionary = cert.income
 	var status := "current" if current else field
 	_label(_t("rate") % [_t(status), cert.seconds, income.multiplier, _t("cap") if income.capped else ""])
-	_label(_t("income") % [income.base.gold, income.bonus.gold, income.base.handbooks, income.bonus.handbooks, income.base.xp, income.bonus.xp])
+	_label(_t("income") % [income.gold, income.handbooks, income.xp])
 	if not current and not book.active.is_empty():
 		var base: Dictionary = book.selected[book.active].income
 		var delta: Dictionary = model.idle_preview(team, cert.stage_id).materials.duplicate()

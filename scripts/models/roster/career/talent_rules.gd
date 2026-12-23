@@ -158,3 +158,26 @@ static func _edit(nodes: Dictionary, ranks: Dictionary, edit: Dictionary) -> Str
 				ranks.erase(key)
 		ranks[edit.id] = int(edit.rank)
 	return ""
+
+
+## Fill available skill points without replacing an existing choice. Shared by race and campaign trials.
+static func allocation(member: Dictionary, lanes := ["a", "b", "c"]) -> Dictionary:
+	var view := project(member)
+	var ranks: Dictionary = view.ranks.duplicate()
+	for lane: String in lanes:
+		for key: String in view.nodes:
+			var node: Dictionary = view.nodes[key]
+			var pool: Dictionary = view.pools[node.slot]
+			if node.lane != lane or node.locked or ranks.has(key) or int(pool.available) <= 0:
+				continue
+			if not node.requires.is_empty() and not ranks.has(node.requires):
+				continue
+			var conflict := false
+			for other: String in ranks:
+				if TalentTree.conflicts(node, view.nodes[other]):
+					conflict = true
+					break
+			if not conflict:
+				ranks[key] = 1
+				pool.available -= 1
+	return ranks

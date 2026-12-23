@@ -1,7 +1,7 @@
 <!-- doc-meta: kind=reference status=active -->
 # 成长战斗计算
 
-[计算脚本](../../../scripts/battle_core/progression/combat_math.gd) 只处理一次效果。调用方传入[装备投影](gear-effects.md)或空字典。计算保留浮点精度，生命扣除、治疗缺口、饱和与最终舍入由战斗适配层处理。竞速和历史回放尚未切换。
+[计算脚本](../../../scripts/battle_core/progression/combat_math.gd) 只处理一次效果。调用方传入[装备投影](gear-effects.md)或空字典。计算保留浮点精度，生命扣除、治疗缺口、饱和与最终舍入由战斗适配层处理。双人竞速使用同一计算脚本。
 
 ## 每段伤害
 

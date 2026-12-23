@@ -832,10 +832,44 @@ func run(tree: SceneTree, check: Callable) -> void:
 	game.queue_free()
 	await tree.process_frame
 
+func check_legacy_roles(check: Callable) -> void:
+	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+	var model := preload("res://scripts/models/roster/five_class_model.gd").new()
+	var state := model.export_state()
+	var ids := {}
+	state.camp_hub.erase("guide_tasks")
+	for origin: String in Rules.book.heroes:
+		var uid: String = origin if state.five_class.members.has(origin) else Rules.add_individual(state, origin)
+		var member: Dictionary = state.five_class.members[uid]
+		ids[uid] = origin
+		for key in ["base_class_id","template_id","branch_id","has_specialized","free_respec_used","career_revision","talent_ranks"]:
+			member.erase(key)
+		member.quality = 2
+		member.breaks = 2
+	for row: Dictionary in state.roster: row.level = 41
+	var before := state.duplicate(true)
+	model.restore_state(state)
+	check.call(before == state, "loading a legacy roster never rewrites its input")
+	for uid: String in ids:
+		var data := model.class_career_data(uid)
+		var base := Rules.job(ids[uid])
+		var request := {"action":"career","choice_id":base+".a","target_uid":uid,"expected_revision":0}
+		var q := model.availability("five_progression", JSON.stringify(request))
+		check.call(data.get("career", {}).get("base_class_id") == base and q.ok, "legacy role and career quote " + uid)
+	var invalid := {}
+	check.call(not Rules.bind_roster_career({"id":"s7", "archetype":"knight"}, invalid) and invalid.is_empty(), "conflicting legacy role is not guessed")
+	var hero: Dictionary = model.state.five_class.members.rogue
+	hero.merge({"career_revision":2, "branch_id":"rogue.a", "has_specialized":true,
+		"free_respec_used":true, "talent_ranks":{"rogue.basic.a1":1}}, true)
+	var invested := hero.duplicate(true)
+	model.restore_state(model.export_state())
+	check.call(model.state.five_class.members.rogue == invested, "existing branch, free switch and points survive reload")
+
+
 func check_management_sheet(tree: SceneTree, game: Control, check: Callable) -> void:
 	var classes := preload("res://scripts/models/roster/five_class_model.gd").new()
 	LobbyFixture.prepare_legacy_roster(classes)
-	var controller := preload("res://scripts/controllers/game_controller.gd").new(classes, null, null)
+	var controller := preload("res://scripts/controllers/game_controller.gd").new(classes, preload("res://scripts/services/save_store.gd").new("user://management-sheet-test.json"), null)
 	var panel := preload("res://scripts/views/residence/five_class_panel.gd").new()
 	game.management_window.add_child(panel)
 	panel.setup(controller, game)
@@ -856,6 +890,72 @@ func check_management_sheet(tree: SceneTree, game: Control, check: Callable) -> 
 			"growth: full title, wallet and return tab fit the window mask for " + area)
 		game.refs.home.pressed.emit()
 		check.call(not panel.sheet.visible and game.management_window.visible, "growth: one tab click closes only " + area)
+	panel._open_member("rogue")
+	panel._section("talents")
+	await tree.process_frame
+	check.call(panel.content.find_child("Node17", true, false) != null
+		and panel.content.find_child("Add0", true, false).disabled, "first skill shows the complete tree without spendable points")
+	(panel.content.find_child("Skill_passive", true, false) as Button).pressed.emit()
+	check.call(panel.content.find_child("Add0", true, false) == null, "passive remains a preview before specialization")
+	classes.state.five_class.promotion_stones = 7  # White to green costs 1, green to blue costs 6.
+	panel._open_member("rogue")
+	var overview := panel.content.find_child("FormTree", true, false)
+	check.call(overview != null and overview.get_child_count() == 3 and panel.content.find_child("OverviewStats", true, false) != null,
+		"overview opens with the three career cards alongside the member stats")
+	var leaf := overview.get_node("Branch0") as Button
+	check.call(leaf.get_meta("locked") and leaf.get("actor").modulate.a < 0.6, "locked card is a silhouette")
+	leaf.pressed.emit()
+	check.call(panel.section == "skills" and panel.content.find_child("FormPreview", true, false).visible
+		and panel.content.find_child("ConfirmBranch", true, false) == null, "click a locked card to inspect its skills")
+	panel._back()
+	check.call(panel.section == "level" and classes.state.five_class.promotion_stones == 7, "back returns to overview without spending")
+	(panel.content.find_child("NextGrowth", true, false) as Button).pressed.emit()
+	check.call(panel.section == "quality" and panel.content.find_child("AptitudeConfirmYes", true, false) != null
+		and classes.state.five_class.promotion_stones == 7, "upgrade shortcut goes directly to the quote without spending")
+	(panel.content.find_child("AptitudeConfirmYes", true, false) as Button).pressed.emit()
+	await tree.process_frame
+	(panel.content.find_child("AptitudeKeepButton", true, false) as Button).pressed.emit()
+	await tree.process_frame
+	check.call(panel.section == "level" and classes.state.five_class.members.rogue.quality == 1
+		and classes.state.five_class.promotion_stones == 6, "choosing an aptitude returns to the initiating tab")
+	panel._section("quality")
+	(panel.content.find_child("AptitudePromoteButton", true, false) as Button).pressed.emit()
+	var confirm := panel.content.find_child("AptitudeConfirmYes", true, false) as Button
+	check.call(confirm != null and not confirm.disabled, "green to blue promotion is available with six stones")
+	if confirm == null or confirm.disabled:
+		return
+	confirm.pressed.emit()
+	await tree.process_frame
+	(panel.content.find_child("AptitudeAcceptButton", true, false) as Button).pressed.emit()
+	await tree.process_frame
+	check.call(classes.state.five_class.members.rogue.quality == 2 and classes.state.five_class.promotion_stones == 0,
+		"second promotion consumes six stones")
+	panel._section("talents")
+	(panel.content.find_child("Branch0", true, false) as Button).pressed.emit()
+	check.call(panel.content.find_child("ConfirmBranch", true, false).disabled
+		and classes.state.five_class.members.rogue.branch_id == "", "quality does not bypass breakthrough")
+	classes.member_by_id("rogue").level = 41
+	classes.state.five_class.members.rogue.breaks = 2
+	classes.sync_profiles()
+	panel._open_member("rogue")
+	panel._section("talents")
+	(panel.content.find_child("Branch1", true, false) as Button).pressed.emit()
+	var commit := panel.content.find_child("ConfirmBranch", true, false) as Button
+	check.call(commit != null and not commit.disabled and classes.state.five_class.members.rogue.branch_id.is_empty(),
+		"second breakthrough permits a free specialization preview")
+	commit.pressed.emit()
+	await tree.process_frame
+	check.call(classes.state.five_class.members.rogue.branch_id == "rogue.b", "confirmed branch persists")
+	(panel.content.find_child("Skill_basic", true, false) as Button).pressed.emit()
+	(panel.content.find_child("Add0", true, false) as Button).pressed.emit()
+	check.call(classes.state.five_class.members.rogue.talent_ranks.is_empty(), "point assignment remains a draft")
+	(panel.content.find_child("ConfirmTalents", true, false) as Button).pressed.emit()
+	await tree.process_frame
+	check.call(classes.state.five_class.members.rogue.talent_ranks.size() == 1, "confirm spends one skill point")
+	panel.close()
+	panel.queue_free()
+	await tree.process_frame
+	check_legacy_roles(check)
 	await check_individual_roster_ui(tree, game, check)
 	await check_aptitude_projection_ui(tree, game, check)
 	await check_growth_guidance_and_skill_cleanup(tree, game, check)
@@ -942,6 +1042,7 @@ func check_aptitude_projection_ui(tree: SceneTree, game: Control, check: Callabl
 
 	# 2) Open uid_a: white quality 8 displays blue tier, decimals, no pending candidate values
 	panel._open_member(uid_a)
+	panel._section("quality")
 	await tree.process_frame
 	await tree.process_frame
 	var block := panel.content.find_child("AptitudeBlock", true, false) as Control
@@ -979,15 +1080,16 @@ func check_aptitude_projection_ui(tree: SceneTree, game: Control, check: Callabl
 	# Measure 1120x700 geometry: no clipping, existing controls intact
 	var sheet_rect := panel.sheet.get_global_rect()
 	var block_rect := block.get_global_rect() if block != null else Rect2()
-	var goal_node := panel.content.find_child("LevelGoal", true, false) as Control
+	var goal_node := panel.content.find_child("QualityPath", true, false) as Control
 	var goal_rect := goal_node.get_global_rect() if goal_node != null else Rect2()
 	var vbar := panel.scroll.get_v_scroll_bar()
 	var scroll_max := float(vbar.max_value - vbar.page)
 	check.call(sheet_rect.encloses(block_rect) and block_rect.size.y > 0 and goal_node != null and sheet_rect.encloses(goal_rect),
-		"he04: AptitudeBlock and LevelGoal fit inside management sheet at 1120x700 (sheet=%s, block=%s, goal=%s, vscroll=%.1f)" % [sheet_rect, block_rect, goal_rect, scroll_max])
+		"he04: AptitudeBlock and QualityPath fit inside management sheet at 1120x700 (sheet=%s, block=%s, goal=%s, vscroll=%.1f)" % [sheet_rect, block_rect, goal_rect, scroll_max])
 
 	# 3) Switch to same-template uid_b: updates to gold quality 4 / 12 / 20 with no residual state
 	panel._open_member(uid_b)
+	panel._section("quality")
 	await tree.process_frame
 	var q_b := panel.content.find_child("QualityValue", true, false) as Label
 	var hp_b_val := panel.content.find_child("AptitudeValue_hp", true, false) as Label
@@ -1012,6 +1114,7 @@ func check_aptitude_projection_ui(tree: SceneTree, game: Control, check: Callabl
 	for idx in legacy_cases.size():
 		classes.injected_profiles[uid_b] = legacy_cases[idx]
 		panel._open_member(uid_b)
+		panel._section("quality")
 		await tree.process_frame
 		if panel.content.find_child("AptitudeBlock", true, false) != null:
 			missing_clean = false
@@ -1074,6 +1177,9 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 		check.call(current != null and current.disabled and current.button_pressed and current.get_theme_stylebox("disabled") == current.get_theme_stylebox("normal"), "current section stays selected without press effects")
 		panel._section("gear")
 		check.call(is_instance_valid(current) and current.is_inside_tree(), "same section does not rebuild content")
+	check.call(panel.content.find_child("GearWear_weapon",true,false).button_pressed and panel.content.find_child("GearBasic",true,false) == null, "member equipment begins on wear only")
+	_press_gear(panel, "GoCraft")
+	check.call(game.active_page == "forge" and panel.selected == uid_a, "forge targets the selected member")
 	var craft_a_btn: Button = null
 	for btn: Button in panel.content.find_children("*", "Button", true, false):
 		if String(btn.get_meta("growth_action", "")) == "five_craft":
@@ -1081,6 +1187,7 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 			break
 	check.call(craft_a_btn != null and String(craft_a_btn.get_meta("growth_target", "")).begins_with(uid_a + "@"),
 		"he03: gear craft action targets first individual uid")
+	check.call(panel._back() and panel.section == "gear" and game.active_page == "roster", "back restores the member")
 	# A footer button, a drag and a lost release must all use the same gate.
 	var probe := Button.new()
 	panel.content.add_child(probe)
@@ -1164,7 +1271,7 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 	# Verify return closes sheet
 	check.call(panel._back() and not panel.sheet.visible, "he03: back closes character sheet cleanly")
 
-	# 2) Test market: 25 non-duplicate templates, owned count by origin, no star text, clicking owned template opens acquire
+	# 2) Test market: count peers by job and preview another recruit without spending
 	panel._open_facility("market")
 	await tree.process_frame
 	var market_has_star := false
@@ -1181,6 +1288,17 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 			offers[btn.get_meta("growth_target")] = true
 	check.call(not market_has_star and offers.size() == 5 and offers.has_all(s.five_class.tavern.offers.keys()),
 		"he03: tavern exposes each of five stable offers once without star wording")
+	var offer_id: String = offers.keys()[0]
+	var offered: Dictionary = s.five_class.tavern.offers[offer_id]
+	var inspect := panel.content.find_child("TavernOffer_" + offer_id, true, false) as Button
+	var before_inspect := classes.export_state()
+	inspect.pressed.emit()
+	await tree.process_frame
+	var preview := classes.class_offer_profile(offered.origin, offer_id)
+	check.call(preview.quality == offered.quality and preview.aptitude == offered.aptitude
+		and panel.content.find_child("AptitudeBlock", true, false) != null and classes.export_state() == before_inspect,
+		"tavern preview uses the selected offer without spending or rolling")
+	check.call(panel._back() and panel.tab == 4 and panel.market_area == "hire", "candidate returns to offers")
 	panel._open_candidate("cleric")
 	await tree.process_frame
 	check.call(panel.tab == 2 and panel.section == "acquire" and panel.recruit_id == "cleric",
@@ -1188,7 +1306,7 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 	for lbl: Label in panel.content.find_children("*", "Label", true, false):
 		if lbl.text.contains("已有 2 人"):
 			market_owned_text = true
-	check.call(market_owned_text, "he03: owned count is aggregated by origin template")
+	check.call(market_owned_text, "he03: owned count is aggregated by base profession")
 
 	# Exercise the controller transaction against a template also held as a legacy key.
 	s.gold = 50000
@@ -1359,16 +1477,16 @@ func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, che
 	game._navigate("roster")
 	await tree.process_frame
 
-	# 1) Gaining XP while in party: auto level-up wording + expedition jump
+	# 1) Party membership alone does not grant idle income.
 	panel._open_member(uid_a)
 	await tree.process_frame
 	var goal_a := panel.content.find_child("LevelGoal", true, false) as Label
 	var hint_a := panel.content.find_child("LevelHint", true, false) as Label
 	var depart_a := panel.content.find_child("ExperienceExpedition", true, false) as Button
 	check.call(goal_a != null and String(goal_a.get_meta("growth_state", "")) == "gaining"
-		and hint_a != null and hint_a.text.contains("自动升级") and hint_a.text.contains("甲队")
+		and hint_a != null and hint_a.text.contains("未挂机") and not hint_a.text.contains("自动升级") and hint_a.text.contains("甲队")
 		and depart_a != null and not depart_a.disabled,
-		"he04: in-party hero shows gaining XP state, auto level-up hint, and expedition jump")
+		"he04: in-party hero distinguishes inactive idle income and shows the expedition action")
 
 	# 2) Legacy training map entry no longer grants follow-team wording
 	s.party = []
@@ -1378,8 +1496,8 @@ func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, che
 	await tree.process_frame
 	var hint_train := panel.content.find_child("LevelHint", true, false) as Label
 	var depart_train := panel.content.find_child("ExperienceExpedition", true, false) as Button
-	check.call(hint_train != null and not hint_train.text.contains("跟随") and hint_train.text.contains("不获出战自然经验")
-		and hint_train.text.contains("手札") and depart_train == null,
+	check.call(hint_train != null and not hint_train.text.contains("跟随") and hint_train.text.contains("未挂机")
+		and panel.content.find_child("StudyPanel",true,false) != null and depart_train == null,
 		"he04: legacy training entry is ignored in favor of reserve + handbook wording")
 
 	# 3) Reserve hero: states no expedition XP while allowing handbook study
@@ -1388,7 +1506,7 @@ func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, che
 	panel._open_member(uid_a)
 	await tree.process_frame
 	var hint_res := panel.content.find_child("LevelHint", true, false) as Label
-	check.call(hint_res != null and hint_res.text.contains("不获出战自然经验")
+	check.call(hint_res != null and hint_res.text.contains("未挂机")
 		and panel.content.find_child("ExperienceExpedition", true, false) == null,
 		"he04: idle reserve hero explicitly states it does not gain expedition XP")
 
@@ -1453,7 +1571,7 @@ func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, che
 	check.call(goal_max != null and String(goal_max.get_meta("growth_state", "")) == "max" and not max_has_break,
 		"he04: Lv 100 hero displays max state without breakthrough action")
 
-	# 7) Skill details cleanup: 0/1 projection, no paid actions, no tier numerals, fixed multiplier, unlock & energy preserved
+	# 7) Skill details cleanup: 0/1 projection, no paid actions, no tier numerals, actual multiplier, unlock & energy preserved
 	var sample_source := "造成 100→160%A 伤害"
 	check.call(Sheet.skill_value(sample_source, 0) == Sheet.skill_value(sample_source, 1)
 		and Sheet.skill_value(sample_source, 1) == Sheet.skill_value(sample_source, 5)
@@ -1487,10 +1605,14 @@ func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, che
 			locked_checks_ok = false
 		if skill_key == "ult" and (hdr == null or not hdr.text.contains("100 能量")):
 			locked_checks_ok = false
+		if skill_key in ["ult", "passive"] and hdr != null:
+			var preview: Dictionary = panel.catalog.branch_options.cleric[0]
+			if not hdr.text.contains(preview.skill_cues[skill_key]):
+				locked_checks_ok = false
 		for btn: Button in panel.content.find_children("*", "Button", true, false):
 			if String(btn.get_meta("growth_action", "")) in ["five_tech", "five_ult", "five_refund"]:
 				locked_checks_ok = false
-	check.call(locked_checks_ok, "he04: locked skill projection shows unlock levels, energy, no paid buttons, and fits 1120x700")
+	check.call(locked_checks_ok, "he04: locked skill projection shows breakthrough and career unlocks, energy, no paid buttons, and fits 1120x700")
 
 	# Switch to a specialized individual of the same class.
 	classes.member_by_id(uid_b).level = 60
@@ -1579,17 +1701,16 @@ func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check:
 	var invested_lbl := panel.content.find_child("StudyInvested", true, false) as Label
 	var caps_lbl := panel.content.find_child("StudyCaps", true, false) as Label
 	var quote_lbl := panel.content.find_child("StudyQuote", true, false) as Label
-	var one_btn := panel.content.find_child("StudyOneButton", true, false) as Button
 	var target_input := panel.content.find_child("StudyTargetInput", true, false) as SpinBox
 	var target_btn := panel.content.find_child("StudyTargetButton", true, false) as Button
 	var max_btn := panel.content.find_child("StudyMaxButton", true, false) as Button
 	check.call(handbooks_lbl != null and handbooks_lbl.text.contains("100")
 		and invested_lbl != null and invested_lbl.text.contains("0")
 		and caps_lbl != null and caps_lbl.text.contains("20")
-		and one_btn != null and not one_btn.disabled
-		and target_input != null and target_btn != null and max_btn != null,
-		"he04: study panel shows handbooks, invested/refundable, caps and all 3 study controls")
-	check.call(quote_lbl != null and quote_lbl.text.contains("41") and String(one_btn.get_meta("growth_target", "")) == uid_a + "@2",
+		and target_btn != null and not target_btn.disabled
+		and target_input != null and max_btn != null and panel.content.find_child("StudyOneButton", true, false) == null,
+		"he04: study panel shows handbooks, invested/refundable, caps and one spend button")
+	check.call(quote_lbl != null and quote_lbl.text.contains("41") and String(target_btn.get_meta("growth_target", "")) == uid_a + "@2",
 		"he04: Lv1 quote deducts stored XP (51-10=41) and targets individual uid")
 
 	# Raise target to 5 -> only Lv3 affordable with 100 handbooks (cost 95), partial notice + reachable target
@@ -1597,9 +1718,17 @@ func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check:
 	await tree.process_frame
 	quote_lbl = panel.content.find_child("StudyQuote", true, false) as Label
 	target_btn = panel.content.find_child("StudyTargetButton", true, false) as Button
-	check.call(quote_lbl != null and quote_lbl.text.contains("部分升级") and quote_lbl.text.contains("95")
+	check.call(quote_lbl != null and quote_lbl.text.contains("仅够") and quote_lbl.text.contains("95")
 		and target_btn != null and String(target_btn.get_meta("growth_target", "")) == uid_a + "@3",
 		"he04: partial reachability warns player and sends actual reachable target @3")
+
+	max_btn.pressed.emit()
+	check.call(int(target_input.value) == 3 and int(s.five_class.handbooks) == 100 and classes.member_by_id(uid_a).level == 1,
+		"maximum only selects the affordable target")
+	panel._push_facility("camp")
+	panel._back()
+	var restored := panel.content.find_child("StudyTargetInput", true, false) as SpinBox
+	check.call(panel.selected == uid_a and restored != null and int(restored.value) == 3, "return restores member and target")
 
 	# 2) Same-template switch resets target and updates invested amount without leakage
 	panel._open_member(uid_b)
@@ -1615,16 +1744,16 @@ func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check:
 	var level_before := int(classes.member_by_id(uid_b).level)
 	panel._perform_study(uid_a, 2, 2, "stale", {"uid": uid_a, "handbooks": 100, "level": 1, "xp": 10, "breaks": 0, "fire": 3})
 	check.call(int(s.five_class.handbooks) == handbooks_before and int(classes.member_by_id(uid_b).level) == level_before
-		and panel.status.text.contains("刷新报价"),
+		and panel.status.text.contains("重新确认"),
 		"he04: stale preview guard blocks study after switching same-template member")
 
 	s.five_class.handbooks = 0
 	panel._perform_study(uid_b, 4, 4, "stale_bal", {"uid": uid_b, "handbooks": 100, "level": 3, "xp": 0, "breaks": 0, "fire": 3})
 	await tree.process_frame
-	one_btn = panel.content.find_child("StudyOneButton", true, false) as Button
+	target_btn = panel.content.find_child("StudyTargetButton", true, false) as Button
 	quote_lbl = panel.content.find_child("StudyQuote", true, false) as Label
 	check.call(int(classes.member_by_id(uid_b).level) == level_before
-		and one_btn != null and one_btn.disabled
+		and target_btn != null and target_btn.disabled
 		and quote_lbl != null and quote_lbl.text.contains("手札不足"),
 		"he04: zero balance disables study buttons and explains insufficient handbooks")
 
@@ -1632,9 +1761,11 @@ func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check:
 	s.five_class.handbooks = 500
 	panel._open_member(uid_a)
 	await tree.process_frame
-	one_btn = panel.content.find_child("StudyOneButton", true, false) as Button
-	var max_label := panel.content.find_child("StudyMaxQuote", true, false) as Label
-	check.call(max_label != null and max_label.text.contains("425"), "max study previews actual affordable cost")
+	target_btn = panel.content.find_child("StudyTargetButton", true, false) as Button
+	(panel.content.find_child("StudyMaxButton", true, false) as Button).pressed.emit()
+	var max_label := panel.content.find_child("StudyQuote", true, false) as Label
+	check.call(max_label != null and max_label.text.contains("425") and s.five_class.handbooks == 500
+		and int(target_btn.get_meta("study_quote").cost) == 425, "max uses the selected quote without spending handbooks")
 	var old_quote := classes.availability("five_study", uid_a + "@2").study as Dictionary
 	s.five_class.members[uid_a].xp = 11
 	panel._perform_study(uid_a, 2, 2, "stale", old_quote)
@@ -1643,9 +1774,9 @@ func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check:
 	game.render(classes.snapshot())
 	panel._open_member(uid_a)
 	await tree.process_frame
-	one_btn = panel.content.find_child("StudyOneButton", true, false) as Button
+	target_btn = panel.content.find_child("StudyTargetButton", true, false) as Button
 	s.five_class.handbooks += 1
-	one_btn.pressed.emit()
+	target_btn.pressed.emit()
 	await tree.process_frame
 	check.call(int(classes.member_by_id(uid_a).level) == 2 and int(s.five_class.handbooks) == 460
 		and s.five_class.members[uid_a].handbooks_spent == 41, "passive income does not invalidate an unchanged quote")
@@ -1667,9 +1798,11 @@ func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check:
 	# 6) Max level hides interactive study buttons
 	panel._open_member(uid_max)
 	await tree.process_frame
-	check.call(panel.content.find_child("StudyOneButton", true, false) == null
+	check.call(panel.content.find_child("StudyTargetButton", true, false) == null
 		and panel.content.find_child("StudyTargetInput", true, false) == null
-		and (panel.content.find_child("StudyQuote", true, false) as Label).text.contains("最高等级"),
+		and panel.content.find_child("StudyPanel", true, false) == null
+		and panel.content.find_child("NextGrowth", true, false) != null
+		and (panel.content.find_child("LevelGoal", true, false) as Label).text.contains("最高等级"),
 		"he04: max-level hero hides study controls and displays max reason")
 
 	# 7) Squad has no reserve training actions
@@ -1685,9 +1818,11 @@ func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check:
 	# 8) Camp build & stock show permanent training production (+5% per level), no training tab
 	panel._open_facility("camp")
 	await tree.process_frame
+	const Format = preload("res://scripts/contracts/copy_format.gd")
+	var bonus := GameText.five_class("camp.stats.training") % [Format.level(4), 20]
 	var has_20_pct := false
 	for lbl: Label in panel.content.find_children("*", "Label", true, false):
-		if lbl.text.contains("常驻手札") and lbl.text.contains("+20%"):
+		if lbl.text.contains(bonus) and lbl.text.contains("+20%"):
 			has_20_pct = true
 	check.call(panel.content.find_child("Activity_training", true, false) == null and has_20_pct,
 		"he04: camp build removes training tab and displays permanent +5% per level bonus")
@@ -1695,7 +1830,7 @@ func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check:
 	await tree.process_frame
 	var stock_has_20_pct := false
 	for lbl: Label in panel.content.find_children("*", "Label", true, false):
-		if lbl.text.contains("常驻手札") and lbl.text.contains("+20%"):
+		if lbl.text.contains(bonus) and lbl.text.contains("+20%"):
 			stock_has_20_pct = true
 	check.call(stock_has_20_pct, "he04: camp stock displays training ground permanent production bonus")
 
@@ -1797,7 +1932,7 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	# 2) Toggle entry visible alongside 9.5 StudyPanel
 	panel._open_member(uid_a)
 	await tree.process_frame
-	var toggle := panel.content.find_child("AptitudeManageToggle", true, false) as Button
+	var toggle := panel.content.find_child("Section_quality", true, false) as Button
 	var study_panel := panel.content.find_child("StudyPanel", true, false) as Control
 	check.call(toggle != null and toggle.visible and study_panel != null and study_panel.visible,
 		"he02: aptitude manage entry is visible alongside 9.5 StudyPanel on character dossier")
@@ -1860,7 +1995,7 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	await tree.process_frame
 	var promo_body := panel.content.find_child("AptitudeConfirmBody", true, false) as Label
 	check.call(promo_body != null and promo_body.text.contains("11") and promo_body.text.contains("免费")
-		and promo_body.text.contains("不退费") and promo_body.text.contains("不会降回"),
+		and promo_body.text.contains("升品石不退") and promo_body.text.contains("保留新品质"),
 		"he02: promotion confirmation states new cap, free reroll, no refund and no downgrade")
 	(panel.content.find_child("AptitudeConfirmCancel", true, false) as Button).pressed.emit()
 	await tree.process_frame
@@ -1875,6 +2010,8 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	# 7) Same-template switch isolates locks & confirmation; stale submit blocked
 	controller.captured.clear()
 	panel._open_member(uid_a)
+	await tree.process_frame
+	(panel.content.find_child("Section_quality", true, false) as Button).pressed.emit()
 	await tree.process_frame
 	(panel.content.find_child("AptitudeLock_atk", true, false) as Button).pressed.emit()
 	await tree.process_frame
@@ -1891,6 +2028,8 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	# 8) Gold quality disables promotion button and shows max quality reason
 	panel._open_member(uid_gold)
 	await tree.process_frame
+	(panel.content.find_child("Section_quality", true, false) as Button).pressed.emit()
+	await tree.process_frame
 	var gold_promo := panel.content.find_child("AptitudePromoteButton", true, false) as Button
 	var gold_cost := panel.content.find_child("AptitudePromoteCost", true, false) as Label
 	check.call(gold_promo != null and gold_promo.disabled and gold_cost != null and gold_cost.text.contains("最高品质"),
@@ -1901,6 +2040,8 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	f.promotion_stones = 0
 	panel._open_member(uid_b)
 	await tree.process_frame
+	(panel.content.find_child("Section_quality", true, false) as Button).pressed.emit()
+	await tree.process_frame
 	var m_off := panel.content.find_child("AptitudeManualButton", true, false) as Button
 	var p_off := panel.content.find_child("AptitudePromoteButton", true, false) as Button
 	var m_rsn := panel.content.find_child("AptitudeManualReason", true, false) as Label
@@ -1909,7 +2050,7 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 		and m_rsn != null and m_rsn.text.contains("不足") and p_rsn != null and p_rsn.text.contains("不足"),
 		"he02: zero ticket/stone balances disable manual and promotion with clear reasons")
 	await tree.process_frame
-	check.call(m_rsn.get_parent() == m_off.get_parent().get_parent() and p_rsn.get_parent() == p_off.get_parent().get_parent()
+	check.call(m_rsn.get_parent().get_parent() == m_off.get_parent().get_parent() and p_rsn.get_parent().get_parent() == p_off.get_parent().get_parent()
 		and m_rsn.size.x > 100 and p_rsn.size.x > 100 and m_off.size.y < 60 and p_off.size.y < 60,
 		"insufficient materials use separate full-width lines without stretching buttons")
 
@@ -1952,7 +2093,7 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 		and Ink.copy_ink(old_atk) == Ink.copy_ink(old_hp)
 		and Ink.copy_ink(new_atk) != Ink.copy_ink(old_atk),
 		"current and candidate use the same tier colors, including locked stats")
-	check.call(panel.content.find_child("AptitudeManageToggle", true, false) == null, "no ineffective toggle during pending choice")
+	check.call(panel.section == "quality" and panel.content.find_child("Section_quality", true, false).disabled, "pending choice is on the quality tab")
 	check.call(pend_panel != null and lock_tag != null and delta_atk != null and delta_atk.text.contains("+2")
 		and delta_def != null and delta_def.text.contains("-1")
 		and panel.content.find_child("AptitudeManagePanel", true, false) == null,
@@ -1991,7 +2132,7 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	for btn: Button in panel.content.find_children("*", "Button", true, false):
 		if String(btn.get_meta("growth_action", "")) == "five_break" and not btn.disabled:
 			break_reachable = true
-	check.call(break_reachable and panel.content.find_child("AptitudeManageToggle", true, false) != null,
+	check.call(break_reachable and panel.content.find_child("Section_quality", true, false) != null,
 		"he02: 9.5 breakthrough button remains reachable alongside aptitude entry")
 
 	panel.close()
@@ -2019,12 +2160,13 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	await tree.process_frame
 	var button := func(key: String) -> Button:
 		return detail.content.find_child("Aptitude" + key, true, false) as Button
-	for key in ["ManageToggle", "Lock_hp", "Lock_def", "ManualButton"]:
+	detail._section("quality")
+	for key in ["Lock_hp", "Lock_def", "ManualButton"]:
 		button.call(key).pressed.emit()
 		await tree.process_frame
 	live.set_expedition_party_locked(0, true)
 	await tree.process_frame
-	check.call(button.call("ManualButton").disabled and button.call("PromoteButton").disabled
+	check.call(button.call("ManualButton") == null and button.call("PromoteButton").disabled
 		and button.call("ConfirmYes").disabled and button.call("Lock_hp").disabled, "dispatch disables open aptitude confirmation and controls")
 	check.call(wallet.aptitude_tickets == 4 and hero.aptitude_pending.is_empty(), "locking party charges nothing")
 	live.set_expedition_party_locked(0, false)
@@ -2043,7 +2185,12 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	detail.close()
 	detail._open_member("rogue")
 	await tree.process_frame
-	check.call(button.call("ManageToggle") == null and not button.call("AcceptButton").disabled, "reopened pending choice needs no toggle")
+	check.call(detail.section == "quality" and not button.call("AcceptButton").disabled, "reopened pending choice needs no toggle")
+	detail._back()
+	check.call(detail.content.find_child("StudyPanel", true, false) != null and not hero.aptitude_pending.is_empty(),
+		"return from a pending choice preserves the roll without blocking the level page")
+	detail._section("quality")
+	await tree.process_frame
 	wallet.aptitude_tickets = 4
 	hero.aptitude_pending.candidate = original.duplicate()
 	detail._render()
@@ -2058,7 +2205,7 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	button.call("AcceptButton").pressed.emit()
 	await tree.process_frame
 	check.call(hero.aptitude_pending.is_empty() and hero.aptitude == next and wallet.aptitude_tickets == 0, "returned party accepts pending without new cost")
-	check.call(detail._apt_open and button.call("PromoteButton") != null, "promotion visible immediately after choice")
+	check.call(detail.section == "quality" and button.call("PromoteButton") != null, "promotion visible immediately after choice")
 	check.call(detail._apt_locks == ["hp","def"], "keep locks after selection")
 	detail._open_member("cleric")
 	await tree.process_frame
@@ -2066,6 +2213,7 @@ func check_aptitude_reroll_and_promotion_ui(tree: SceneTree, game: Control, chec
 	detail._open_member("rogue")
 	await tree.process_frame
 	check.call(detail._apt_locks == ["hp","def"], "locks restored on return")
+	detail._section("quality")
 	wallet.aptitude_tickets = 8
 	detail._render()
 	button.call("ManualButton").pressed.emit()
@@ -2108,10 +2256,20 @@ class GearLedgerReceiverController extends "res://scripts/controllers/game_contr
 	var captured: Array = []
 
 	func perform(action: String, id := "") -> Dictionary:
-		if action in ["five_enhance", "five_salvage", "five_remove", "five_lock"]:
+		if action in ["five_progression", "five_enhance", "five_salvage", "five_remove", "five_lock"]:
 			captured.append([action, id])
 			return {"ok": true}
 		return super.perform(action, id)
+
+
+func _press_gear(panel: Variant, key: String) -> void:
+	var button := panel.content.find_child("Gear" + key, true, false) as Button
+	if button != null and not button.disabled and button.is_visible_in_tree(): button.pressed.emit()
+
+
+func _bag_control(panel: Variant, uid: String, key := "SalvageButton_") -> Control:
+	_press_gear(panel, "Item" + uid)
+	return panel.content.find_child(key + uid, true, false)
 
 
 func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) -> void:
@@ -2192,40 +2350,50 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	classes.forced_offers["five_salvage|%s@weapon@%s" % [uid_a, w_locked_gift]] = {"ok": false, "reason": GameText.five_class("gear.locked"), "code": "five.locked", "cost": 0, "wood": 0, "materials": {}}
 	classes.forced_offers["five_salvage|%s@weapon@%s" % [uid_b, w_spare]] = {"ok": false, "reason": overflow_text, "code": "five.overflow", "cost": 0, "wood": 0, "materials": {}}
 
-	# 3) Worn item shows its own enhance (+1, not stale slot +6), inventory shows +4 & +0
+	# Open the actual facility, keeping both the member and equipment instance.
 	var state_before := classes.export_state()
 	panel._open_member(uid_a)
 	panel._section("gear")
 	await tree.process_frame
-	check.call(classes.export_state() == state_before, "he03-gear: rendering gear panel never mutates model state")
 	var worn_lbl := panel.content.find_child("EquippedItemSummary", true, false) as Label
-	var spare_lbl := panel.content.find_child("InventoryItemLabel_" + w_spare, true, false) as Label
-	var gift_lbl := panel.content.find_child("InventoryItemLabel_" + w_gift, true, false) as Label
-	var locked_gift_lbl := panel.content.find_child("InventoryItemLabel_" + w_locked_gift, true, false) as Label
 	check.call(worn_lbl != null and worn_lbl.text.contains("白 +1") and not worn_lbl.text.contains("+6"),
 		"he03-gear: worn item renders its own enhance level (+1) instead of slot enhance (+6)")
+	check.call(panel.content.find_child("GearAction_five_remove", true, false).get_meta("growth_target") == uid_a + "@weapon"
+		and panel.content.find_child("GearAction_enhance", true, false) == null,
+		"he03-gear: remove keeps id@slot and enhancement is only offered as a link")
+	_press_gear(panel, "GoImprove")
+	await tree.process_frame
+	check.call(classes.export_state() == state_before and game.active_page == "forge" and panel._gear_ui[uid_a].item == w_worn,
+		"he03-gear: inspecting exact weapon in forge does not mutate state")
+	check.call(panel.content.find_child("GearUpgradeButton", true, false) == null and panel.content.find_child("GearAction_five_remove", true, false) == null,
+		"he04-gear: no legacy upgrades or removal at forge")
+	_press_gear(panel, "Action_enhance")
+	check.call(panel._back() and game.active_page == "forge" and controller.captured.is_empty(), "first back cancels cost review")
+	_press_gear(panel, "Action_enhance")
+	_press_gear(panel, "Confirm")
+	await tree.process_frame
+	var operation: Dictionary = JSON.parse_string(controller.captured[0][1]) if controller.captured.size() == 1 else {}
+	check.call(operation.get("action") == "enhance" and operation.get("target_uid") == w_worn,
+		"he03-gear: confirming enhancement submits exactly the worn item to controller")
+	check.call(panel._back() and game.active_page == "roster" and panel.selected == uid_a and panel._gear_ui[uid_a].item == w_worn,
+		"he03-gear: return to original member and weapon after upgrading")
+	_press_gear(panel, "GoBag")
+	check.call(panel._gear_ui[uid_a].item == w_worn and panel.content.find_child("LockButton_" + w_worn, true, false) != null,
+		"bag opens the exact worn weapon without allowing salvage")
+	_press_gear(panel, "Inventory")
+	await tree.process_frame
+	check.call(game.active_page == "bag" and panel.content.find_child("GearAction_enhance", true, false) == null,
+		"bag owns storage without inline upgrade controls")
+	var spare_lbl := _bag_control(panel, w_spare, "InventoryItemLabel_") as Label
+	var gift_lbl := _bag_control(panel, w_gift, "InventoryItemLabel_") as Label
+	var locked_gift_lbl := _bag_control(panel, w_locked_gift, "InventoryItemLabel_") as Label
 	check.call(spare_lbl != null and spare_lbl.text.contains("绿 +4")
 		and gift_lbl != null and gift_lbl.text.contains("白 +0") and gift_lbl.text.contains("赠装") and not gift_lbl.text.contains("已锁定")
 		and locked_gift_lbl != null and locked_gift_lbl.text.contains("赠装") and locked_gift_lbl.text.contains("已锁定"),
 		"he03-gear: inventory shows per-item quality/enhance and distinguishes gift origin from lock status")
-	check.call(panel.content.find_child("GearUpgradeButton", true, false) == null,
-		"he04-gear: retired GearUpgradeButton is never rendered")
-
-	# 4) Enhance button passes id@slot@uid; remove button stays id@slot
-	var enh_btn := panel.content.find_child("GearEnhanceButton", true, false) as Button
-	var rm_btn := panel.content.find_child("GearRemoveButton", true, false) as Button
-	check.call(enh_btn != null and String(enh_btn.get_meta("growth_target", "")) == "%s@weapon@%s" % [uid_a, w_worn]
-		and rm_btn != null and String(rm_btn.get_meta("growth_target", "")) == "%s@weapon" % uid_a,
-		"he03-gear: enhance passes id@slot@uid while remove keeps id@slot")
-	enh_btn.pressed.emit()
-	await tree.process_frame
-	check.call(controller.captured.size() == 1 and controller.captured[0] == ["five_enhance", "%s@weapon@%s" % [uid_a, w_worn]],
-		"he03-gear: clicking enhance submits id@slot@uid to controller")
-
-	# 5) Inventory refund buttons: paid shows gold+material, standard-refund gift is clickable, locked gift is disabled with reason
-	var spare_salvage := panel.content.find_child("SalvageButton_" + w_spare, true, false) as Button
-	var gift_salvage := panel.content.find_child("SalvageButton_" + w_gift, true, false) as Button
-	var locked_salvage := panel.content.find_child("SalvageButton_" + w_locked_gift, true, false) as Button
+	var spare_salvage := _bag_control(panel, w_spare) as Button
+	var locked_salvage := _bag_control(panel, w_locked_gift) as Button
+	var gift_salvage := _bag_control(panel, w_gift) as Button
 	check.call(spare_salvage != null and not spare_salvage.disabled
 		and spare_salvage.text.contains(spare_text) and spare_salvage.text.contains("金币") and spare_salvage.text.contains("铁"),
 		"he03-gear: enhanced item salvage button shows exact gold/material refund")
@@ -2247,13 +2415,13 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 
 	# 7) Confirmation binds hero, item and refund quote (cross-item & hero switch & stale quote)
 	controller.captured.clear()
-	spare_salvage = panel.content.find_child("SalvageButton_" + w_spare, true, false) as Button
+	spare_salvage = _bag_control(panel, w_spare) as Button
 	spare_salvage.pressed.emit()
 	await tree.process_frame
 	check.call(controller.captured.is_empty() and panel.status.text.contains(spare_text) and panel.status.text.contains("金币") and panel.status.text.contains("铁"),
 		"he03-gear: first click on enhanced item arms confirmation with exact refund amount")
 	# Switching to different item re-arms instead of salvaging w_spare
-	gift_salvage = panel.content.find_child("SalvageButton_" + w_gift, true, false) as Button
+	gift_salvage = _bag_control(panel, w_gift) as Button
 	gift_salvage.pressed.emit()
 	await tree.process_frame
 	check.call(controller.captured.is_empty() and panel._confirm_salvage_uid == w_gift,
@@ -2261,17 +2429,15 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	# Switching hero clears confirmation and displays uid_b's own worn weapon (+5, not slot 0)
 	panel._select(uid_b)
 	await tree.process_frame
-	var worn_b_lbl := panel.content.find_child("EquippedItemSummary", true, false) as Label
-	var spare_b_salvage := panel.content.find_child("SalvageButton_" + w_spare, true, false) as Button
-	check.call(panel.confirm_action.is_empty() and worn_b_lbl != null and worn_b_lbl.text.contains("蓝 +5"),
-		"he03-gear: switching hero clears salvage confirmation and shows uid_b's own enhance (+5)")
+	var spare_b_salvage := _bag_control(panel, w_spare) as Button
+	check.call(panel.confirm_action.is_empty() and panel.selected == uid_b, "he03-gear: switching hero clears salvage confirmation")
 	check.call(spare_b_salvage != null and spare_b_salvage.disabled and spare_b_salvage.text.contains("余额"),
 		"he03-gear: refund overflow quote disables salvage button and shows overflow reason")
 
 	# Stale refund quote invalidates confirmation on second click
 	panel._select(uid_a)
 	await tree.process_frame
-	spare_salvage = panel.content.find_child("SalvageButton_" + w_spare, true, false) as Button
+	spare_salvage = _bag_control(panel, w_spare) as Button
 	spare_salvage.pressed.emit()
 	await tree.process_frame
 	f.inventory[w_spare].enhance = 5
@@ -2279,7 +2445,7 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	await tree.process_frame
 	check.call(controller.captured.is_empty() and panel.status.text.contains("已变化") and panel.status.text.contains("342") and panel._confirm_salvage_refund.material == 44,
 		"he03-gear: changed refund quote blocks salvage and refreshes confirmation with live amount")
-	spare_salvage = panel.content.find_child("SalvageButton_" + w_spare, true, false) as Button
+	spare_salvage = _bag_control(panel, w_spare) as Button
 	spare_salvage.pressed.emit()
 	await tree.process_frame
 	check.call(controller.captured.size() == 1 and controller.captured[0] == ["five_salvage", "%s@weapon@%s" % [uid_a, w_spare]],
@@ -2287,22 +2453,20 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 
 	# 8) Lock toggle + close & reopen preserves state
 	controller.captured.clear()
-	var lock_btn := panel.content.find_child("LockButton_" + w_gift, true, false) as Button
+	var lock_btn := _bag_control(panel, w_gift, "LockButton_") as Button
 	lock_btn.pressed.emit()
 	await tree.process_frame
 	check.call(controller.captured.size() == 1 and controller.captured[0] == ["five_lock", "%s@weapon@%s" % [uid_a, w_gift]],
 		"he03-gear: lock button submits five_lock id@slot@uid")
 	panel.close()
-	panel._open_member(uid_a)
-	panel._section("gear")
+	panel._open_facility("warehouse")
 	await tree.process_frame
-	check.call(panel.confirm_action.is_empty() and panel.content.find_child("SalvageButton_" + w_gift, true, false) != null,
+	check.call(panel.confirm_action.is_empty() and _bag_control(panel, w_gift) != null,
 		"he03-gear: closing and reopening clears pending confirm and renders inventory intact")
 
 	# 9) Narrow window (900x560) keeps long-number salvage controls accessible via scroll
 	game.management_window.size = Vector2i(900, 560)
-	panel._open_member(uid_a)
-	panel._section("gear")
+	panel._open_facility("warehouse")
 	await tree.process_frame
 	await tree.process_frame
 	var vbar := panel.scroll.get_v_scroll_bar()
@@ -2482,20 +2646,24 @@ func check_equipment_v14_ui(tree: SceneTree, game: Control, check: Callable) -> 
 	var state_before := classes.export_state()
 	panel._open_member(uid_a)
 	panel._section("gear")
+	_press_gear(panel, "GoImprove")
 	await tree.process_frame
 	check.call(classes.export_state() == state_before, "he04-v14: rendering v14 gear panel never mutates state")
-
-	# Blue +10 weapon shows +10, E.stats, no GearUpgradeButton, keeps legacy five_style
 	var worn_w := panel.content.find_child("EquippedItemSummary", true, false) as Label
-	check.call(worn_w != null and worn_w.text.contains("蓝 +10") and worn_w.text.contains("16.0%")
+	var bonus := panel.content.find_child("EquipmentBonus", true, false) as Label
+	check.call(worn_w != null and worn_w.text.contains("蓝 +10") and bonus.text.contains("16.0%")
 		and panel.content.find_child("GearUpgradeButton", true, false) == null,
 		"he04-v14: worn blue +10 weapon displays exact bonus and no upgrade button")
+	_press_gear(panel, "Modify")
+	_press_gear(panel, "Swap")
 	var style_btns := 0
 	for btn: Button in panel.content.find_children("*", "Button", true, false):
-		if String(btn.get_meta("growth_action", "")) == "five_style":
-			style_btns += 1
-	check.call(style_btns >= 1, "he04-v14: blue weapon temporarily keeps legacy five_style switch")
-
+		if String(btn.get_meta("growth_action", "")) == "five_style": style_btns += 1
+	var draft := panel.content.find_child("EquipmentSwap", true, false) as Control
+	check.call(style_btns >= 1 and draft != null and draft.is_visible_in_tree() and panel.content.find_child("EquipmentCraft", true, false) == null,
+		"he04-v14: blue weapon offers a style preview in forge")
+	_press_gear(panel, "CancelSwap")
+	_press_gear(panel, "Basic")
 	# Gift milestone preview matches E.gift_q: 5/15 白, 25/35 蓝, 45 紫
 	var gift_picker := panel.content.find_child("EquipmentGiftMilestone", true, false) as OptionButton
 	check.call(gift_picker != null and gift_picker.item_count == 5
@@ -2506,9 +2674,25 @@ func check_equipment_v14_ui(tree: SceneTree, game: Control, check: Callable) -> 
 		and gift_picker.get_item_text(4).contains("紫"),
 		"he04-v14: gift milestone previews match E.gift_q (0/0/2/2/3)")
 
-	# Old free gift item now shows nonzero salvage refund; purple item shows long gold + 紫材
-	var gift_salvage := panel.content.find_child("SalvageButton_" + items[0], true, false) as Button
-	var purple_salvage := panel.content.find_child("SalvageButton_" + items[3], true, false) as Button
+	# Previewing a pattern should target both acquisition paths without spending.
+	var option := panel.content.find_child("RecipeStyle1", true, false) as Button
+	if option:
+		option.pressed.emit()
+	var preview := panel.content.find_child("RecipeEffect", true, false) as Control
+	var make := panel.content.find_child("MakeSelected", true, false) as Button
+	var gift := panel.content.find_child("ClaimSelected", true, false) as Button
+	check.call(make != null and gift != null and preview != null and not preview.accessibility_description.is_empty()
+		and make.get_meta("growth_target") == uid_a + "@weapon@1"
+		and gift.get_meta("growth_target") == uid_a + "@weapon@1@5", "basic forge: one choice updates preview, craft and gift together")
+	check.call(classes.export_state() == state_before and controller.captured.is_empty(),
+		"basic forge: inspection and cancellation are free")
+	panel._back()
+	_press_gear(panel, "GoBag")
+	_press_gear(panel, "Inventory")
+	check.call(panel.content.find_child("EquipmentInventory", true, false).is_visible_in_tree() and game.active_page == "bag",
+		"spares are managed in bag")
+	var gift_salvage := _bag_control(panel, items[0]) as Button
+	var purple_salvage := _bag_control(panel, items[3]) as Button
 	check.call(gift_salvage != null and not gift_salvage.text.contains("无返还") and gift_salvage.text.contains("金币"),
 		"he04-v14: legacy free gift item now displays nonzero v14 salvage refund")
 	check.call(purple_salvage != null and purple_salvage.text.contains("999,999,999")
@@ -2532,7 +2716,9 @@ func check_equipment_v14_ui(tree: SceneTree, game: Control, check: Callable) -> 
 		"he04-v14: confirming refreshed 4-key quote submits five_salvage")
 
 	# Switch to uid_b (Gold +4 weapon): legacy five_style must NOT appear on gold quality
+	panel._back()
 	panel._select(uid_b)
+	_press_gear(panel, "GoImprove")
 	await tree.process_frame
 	var worn_gold := panel.content.find_child("EquippedItemSummary", true, false) as Label
 	var gold_style_btns := 0

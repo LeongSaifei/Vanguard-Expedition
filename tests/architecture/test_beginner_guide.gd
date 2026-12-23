@@ -265,7 +265,7 @@ func _test_management(guide: GuideCard, game: Controller, growth: CanvasLayer) -
 	var action := guide._field("GearAction_enhance")
 	_check(action != null and guide._card.visible and not guide._primary_btn.visible, "enhancement has no repeated navigation")
 	if action != null:
-		_check(guide._card.get_global_rect().end.x <= guide._field("Section_level").get_global_rect().position.x, "enhancement leaves tabs clear")
+		_check(not guide._card.get_global_rect().intersects(action.get_global_rect()) and not guide._card.get_global_rect().intersects(guide._field("GearImprove").get_global_rect()), "enhancement leaves the forge controls clear")
 		(action as Button).pressed.emit()
 		await _settle_ui()
 		_check(guide._field("GearConfirm") != null and not guide.visible, "confirmation is unobstructed")

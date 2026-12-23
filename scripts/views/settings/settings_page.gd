@@ -14,6 +14,7 @@ const Chrome = preload("res://scripts/views/settings/settings_page_chrome.gd")
 const AlmanacHelper = preload("res://scripts/views/settings/settings_page_almanac.gd")
 const DESK_SHADER = preload("res://assets/ui/materials/settings_desk.gdshader")
 
+signal handbook_requested(destination: String, topic: String)
 signal developer_changed(enabled: bool)
 signal atmosphere_chosen(channel: String, amount: Variant)
 signal temperature_previewed(degrees: int)
@@ -138,6 +139,7 @@ func _ready() -> void:
 	material = _desk_mat
 	_setup_ledger_chrome()
 	_setup_pages()
+	Chrome.mount_handbook(self, controls_content)
 	account.name = "GameAccount"
 	sections[ACCOUNT_SECTION].get_node("Content").add_child(account)
 	_connect_controls()

@@ -185,6 +185,7 @@ class GovernanceGateTests(unittest.TestCase):
         )
 
     def test_personal_tool_files_stay_out_of_shared_commits(self):
+        import os
         import shutil
         import subprocess
         import tempfile
@@ -203,9 +204,12 @@ class GovernanceGateTests(unittest.TestCase):
             ".git-blame-ignore-revs", ".mailmap", ".gitattributes", "docs/.gdignore", ".env.example",
             ".vscode/tasks.json", ".idea/codeStyles/project.xml", "tools/sprite_cleanup/.gitignore",
         ]
+        # A push hook in a linked worktree can export the caller's index path.
+        local_vars = subprocess.check_output(["git", "rev-parse", "--local-env-vars"], cwd=root, text=True).splitlines()
+        env = {key: value for key, value in os.environ.items() if key not in local_vars}
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
-            subprocess.run(["git", "init", "--quiet"], cwd=repo, check=True)
+            subprocess.run(["git", "init", "--quiet"], cwd=repo, env=env, check=True)
             for name in blocked + shared:
                 path = repo / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -213,12 +217,12 @@ class GovernanceGateTests(unittest.TestCase):
             shutil.copyfile(root / ".gitignore", repo / ".gitignore")
             ignored = subprocess.check_output(
                 ["git", "-c", "core.excludesFile=", "check-ignore", "--no-index", "--", *blocked, *shared],
-                cwd=repo, text=True,
+                cwd=repo, env=env, text=True,
             )
             self.assertEqual(set(ignored.splitlines()), set(blocked))
-            subprocess.run(["git", "add", "--force", "--", *blocked, *shared], cwd=repo, check=True,
+            subprocess.run(["git", "add", "--force", "--", *blocked, *shared], cwd=repo, env=env, check=True,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            staged = subprocess.check_output(["git", "ls-files", "--", *ARTIFACT_PATHS], cwd=repo, text=True)
+            staged = subprocess.check_output(["git", "ls-files", "--", *ARTIFACT_PATHS], cwd=repo, env=env, text=True)
             self.assertEqual(set(staged.splitlines()), set(blocked))
 
     def test_commit_msg_validator(self):

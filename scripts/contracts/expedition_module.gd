@@ -40,6 +40,9 @@ func request_start() -> void:
 func request_deploy() -> void:
 	request_start()
 
+func preview_wave(_offset: int) -> void:
+	pass
+
 func toggle_deployment_fixed(_hero_id: String) -> Dictionary:
 	return {"ok": false, "reason": ""}
 

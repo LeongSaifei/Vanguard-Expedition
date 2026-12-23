@@ -47,7 +47,7 @@ var checks := 0
 const CampaignSetup = preload("res://scripts/models/expedition/v2_setup.gd")
 const CampaignSim = preload("res://scripts/battle_core/pve_v2/v2_sim.gd")
 const Five = CampaignSetup.Five
-## Fixed reference levels for the campaign, not entry requirements.
+## Fixed combat fixtures for the four skill trees. They do not gate stage entry.
 const REFERENCE_LEVELS := [
 	1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39,
 	41, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 65, 67, 69, 70, 72, 74, 76,
@@ -58,13 +58,15 @@ const REFERENCE_LEVELS := [
 	94, 95, 95, 95, 96, 96, 96, 96, 97, 97,
 	97, 97, 98, 98, 98, 98, 99, 99, 99, 100,
 ]
-## First stage using [gear quality, enhancement, hero quality, promoted crew count].
-## Keep white/blue/purple gear and +0..+6. Promotions can use repeat rewards.
+## First stage: [gear quality, rank, hero quality, promoted count, optional gold gear count].
 const REFERENCE_LOADOUTS := {
-	1: [-1, 0, 0, 0], 5: [-1, 0, 0, 0], 7: [0, 0, 1, 2], 10: [0, 0, 1, 3],
-	11: [0, 1, 1, 5], 16: [2, 2, 1, 5], 21: [2, 2, 2, 5], 29: [2, 3, 2, 5],
-	35: [3, 4, 3, 5], 51: [3, 5, 3, 5], 91: [3, 6, 3, 5],
+	1: [-1, 0, 0, 0], 2: [-1, 0, 1, 1], 6: [1, 0, 1, 3], 10: [1, 0, 1, 4],
+	11: [1, 4, 1, 5], 13: [2, 4, 1, 5], 15: [2, 6, 1, 5], 20: [2, 10, 2, 5],
+	30: [2, 10, 3, 5], 34: [3, 8, 3, 5], 50: [3, 10, 3, 5],
+	60: [3, 10, 4, 5], 65: [3, 10, 4, 5, 1], 70: [3, 10, 4, 5, 2],
+	75: [3, 10, 4, 5, 3], 80: [3, 10, 4, 5, 4], 85: [4, 10, 4, 5],
 }
+
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -1688,29 +1690,24 @@ func _test_expedition() -> void:
 
 
 ## Rehearse every production encounter with legal, progressively stronger parties.
-## Counter the losing split with a fixed formation or loadout at the same progression budget.
+## Compare fixed formations and loadouts at the same progression budget.
 func _test_expedition_ladder() -> void:
 	var rows: Array = []
 	var previous_hp := 0.0
+	# Cells follow crew order: warrior, priest, tank, archer, mage.
 	var split := [[2, 5], [0, 3], [2, 2], [1, 6], [1, 0]]
-	var upper := [[2, 3], [0, 2], [2, 2], [1, 3], [1, 2]]
-	var lower := [[2, 4], [0, 5], [2, 5], [1, 4], [1, 5]]
-	var flank := [[2, 2], [1, 5], [2, 5], [0, 6], [0, 3]]
 	var center := [[2, 4], [0, 4], [2, 3], [1, 5], [1, 2]]
+	var flank := [[2, 2], [1, 5], [2, 5], [0, 6], [0, 3]]
+	var wide := [[2, 6], [1, 0], [2, 2], [1, 7], [1, 1]]
+	var upper := [[2, 3], [0, 2], [2, 2], [1, 3], [1, 2]]
 	var alternatives := {
-		14: lower, 19: upper, 26: lower, 32: flank, 34: flank, 46: lower, 49: flank, 50: upper,
-		55: split, 60: split, 65: flank,
-		# Cells follow crew order: warrior, priest, tank, archer, mage.
-		68: [[1, 2], [0, 4], [2, 3], [1, 5], [2, 4]],
-		70: center,
-		74: [[2, 5], [0, 3], [1, 6], [2, 2], [1, 0]],
-		76: flank, 81: upper, 82: flank, 83: lower,
-		84: [[0, 5], [2, 4], [2, 5], [1, 4], [1, 5]],
-		87: lower,
-		88: [[2, 5], [0, 5], [2, 4], [1, 4], [1, 5]],
-		89: center, 90: flank,
-		92: flank, 94: flank, 95: [[2, 1], [0, 4], [2, 6], [1, 2], [1, 5]], 99: flank, 100: center,
+		12: wide, 19: upper, 20: center, 27: flank, 31: center, 32: center,
+		37: center, 38: wide, 94: center, 95: center, 97: wide, 98: center, 100: wide,
 	}
+	var legacy_stages := [
+		15, 19, 26, 32, 34, 46, 49, 50, 55, 60, 65, 68, 70, 74,
+		76, 81, 82, 83, 84, 87, 88, 89, 90, 92, 94, 95, 99, 100,
+	]
 	for stage in Expedition.total_stages():
 		var number := stage + 1
 		if REFERENCE_LOADOUTS.has(number):
@@ -1721,19 +1718,30 @@ func _test_expedition_ladder() -> void:
 			crew = ["rogue", "ranger", "knight", "mage"].slice(0, maxi(2, number))
 		var size := crew.size()
 		var state := Five.fresh()
+		for prior in stage:
+			state.cleared.append(Expedition.stage_id_at(prior))
 		var fire := Five.fire_cap(state)
 		check(level <= Five.level_cap(fire, 4) and size <= int(Five.book.camp_progression.party_slots[fire - 1]),
 			"ladder: stage %d party and level are reachable before clearing" % number)
 		# Keep the original split-formation losses with legacy gear at the same quality and rank.
-		if alternatives.has(number):
-			var legacy := _reference_roster(state, crew, level, rows, false)
+		if number in legacy_stages:
+			var legacy := _reference_roster(state, crew, level, rows, false, number == 100)
 			check(not _campaign_clear(stage, crew, legacy, state.slots, split),
 				"ladder: split deployment with legacy gear is vulnerable on stage %d" % number)
-		var roster := _reference_roster(state, crew, level, rows)
-		if number in [15, 90, 100]:
-			var losing := split if number == 100 else center
-			check(not _campaign_clear(stage, crew, roster, state.slots, losing),
-				"ladder: counterexample deployment loses with the same series gear on stage %d" % number)
+		var roster := _reference_roster(state, crew, level, rows, true, number == 100)
+		# Match a losing layout to a winning one with the same roster, seed and equipment.
+		if number in alternatives and number not in [19, 37, 38]:
+			check(not _campaign_clear(stage, crew, roster, state.slots, split),
+				"ladder: split deployment loses with the same series gear on stage %d" % number)
+		var exposed := [[0, 5], [2, 2], [0, 4], [2, 1], [2, 6]]
+		var isolated := [[0, 6], [2, 0], [0, 7], [2, 3], [1, 1]]
+		var vulnerable := {71: exposed, 84: isolated, 88: flank, 90: isolated, 94: isolated, 99: exposed, 100: exposed}
+		if number in vulnerable:
+			check(not _campaign_clear(stage, crew, roster, state.slots, vulnerable[number]),
+				"ladder: exposed backline loses with the same series gear on stage %d" % number)
+		if number == 100:
+			check(not _campaign_clear(stage, crew, roster, state.slots, center),
+				"ladder: center deployment loses with the same series gear on stage %d" % number)
 		var passed := _campaign_clear(stage, crew, roster, state.slots, alternatives.get(number, split))
 		check(passed, "ladder: stage %d clears at reference level with %d members" % [number, size])
 		check(is_equal_approx(Expedition.wave_limit(stage), 250.0), "legacy wave budget %d" % number)
@@ -1747,7 +1755,7 @@ func _test_expedition_ladder() -> void:
 						previous_hp = enemy.hp
 
 
-func _reference_roster(state: Dictionary, crew: Array, level: int, rows: Array, series := true) -> Array:
+func _reference_roster(state: Dictionary, crew: Array, level: int, rows: Array, series: bool, finale: bool) -> Array:
 	var f: Dictionary = state.five_class
 	f.buildings.fire = Five.fire_cap(state)
 	var roster := []
@@ -1756,22 +1764,26 @@ func _reference_roster(state: Dictionary, crew: Array, level: int, rows: Array, 
 		var d := Five.development(level)
 		d.merge(Five.Career.initial(d, id, Five.job(id)))
 		d.quality = rows[2] if crew.find(id) < rows[3] else 0
-		var mid := ceili(Five.Aptitude.cap(d.quality) / 2.0)
+		var mid := ceili(Five.Aptitude.cap(d.quality) * 0.8)
 		d.aptitude = {"hp": mid, "atk": mid, "def": mid}
 		d.aptitude_pending = {}
 		if d.breaks >= 2:
 			var branches := Five.Career.branches(d.base_class_id, Five.Career.DATA.data)
-			d.branch_id = branches[1 if Five.job(id) in ["cleric", "ranger"] else 0]
+			d.branch_id = branches[1 if not finale and Five.job(id) in ["cleric", "ranger"] else 0]
 			d.has_specialized = true
 			d.career_revision = 1
 		_reference_talents(d, level)
 		if rows[0] >= 0:
+			var gear_quality: int = 4 if rows.size() == 5 and crew.find(id) < rows[4] else rows[0]
 			for slot in Five.SLOTS:
-				var uid := Five.new_item(f, slot, 0, rows[0], Five.job(id))
+				var uid := Five.new_item(f, slot, 0, gear_quality, Five.job(id))
 				d.items[slot] = uid
 				f.inventory[uid].enhance = rows[1]
 				if series:
-					f.inventory[uid].merge({"series": "atk", "affix": {}})
+					var kind := "hp" if Five.job(id) == "knight" else "atk"
+					var affix := {}
+					if gear_quality >= 2: affix = preload("res://scripts/models/roster/gear_attributes.gd").Affixes.roll_options(gear_quality, kind)[4]
+					f.inventory[uid].merge({"series": kind, "affix": affix})
 		f.members[id] = d
 		m.five = Five.profile(m, f)
 		roster.append(m)
@@ -1805,11 +1817,16 @@ func _campaign_clear(stage: int, crew: Array, roster: Array, slots: Dictionary, 
 		cells = Expedition.smart_default_placements(Expedition.map_of(stage), crew, roster, slots)
 	var setup := CampaignSetup.build(stage, crew, roster, 31, cells, slots, {})
 	if not setup.ok:
+		check(false, "ladder: stage %d must start before comparing outcomes" % (stage + 1))
 		return false
-	var budget := 36000
+	var budget := int(setup.rules.total_ticks)
 	for wi in setup.waves.size():
 		var sim := CampaignSim.new()
-		if budget <= 0 or not sim.start_wave(setup, wi, {"budget_ticks": budget}).is_empty():
+		if budget <= 0:
+			return false
+		var error := sim.start_wave(setup, wi, {"budget_ticks": budget})
+		if not error.is_empty():
+			check(false, "ladder: stage %d wave %d failed to start: %s" % [stage + 1, wi + 1, error])
 			return false
 		while sim._status == "running":
 			sim.step()
@@ -3082,10 +3099,10 @@ func _test_aptitude_actions() -> void:
 		and int(short_s.aptitude.stones) == 1 and int(base_d.quality) == 0
 		and int(base_d.promotion_spent) == 0,
 		"he01: insufficient stones fails with price and preserves quality")
-	f.promotion_stones = 15
+	f.promotion_stones = 547
 	var spent_total := 0
 	var rev := 1
-	var stone_costs: Array[int] = [1, 2, 4, 8]
+	var stone_costs: Array[int] = [1, 6, 60, 480]
 	for q_step in stone_costs.size():
 		var price_s := stone_costs[q_step]
 		var prev_apt: Dictionary = base_d.aptitude.duplicate(true)
@@ -3104,8 +3121,8 @@ func _test_aptitude_actions() -> void:
 		check(k_res.ok and int(base_d.quality) == q_step + 1 and int(base_d.promotion_spent) == spent_total
 			and base_d.aptitude == prev_apt and base_d.aptitude_pending.is_empty(),
 			"he01: keep after promotion keeps new quality and spent stones")
-	check(int(f.promotion_stones) == 0 and int(base_d.promotion_spent) == 15 and int(base_d.quality) == 4,
-		"he01: total promotion stones 1+2+4+8 recorded in promotion_spent")
+	check(int(f.promotion_stones) == 0 and int(base_d.promotion_spent) == 547 and int(base_d.quality) == 4,
+		"he01: total promotion stones 1+6+60+480 recorded in promotion_spent")
 	var max_q := model.execute("five_aptitude", "rogue@promotion@%d@0" % rev)
 	check(not max_q.ok and max_q.code == "five.max_quality",
 		"he01: gold quality rejects further promotion")
@@ -3126,7 +3143,7 @@ func _test_aptitude_actions() -> void:
 		"he01: study and breakthrough succeed with pending aptitude")
 	check(base_d.aptitude_pending == before_pend and base_d.aptitude == before_apt
 		and int(base_d.quality) == 4 and int(base_d.aptitude_revision) == rev
-		and int(base_d.promotion_spent) == 15,
+		and int(base_d.promotion_spent) == 547,
 		"he01: study and breakthrough never mutate aptitude, quality, pending, or spent")
 	# 旧档兼容：revision=0 且已有 pending 仍可保留或采用。
 	twin_d.quality = 1
@@ -3146,7 +3163,7 @@ func _test_aptitude_actions() -> void:
 		and not legacy_model.execute("five_aptitude", "rogue@manual@0@0").ok,
 		"he01: legacy save without five_class rejects five_aptitude")
 	# 确认 Reroll 常量与文档契约一致。
-	check(Reroll.TICKET_COSTS == [1, 2, 4] and Reroll.STONE_COSTS == [1, 2, 4, 8],
+	check(Reroll.TICKET_COSTS == [1, 2, 4] and Reroll.STONE_COSTS == [1, 6, 60, 480],
 		"he01: reroll cost tables match spec")
 
 func _test_handbook_study_actions() -> void:
@@ -3590,7 +3607,7 @@ func _test_class_camp_progression() -> void:
 	for i in 4:
 		check(model.execute("five_refresh", "").cost == 0, "max tavern grants four free rolls")
 	check(model.availability("five_refresh", "").cost == 100, "fifth roll costs gold")
-	check(model.class_hourly_income().wood == 816, "max camp timber rate")
+	check(model.class_hourly_income().wood == 456, "max camp timber rate")
 	var offered := model.execute("five_craft", "rogue@armor@1")
 	check(offered.ok and model.state.five_class.inventory[offered.uid].q == 0, "craft style never inherits matching inventory ID quality")
 	var expected_armor_refund := eq_rules.refund("armor", 0, 0)
@@ -3943,15 +3960,17 @@ func _test_equipment_ledger() -> void:
 
 
 func _test_class_expedition_damage() -> void:
-	var boss: Dictionary = Expedition.template_of(19).waves[0].enemies[0]
-	var stats := Expedition.encounter_stats(19, 0, boss, 15.0)
+	var boss_wave := Expedition.wave_count(19) - 1
+	var boss: Dictionary = Expedition.template_of(19).waves[boss_wave].enemies[0]
+	var stats := Expedition.encounter_stats(19, boss_wave, boss, 15.0)
 	check(boss.armor == 21, "stage 20 retains the legacy Hydra armor")
-	check(stats.hp == 4114 and stats.damage == 170 and stats.armor == 13
-		and stats == Expedition.encounter_stats(19, 0, boss, 100.0, true), "stage 20 fixed Hydra encounter")
-	var hunter: Dictionary = Expedition.template_of(18).waves[3].enemies[2]
-	stats = Expedition.encounter_stats(18, 3, hunter, 15.0)
-	check(stats.ability == "deepsea_hunter" and stats.damage == 116 and stats.range == 0.85
-		and stats == Expedition.encounter_stats(18, 3, hunter, 1.0, true), "stage 19 hunter keeps its melee profile")
+	check(stats.hp == 4114 * 1.6 and stats.damage == 170 * 1.6 and stats.armor == 13
+		and stats == Expedition.encounter_stats(19, boss_wave, boss, 100.0, true), "stage 20 fixed Hydra encounter")
+	var hunter_wave := Expedition.wave_count(18) - 1
+	var hunter: Dictionary = Expedition.template_of(18).waves[hunter_wave].enemies[2]
+	stats = Expedition.encounter_stats(18, hunter_wave, hunter, 15.0)
+	check(stats.ability == "deepsea_hunter" and stats.damage == 116 * 1.54 and stats.range == 0.85
+		and stats == Expedition.encounter_stats(18, hunter_wave, hunter, 1.0, true), "stage 19 hunter keeps its melee profile")
 
 
 func _test_progression_wood() -> void:
@@ -3989,7 +4008,9 @@ func _test_progression_wood() -> void:
 	var opening := Cert.freeze(f, 10, {model.party_of(0)[0]: cell})
 	check(Cert.record(f, 0, opening, 90).ok, "certified after ten hours")
 	var late := model._produce(3600, float(ts+32400))
-	check(late.gold == 720 and late.xp == 54 and late.handbooks == 3000, "certified income without ten-hour slowdown")
+	# Stage 11 pays 210 books/hour. At 20% with a 6/90 victory bonus this yields 44.8.
+	check(late.gold == 80 and late.xp == 6 and late.handbooks == 44 and late.wood == 24
+		and is_equal_approx(float(f.team_books[0]), 0.8), "one slow hour retains 20 percent and fractional balances")
 	var previous := ClassModel.new().export_state()
 	previous.camp_hub.erase("guide_tasks")
 	for old_member: Dictionary in previous.five_class.members.values(): old_member.enhance = {"weapon":0,"armor":0,"trinket":0}

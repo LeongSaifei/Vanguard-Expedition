@@ -148,6 +148,8 @@ var lineage_bar: HFlowContainer
 var lineage_buttons: Dictionary = {}
 var collection_filter_btn: Button
 var back_volume_btn: Button
+var career_directory: Control
+var career_forms := {}
 var gallery_scroll: ScrollContainer
 var gallery_grid: GridContainer
 var upcoming_section: VBoxContainer
@@ -453,6 +455,7 @@ func is_volume_mastered(vid: String) -> bool:
 
 
 func _cycle_collection_filter() -> void:
+	if active_volume == CodexContract.VOLUME_HUMANS: return
 	var order := CodexContract.COLLECTION_FILTERS
 	var idx := order.find(collection_filter)
 	collection_filter = String(order[(idx + 1) % order.size()])
@@ -1128,14 +1131,7 @@ func open_almanac_chronicle(sub_filter := "") -> void:
 func render(next_presentation: Dictionary) -> void:
 	presentation = next_presentation
 	codex_data = presentation.get("codex", {})
-	var members_map: Dictionary = presentation.get("members", {})
-	if not members_map.is_empty():
-		visual_members.clear()
-		for slot_id in members_map:
-			var mrow: Dictionary = members_map[slot_id]
-			var vid := String(mrow.get("hero", {}).get("visual_id", ""))
-			if not vid.is_empty():
-				visual_members[vid] = String(slot_id)
+	VolumePresenter.bind_members(self, presentation)
 	if presentation.has("climate_chronicle"):
 		climate_chronicle = presentation.get("climate_chronicle", climate_chronicle)
 		if almanac_spread != null:
@@ -1228,6 +1224,7 @@ func open_entry(volume: String, visual_id: String, turn_dir := 0) -> void:
 
 func _open_entry_internal(volume: String, visual_id: String, turn_dir := 0, clear_back := true) -> void:
 	var target_vol := volume if volume in ["monsters", "humans", "neighbors"] else ("neighbors" if GameCatalogView.is_known_neighbor(visual_id) else "monsters")
+	if target_vol == CodexContract.VOLUME_HUMANS and not has_human_entry(visual_id): return
 	if not _volume_initialized or active_volume != target_vol:
 		_select_volume(target_vol, true, clear_back)
 	elif clear_back:
@@ -1267,7 +1264,7 @@ func _open_entry_internal(volume: String, visual_id: String, turn_dir := 0, clea
 	detail_drawer.visible = true
 	_sync_selected_cards()
 	_refresh_detail()
-	_scroll_to_active_card()
+	if target_vol != CodexContract.VOLUME_HUMANS: _reveal_card.call_deferred(visual_id)
 
 	if changed:
 		if detail_margin_slip != null and detail_margin_slip.is_open:
@@ -1323,15 +1320,16 @@ func _animate_page_turn(dir := 1) -> void:
 	_nudge_ribbon(-0.26 if _turn_dir >= 0 else 0.26)
 
 
-func _scroll_to_active_card() -> void:
-	if gallery_scroll == null or active_detail_id.is_empty() or not cards.has(active_detail_id):
-		return
-	var card: Control = cards[active_detail_id]
-	if card.visible:
-		gallery_scroll.ensure_control_visible.call_deferred(card)
+func _reveal_card(id: String) -> void:
+	var card: Control = cards.get(id)
+	if card != null and gallery_scroll.is_ancestor_of(card) and card.is_visible_in_tree():
+		gallery_scroll.ensure_control_visible(card)
 
 
 func _sync_selected_cards() -> void:
+	if active_volume == CodexContract.VOLUME_HUMANS:
+		VolumePresenter._show_career(self)
+		return
 	var open := is_detail_open()
 	for id in cards:
 		cards[id].set_selected(open and id == active_detail_id)
@@ -1739,12 +1737,13 @@ func _update_visible_plates() -> void:
 	_plate_update_queued = false
 	if not is_visible_in_tree() or not left_page_host.visible:
 		return
+	if active_volume == CodexContract.VOLUME_HUMANS: return
 	var viewport_rect := gallery_scroll.get_global_rect()
 	for card: Button in cards.values():
 		card.show_plate(card.is_visible_in_tree() and viewport_rect.intersects(card.get_global_rect()))
 
 func _update_grid_columns() -> void:
-	if gallery_grid == null:
+	if gallery_grid == null or active_volume == CodexContract.VOLUME_HUMANS:
 		return
 	var lp := _left_page_rect()
 	var available := maxf(260.0, lp.size.x - 10.0)

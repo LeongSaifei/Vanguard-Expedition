@@ -141,6 +141,7 @@ func bind_providers(list: Array) -> void:
 	_listen(page.deployment_move_requested, _on_deployment_move)
 	_listen(page.deployment_bench_drop_requested, _on_deployment_bench_drop)
 	_listen(page.deployment_bench_quick_requested, _on_deployment_bench_quick)
+	_listen(page.deployment_wave_requested, _on_deployment_wave)
 	_listen(page.deployment_fixed_requested, _on_deployment_fixed)
 	_listen(page.deployment_recall_requested, _on_deployment_recall)
 	_listen(page.deployment_reset_requested, _on_deployment_reset)
@@ -308,6 +309,12 @@ func _on_start() -> void:
 	provider.request_deploy()
 	# 进入布阵（或测试 stub 直接开战）成功后把界面挪到这一队的战场。
 	page.focus_team(team_index)
+
+
+func _on_deployment_wave(offset: int) -> void:
+	var provider := _viewing()
+	if provider != null:
+		provider.preview_wave(offset)
 
 
 func _on_deployment_fixed(hero_id: String) -> void:

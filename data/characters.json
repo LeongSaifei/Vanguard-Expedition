@@ -1,36 +1,36 @@
 {
   "Humans/Knight/Bulwark": {
-    "name": "重卫",
+    "name": "披甲卫士",
     "job": "knight",
     "profile": {
-      "skill_name": "千斤坠",
-      "story": "他这套铁罐头穿脱一次得花半个时辰，所以打起架来他从不考虑撤退——真不是逞英雄，主要是跑不动，不如原地把对面全放倒省事。"
+      "skill_name": "自身护盾",
+      "story": "他敲响胸甲，把敌人的目光引到自己身上，给后排留出喘息的工夫。"
     }
   },
   "Humans/Knight/Guardian": {
-    "name": "禁卫",
+    "name": "长戟禁卫",
     "job": "knight",
     "profile": {
-      "skill_name": "横戟立界 寸土不让",
+      "skill_name": "铁壁",
       "action": "block",
-      "story": "城头大王旗换了三茬，新来的长官总想先给他换身金闪闪的礼服。他摆摆手拒绝了——穿得太亮容易招箭，还是旧甲趁手，反正他守的是门里的百姓，又不是门上的匾额。"
+      "story": "长戟横在阵前，一步也不让。戟锋划出的屏障，刚好护住并肩的几人。"
     }
   },
   "Humans/Knight/Crusader": {
-    "name": "十字军",
+    "name": "近卫骑士",
     "job": "knight",
     "profile": {
-      "skill_name": "炽光十字斩 重剑裁决",
+      "skill_name": "守护护盾",
       "action": "attack2",
-      "story": "营地裁缝最怕他回来，因为白袍上的血渍洗不掉，破洞还得拿金线仔细绣补；而铁匠更怕他，每次想帮他把大剑上的豁口磨平，都会被他一脸严肃地按住：“别动，这都是战绩。”"
+      "story": "他的剑总横在同伴身前。每次整修盔甲，左肩留下的凹痕都最多。"
     }
   },
   "Humans/Knight/Cavalry": {
-    "name": "重骑",
+    "name": "守关校尉",
     "job": "knight",
     "profile": {
-      "skill_name": "马踏连营",
-      "story": "全营马厩就属他的战马伙食最好，因为别人骑马是代步，他骑马是拿自己当攻城锤使——每次冲锋刹车全靠敌阵，顺带替沿途路政部门报废了十七块界碑。"
+      "skill_name": "固守",
+      "story": "他守在城门最窄的地方。来剑撞上护身的屏障，便露出反击的空当。"
     }
   },
   "Humans/Samurai/Blademaster": {
@@ -42,19 +42,19 @@
     }
   },
   "Humans/Samurai/SwordSaint": {
-    "name": "剑圣",
+    "name": "断岳剑士",
     "job": "knight",
     "profile": {
-      "skill_name": "一念斩",
-      "story": "每次切磋前他都客气地说“请多指教”，结果对手连剑鞘响声都没听清就已经躺平了——嘴上最谦虚，剑气最嚣张。"
+      "skill_name": "裂地",
+      "story": "那柄重剑平日扛在肩头。劈下去时，连两旁的敌人都站不稳。"
     }
   },
   "Humans/Monk/IronFist": {
-    "name": "铁拳武僧",
+    "name": "撼山武僧",
     "job": "knight",
     "profile": {
-      "skill_name": "崩山拳",
-      "story": "工坊主事已经禁止他靠近武器架了——上回他顺手试了试新进的青岗磨刀石，一拳下去石头碎成了沙，他还一脸无辜地问：“这玩意儿怎么这么不经砸？”"
+      "skill_name": "震荡",
+      "story": "他收肘沉肩，一拳震得几名敌人手臂发麻，挥刀也慢了半拍。"
     }
   },
   "Humans/Monk/DrunkenFist": {
@@ -67,53 +67,53 @@
     }
   },
   "Humans/Ranger/Marksman": {
-    "name": "弓侍",
+    "name": "猎弓手",
     "job": "ranger",
     "profile": {
-      "skill_name": "屏息穿杨",
-      "story": "每次射箭前他都要扯根草叶扔天上测风速，严谨得像个气象学家。队友催他快射，他慢条斯理地回：“急什么，等风帮我把箭拐个弯。”"
+      "skill_name": "引爆标记",
+      "story": "他认得自己箭尾的羽纹。盯准第一箭落下的位置，后面几箭便不会偏。"
     }
   },
   "Humans/Ranger/Sharpshooter": {
-    "name": "狙击手",
+    "name": "长弓手",
     "job": "ranger",
     "profile": {
-      "skill_name": "千里点名 一箭封喉",
+      "skill_name": "蓄力狙击",
       "action": "attack",
-      "story": "方圆三里内的飞鸟如今都养成了贴地飞行的好习惯——没办法，上个月有只麻雀停在树梢打了个盹，醒来发现自己尾羽被他的箭削成了平头。"
+      "story": "他习惯把弓弦拉到耳后，越过交战的前排，瞄准敌阵最远的一人。"
     }
   },
   "Humans/Ranger/Windrunner": {
-    "name": "风行者",
+    "name": "风弓游侠",
     "job": "ranger",
     "profile": {
-      "skill_name": "追风连珠箭",
-      "story": "重甲步兵最讨厌跟她同队冲锋——他们刚迈出三条腿的距离，她已经绕着战场跑完两圈、射空三壶箭，顺便回来问他们：“你们怎么还在起点系鞋带？”",
+      "skill_name": "箭雨",
+      "story": "她借上升的气流把箭送上高空，等风向一变，整片箭雨便落入敌群。",
       "action": "attack2"
     }
   },
   "Humans/Ranger/Ballista": {
-    "name": "重弩士",
+    "name": "连弩手",
     "job": "ranger",
     "profile": {
-      "skill_name": "一弩穿三甲",
-      "story": "他怀里那架根本不是单兵武器，分明是把城墙上的床弩拆了装了个握把。每当新兵好奇想拎起来试试并闪了腰时，他都会真诚地安慰：“不重，真的，也就两袋大米的分量。”"
+      "skill_name": "双矢",
+      "story": "弩槽里并排压着两支短矢。第一支刚刚离弦，第二支已对准同一处。"
     }
   },
   "Humans/Ranger/Cannoneer": {
-    "name": "火炮重手",
+    "name": "霰弹炮手",
     "job": "ranger",
     "profile": {
-      "skill_name": "轰天一炮",
-      "story": "他向来把开炮称作“礼貌敲门”，只不过用的是十二磅黑火药，导致城门每次都激动得碎成一地木屑，根本来不及说请进。"
+      "skill_name": "散射",
+      "story": "他把细小的铁丸填进炮膛。炮口一亮，铁雨便在远处的敌阵中铺开。"
     }
   },
   "Humans/Ranger/Falconer": {
-    "name": "训鹰猎侠",
+    "name": "驭鹰猎手",
     "job": "ranger",
     "profile": {
-      "skill_name": "苍鹰锁喉",
-      "story": "他的猎鹰业务范围极广：白天负责高空侦察，黄昏负责顺手牵羊。营地失物招领处一半的头巾、银勺和敌军将领的羽毛帽，全是他家那位“空中飞贼”的杰作。"
+      "skill_name": "三段弹跳",
+      "story": "猎鹰贴着箭路俯冲，在相邻的敌人之间接连折返。"
     }
   },
   "Humans/Ranger/Trapper": {
@@ -125,29 +125,29 @@
     }
   },
   "Humans/Ranger/Skirmisher": {
-    "name": "标枪使",
+    "name": "飞矛手",
     "job": "ranger",
     "profile": {
-      "skill_name": "飞矛穿心",
-      "story": "他出远门只背三根标枪，不是因为省力，而是因为剩下的全插在敌人的盾牌和胸甲上替他保管着。"
+      "skill_name": "穿云",
+      "story": "他借跑动的势头接连掷出两矛。矛尖带着高空的寒气，教猎物再也跑不快。"
     }
   },
   "Humans/Alchemist/Bapper": {
-    "name": "投弹工匠",
+    "name": "焰火师",
     "job": "ranger",
     "profile": {
-      "skill_name": "天女散花弹 听个响儿",
+      "skill_name": "火雨",
       "action": "attack",
-      "story": "没人愿意在行军时走在他下风口，倒不是因为他身上有硫磺味，而是他走路总爱抛接黑火药球当核桃盘——上一回他手滑没接住，全队被迫在原地体验了一把免费烫发。"
+      "story": "他把引线裁得一样长。一把火弹抛过敌阵，在半空同时绽成火雨。"
     }
   },
   "Humans/Knight/Paladin": {
-    "name": "誓卫",
+    "name": "反击剑卫",
     "job": "knight",
     "expedition_class": "tank",
     "profile": {
-      "skill_name": "圣盾反震",
-      "story": "他每次劝降都诚恳得像个传教士，可惜嗓门太大、剑柄太硬。敌人往往还没听清他念到第几条戒律，就已经被他“物理感化”得躺平反省了。"
+      "skill_name": "格挡反击",
+      "story": "他让来剑顺着护手滑开，借对方未收的力道，把剑锋送了回去。"
     }
   },
   "Humans/Knight/Inquisitor": {
@@ -160,91 +160,91 @@
     }
   },
   "Humans/Knight/Banneret": {
-    "name": "执旗官",
+    "name": "掌旗卫",
     "job": "cleric",
     "expedition_class": "tank",
     "profile": {
-      "skill_name": "战旗插地 士气爆棚",
+      "skill_name": "坚守",
       "action": "flagplant",
-      "story": "旗杆比他个子还高一截，打起仗来他抡旗杆比抡长矛还顺手。他总说旗面不能绣字，问就是“留白才有格局”——其实私底下他偷偷承认，当年绣字绣错了一个偏旁，干脆全拆了。"
+      "story": "他把旗杆往地上一顿，金光沿着旗杆护住全身。旗还在，阵脚就稳得住。"
     }
   },
   "Humans/Monk/ZenMaster": {
-    "name": "禅心尊者",
+    "name": "护法禅师",
     "job": "cleric",
     "profile": {
-      "skill_name": "万法不侵 反震归元",
+      "skill_name": "圣佑",
       "action": "shield",
-      "story": "他在山顶打坐三年，练成了一身“谁打我谁手疼”的硬功夫。前几天有个不长眼的毛贼偷袭他后心，结果尊者连眼皮都没抬，毛贼自己抱着骨折的拳头蹲在地上哭了半宿。"
+      "story": "他盘膝合掌，金光从掌心铺开，身旁几人的伤口渐渐合拢。"
     }
   },
   "Humans/Warlock/Chronomancer": {
-    "name": "时灵法师",
+    "name": "祈光祭司",
     "job": "cleric",
     "profile": {
-      "skill_name": "时间倒带",
-      "story": "营地里唯一不用看沙漏的人；每当炖肉快糊锅，他只要打个响指把时间往回拨三秒，一切就跟没发生过一样。",
+      "skill_name": "祈福",
+      "story": "她轻转杖上的金环，祝祷声一遍遍传开，伤员的呼吸也慢慢平稳下来。",
       "action": "time_rewind"
     }
   },
   "Humans/Warlock/Archon": {
-    "name": "执政官",
+    "name": "结界师",
     "job": "cleric",
     "profile": {
-      "skill_name": "奥能震波 绝对法障",
+      "skill_name": "守护护盾",
       "action": "attack",
-      "story": "他连睡觉都用悬浮术把头顶的奥术冠冕定在半空三寸。对外宣称这是“执政官的威严不可触地”，实际上是因为这玩意儿纯金镶魔晶，重得脖子实在扛不住。"
+      "story": "敌人刚举起兵器，她已将光幕覆在同伴身前。屏障碎裂时，余光会抚平伤口。"
     }
   },
   "Humans/Alchemist/PlagueDoctor": {
-    "name": "鸟嘴医者",
+    "name": "随军医师",
     "job": "cleric",
     "expedition_class": "tank",
     "profile": {
-      "skill_name": "先放一碗血 猛药灌顶",
+      "skill_name": "单人治疗",
       "action": "heal",
-      "story": "全营伤员宁可硬扛着刀伤也不愿轻易进他的帐篷——倒不是他医术不行，主要是无论你是感冒还是骨折，他掏出针管时的第一句台词永远是：“别怕，这管新配的血清还没在活人身上试过。”"
+      "story": "鸟嘴面具里塞满了药草。他总把最后一支药剂留给伤得最重的人。"
     }
   },
   "Humans/Alchemist/MadChemist": {
-    "name": "狂人药剂",
+    "name": "调药师",
     "job": "cleric",
     "profile": {
-      "skill_name": "随手乱炖瓶",
-      "story": "他的炼金台从不写配方，反正往敌群里一扔——冒绿烟算毒药，冒火光算炸弹，怎么都不亏。"
+      "skill_name": "双人治疗",
+      "story": "他习惯把药液分装在两只小瓶里，好让两名伤员同时喝上第一口。"
     }
   },
   "Humans/Warlock/Sorcerer": {
-    "name": "术师",
+    "name": "刻印师",
     "job": "mage",
     "profile": {
-      "skill_name": "魔力倾泻",
-      "story": "她出门行军像去图书馆赶考，背囊里塞满厚砖头似的魔导书，干粮全靠蹭队友的。好在每当她单手托书念出咒文时，方圆十丈的魔物都会自觉替她腾出安静的阅读空间。"
+      "skill_name": "伤害叠印",
+      "story": "他一边翻书，一边在敌人身上落印。第三枚印记合拢，书页便猛地一亮。"
     }
   },
   "Humans/Warlock/Pyromancer": {
-    "name": "火炎术士",
+    "name": "陨星法师",
     "job": "mage",
     "profile": {
-      "skill_name": "火海洗地 天降大陨石",
+      "skill_name": "流星",
       "action": "attack",
-      "story": "年轻时他因为没看风向就搓了个大火球，结果顺风把自己眉毛和半座山头一块儿剃了度。打那以后，他每次召唤陨石前都要先舔舔手指测风速，严谨得让人心疼。"
+      "story": "她举起燃烧的法杖，等敌群聚拢。第一颗陨星落地时，四周的石子都熔红了。"
     }
   },
   "Humans/Warlock/Warlock": {
-    "name": "术士",
+    "name": "赤焰术士",
     "job": "mage",
     "profile": {
-      "skill_name": "噬魂恶咒",
-      "story": "他跟深渊签了三百页的灵魂契约，条款密密麻麻连恶魔自己都懒得翻。每次债主找上门催债，他总能从附录第七条第三款里找出个漏洞，反手把恶魔再白嫖一轮法力。"
+      "skill_name": "持续灼烧",
+      "story": "她把火种留在敌人衣角。火焰一经引燃，便顺着相接的衣袖蔓延。"
     }
   },
   "Humans/Warlock/Evoker": {
-    "name": "爆破法师",
+    "name": "星火术士",
     "job": "mage",
     "profile": {
-      "skill_name": "原地起爆",
-      "story": "全队早已达成默契：只要看见他法杖尖开始冒红光，不管离多远，先张嘴捂耳朵准没错。"
+      "skill_name": "星火",
+      "story": "杖头一团白光分成两点，先后击中同一处，留下一层薄霜。"
     }
   },
   "Humans/Warlock/Necromancer": {
@@ -256,29 +256,29 @@
     }
   },
   "Humans/Warlock/Electromancer": {
-    "name": "雷鸣术士",
+    "name": "天象师",
     "job": "mage",
     "profile": {
-      "skill_name": "劈头盖脸雷 高压电网",
+      "skill_name": "三人群攻",
       "action": "attack",
-      "story": "营地里的免费充电宝兼避雷针。每逢雷雨天，别人都躲在帐篷里瑟瑟发抖，只有他站在山坡上张开双臂做深呼吸——用他的话说，这叫“蹭点大自然的免费电量”。"
+      "story": "他在敌阵上空聚起电光。敌人挨得越近，落雷溅开的火花就越密。"
     }
   },
   "Humans/Alchemist/Pyromaniac": {
-    "name": "纵火先锋",
+    "name": "驭火师",
     "job": "mage",
     "profile": {
-      "skill_name": "顺风放把火",
-      "story": "伙头兵严禁他靠近灶台，因为上回让他帮忙生火煮锅汤，他顺手往灶膛里倒了半壶助燃剂，差点把整个炊事班连锅端送上天。"
+      "skill_name": "焰击",
+      "story": "他把背罐的阀门拧开两次。头一道火舌刚退，第二道便沿着余烬扑上去。"
     }
   },
   "Humans/Alchemist/Toxicologist": {
-    "name": "萃毒师",
+    "name": "草药师",
     "job": "mage",
     "profile": {
-      "skill_name": "毒雾熏天 麻筋散",
+      "skill_name": "回春",
       "action": "toss",
-      "story": "他每天起床第一件事就是给毒蛇挤毒液、给蟾蜍刮背脊，动作温柔得像在照顾盆栽。营地里没人敢随便动他的水杯——鬼知道里面泡的是枸杞还是见血封喉。"
+      "story": "新叶捣汁，老根煎汤。两道药接着用，伤员的脸色很快就暖了起来。"
     }
   },
   "Humans/Assassin/Assassin": {
@@ -290,11 +290,11 @@
     }
   },
   "Humans/Assassin/Duelist": {
-    "name": "决斗家",
+    "name": "决斗剑士",
     "job": "rogue",
     "profile": {
-      "skill_name": "挑剑还礼",
-      "story": "哪怕对面是三米高的重甲巨汉，他出剑前也得先把白手套抚平、摘帽鞠个九十度的躬。他说这叫“骑士风度”——虽然敌人往往在他起身的瞬间就已经被细剑戳成了筛子。",
+      "skill_name": "架势反击",
+      "story": "剑尖略低，故意露出半个肩头。对手一旦挥出重击，就来不及收手了。",
       "action": "attack2"
     }
   },
@@ -308,11 +308,11 @@
     }
   },
   "Humans/Assassin/Rogue": {
-    "name": "游荡者",
+    "name": "先锋剑士",
     "job": "rogue",
     "profile": {
-      "skill_name": "钻空子一刀",
-      "story": "正经大路他从来不走，专挑墙根、屋顶和敌军哨兵的视野盲区钻。用他的话说，这叫“省鞋底”——顺便把沿途贵族老爷的钱袋也替人家保管了。"
+      "skill_name": "破甲",
+      "story": "他总盯着敌人护甲上的铆钉。接连几剑敲松了，下一剑便直取甲缝。"
     }
   },
   "Humans/Assassin/ShadowBlade": {
@@ -350,11 +350,11 @@
     }
   },
   "Humans/Monk/WindDancer": {
-    "name": "灵风行者",
+    "name": "灵泉舞者",
     "job": "rogue",
     "profile": {
-      "skill_name": "踏叶无痕",
-      "story": "杂役最怕她练功——刚扫成堆的落叶，她踩着轻功掠过去一趟，转眼又整整齐齐铺满了一院子，一片都不带碎的。"
+      "skill_name": "灵泉",
+      "story": "她循着泉声起舞，双袖先后拂过水面。两股清泉接连涌向同一名伤员。"
     }
   },
   "Humans/Knight/Commander": {
@@ -366,20 +366,20 @@
     }
   },
   "Humans/Samurai/Warlord": {
-    "name": "战将",
+    "name": "镇军大将",
     "job": "warden",
     "profile": {
-      "skill_name": "横刀压阵",
-      "story": "嗓门大到不用传令兵，站山头上吼一嗓子，三里外的先锋营都能听清今晚加不加餐。每次阵线快顶不住时，只要看见他扛着大刀往最前排一站，大伙儿心里瞬间就踏实了。"
+      "skill_name": "壁垒",
+      "story": "披风展开，身后的队伍便向他靠拢。敌人越是围攻，迎面撞上的反击越多。"
     }
   },
   "Humans/Samurai/Kensei": {
-    "name": "破军",
+    "name": "横刀武士",
     "job": "warden",
     "profile": {
-      "skill_name": "霸气震慑 一刀劈两半",
+      "skill_name": "横扫邻敌",
       "action": "attack2",
-      "story": "那柄比门板还宽的大太刀，别人双手拎着都费劲，他单手扛肩上还嫌重心偏轻。每次遇到全身包成铁桶的重甲兵，他总爱咧嘴一笑：“来，我帮你把罐头盖撬开。”"
+      "story": "他挑人最密的地方切入，长刀横过身前，一刀便能扫开半圈。"
     }
   },
   "Humans/Samurai/Berserker": {
@@ -399,20 +399,20 @@
     }
   },
   "Humans/Samurai/Spellblade": {
-    "name": "符文魔剑",
+    "name": "双刀客",
     "job": "warden",
     "profile": {
-      "skill_name": "符文爆斩",
-      "story": "剑刃上常年贴满元素符咒——今儿拍火符顺便烤肉，明儿拍雷符顺便电鱼，一把好剑硬是被他用成了多功能炊具。"
+      "skill_name": "连斩",
+      "story": "两柄弯刀一冷一热。第一刀挑开兵刃，第二刀紧贴着刀背跟上。"
     }
   },
   "Humans/Samurai/Ronin": {
-    "name": "浪人",
+    "name": "居合剑客",
     "job": "warden",
     "profile": {
-      "skill_name": "踏影无踪 收鞘倒地",
+      "skill_name": "反刃",
       "action": "attack1",
-      "story": "斗笠压得比鼻梁还低，常年一副“别惹我、我只想找地方睡觉”的懒散模样。可真要有人不长眼挡了路，大家通常只看见他大拇指顶了一下刀镡，等刀“咔哒”归鞘，对面已经整齐倒成了一排。"
+      "story": "斗笠压得很低，手从未离开刀柄。敌刃擦过鞘口时，他已还了两刀。"
     }
   },
   "Humans/Monk/TigerClaw": {

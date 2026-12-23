@@ -38,6 +38,13 @@ func _run() -> void:
 		var data := Drops.Rules.Data
 		state.cleared.append(data.stage_id(floori(float(stage - 1) / data.STAGES_PER_REGION),
 			(stage - 1) % data.STAGES_PER_REGION + 1))
+		if stage == 59:
+			d.stones.break_3 = 4
+			check(not Drops.resolve(model, "convert:3:up:1", true).ok, "fourth stone locked before stage 60")
+		if stage == 60:
+			check(Drops.resolve(model, "convert:3:up:1", true).ok and d.stones.break_4 == 1
+				and d.stones.break_3 == 0, "stage 60 lets an Lv80 team break through before stage 61")
+			check(Drops.first_clear(61).break_4 == 1, "stage 61 keeps its first clear stone")
 		var gain := Drops.materials(stage)
 		check(Drops.grant(state, gain) == gain, "source %d" % stage)
 		sources.merge(gain)
@@ -47,6 +54,13 @@ func _run() -> void:
 	for key: String in Drops.TIERS + Drops.Rules.RAW + ["handbooks", "aptitude_tickets",
 		"stone", "promotion_stones", "purple", "gold_mat"]:
 		check(sources.has(key), key)
+	check(Drops._weights(60)[4] == 0 and Drops._weights(61)[4] == 30 and Drops._weights(80)[4] == 30
+		and Drops._weights(81)[4] == 60 and Drops._weights(100)[4] == 60, "gold gear rates at both campaign boundaries")
+	var total_books := 0
+	for n in range(1, 101):
+		total_books += Drops.Rules.first_clear_xp(floori((n - 1) / 5.0), (n - 1) % 5 + 1)
+	check(total_books == 98000 and Drops.Rules.first_clear_xp(10, 1) == 1200 and Drops.Rules.first_clear_xp(19, 5) == 2400,
+		"main stage handbook budget before specialty gifts")
 	var original_book := Drops.book
 	Drops.book = original_book.duplicate(true)
 	var old_iron := int(Drops.materials(8).get("iron", 0))

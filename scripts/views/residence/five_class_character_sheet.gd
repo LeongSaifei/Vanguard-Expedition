@@ -1,14 +1,20 @@
 extends RefCounted
 ## Builds the two-column character dossier from a read-only character profile.
 const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
-const Skills = preload("res://scripts/battle_core/skill_description.gd")
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
 const DOJO = preload("res://assets/residence/interior/room_floor1.png")
+const FORGE_ART = preload("res://assets/forge/interior/smithy_base.png")
 const CUSHION = preload("res://assets/residence/interior/zabuton_owned.png")
-const PINE := Color("#37483e")
-const SAGE := Color("#e0e9d9")
-const OCHRE := Color("#efe2c6")
-const AREA_LABELS := {"level":"nav.level", "skills":"nav.skills", "talents":"sheet.talents", "gear":"panel.setup.5", "squad":"nav.squad", "acquire":"nav.acquire"}
+const PINE := Color("#24483f")
+const SAGE := Color("#dfebdc")
+const OCHRE := Color("#f3dfba")
+const BRASS := Color("#edc889")
+const CREAM := Color("#fcf6e9")
+const MUTED_INK := Color("#655c4b")
+const LEAF := Color("#36684e")
+const TAB_ICONS := {"level":"upgrade", "quality":"amber", "skills":"skill", "talents":"doctrine", "gear":"armor", "squad":"party", "acquire":"recruit"}
+const STAT_ICONS := {"hp":"health", "atk":"weapon", "def":"armor", "interval":"speed", "range":"combat/range"}
+const AREA_LABELS := {"level":"nav.level", "quality":"nav.quality", "skills":"nav.skills", "talents":"sheet.talents", "gear":"panel.setup.5", "squad":"nav.squad", "acquire":"nav.acquire"}
 const STAT_LABELS := {"hp":"sheet.hp", "atk":"sheet.atk", "def":"sheet.def", "interval":"sheet.interval", "range":"sheet.range"}
 const SKILL_LABELS := {"basic":"panel.skills.1", "tech":"panel.skills.2", "ult":"panel.skills.3", "passive":"panel.skills.4"}
 const APTITUDE_KEYS := ["hp", "atk", "def"]
@@ -19,9 +25,20 @@ const GEAR_RARE_MAT_KEYS := {"purple": "gear.mat.purple", "gold_mat": "gear.mat.
 const TIER_INKS := [Color("#5c5346"), Color("#2f6b47"), Color("#255c8a"), Color("#6a3d85"), Color("#9a6514")]
 const TIER_BACKS := [Color("#f7f3e8"), Color("#dfeee3"), Color("#dde8f2"), Color("#ece2f2"), Color("#f5e8cc")]
 var right := VBoxContainer.new()
+var _portrait_image: TextureRect
+var _portrait_name: Label
+var _specialty: Label
+var _left: VBoxContainer
+var _stage: Control
+var _actual_visual := ""
+var _shown_visual := ""
+var _preview_mark: PanelContainer
 var picker_row := HBoxContainer.new()
+var member_row: HBoxContainer
 var aptitude_block: VBoxContainer
 var aptitude_header: HBoxContainer
+var aptitude_tiles := {}
+var aptitude_row: HBoxContainer
 
 
 
@@ -35,10 +52,163 @@ static func label(parent: Control, value: String, role: StringName, size_px: int
 	return node
 
 
+static func line(parent: Control, gap := 8) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	UI.set_spacing(row, gap)
+	return row
+
+
+static func column(parent: Control, gap := 8) -> VBoxContainer:
+	var stack := VBoxContainer.new()
+	parent.add_child(stack)
+	UI.set_spacing(stack, gap)
+	return stack
+
+
+static func space(parent: Control) -> void:
+	var gap := Control.new()
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(gap)
+
+
+static func resource(parent: Control, key: String, amount: String, ink := UI.INK, px := 17, dark := false) -> Label:
+	var group := line(parent, 6)
+	group.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	group.add_child(UI.icon_rect(UI.resource_symbol(key), 24 if px >= 19 else 20, &"dark" if dark else &"light", false))
+	return label(group, amount, &"section", px, ink)
+
+
+static func surface(color: Color, x: float, y: float, raised := true) -> StyleBoxFlat:
+	return UI.flat_box({
+		"bg_color":color, "content_margin_left":x, "content_margin_right":x,
+		"content_margin_top":y, "content_margin_bottom":y,
+		"corner_radius_top_left":5, "corner_radius_top_right":5,
+		"corner_radius_bottom_left":5, "corner_radius_bottom_right":5,
+		"shadow_size":3 if raised else 0, "shadow_offset":Vector2(0, 2),
+		"shadow_color":Color(0.20, 0.13, 0.06, 0.12)
+	})
+
+
+## Apply a complete control state in one theme notification.
+static func apply_style(control: Control, boxes: Dictionary, inks: Dictionary = {}, sizes: Dictionary = {}) -> void:
+	control.begin_bulk_theme_override()
+	for key: String in boxes:
+		control.add_theme_stylebox_override(key, boxes[key])
+	for key: String in inks:
+		control.add_theme_color_override(key, inks[key])
+	for key: String in sizes:
+		control.add_theme_constant_override(key, sizes[key])
+	control.end_bulk_theme_override()
+
+
+static func style_button(button: Button, selected := false, compact := false) -> void:
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var x := 6 if compact else 12
+	var y := 3 if compact else 6
+	var down := surface(PINE, x, y, false)
+	apply_style(button, {
+		"normal": down if selected else surface(CREAM, x, y),
+		"hover": surface(Color("#fffdf3"), x, y),
+		"pressed": down, "hover_pressed": down,
+		"disabled": down if selected else surface(Color("#e7decc"), x, y, false),
+	}, {
+		"font_color": UI.IVORY if selected else UI.INK,
+		"font_hover_color": UI.SEAL,
+		"font_pressed_color": UI.IVORY, "font_hover_pressed_color": UI.IVORY,
+		"font_disabled_color": UI.IVORY if selected else UI.MUTED,
+		"icon_disabled_color": Color.WHITE if selected else Color(1, 1, 1, 0.58),
+	})
+	UI.Typography.apply(button, &"section", 15 if compact else 16)
+
+
+static func tab_icon(button: Button, symbol: String, extent: int, selected: bool) -> void:
+	UI.button_icon(button, symbol, extent, &"dark" if selected else &"light")
+	if selected:
+		# The deferred icon binding dims disabled controls. A selected tab should stay bright.
+		button.add_theme_color_override.call_deferred("icon_disabled_color", Color.WHITE)
+
+
+static func secondary(button: Button) -> void:
+	style_button(button)
+	apply_style(button, {"normal": surface(Color("#e6ddc6"), 12, 6, false)}, {"font_color": PINE})
+
+
+static func style_lock(button: Button, active: bool) -> void:
+	button.custom_minimum_size.y = 34
+	apply_style(button, {"normal": surface(UI.PAPER_WARM, 8, 4, false)})
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	UI.button_icon(button, "lock", 16, &"dark" if active else &"light")
+
+
+static func crest(header: Control) -> void:
+	var seal := Control.new()
+	header.add_child(seal)
+	seal.custom_minimum_size = Vector2(29, 29)
+	seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	seal.draw.connect(func() -> void:
+		var center := seal.size * 0.5
+		seal.draw_circle(center, 14, UI.SEAL, true, -1, true)
+		for i in 5:
+			var axis := Vector2.UP.rotated(i * TAU / 5.0)
+			var side := axis.orthogonal()
+			var petal := center + axis * 6.7
+			seal.draw_circle(petal, 4.0, UI.IVORY, true, -1, true)
+			seal.draw_line(petal + 1.9 * axis, petal + 4.3 * axis, UI.SEAL, 1.2, true)
+			seal.draw_line(center + axis * 2, petal + side * 0.3, BRASS, 1.1, true)
+		seal.draw_circle(center, 1.7, BRASS, true, -1, true))
+
+
+static func _waves(panel: Control, ink: Color, reach: float, radius: float) -> void:
+	panel.clip_contents = true
+	panel.draw.connect(func() -> void:
+		var bottom := panel.size
+		var cols := ceili(reach / (2.0 * radius))
+		for row in 4:
+			for col in cols:
+				var origin := bottom - Vector2((col * 2 + row % 2) * radius, row * radius * 0.72 - radius * 0.4)
+				var opacity := (1.0 - float(col) / cols) * (1.0 - row * 0.22)
+				for ring in 4:
+					var r := radius * (1.0 - ring * 0.23)
+					var inset := 0.0 if row == 0 else 0.73
+					panel.draw_arc(origin, r, PI + inset, TAU - inset, 20, Color(ink, ink.a * opacity), 1.15, true))
+
+
+# Paint only the unused foot of the sheet. Dense trees and long previews keep their full height.
+static func _horizon(column: VBoxContainer) -> void:
+	var bottom := column.size.y
+	var width := column.size.x
+	var start := 0.0
+	for child: Control in column.get_children():
+		if child.visible: start = maxf(start, child.position.y + child.size.y)
+	var h := minf(155.0, bottom - start - 8)
+	if h < 65.0 or width < 360.0: return
+	var sun := Vector2(width * 0.78, bottom - 0.67 * h)
+	column.draw_circle(sun, h * 0.195, Color("#c879493d"), true, -1.0, true)
+	for i in 3:
+		var p := sun - Vector2(0.46 + i * 0.17, 0.07 * sin(i * 2.0)) * h
+		var wing := 5.0 - i
+		column.draw_polyline(PackedVector2Array([p + Vector2(-wing, -2), p, p + Vector2(wing, -3)]), Color("#5a5d495a"), 1.1, true)
+	var tints := [Color("#586f6526"), Color("#516b5d2b"), Color("#38544836")]
+	for ridge in 3:
+		var points := PackedVector2Array()
+		for j in 181:
+			var x := j / 180.0
+			var wave := 0.53 + 0.19 * cos(x * 16 + ridge * 2.4) + 0.09 * sin(x * 37 - ridge) + 0.05 * sin(x * 82 + ridge)
+			var y := (wave + 0.014 * sin(j * 7.9)) * h * (1.06 - ridge * 0.30)
+			if x <= 0.06 + 0.12 * ridge: continue
+			points.append(Vector2(x * width, bottom - y * smoothstep(0.06 + 0.12 * ridge, 0.86, x)))
+		points.append(Vector2(width, bottom))
+		column.draw_colored_polygon(points, tints[ridge])
+
+
 static func paper(parent: Control, color: Color, pad_x: int, pad_y: int) -> PanelContainer:
 	var panel := PanelContainer.new()
 	parent.add_child(panel)
-	UI.set_panel_style(panel, UI.make_box(color, Color.TRANSPARENT, 3, 0, pad_x, pad_y))
+	UI.set_panel_style(panel, surface(color, pad_x, pad_y, pad_y > 3))
 	return panel
 
 
@@ -47,7 +217,7 @@ static func choice(parent: Control, value: String, active: bool, callback: Calla
 	parent.add_child(button)
 	button.toggle_mode = true
 	button.set_pressed_no_signal(active)
-	UI.style_cedar_slip_button(button, 10, 5)
+	style_button(button, active, true)
 	UI.set_copy(button, value)
 	button.pressed.connect(callback)
 	return button
@@ -57,64 +227,139 @@ func build(parent: Control, id: String, profile: Dictionary, catalog: Dictionary
 	var split := HBoxContainer.new()
 	parent.add_child(split)
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	UI.set_spacing(split, 22)
+	UI.set_spacing(split, 20)
 	var left := VBoxContainer.new()
+	_left = left
 	left.custom_minimum_size.x = 352
-	if pin_portrait: left.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	if pin_portrait and parent.get_parent() is ScrollContainer:
+		var viewport := parent.get_parent() as ScrollContainer
+		left.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		left.custom_minimum_size.y = viewport.size.y
+		var resize_left := func() -> void: left.custom_minimum_size.y = viewport.size.y
+		viewport.resized.connect(resize_left)
+		left.tree_exiting.connect(viewport.disconnect.bind(&"resized", resize_left), CONNECT_ONE_SHOT)
 	UI.set_spacing(left, 0)
 	split.add_child(left)
-	var visual: String = model.class_visual(id)
-	_portrait(left, library, visual)
-	var identity := paper(left, PINE, 20, 17)
+	if owned:
+		member_row = HBoxContainer.new()
+		left.add_child(member_row)
+		UI.set_spacing(member_row, 8)
+	var form: Dictionary = model.class_appearance(id, profile)
+	_actual_visual = form.visual
+	_shown_visual = form.visual
+	_portrait(left, library, form.visual, int(profile.get("quality", 0)))
+	var identity := paper(left, PINE, 20, 16)
+	_waves(identity, Color(0.97, 0.84, 0.52, 0.19), 210, 24)
 	var bio := VBoxContainer.new()
 	identity.add_child(bio)
-	UI.set_spacing(bio, 5)
+	UI.set_spacing(bio, 8)
 	var origin := String(profile.get("template_id", profile.get("id", id)))
 	if not catalog.heroes.has(origin): origin = id
-	var job: String = library.group_title(visual)
-	var duty: String = catalog.heroes[origin].duty
-	label(bio, duty if job == model.class_label(id) else CopyFormat.meta(job, duty), &"section", 15, Color("#e7cea0"))
-	label(bio, model.class_label(id), &"display", 32, UI.IVORY)
-	label(bio, catalog.heroes[origin].intro, &"body", 15, UI.IVORY, true)
-	var training := paper(left, UI.PAPER_WARM, 18, 11)
-	var progress := VBoxContainer.new()
-	training.add_child(progress)
-	UI.set_spacing(progress, 3)
+	var handler := str(profile.get("id", origin))
+	if not catalog.heroes.has(handler): handler = origin
+	var duty: String = catalog.heroes[handler].duty
+	var role := HBoxContainer.new()
+	bio.add_child(role)
+	UI.set_spacing(role, 9)
+	_specialty = label(role, CopyFormat.meta(catalog.heroes[handler].role, duty), &"section", 16, BRASS)
+	_specialty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if owned or profile.has("aptitude"):
+		var quality := clampi(int(profile.get("quality", 0)), 0, 4)
+		var badge := paper(role, TIER_BACKS[quality], 10, 2)
+		label(badge, GameText.five_class("sheet.quality") % GameText.five_class(TIER_KEYS[quality]), &"section", 14, TIER_INKS[quality]).name = "MemberQuality"
 	var line := HBoxContainer.new()
-	progress.add_child(line)
+	bio.add_child(line)
+	UI.set_spacing(line, 8)
+	_portrait_name = label(line, form.name, &"display", 32, UI.IVORY)
+	_portrait_name.name = "FormName"
+	if not member_tag.is_empty():
+		label(line, member_tag, &"caption", 14, BRASS).name = "MemberIndexTag"
 	var level := CopyFormat.level(profile.level)
-	var head := label(line, level if owned else GameText.five_class("preview.recruited") % level, &"heading", 17, UI.INK)
+	var head := label(line, level if owned else GameText.five_class("preview.recruited") % level, &"heading", 20, UI.IVORY)
 	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	if owned:
-		if not member_tag.is_empty():
-			label(line, member_tag, &"caption", 13, UI.MUTED).name = "MemberIndexTag"
 		var bar := ProgressBar.new()
-		progress.add_child(bar)
-		bar.custom_minimum_size.y = 5
+		bio.add_child(bar)
+		bar.custom_minimum_size.y = 7
 		bar.show_percentage = false
-
-
+		apply_style(bar, {"background": UI.make_box(Color("#15352e")), "fill": UI.make_box(BRASS)})
 		var maxed: bool = int(profile.level) > catalog.xp.size()
 		bar.max_value = 1 if maxed else int(catalog.xp[int(profile.level) - 1])
 		bar.value = bar.max_value if maxed else mini(int(profile.xp), int(bar.max_value))
-		label(progress, GameText.five_class("panel.member.1") if maxed else GameText.five_class("panel.member.2") % [profile.xp, int(bar.max_value)], &"caption", 13, UI.MUTED)
+		var xp_text := GameText.five_class("panel.member.1") if maxed else GameText.five_class("panel.member.2") % [profile.xp, int(bar.max_value)]
+		label(bio, xp_text, &"caption", 14, Color("#efe7d3"))
 	split.add_child(right)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UI.set_spacing(right, 9)
+	UI.set_spacing(right, 14)
+	right.draw.connect(_horizon.bind(right))
+	right.sort_children.connect(right.queue_redraw)
 	right.add_child(picker_row)
 	UI.set_spacing(picker_row, 8)
+
+
+var _stat_deltas := {}
+var _level_preview: Label
+
+
+func preview_stats(profile: Dictionary, target: Dictionary) -> void:
+	if not is_instance_valid(_level_preview): return
+	UI.set_copy(_level_preview, GameText.five_class("sheet.next") % CopyFormat.level(target.level) if not target.is_empty() else "")
+	for key: String in _stat_deltas:
+		var delta := int(target.get(key, profile[key])) - int(profile[key])
+		_stat_deltas[key].get_parent().visible = delta > 0
+		UI.set_copy(_stat_deltas[key], "+%d" % delta if delta > 0 else "")
+
+
+## Keep the current and projected values under the portrait as the study target changes.
+func overview_stats(profile: Dictionary, next: Dictionary) -> void:
+	_stage.custom_minimum_size.y = 242
+	var paper_stats := paper(_left, CREAM, 14, 8)
+	paper_stats.name = "OverviewStats"
+	var body := VBoxContainer.new()
+	paper_stats.add_child(body)
+	UI.set_spacing(body, 4)
+	var header := HBoxContainer.new()
+	body.add_child(header)
+	var title := label(header, GameText.five_class("sheet.stats"), &"section", 15, PINE)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_level_preview = label(header, "", &"caption", 14, LEAF)
+	if not next.is_empty():
+		var capped := int(profile.level) >= int(profile.get("level_cap", 0))
+		UI.set_copy(_level_preview, GameText.five_class("sheet.after_break" if capped else "sheet.next") % CopyFormat.level(next.level))
+	var grid := GridContainer.new()
+	body.add_child(grid)
+	grid.columns = 2
+	for key: String in STAT_LABELS:
+		var line := HBoxContainer.new()
+		grid.add_child(line)
+		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UI.set_spacing(line, 4)
+		line.add_child(UI.icon_rect(STAT_ICONS[key], 16))
+		label(line, GameText.five_class(STAT_LABELS[key]), &"caption", 13, MUTED_INK)
+		var value := str(int(profile[key]))
+		if key == "interval": value = GameText.five_class("sheet.seconds") % float(profile[key])
+		if key == "range": value = GameText.five_class("sheet.tiles") % int(profile[key])
+		label(line, value, &"section", 16, UI.INK).name = "Attr_" + key
+		if key in APTITUDE_KEYS:
+			var mark := paper(line, SAGE, 3, 0)
+			var gain := int(next.get(key, profile[key])) - int(profile[key])
+			var delta := label(mark, "+%d" % gain, &"caption", 13, LEAF)
+			delta.name = "Delta_" + key
+			mark.visible = gain > 0
+			_stat_deltas[key] = delta
 
 
 func stats(profile: Dictionary, next: Dictionary) -> void:
 	var line := HBoxContainer.new()
 	right.add_child(line)
-	var title := label(line, GameText.five_class("sheet.stats"), &"section", 16, UI.INK)
+	var title := label(line, GameText.five_class("sheet.stats"), &"heading", 20, PINE)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if not next.is_empty():
 		var personal_cap := 20 * (1 + int(profile.get("breaks", 0)))
 		var cap := mini(personal_cap, int(profile.get("level_cap", personal_cap)))
 		var gated := int(profile.level) >= cap
-		label(line, GameText.five_class("sheet.after_break" if gated else "sheet.next") % CopyFormat.level(next.level), &"caption", 14, UI.GREEN)
+		_level_preview = label(line, GameText.five_class("sheet.after_break" if gated else "sheet.next") % CopyFormat.level(next.level), &"section", 16, LEAF)
 	_stats(profile, next)
 
 
@@ -139,37 +384,32 @@ func aptitude(profile: Dictionary) -> void:
 	card.name = "AptitudeBlock"
 	aptitude_block = card
 	right.add_child(card)
-	UI.set_spacing(card, 5)
+	UI.set_spacing(card, 14)
 	var header := HBoxContainer.new()
 	aptitude_header = header
 	card.add_child(header)
 	UI.set_spacing(header, 8)
-	var heading := label(header, GameText.five_class("aptitude.title"), &"section", 16, UI.INK)
+	var heading := label(header, GameText.five_class("aptitude.title"), &"heading", 20, PINE)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var q_wrap := HBoxContainer.new()
-	header.add_child(q_wrap)
-	UI.set_spacing(q_wrap, 5)
-	label(q_wrap, GameText.five_class("aptitude.quality"), &"caption", 13, UI.MUTED)
-	var q_badge := paper(q_wrap, TIER_BACKS[quality_value], 8, 2)
-	q_badge.name = "QualityBadge"
-	var q_lbl := label(q_badge, GameText.five_class(TIER_KEYS[quality_value]), &"caption", 13, TIER_INKS[quality_value])
-	q_lbl.name = "QualityValue"
 	var row := HBoxContainer.new()
+	aptitude_row = row
 	card.add_child(row)
 	UI.set_spacing(row, 8)
 	for key: String in APTITUDE_KEYS:
 		var value: int = int(values[key])
 		var tier := _aptitude_tier(value)
-		var tile := paper(row, UI.PAPER_WARM, 12, 7)
+		var tile := paper(row, CREAM, 14, 13)
 		tile.name = "AptitudeTile_" + key
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var lines := VBoxContainer.new()
 		tile.add_child(lines)
-		UI.set_spacing(lines, 2)
+		aptitude_tiles[key] = lines
+		UI.set_spacing(lines, 10)
 		var top := HBoxContainer.new()
 		lines.add_child(top)
 		UI.set_spacing(top, 6)
-		var stat_lbl := label(top, GameText.five_class(APTITUDE_LABELS[key]), &"section", 14, UI.INK)
+		top.add_child(UI.icon_rect(STAT_ICONS[key], 22))
+		var stat_lbl := label(top, GameText.five_class(APTITUDE_LABELS[key]), &"section", 17, UI.INK)
 		stat_lbl.name = "AptitudeLabel_" + key
 		stat_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var chip := paper(top, TIER_BACKS[tier], 6, 1)
@@ -178,11 +418,19 @@ func aptitude(profile: Dictionary) -> void:
 		var bottom := HBoxContainer.new()
 		lines.add_child(bottom)
 		UI.set_spacing(bottom, 8)
-		var val_lbl := label(bottom, GameText.five_class("aptitude.value") % [value, cap_value], &"heading", 18, UI.INK)
+		var val_lbl := label(bottom, GameText.five_class("aptitude.value") % [value, cap_value], &"heading", 24, UI.INK)
 		val_lbl.name = "AptitudeValue_" + key
 		val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label(bottom, GameText.five_class(STAT_LABELS[key]), &"caption", 13, UI.MUTED)
 		var bonus_lbl := label(bottom, GameText.five_class("aptitude.bonus") % (float(value) * 0.5), &"caption", 13, TIER_INKS[tier])
 		bonus_lbl.name = "AptitudeBonus_" + key
+		var gauge := ProgressBar.new()
+		gauge.show_percentage = false
+		gauge.custom_minimum_size.y = 6
+		gauge.max_value = cap_value
+		gauge.value = value
+		apply_style(gauge, {"background": UI.make_box(UI.PAPER_RECESS), "fill": UI.make_box(TIER_INKS[tier])})
+		lines.add_child(gauge)
 
 
 static func _aptitude_tier(value: int) -> int:
@@ -223,10 +471,12 @@ static func aptitude_pending_card(
 	panel.add_child(stack)
 	var is_promo := kind == "promotion"
 	var title_key := "aptitude.pending_promotion" if is_promo else "aptitude.pending_manual"
-	var title := label(stack, GameText.five_class(title_key), &"section", 16, UI.SEAL if is_promo else UI.INK)
+	var head := HBoxContainer.new()
+	stack.add_child(head)
+	var title := label(head, GameText.five_class(title_key), &"section", 16, UI.SEAL if is_promo else UI.INK)
 	title.name = "AptitudePendingTitle"
 	var hint_key := "aptitude.pending_promotion_hint" if is_promo else "aptitude.pending_hint"
-	var hint := label(stack, GameText.five_class(hint_key), &"caption", 13, UI.MUTED, true)
+	var hint := label(head, GameText.five_class(hint_key), &"caption", 13, UI.MUTED)
 	hint.name = "AptitudePendingHint"
 	var col_head := HBoxContainer.new()
 	stack.add_child(col_head)
@@ -281,7 +531,7 @@ static func aptitude_pending_card(
 		var reason_lbl := label(stack, reason_text, &"caption", 13, UI.SEAL, true)
 		reason_lbl.name = "AptitudePendingReason"
 	var btn_row := HFlowContainer.new()
-	UI.set_spacing(btn_row, 8, 5)
+	UI.set_spacing(btn_row, 12, 5)
 	stack.add_child(btn_row)
 	var keep_btn := Button.new()
 	keep_btn.name = "AptitudeKeepButton"
@@ -317,22 +567,56 @@ static func retry_controls(row: Control, stack: Control, owner_panel: Variant, u
 		owner_panel._render_apt_confirm(stack, uid, quote)
 
 
-func _portrait(parent: Control, library: RefCounted, visual: String) -> void:
+func preview_form(form: Dictionary, library: RefCounted, specialty := "") -> void:
+	if not specialty.is_empty(): UI.set_copy(_specialty, specialty)
+	if form.visual == _shown_visual: return
+	_shown_visual = form.visual
+	_portrait_image.texture = character_texture(library, _shown_visual)
+	_portrait_image.set_meta("visual_id", _shown_visual)
+	UI.set_copy(_portrait_name, form.name)
+	_preview_mark.visible = _shown_visual != _actual_visual
+
+
+static func _quality_light(light: Control, grade: int) -> void:
+	var color: Color = TIER_INKS[grade]
+	var center := light.size * Vector2(0.5, 0.79)
+	light.draw_set_transform(center, 0.0, Vector2(1.0, 0.21))
+	for i in 5:
+		light.draw_arc(Vector2.ZERO, 96.0 + 3.0 * i, 0.0, TAU, 72, Color(color, 0.28 - i * 0.05), 3.0, true)
+	light.draw_arc(Vector2.ZERO, 96.0, 0.0, TAU, 72, Color(color, 0.87), 2.5, true)
+	light.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _portrait(parent: Control, library: RefCounted, visual: String, grade: int) -> void:
 	var stage := Control.new()
+	_stage = stage
 	parent.add_child(stage)
-	stage.custom_minimum_size.y = 226
+	stage.custom_minimum_size.y = 345
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.clip_contents = true
 	var backdrop := _image(stage, DOJO)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	var cushion := _image(stage, CUSHION)
-	_place(cushion, 0.79, Vector2(160, 40), 17)
-	var texture := character_texture(library, visual)
-	if texture != null:
-		var portrait := _image(stage, texture)
-		portrait.name = "CharacterPortrait"
-		_place(portrait, 0.79, Vector2(168, 154), 0)
+	_place(cushion, 0.79, Vector2(192, 48), 21)
+	if grade > 0 and grade < TIER_INKS.size():
+		var light := Control.new()
+		light.name = "QualityLight"
+		stage.add_child(light)
+		light.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		light.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		light.draw.connect(_quality_light.bind(light, grade))
+		light.resized.connect(light.queue_redraw)
+	_portrait_image = _image(stage, character_texture(library, visual))
+	_portrait_image.name = "CharacterPortrait"
+	_portrait_image.set_meta("visual_id", visual)
+	_place(_portrait_image, 0.79, Vector2(224, 198), 0)
+	_preview_mark = paper(stage, PINE, 10, 4)
+	_preview_mark.name = "FormPreview"
+	_preview_mark.position = Vector2(12, 12)
+	_preview_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label(_preview_mark, GameText.five_class("form.preview"), &"caption", 14, UI.IVORY)
+	_preview_mark.hide()
 
 
 static func character_texture(library: RefCounted, visual: String) -> Texture2D:
@@ -372,82 +656,180 @@ func _stats(profile: Dictionary, next: Dictionary) -> void:
 	right.add_child(major)
 	var minor := HBoxContainer.new()
 	right.add_child(minor)
+	UI.set_spacing(major, 12)
+	UI.set_spacing(minor, 12)
 	for key: String in STAT_LABELS:
 		var primary := key in ["hp", "atk"]
-		var color := SAGE if key == "hp" else (OCHRE if key == "atk" else UI.PAPER_WARM)
-		var tile := paper(major if primary else minor, color, 14, 11 if primary else 8)
+		var color := SAGE if key == "hp" else (OCHRE if key == "atk" else CREAM)
+		var tile := paper(major if primary else minor, color, 18 if primary else 14, 14 if primary else 12)
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if primary:
+			var pattern := Color(0.18, 0.41, 0.32, 0.21) if key == "hp" else Color(0.69, 0.39, 0.13, 0.23)
+			_waves(tile, pattern, 145, 19)
 		var lines := VBoxContainer.new()
 		tile.add_child(lines)
-		UI.set_spacing(lines, 0)
+		UI.set_spacing(lines, 6 if primary else 4)
 		var heading := HBoxContainer.new()
 		lines.add_child(heading)
-		UI.set_spacing(heading, 5)
-		var icon_id: String = {"hp":"health", "atk":"weapon", "def":"armor", "interval":"speed", "range":"combat/range"}[key]
-		heading.add_child(UI.icon_rect(icon_id, 18))
-		label(heading, GameText.five_class(STAT_LABELS[key]), &"section", 14, UI.INK)
+		UI.set_spacing(heading, 8)
+		heading.add_child(UI.icon_rect(STAT_ICONS[key], 24 if primary else 20))
+		label(heading, GameText.five_class(STAT_LABELS[key]), &"section", 17 if primary else 15, PINE if key == "hp" else UI.INK)
 		var values := HBoxContainer.new()
 		lines.add_child(values)
+		UI.set_spacing(values, 12)
 		var value := str(int(profile[key]))
 		if key == "interval": value = GameText.five_class("sheet.seconds") % float(profile[key])
 		if key == "range": value = GameText.five_class("sheet.tiles") % int(profile[key])
-		label(values, value, &"heading", 31 if primary else 20, UI.INK).name = "Attr_" + key
-		if not next.is_empty() and int(next[key]) > int(profile[key]):
-			label(values, "+%d" % (int(next[key]) - int(profile[key])), &"action", 16, UI.GREEN).name = "Delta_" + key
+		label(values, value, &"heading", 39 if primary else 23, UI.INK).name = "Attr_" + key
+		if not next.is_empty() and key in APTITUDE_KEYS:
+			var delta := int(next[key]) - int(profile[key])
+			var badge := paper(values, Color("#c3dfc0"), 9, 2)
+			badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			var gain := label(badge, "+%d" % delta, &"action", 17, Color("#21533a"))
+			gain.name = "Delta_" + key
+			badge.visible = delta > 0
+			_stat_deltas[key] = gain
 
 
 func sections(current: String, owned: bool, callback: Callable) -> HBoxContainer:
 	var tabs := HBoxContainer.new()
 	picker_row.add_child(tabs)
 	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UI.set_spacing(tabs, 5)
-	var areas := ["level", "talents", "gear", "squad"] if owned else ["acquire", "skills"]
+	UI.set_spacing(tabs, 7)
+	var areas := ["level", "quality", "talents", "gear", "squad"] if owned else ["acquire", "skills"]
 	for area: String in areas:
 		var key: String = "nav.preview" if area == "skills" and not owned else AREA_LABELS[area]
-		var button := choice(tabs, GameText.five_class(key), area == current, callback.bind(area))
+		var button := tab(tabs, GameText.five_class(key), area == current, callback.bind(area))
 		button.name = "Section_" + area
-		if area == current:
-			button.disabled = true
-			button.add_theme_stylebox_override("disabled", button.get_theme_stylebox("normal"))
-			button.add_theme_color_override("font_disabled_color", UI.SEAL)
-		else:
-			button.toggle_mode = false
+		button.custom_minimum_size.y = 44
+		if area != current:
+			apply_style(button, {"normal": surface(Color.TRANSPARENT, 6, 3, false)})
+		tab_icon(button, TAB_ICONS[area], 16, area == current)
 	return tabs
 
 
-func skills(hero: Dictionary, profile: Dictionary, selected: String, callback: Callable) -> void:
-	var grid := GridContainer.new()
-	grid.columns = 2
-	UI.set_spacing(grid, grid.get_theme_constant("h_separation"), 5)
+static func tab(parent: Control, title: String, active: bool, callback: Callable) -> Button:
+	var button := choice(parent, title, active, callback)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.custom_minimum_size.y = 38
+	button.toggle_mode = active
+	button.disabled = active
+	if active:
+		_waves(button, Color(0.98, 0.86, 0.63, 0.14), 52, 11)
+	return button
+
+
+func quality_path(quality: int) -> void:
+	var steps := HBoxContainer.new()
+	steps.name = "QualityPath"
+	right.add_child(steps)
+	UI.set_spacing(steps, 8)
+	for tier in 5:
+		var current := tier == quality
+		var tile := paper(steps, TIER_BACKS[tier], 6, 14)
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if current:
+			UI.set_panel_style(tile, surface(TIER_INKS[tier], 6, 14))
+			_waves(tile, Color(1, 0.95, 0.82, 0.22), 85, 13)
+		var column := VBoxContainer.new()
+		tile.add_child(column)
+		UI.set_spacing(column, 2)
+		var title := GameText.five_class(TIER_KEYS[tier])
+		var step := label(column, title, &"heading", 21, UI.IVORY if current else TIER_INKS[tier])
+		step.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if current:
+			tile.name = "QualityBadge"
+			step.name = "QualityValue"
+		var key := "quality.step.%d" % tier
+		label(column, GameText.five_class(key), &"caption", 13, UI.IVORY if current else UI.INK).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+static func branch_skills(options: Array, slot: String, rank: int, details := false) -> String:
+	var lines := PackedStringArray()
+	for option: Dictionary in options:
+		var caption := CopyFormat.join_meta([option.name, option.duty, option.skill_cues[slot]])
+		if details:
+			caption += "\n" + skill_value(option.kit[slot], rank)
+		lines.append(caption)
+	return "\n".join(lines)
+
+
+func skills(hero: Dictionary, profile: Dictionary, selected: String, callback: Callable, options: Array = []) -> void:
+	var modern := profile.has("base_class_id")
+	var promoted := bool(profile.get("branch_passive", false))
+	var choosing := modern and not promoted
+	var preview_rank := 1
+	var grid := HBoxContainer.new()
+	grid.name = "SkillStrip"
+	UI.set_spacing(grid, 6)
 	right.add_child(grid)
 	for key: String in SKILL_LABELS:
-		var cue := _skill_gate(key) if key in ["passive", "ult"] else String(hero.skill_cues[key])
+		var branch_slot := choosing and key in ["passive", "ult"]
+		var cue := String(hero.skill_cues[key])
+		if branch_slot:
+			cue = _skill_gate(key)
 		var category := GameText.five_class(SKILL_LABELS[key])
 		var active := key == selected
 		var button := choice(grid, "", active, callback.bind(key))
 		button.accessibility_name = CopyFormat.meta(category, cue)
+		if branch_slot:
+			button.accessibility_description = branch_skills(options, key, preview_rank, true)
+		elif not active:
+			var shown_rank := int(profile.get(key, 0)) if key in ["tech", "ult"] else 0
+			if modern and shown_rank == 0:
+				shown_rank = 4 if key == "ult" else 2 if key == "tech" else 0
+			button.accessibility_description = skill_value(str(hero.kit[key]), shown_rank)
 		button.name = "Skill_" + key
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size.y = 48
+		button.custom_minimum_size.y = 58
+		if active:
+			button.disabled = true
+			apply_style(button, {"disabled": surface(PINE, 6, 2, false)})
+		var body := VBoxContainer.new()
+		button.add_child(body)
+		body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		body.alignment = BoxContainer.ALIGNMENT_CENTER
+		body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UI.set_spacing(body, 0)
 		var line := HBoxContainer.new()
-		button.add_child(line)
-		line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		line.offset_left = 14
-		line.offset_right = -14
+		body.add_child(line)
+		line.alignment = BoxContainer.ALIGNMENT_CENTER
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UI.set_spacing(line, 10)
-		label(line, category, &"caption", 13, Color("#ded5b8") if active else UI.MUTED).mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label(line, cue, &"section", 18, UI.IVORY if active else UI.INK).mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var detail := paper(right, UI.PAPER_RAISED, 14, 10)
+		UI.set_spacing(line, 4)
+		var symbol: String = {"basic":"weapon", "tech":"skill", "ult":"inscription", "passive":"doctrine"}[key]
+		line.add_child(UI.icon_rect(symbol, 16, &"dark" if active else &"light"))
+		label(line, category, &"caption", 13, BRASS if active else UI.MUTED).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if modern and not branch_slot and key in ["tech", "ult"] and int(profile.get(key, 0)) == 0:
+			var lock := "skill.locked_green" if key == "tech" else "skill.locked_purple"
+			label(line, GameText.five_class(lock), &"caption", 12, BRASS if active else UI.MUTED).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var name_label := label(body, cue, &"section", 15, UI.IVORY if active else UI.INK)
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var detail := paper(right, UI.PAPER_WARM, 14, 9)
+	detail.custom_minimum_size.y = 72
 	var lines := VBoxContainer.new()
 	detail.add_child(lines)
 	UI.set_spacing(lines, 3)
-	var state := _skill_gate(selected)
-	if selected == "ult":
-		state = CopyFormat.meta(state, GameText.five_class("skill.energy"))
-	var title := GameText.five_class(SKILL_LABELS[selected]) if selected in ["passive", "ult"] else String(hero.skill_cues[selected])
-	label(lines, CopyFormat.meta(title, state), &"section", 17, UI.SEAL).name = "SkillHeader"
-	label(lines, Skills.describe(profile, selected), &"body", 16, UI.INK, true).name = "SkillDescription"
+	var state := ""
+	var rank := int(profile.get(selected, 0)) if selected in ["tech", "ult"] else 0
+	if modern:
+		if selected == "tech" and rank == 0: state = _skill_gate("tech")
+		if selected == "ult" and rank == 0:
+			state = _skill_gate("ult")
+		if selected == "passive" and not profile.get("branch_passive", false): state = GameText.five_class("skill.branch")
+	else:
+		var unlock: int = {"basic":1, "tech":2, "ult":4, "passive":12}[selected]
+		if int(profile.level) < unlock: state = GameText.five_class("skill.unlock") % CopyFormat.level(unlock)
+	if selected == "ult": state = CopyFormat.meta(state, GameText.five_class("skill.energy")) if not state.is_empty() else GameText.five_class("skill.energy")
+	var header := label(lines, state, &"section", 15, UI.SEAL)
+	header.name = "SkillHeader"
+	header.visible = not state.is_empty()
+	var current: String
+	if choosing and selected in ["ult", "passive"]:
+		current = branch_skills(options, selected, preview_rank)
+	else:
+		current = skill_value(hero.kit[selected], rank)
+	label(lines, current, &"body", 17, UI.INK, true).name = "SkillDescription"
 
 
 static func skill_value(source: String, _rank := 0) -> String:
@@ -580,6 +962,115 @@ static func salvage_item_name(snap: Dictionary, catalog: Dictionary, uid: String
 		style_name = trinket_styles[clampi(int(item.get("style", 0)), 0, trinket_styles.size() - 1)]
 	style_name = style_name.replace("%A", GameText.five_class("panel.skills.6")).replace("%H", GameText.five_class("panel.skills.7"))
 	return CopyFormat.meta("%s +%d" % [gear_quality_name(tier), enhancement], style_name)
+
+
+static func ink_tab(link: Button, active: bool) -> void:
+	var clean := surface(Color.TRANSPARENT, 4, 2, false)
+	apply_style(link, {
+		"normal": clean, "disabled": clean, "pressed": clean, "hover_pressed": clean,
+		"hover": surface(Color("#fffcf078"), 4, 2, false),
+	}, {"font_disabled_color": UI.SEAL, "font_pressed_color": UI.SEAL, "font_hover_pressed_color": UI.SEAL})
+	link.custom_minimum_size.y = 34
+	link.draw.connect(func() -> void:
+		var width := link.size.x
+		var y := link.size.y - 2.0
+		link.draw_line(Vector2(-3, y), Vector2(width + 3, y), Color("#70522b40"), 1)
+		if active:
+			link.draw_line(Vector2(width * 0.2, y), Vector2(width * 0.8, y), UI.SEAL, 3))
+
+
+static func gear_art(parent: Control, item: Dictionary, slot: String, job: String, visual: String) -> void:
+	const ForgeArt = preload("res://scripts/views/forge/weapon_forge_art.gd")
+	if slot != "weapon":
+		var icon := UI.icon_rect("armor" if slot == "armor" else "amber", 24, &"dark")
+		icon.custom_minimum_size = Vector2(72, 72)
+		parent.add_child(icon)
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		return
+	var art := TextureRect.new()
+	parent.add_child(art)
+	art.custom_minimum_size = Vector2(144, 84)
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var archetype := ForgeArt._classify(visual, job)
+	var col := maxi(0, ForgeArt.ARCHETYPES.find(archetype))
+	var tier := clampi(int(item.get("q", 0)) - 1, 0, 3)
+	var frame := AtlasTexture.new()
+	frame.atlas = ForgeArt.WEAPONS_ATLAS
+	frame.region = Rect2(col * ForgeArt.CELL_W, tier * ForgeArt.CELL_H, ForgeArt.CELL_W, ForgeArt.CELL_H)
+	art.texture = frame
+
+static func clickable(card: Control, callback: Callable, hint := "") -> void:
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.accessibility_description = hint
+	for child: Control in card.find_children("*", "Control", true, false):
+		if not child is BaseButton:
+			child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and card.is_inside_tree():
+			card.accept_event()
+			callback.call())
+
+
+static func style_slot(button: Button, symbol: String, active: bool) -> void:
+	button.custom_minimum_size = Vector2(108, 88)
+	var slots := {}
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var box := button.get_theme_stylebox(state).duplicate() as StyleBox
+		box.content_margin_top = 13
+		box.content_margin_bottom = 8
+		slots[state] = box
+	apply_style(button, slots)
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.disabled = active
+	button.toggle_mode = active
+	UI.Typography.apply(button, &"section", 16)
+	tab_icon(button, symbol, 24, active)
+
+
+static func gear_changes(parent: Control, values: Dictionary) -> void:
+	var row := HFlowContainer.new()
+	parent.add_child(row)
+	row.name = "GearComparison"
+	UI.set_spacing(row, 8, 5)
+	row.accessibility_description = values.before + "\n" + values.after
+	row.mouse_filter = Control.MOUSE_FILTER_STOP
+	var caption := label(row, GameText.gear_workshop("compare"), &"caption", 14, UI.MUTED)
+	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var before: Dictionary = values.stats.before
+	var after: Dictionary = values.stats.after
+	for stat: String in before:
+		if before[stat] == after[stat]: continue
+		var gain: bool = after[stat] > before[stat]
+		var badge := paper(row, SAGE if gain else OCHRE, 8, 4)
+		var text := CopyFormat.meta(GameText.five_class(STAT_LABELS[stat]), CopyFormat.arrow_step(str(before[stat]), str(after[stat])))
+		var change := label(badge, text, &"section", 15, LEAF if gain else UI.SEAL)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		change.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if before == after:
+		label(row, GameText.gear_workshop("same_stats"), &"caption", 14, UI.MUTED).mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+static func empty_workshop(parent: Control) -> HBoxContainer:
+	var stack := VBoxContainer.new()
+	parent.add_child(stack)
+	UI.set_spacing(stack, 0)
+	var workshop := TextureRect.new()
+	stack.add_child(workshop)
+	workshop.custom_minimum_size.y = 240
+	workshop.texture = FORGE_ART
+	workshop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	workshop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	workshop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	workshop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var banner := paper(stack, CREAM, 18, 14)
+	var line := HBoxContainer.new()
+	banner.add_child(line)
+	return line
 
 
 static func _skill_gate(slot: String) -> String:

@@ -718,5 +718,5 @@ func check_race_flow(game: Control, account: Control) -> void:
  session.receive({})
  game.refs.home.pressed.emit()
  check(not game.management_window.visible,"single back from lobby closes the window")
- check(original_teams.size()==2 and game.presentation.teams==original_teams and game.presentation.party==original_party,"ban, gear swaps and replay preserve both expedition parties")
+ check(original_teams.size()==1 and game.presentation.teams==original_teams and game.presentation.party==original_party,"ban, gear swaps and replay preserve the single expedition party")
  session.free()

@@ -118,6 +118,8 @@ static func validate(campaign: Dictionary, layouts: Dictionary, errors: Array[St
 			for enemy: Dictionary in wave.enemies:
 				if bool(enemy.get("boss", false)):
 					bosses += 1
+					if wave_index != template.waves.size() - 1:
+						errors.append(wave_path + ": boss must appear in the final wave")
 				if enemy.cell.size() != 2 or not Config.CLASS_KEYS.has(enemy.class_id):
 					errors.append(wave_path + ": invalid spawn cell or class " + String(enemy.class_id))
 					continue

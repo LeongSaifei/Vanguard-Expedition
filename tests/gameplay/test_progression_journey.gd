@@ -108,9 +108,13 @@ func _run(model: Model, teams: Array, store: Store) -> void:
 	check(not loaded.is_empty(), "disk read")
 	if loaded.is_empty(): return
 	model.restore_state(loaded)
+	var before_resume := [model.state.gold, model.state.five_class.handbooks, model.state.five_class.certificates.duplicate(true)]
 	var migrated := store.read_runs()
 	check(migrated.size() == 1 and migrated[0].team == 0, "only main challenge survives migration")
 	check(Journey.restore(model, teams, migrated), "resume checkpoint")
+	check(before_resume == [model.state.gold, model.state.five_class.handbooks, model.state.five_class.certificates],
+		"restoring the challenge never settles rewards or changes certificates")
+	check(a.run.playback_cursor().get("frames") == records[0].cursor.frames, "challenge resumes at the saved frame")
 	check(a.run.active() and a.paused and not a._background, "challenge mode retained")
 	a.abort_run()
 	f = model.state.five_class
@@ -122,7 +126,10 @@ func _run(model: Model, teams: Array, store: Store) -> void:
 	check(not slower.get("pending", false) and Cert.active(f, 0) == old, "same formation after load retains faster certificate")
 	var faster := Cert.record(f, 0, repeated, old.seconds * 0.9)
 	check(faster.ok and Cert.active(f, 0).seconds < old.seconds and Cert.valid(f), "faster post-load refresh remains saveable")
-	var end := int(model.state.last_seen) + 200 * 3600
+	# Bound the credited seven days by UTC midnights, independently of when CI starts.
+	var start := (int(f.clock.day) + 2) * 86400
+	model.state.last_seen = start - 32 * 3600
+	var end := start + 168 * 3600
 	var expected := Income.gold_rate(model)
 	var before: Variant = model.state.cleared.duplicate()
 	var credit := model.apply_offline(end)

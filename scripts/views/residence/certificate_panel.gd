@@ -176,11 +176,16 @@ func _drops(info: Dictionary) -> void:
 	if manage and model.state.get("camp_hub", {}).has("guide_tasks") and not has_meta("previewed"):
 		set_meta("previewed", true)
 		_record_preview.call_deferred()
-	var rewards := PackedStringArray()
-	for key: String in info.materials:
-		rewards.append(GameText.five_class("drop.stock") % [GameText.stage_drop(key), info.materials[key]])
-	_label(_t("drops") % [info.stage, "　".join(rewards)])
-	_label(GameText.battle_ui("idle.hour") % _materials(info.materials, 6))
+	var regular: Dictionary = info.materials.duplicate()
+	var has_stone := regular.erase("stone")
+	if regular.is_empty() and has_stone:
+		_label(_t("stone_drops") % info.stage)
+	else:
+		_label(_t("drops") % [info.stage, _materials(regular)])
+	var hourly := _materials(regular, 6)
+	if has_stone:
+		hourly = Format.meta(hourly, GameText.five_class("drop.stone_rate"))
+	_label(GameText.battle_ui("idle.hour") % hourly)
 	_label(_t("odds") % info.weights.map(func(n: Variant) -> float: return float(n) / 100.0))
 
 
@@ -259,7 +264,8 @@ func _record(cert: Dictionary, book: Dictionary) -> void:
 		for key: String in old: delta[key] = int(delta.get(key, 0)) - int(old[key])
 		var differences := PackedStringArray()
 		for key: String in delta:
-			differences.append("%s %s" % [GameText.stage_drop(key), Format.signed_int(delta[key] * 6)])
+			var rate := "%+.1f" % (float(delta[key]) / 2.0) if key == "stone" else Format.signed_int(delta[key] * 6)
+			differences.append("%s %s" % [GameText.stage_drop(key), rate])
 		_label(GameText.battle_ui("idle.delta") % [income.gold-base.gold, income.handbooks-base.handbooks, Format.join_meta(differences)])
 	var units := PackedStringArray()
 	for uid: String in cert.cells:

@@ -63,6 +63,7 @@ signal battle_speed_requested(speed: float)
 signal deployment_move_requested(hero_id: String, cell: Vector2i)
 signal deployment_bench_drop_requested(hero_id: String, cell: Vector2i)
 signal deployment_bench_quick_requested(hero_id: String)
+signal deployment_wave_requested(offset: int)
 signal deployment_fixed_requested(hero_id: String)
 signal deployment_recall_requested(hero_id: String)
 signal deployment_reset_requested
@@ -295,7 +296,6 @@ func _ready() -> void:
 	get_window().visibility_changed.connect(_on_page_visibility_changed)
 	_arrange();_refresh_buttons();_sync_ambient_audio()
 
-
 func show_idle_status(team: int, info: Dictionary) -> void:
 	if team != 0: return
 	idle_entries[team] = info
@@ -304,7 +304,6 @@ func show_idle_status(team: int, info: Dictionary) -> void:
 	if info.number > 0: caption = GameText.five_class("cert.running") % info.number
 	idle_changed.emit(team, caption)
 	if team == selected_team: _sync_idle_entry()
-
 
 func _sync_idle_entry() -> void:
 	var quick := preparation_row.get_node_or_null("IdleStage") as Button
@@ -316,7 +315,6 @@ func _sync_idle_entry() -> void:
 		var key := "cert.here_active" if data.active == id else "cert.here" if data.known else "cert.preview"
 		UI.set_copy(quick, GameText.five_class(key))
 
-
 func refresh_certificate_display(context: Dictionary) -> void:
 	var overlay := arena_host.get_node_or_null("CertificateOverlay")
 	if overlay == null:
@@ -324,7 +322,6 @@ func refresh_certificate_display(context: Dictionary) -> void:
 	var display: Button = overlay.find_child("WatchCertificates", true, false)
 	UI.set_copy(display, GameText.battle_ui("certificate.leave" if context.showing else "certificate.watch"))
 	display.disabled = not (context.available or context.showing)
-
 
 func open_certificates(context: Dictionary, send: Callable, toggle: Callable) -> void:
 	if not idle_available: return
@@ -345,12 +342,15 @@ func open_certificates(context: Dictionary, send: Callable, toggle: Callable) ->
 	close.name = "CloseCertificates"
 	UI.set_copy(close, GameText.battle_ui("certificate.back"))
 	UI.style_cedar_slip_button(close, 16, 8)
-	controls.add_child(close)
 	close.pressed.connect(overlay.queue_free)
 	var display := Button.new()
 	display.name = "WatchCertificates"
 	UI.style_cedar_slip_button(display, 16, 8)
 	controls.add_child(display)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	controls.add_child(spacer)
+	controls.add_child(close)
 	refresh_certificate_display(context)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -364,7 +364,6 @@ func open_certificates(context: Dictionary, send: Callable, toggle: Callable) ->
 	panel.setup(context.model, context.team, send)
 	close.grab_focus()
 
-
 func _open_training() -> void:
 	if _departing or battle_running or training_panel != null: return
 	close_formation()
@@ -373,7 +372,6 @@ func _open_training() -> void:
 	close_supply_slip()
 	if chapter_popup != null: chapter_popup.hide()
 	training_requested.emit("open", {})
-
 
 func present_training(frame: Dictionary, feedback := "") -> void:
 	if frame.is_empty():
@@ -397,7 +395,6 @@ func present_training(frame: Dictionary, feedback := "") -> void:
 		dashboard.hide()
 	training_panel.present(frame, feedback)
 
-
 func _skin() -> void:
 	MapCanvas._skin(self)
 
@@ -418,7 +415,6 @@ func _active_ui_theme() -> Dictionary:
 
 func _draw_stage_beads(canvas: Control, cleared: int, total: int, unlocked: bool, bead_px := 5.0, gap := 4.0) -> void:
 	MapCanvas._draw_stage_beads(self, canvas, cleared, total, unlocked, bead_px, gap)
-
 
 func _sync_chapter_trigger_size() -> void:
 	MapCanvas._sync_chapter_trigger_size(self)
@@ -511,6 +507,7 @@ func _build_battle_layer() -> void:
 	battle_layer.deployment_move_requested.connect(func(hero_id: String, cell: Vector2i): deployment_move_requested.emit(hero_id, cell))
 	battle_layer.deployment_bench_drop_requested.connect(func(hero_id: String, cell: Vector2i): deployment_bench_drop_requested.emit(hero_id, cell))
 	battle_layer.deployment_bench_quick_requested.connect(func(hero_id: String): deployment_bench_quick_requested.emit(hero_id))
+	battle_layer.deployment_wave_requested.connect(deployment_wave_requested.emit)
 	battle_layer.deployment_fixed_requested.connect(func(hero_id: String): deployment_fixed_requested.emit(hero_id))
 	battle_layer.deployment_recall_requested.connect(func(hero_id: String): deployment_recall_requested.emit(hero_id))
 	battle_layer.deployment_reset_requested.connect(func(): deployment_reset_requested.emit())
@@ -521,7 +518,6 @@ func _build_battle_layer() -> void:
 	battle_layer.sound_requested.connect(func(kind: String, vol: float): sound_requested.emit(kind, vol))
 	battle_layer.codex_requested.connect(func(id: String): codex_monster_requested.emit(id))
 	battle_layer.bag_curio_requested.connect(func(cid: String): bag_curio_requested.emit(cid))
-
 
 func show_deployment_feedback(reason: String) -> void:
 	if battle_layer != null and battle_layer.has_method("show_deployment_feedback"):
@@ -535,7 +531,6 @@ func _build_tabs() -> void:
 	arena_host.add_child(team_tabs)
 	team_tabs.view_requested.connect(_on_tab_viewed)
 	_position_team_tabs()
-
 
 func _position_team_tabs() -> void:
 	if team_tabs == null:
@@ -561,10 +556,8 @@ func _build_team_picker() -> void:
 
 ## 构造托盘统一 46px 高「图标在上 · 文字在下」像素按钮（同时保留 button.text 供无障碍与测试校验）。
 
-
 func _toggle_oil_slip() -> void:
 	FormationPresenter._toggle_oil_slip(self)
-
 
 func close_oil_slip() -> void:
 	FormationPresenter.close_oil_slip(self)

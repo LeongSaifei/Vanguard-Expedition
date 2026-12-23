@@ -47,7 +47,7 @@ var checks := 0
 const CampaignSetup = preload("res://scripts/models/expedition/v2_setup.gd")
 const CampaignSim = preload("res://scripts/battle_core/pve_v2/v2_sim.gd")
 const Five = CampaignSetup.Five
-## Fixed reference levels for the campaign, not entry requirements.
+## Fixed combat fixtures for the four skill trees. They do not gate stage entry.
 const REFERENCE_LEVELS := [
 	1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39,
 	41, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 65, 67, 69, 70, 72, 74, 76,
@@ -58,13 +58,15 @@ const REFERENCE_LEVELS := [
 	94, 95, 95, 95, 96, 96, 96, 96, 97, 97,
 	97, 97, 98, 98, 98, 98, 99, 99, 99, 100,
 ]
-## First stage using [gear quality, enhancement, hero quality, promoted crew count].
-## Keep white/blue/purple gear and +0..+6. Promotions can use repeat rewards.
+## First stage: [gear quality, rank, hero quality, promoted count, optional gold gear count].
 const REFERENCE_LOADOUTS := {
-	1: [-1, 0, 0, 0], 5: [-1, 0, 0, 0], 7: [0, 0, 1, 2], 10: [0, 0, 1, 3],
-	11: [0, 1, 1, 5], 16: [2, 2, 1, 5], 21: [2, 2, 2, 5], 29: [2, 3, 2, 5],
-	35: [3, 4, 3, 5], 51: [3, 5, 3, 5], 91: [3, 6, 3, 5],
+	1: [-1, 0, 0, 0], 7: [0, 0, 1, 2], 10: [0, 0, 1, 3],
+	11: [0, 1, 1, 4], 16: [2, 2, 1, 5], 17: [2, 6, 1, 5], 20: [2, 10, 2, 5],
+	30: [2, 10, 3, 5], 34: [3, 8, 3, 5], 50: [3, 10, 3, 5],
+	60: [3, 10, 4, 5], 65: [3, 10, 4, 5, 1], 70: [3, 10, 4, 5, 2],
+	75: [3, 10, 4, 5, 3], 80: [3, 10, 4, 5, 4], 85: [4, 10, 4, 5],
 }
+
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -1688,53 +1690,93 @@ func _test_expedition() -> void:
 
 
 ## Rehearse every production encounter with legal, progressively stronger parties.
-## Counter the losing split with a fixed formation or loadout at the same progression budget.
+## Compare fixed formations and loadouts at the same progression budget.
 func _test_expedition_ladder() -> void:
 	var rows: Array = []
 	var previous_hp := 0.0
+	const Drops = preload("res://scripts/models/expedition/drop_settlement.gd")
+	var journey := Five.fresh()
+	# Full squad cells follow warrior, priest, tank, archer, mage. Earlier stages use arrival order.
 	var split := [[2, 5], [0, 3], [2, 2], [1, 6], [1, 0]]
-	var upper := [[2, 3], [0, 2], [2, 2], [1, 3], [1, 2]]
-	var lower := [[2, 4], [0, 5], [2, 5], [1, 4], [1, 5]]
-	var flank := [[2, 2], [1, 5], [2, 5], [0, 6], [0, 3]]
 	var center := [[2, 4], [0, 4], [2, 3], [1, 5], [1, 2]]
+	var flank := [[2, 2], [1, 5], [2, 5], [0, 6], [0, 3]]
+	var wide := [[2, 6], [1, 0], [2, 2], [1, 7], [1, 1]]
+	var upper := [[2, 3], [0, 2], [2, 2], [1, 3], [1, 2]]
+	var exposed := [[0, 5], [2, 2], [0, 4], [2, 1], [2, 6]]
+	var isolated := [[0, 6], [2, 0], [0, 7], [2, 3], [1, 1]]
+	var top_edge := [[2, 0], [1, 0], [2, 1], [1, 1], [1, 2]]
 	var alternatives := {
-		14: lower, 19: upper, 26: lower, 32: flank, 34: flank, 46: lower, 49: flank, 50: upper,
-		55: split, 60: split, 65: flank,
-		# Cells follow crew order: warrior, priest, tank, archer, mage.
-		68: [[1, 2], [0, 4], [2, 3], [1, 5], [2, 4]],
-		70: center,
-		74: [[2, 5], [0, 3], [1, 6], [2, 2], [1, 0]],
-		76: flank, 81: upper, 82: flank, 83: lower,
-		84: [[0, 5], [2, 4], [2, 5], [1, 4], [1, 5]],
-		87: lower,
-		88: [[2, 5], [0, 5], [2, 4], [1, 4], [1, 5]],
-		89: center, 90: flank,
-		92: flank, 94: flank, 95: [[2, 1], [0, 4], [2, 6], [1, 2], [1, 5]], 99: flank, 100: center,
+		12: wide, 19: upper, 20: center, 27: flank, 31: center, 32: flank,
+		37: center, 38: wide, 94: center,
+		95: top_edge, 97: top_edge, 98: center, 100: wide,
 	}
+	var legacy_stages := [
+		15, 19, 26, 32, 34, 46, 49, 50, 55, 60, 65, 68, 70, 74,
+		76, 81, 82, 83, 84, 87, 88, 89, 90, 92, 94, 95, 99, 100,
+	]
 	for stage in Expedition.total_stages():
 		var number := stage + 1
 		if REFERENCE_LOADOUTS.has(number):
 			rows = REFERENCE_LOADOUTS[number]
 		var level: int = REFERENCE_LEVELS[stage]
-		var crew := ["rogue", "cleric", "knight", "ranger", "mage"]
-		if number <= 4:
-			crew = ["rogue", "ranger", "knight", "mage"].slice(0, maxi(2, number))
+		if stage > 0:
+			journey.cleared.append(Expedition.stage_id_at(stage - 1))
+			journey.party.append_array(Drops.arrivals(journey, stage))
+		var state := journey.duplicate(true)
+		var crew: Array = state.party
+		var expected := ["rogue", "ranger"]
+		if number > 3: expected.append("knight")
+		if number > 8: expected.append("mage")
+		if number > 15: expected.append("cleric")
 		var size := crew.size()
-		var state := Five.fresh()
+		check(crew.map(Five.template_id) == expected and size <= Five.party_limit(state),
+			"ladder: stage %d uses only previously earned recruits" % number)
+		if size == 5:
+			crew = [crew[0], crew[4], crew[2], crew[1], crew[3]]
 		var fire := Five.fire_cap(state)
 		check(level <= Five.level_cap(fire, 4) and size <= int(Five.book.camp_progression.party_slots[fire - 1]),
 			"ladder: stage %d party and level are reachable before clearing" % number)
-		# Keep the original split-formation losses with legacy gear at the same quality and rank.
-		if alternatives.has(number):
-			var legacy := _reference_roster(state, crew, level, rows, false)
+		# Stage 15 also probes the four-member party before its first breakthrough.
+		if number in legacy_stages:
+			var legacy_level := 20 if number == 15 else level
+			var legacy := _reference_roster(state, crew, legacy_level, rows, false, number == 100)
 			check(not _campaign_clear(stage, crew, legacy, state.slots, split),
 				"ladder: split deployment with legacy gear is vulnerable on stage %d" % number)
-		var roster := _reference_roster(state, crew, level, rows)
-		if number in [15, 90, 100]:
-			var losing := split if number == 100 else center
-			check(not _campaign_clear(stage, crew, roster, state.slots, losing),
-				"ladder: counterexample deployment loses with the same series gear on stage %d" % number)
-		var passed := _campaign_clear(stage, crew, roster, state.slots, alternatives.get(number, split))
+		var roster := _reference_roster(state, crew, level, rows, true, number == 100)
+		# Match a losing layout to a winning one with the same roster, seed and equipment.
+		if number in alternatives and number not in [19, 37, 38]:
+			var comparison := roster
+			if number == 12:
+				# Unenhanced white sets still clear the early encounter with a wide formation.
+				comparison = _reference_roster(state, crew, 12, [0, 0, 1, 4], true, false)
+				check(_campaign_clear(stage, crew, comparison, state.slots, wide), "ladder: wide formation clears stage 12 on a lower budget")
+			check(not _campaign_clear(stage, crew, comparison, state.slots, isolated if number == 20 else split),
+				"ladder: alternative deployment loses with the same series gear on stage %d" % number)
+		if number == 88:
+			# Three gold sets and two purple sets leave the outcome sensitive to deployment.
+			var mixed := _reference_roster(state, crew, level, [3, 10, 4, 5, 3], true, false)
+			check(not _campaign_clear(stage, crew, mixed, state.slots, split), "ladder: mixed sets lose in split formation on stage 88")
+			check(_campaign_clear(stage, crew, mixed, state.slots, flank), "ladder: same mixed sets win on the flank on stage 88")
+		var vulnerable := {71: exposed, 84: upper, 90: isolated, 94: isolated, 99: exposed, 100: exposed}
+		if number in vulnerable:
+			check(not _campaign_clear(stage, crew, roster, state.slots, vulnerable[number]),
+				"ladder: exposed backline loses with the same series gear on stage %d" % number)
+		if number == 100:
+			check(not _campaign_clear(stage, crew, roster, state.slots, center),
+				"ladder: center deployment loses with the same series gear on stage %d" % number)
+		var deployment: Array = alternatives.get(number, split)
+		if number == 99:
+			# Use the stage 30 choice for a second archer. Only the original five are promoted.
+			var extra := Five.add_individual(state, "ranger")
+			crew.append(extra)
+			size = crew.size()
+			check(Five.cleared_stage(state, 30) and size == 6 and size <= Five.party_limit(state)
+				and not extra.is_empty() and extra != "ranger", "ladder: a distinct sixth recruit is available after stage 30")
+			roster = _reference_roster(state, crew, level, rows, true, false)
+			check(not _campaign_clear(stage, crew, roster, state.slots, upper + [[0, 0]]),
+				"ladder: upper deployment loses with the same six members on stage 99")
+			deployment = center + [[0, 3]]
+		var passed := _campaign_clear(stage, crew, roster, state.slots, deployment)
 		check(passed, "ladder: stage %d clears at reference level with %d members" % [number, size])
 		check(is_equal_approx(Expedition.wave_limit(stage), 250.0), "legacy wave budget %d" % number)
 		if Expedition.is_duel(stage):
@@ -1747,31 +1789,35 @@ func _test_expedition_ladder() -> void:
 						previous_hp = enemy.hp
 
 
-func _reference_roster(state: Dictionary, crew: Array, level: int, rows: Array, series := true) -> Array:
+func _reference_roster(state: Dictionary, crew: Array, level: int, rows: Array, series: bool, finale: bool) -> Array:
 	var f: Dictionary = state.five_class
 	f.buildings.fire = Five.fire_cap(state)
 	var roster := []
 	for id: String in crew:
 		var m := Five.member(id, level)
 		var d := Five.development(level)
-		d.merge(Five.Career.initial(d, id, Five.job(id)))
+		d.merge(Five.Career.initial(d, Five.template_id(id), Five.job(id)))
 		d.quality = rows[2] if crew.find(id) < rows[3] else 0
-		var mid := ceili(Five.Aptitude.cap(d.quality) / 2.0)
+		var mid := ceili(Five.Aptitude.cap(d.quality) * 0.8)
 		d.aptitude = {"hp": mid, "atk": mid, "def": mid}
 		d.aptitude_pending = {}
 		if d.breaks >= 2:
 			var branches := Five.Career.branches(d.base_class_id, Five.Career.DATA.data)
-			d.branch_id = branches[1 if Five.job(id) in ["cleric", "ranger"] else 0]
+			d.branch_id = branches[1 if not finale and Five.job(id) in ["cleric", "ranger"] else 0]
 			d.has_specialized = true
 			d.career_revision = 1
 		_reference_talents(d, level)
 		if rows[0] >= 0:
+			var gear_quality: int = 4 if rows.size() == 5 and crew.find(id) < rows[4] else rows[0]
 			for slot in Five.SLOTS:
-				var uid := Five.new_item(f, slot, 0, rows[0], Five.job(id))
+				var uid := Five.new_item(f, slot, 0, gear_quality, Five.job(id))
 				d.items[slot] = uid
 				f.inventory[uid].enhance = rows[1]
 				if series:
-					f.inventory[uid].merge({"series": "atk", "affix": {}})
+					var kind := "hp" if Five.job(id) == "knight" else "atk"
+					var affix := {}
+					if gear_quality >= 2: affix = preload("res://scripts/models/roster/gear_attributes.gd").Affixes.roll_options(gear_quality, kind)[4]
+					f.inventory[uid].merge({"series": kind, "affix": affix})
 		f.members[id] = d
 		m.five = Five.profile(m, f)
 		roster.append(m)
@@ -1805,11 +1851,16 @@ func _campaign_clear(stage: int, crew: Array, roster: Array, slots: Dictionary, 
 		cells = Expedition.smart_default_placements(Expedition.map_of(stage), crew, roster, slots)
 	var setup := CampaignSetup.build(stage, crew, roster, 31, cells, slots, {})
 	if not setup.ok:
+		check(false, "ladder: stage %d must start before comparing outcomes" % (stage + 1))
 		return false
-	var budget := 36000
+	var budget := int(setup.rules.total_ticks)
 	for wi in setup.waves.size():
 		var sim := CampaignSim.new()
-		if budget <= 0 or not sim.start_wave(setup, wi, {"budget_ticks": budget}).is_empty():
+		if budget <= 0:
+			return false
+		var error := sim.start_wave(setup, wi, {"budget_ticks": budget})
+		if not error.is_empty():
+			check(false, "ladder: stage %d wave %d failed to start: %s" % [stage + 1, wi + 1, error])
 			return false
 		while sim._status == "running":
 			sim.step()
@@ -3943,15 +3994,17 @@ func _test_equipment_ledger() -> void:
 
 
 func _test_class_expedition_damage() -> void:
-	var boss: Dictionary = Expedition.template_of(19).waves[0].enemies[0]
-	var stats := Expedition.encounter_stats(19, 0, boss, 15.0)
+	var boss_wave := Expedition.wave_count(19) - 1
+	var boss: Dictionary = Expedition.template_of(19).waves[boss_wave].enemies[0]
+	var stats := Expedition.encounter_stats(19, boss_wave, boss, 15.0)
 	check(boss.armor == 21, "stage 20 retains the legacy Hydra armor")
-	check(stats.hp == 4114 and stats.damage == 170 and stats.armor == 13
-		and stats == Expedition.encounter_stats(19, 0, boss, 100.0, true), "stage 20 fixed Hydra encounter")
-	var hunter: Dictionary = Expedition.template_of(18).waves[3].enemies[2]
-	stats = Expedition.encounter_stats(18, 3, hunter, 15.0)
-	check(stats.ability == "deepsea_hunter" and stats.damage == 116 and stats.range == 0.85
-		and stats == Expedition.encounter_stats(18, 3, hunter, 1.0, true), "stage 19 hunter keeps its melee profile")
+	check(stats.hp == 4114 * 1.6 and stats.damage == 170 * 1.6 and stats.armor == 13
+		and stats == Expedition.encounter_stats(19, boss_wave, boss, 100.0, true), "stage 20 fixed Hydra encounter")
+	var hunter_wave := Expedition.wave_count(18) - 1
+	var hunter: Dictionary = Expedition.template_of(18).waves[hunter_wave].enemies[2]
+	stats = Expedition.encounter_stats(18, hunter_wave, hunter, 15.0)
+	check(stats.ability == "deepsea_hunter" and stats.damage == 116 * 1.54 and stats.range == 0.85
+		and stats == Expedition.encounter_stats(18, hunter_wave, hunter, 1.0, true), "stage 19 hunter keeps its melee profile")
 
 
 func _test_progression_wood() -> void:

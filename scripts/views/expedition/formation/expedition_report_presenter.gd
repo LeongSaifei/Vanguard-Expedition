@@ -566,6 +566,7 @@ static func _finish_ending(host: Control) -> void:
 	if host.settle_sparks is TriumphBackdrop:
 		(host.settle_sparks as TriumphBackdrop).set_active(host._last_won and host._motion_enabled)
 	_set_actions_enabled(host, true)
+	host.report_ready.emit()
 	host.call_deferred("_focus_settlement")
 
 
@@ -617,13 +618,12 @@ static func progression_reward_tags(data: Dictionary) -> Array[String]:
 	for key: String in data.get("stage_bonus", {}):
 		tags.append("%s ×%d" % [GameText.stage_drop(key), data.stage_bonus[key]])
 	var handbooks := int(data.get("handbooks", 0))
-	var xp := int(data.get("xp", 0))
 	var tickets := int(data.get("aptitude_tickets", 0))
 	var stones := int(data.get("promotion_stones", 0))
 	if handbooks > 0:
 		tags.append(GameText.five_class("reward.handbooks") % handbooks)
-	if xp > 0:
-		tags.append(GameText.five_class("reward.xp") % xp)
+	if int(data.get("xp", 0)) > 0:
+		tags.append(GameText.five_class("reward.xp") % int(data.xp))
 	if tickets > 0:
 		tags.append(GameText.five_class("reward.aptitude_tickets") % tickets)
 	if stones > 0:

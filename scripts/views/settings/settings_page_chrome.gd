@@ -2,6 +2,12 @@ extends RefCounted
 ## Stateless visual chrome, bespoke StyleBoxes, and cached pixel icons for SettingsPage.
 ## Receives `page` by method argument only (zero cyclic strong references).
 
+const Sheet = preload("res://scripts/views/residence/five_class_character_sheet.gd")
+const Glossary = preload("res://scripts/contracts/glossary.gd")
+const HANDBOOK := {
+	"battle":"expedition", "idle":"camp", "level":"roster", "career":"roster",
+	"camp":"camp", "gear":"forge", "race":"pvp", "controls":""
+}
 const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
 const CacheRegistry = preload("res://scripts/services/cache_registry.gd")
 
@@ -668,3 +674,89 @@ static func mount_camp_toys_footer(page: Node, controls_content: VBoxContainer) 
 	controls_content.add_child(panel)
 	page._camp_toys_card = panel
 	return panel
+
+
+static func mount_handbook(page: Control, content: VBoxContainer) -> void:
+	var topics := GridContainer.new()
+	topics.name = "HandbookTopics"
+	topics.columns = 4
+	UI.set_spacing(topics, 6, 6)
+	content.add_child(topics)
+	content.move_child(topics, 0)
+	var article := VBoxContainer.new()
+	article.name = "HandbookArticle"
+	UI.set_spacing(article, 9)
+	content.add_child(article)
+	content.move_child(article, 1)
+	for key: String in HANDBOOK:
+		var tab := Button.new()
+		tab.name = "Topic_" + key
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.custom_minimum_size.y = 36
+		tab.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		tab.toggle_mode = true
+		tab.pressed.connect(_read_topic.bind(page, content, key))
+		var title := "handbook." + key
+		UI.set_copy(tab, GameText.settings_ui(title))
+		UI.Typography.apply(tab, &"section", 16)
+		topics.add_child(tab)
+	_read_topic(page, content, "battle")
+
+
+static func _handbook_line(parent: Control, text: String, size_px: int, ink: Color) -> Label:
+	var label := Label.new()
+	parent.add_child(label)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	UI.Typography.apply(label, &"section" if size_px > 15 else &"body", size_px)
+	UI.set_ink(label, ink)
+	UI.set_copy(label, text)
+	return label
+
+
+static func _read_topic(page: Control, content: VBoxContainer, key: String) -> void:
+	var topics: GridContainer = content.get_node("HandbookTopics")
+	var article: VBoxContainer = content.get_node("HandbookArticle")
+	var destination: String = HANDBOOK[key]
+	for tab: Button in topics.get_children():
+		var active := tab.name == "Topic_" + key
+		tab.set_pressed_no_signal(active)
+		tab.disabled = active
+		Sheet.style_button(tab, active, true)
+	for control: Control in content.get_children():
+		if control != topics and control != article: control.visible = destination.is_empty()
+	article.visible = not destination.is_empty()
+	var scroll := content.get_parent() as ScrollContainer
+	scroll.scroll_vertical = 0
+	if destination.is_empty():
+		page._sync_controls_keycaps()
+		return
+	for old in article.get_children():
+		article.remove_child(old)
+		old.queue_free()
+	var prefix := "handbook." + key
+	var route := HBoxContainer.new()
+	route.name = "HandbookRoute"
+	UI.set_spacing(route, 12)
+	article.add_child(route)
+	_handbook_line(route, GameText.settings_ui(prefix + ".path"), 16, Color("294e43"))
+	var go := Button.new()
+	go.name = "HandbookOpen"
+	route.add_child(go)
+	go.custom_minimum_size.y = 34
+	go.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	UI.style_seal_button(go, 12, 4)
+	var topics_with_routes := {"idle":"nav.idle", "gear":"nav.gear", "camp":"nav.camp", "level":"nav.level", "career":"nav.quality"}
+	var target := GameText.five_class(topics_with_routes[key]) if topics_with_routes.has(key) else Glossary.page_name(destination)
+	UI.set_copy(go, GameText.settings_ui("handbook.open") % target)
+	go.pressed.connect(page.emit_signal.bind(&"handbook_requested", destination, key))
+	for index in 3:
+		var sheet := PanelContainer.new()
+		article.add_child(sheet)
+		UI.set_panel_style(sheet, UI.make_box(Color("fff9e993"), Color.TRANSPARENT, 4, 0, 14, 9))
+		var row := VBoxContainer.new()
+		sheet.add_child(row)
+		UI.set_spacing(row, 3)
+		_handbook_line(row, GameText.settings_ui(prefix + ".q" + str(index)), 17, Color("294e43"))
+		_handbook_line(row, GameText.settings_ui(prefix + ".a" + str(index)), 15, UI.INK)

@@ -85,9 +85,8 @@ static func scroll(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 	var gold := batch * Income._units(f.team_gold.duplicate(), team, count * rate.gold / batch)
 	var books := Income._units(f.team_books.duplicate(), team, count * rate.handbooks)
 	var stage := int(cert.index) + 1
-	var materials := Settlement.Drops.materials(stage)
-	for key: String in materials: materials[key] *= bundles
 	var draft: Dictionary = model.state.duplicate(true)
+	var materials := Settlement.Drops.accrue(draft.five_class.drops, stage, bundles)
 	draft.gold += gold
 	draft.five_class.handbooks += books
 	if draft.gold > Income.Rules.BALANCE_CAP or draft.five_class.handbooks > Income.Rules.BALANCE_CAP or Settlement.Drops.grant(draft, materials) != materials:
@@ -110,6 +109,7 @@ static func scroll(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 	if not loot.ok:
 		model.end_change_batch()
 		return blocked
+	f.drops.stone_ticks = int(draft.five_class.drops.get("stone_ticks", 0))
 	f.idle_scrolls -= count
 	Guide.record(model.state, "scroll")
 	var paid := Income.credit(model, count * 3600.0, team)

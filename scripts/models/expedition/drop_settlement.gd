@@ -21,6 +21,7 @@ static func advance(model: RefCounted, elapsed: float, source: String) -> Dictio
 	var f: Dictionary = model.state.five_class
 	var d: Dictionary = f.drops
 	var before: Array = d.seconds.duplicate()
+	var progress := {"stone_ticks": int(d.get("stone_ticks", 0))}
 	var items := []
 	var rewards := {}
 	for team in Rules.Data.EXPEDITION_TEAMS:
@@ -42,14 +43,16 @@ static func advance(model: RefCounted, elapsed: float, source: String) -> Dictio
 			rng.seed = hash([int(model.state.created_at), int(f.serial), revision, team])
 		append_gear(items, stage, d.preferences[team], rng, before[team], elapsed)
 		if count == 0: continue
-		var bundle := Drops.materials(stage)
+		var bundle := Drops.accrue(progress, stage, count)
 		for key: String in bundle:
-			rewards[key] = int(rewards.get(key, 0)) + int(bundle[key]) * count
+			rewards[key] = int(rewards.get(key, 0)) + int(bundle[key])
 	if items.is_empty():
 		return {}
 	model.begin_change_batch()
 	var result := Transactions.receive_loot(model, items, source)
 	if result.ok:
+		# receive_loot replaces nested dictionaries in the live ledger.
+		f.drops.stone_ticks = progress.stone_ticks
 		result.materials = Drops.grant(model.state, rewards)
 	else:
 		d.seconds = before

@@ -5,27 +5,71 @@ const Dossier = preload("res://scripts/views/residence/five_class_character_shee
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
 
 
+const PER_PAGE := 6
+
+
+static func _switch(value: String, panel: CanvasLayer) -> void:
+	panel.market_area = value
+	panel.scroll.scroll_vertical = 0
+	panel.status.hide()
+	_toggle(panel, "")
+
+
+static func _turn(panel: CanvasLayer, index: int) -> void:
+	panel.market_page = index
+	_toggle(panel, "")
+
+
 static func render(panel: CanvasLayer, parent: Control) -> void:
-	var t: Dictionary = panel.state.tavern
-	panel._text(parent, GameText.five_class("tavern.first_team")).name = "TavernTeamGuide"
+	panel._operations(parent, ["hire","manage"], {"hire":"nav.hire", "manage":"nav.mgmt"}, panel.market_area, _switch.bind(panel))
+	var limit: int = panel._roster_limit()
+	var count_text := GameText.five_class("market.roster_count") % [panel.state.roster.size(), limit]
+	var header := Dossier.line(parent, 17)
+	Dossier.label(header, count_text, &"section", 16, Dossier.PINE)
+	var queued: int = panel.state.five_class.get("waiting_recruits", []).size()
+	if queued > 0: Dossier.label(header, GameText.five_class("tavern.waiting") % queued, &"caption", 14, UI.SEAL, true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if panel.market_area == "manage":
+		_members(panel, parent)
+		return
+	if panel.state.roster.size() >= limit:
+		Dossier.label(header, GameText.five_class("market.roster_full"), &"caption", 14, UI.SEAL)
+	var guide_key := "tavern.first_team"
+	Dossier.label(header, GameText.five_class(guide_key), &"caption", 15, Dossier.MUTED_INK).name = "TavernTeamGuide"
+	Dossier.space(header)
 	if panel.state.get("squad_gift_available", false):
 		panel._text(parent, GameText.five_class("tavern.squad_gift"))
 		var rewards: Control = panel._row(parent)
 		for job: String in ["knight", "rogue", "mage", "ranger", "cleric"]:
 			var button: Button = panel._act(rewards, panel.catalog.roles[job].name, "five_squad_gift", job)
 			button.name = "SquadGift_" + job
-	var queued: int = panel.state.five_class.get("waiting_recruits", []).size()
-	if queued > 0: panel._text(parent, GameText.five_class("tavern.waiting") % queued)
-	var top: Control = panel._row(parent)
-	panel._button(top,GameText.five_class("drop.open"),panel._open_facility.bind("stock")).name = "TavernDrops"
-	panel._button(top,GameText.five_class("drop.travel"),panel._travel_to_expedition).name = "TavernExpedition"
-	panel._text(top,GameText.five_class("tavern.stock") % t.free)
-	panel._act(top,GameText.five_class("tavern.refresh"),"five_tavern_refresh",str(t.serial))
-	if t.offers.is_empty(): panel._text(parent,GameText.five_class("tavern.empty"))
+	var t: Dictionary = panel.state.tavern
+	Dossier.label(header, GameText.five_class("tavern.stock") % t.free, &"caption", 15, Dossier.MUTED_INK)
+	panel._act(header,GameText.five_class("tavern.refresh"),"five_tavern_refresh",str(t.serial))
+	if not panel.state.five_class.first_used:
+		var first := Dossier.column(Dossier.paper(parent, Dossier.SAGE, 13, 9), 5)
+		var heading := Dossier.line(first, 16)
+		Dossier.label(heading, GameText.five_class("nav.first"), &"section", 17, Dossier.PINE)
+		var options := GridContainer.new()
+		options.columns = 3
+		UI.set_spacing(options, 10, 6)
+		first.add_child(options)
+		var blocked := ""
+		for id: String in panel.catalog.roles:
+			if not panel.state.roster.values().any(func(row: Dictionary) -> bool: return row.archetype == id):
+				var action: Button = panel._candidate(options, id, "five_first")
+				if action.disabled: blocked = action.get_meta("growth_offer").reason
+		if not blocked.is_empty(): Dossier.label(heading, blocked, &"caption", 14, Dossier.MUTED_INK)
+		if options.get_child_count() == 0: first.get_parent().hide()
+	var top := Dossier.line(parent, 14)
+	Dossier.label(top, GameText.five_class("nav.hire"), &"heading", 18, Dossier.PINE)
+	Dossier.label(top, GameText.five_class("panel.recruit.2"), &"caption", 14, Dossier.MUTED_INK)
+	if t.offers.is_empty(): panel._text(parent, GameText.five_class("tavern.empty"))
 	for id: String in t.offers:
 		var item: Dictionary = t.offers[id]
-		var row: Control = panel._row(parent)
-		var visual: String = panel.model.class_visual(item.origin)
+		var paper := Dossier.paper(parent, Dossier.SAGE if item.locked else Dossier.CREAM, 14, 6)
+		var row := Dossier.line(paper, 14)
+		var form: Dictionary = panel.model.class_appearance(item.origin, {})
+		var visual: String = form.visual
 		var portrait := TextureRect.new()
 		portrait.name = "TavernPortrait_"+id
 		portrait.texture = Dossier.character_texture(panel.host.character_library,visual)
@@ -34,27 +78,60 @@ static func render(panel: CanvasLayer, parent: Control) -> void:
 		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		row.add_child(portrait)
-		var job: String = panel.host.character_library.group_title(visual)
+		var job: String = panel.catalog.heroes[item.origin].role
 		var tier := GameText.five_class(panel.APT_TIER_KEYS[item.quality])
-		var identity: Label = panel._text(row,CopyFormat.meta(panel.model.class_label(item.origin),CopyFormat.meta(job,tier)))
+		var caption := CopyFormat.meta(form.name, CopyFormat.meta(job,tier))
+		var identity: Button = panel._button(row, caption, panel._open_candidate.bind(item.origin, id))
+		identity.name = "TavernOffer_" + id
 		identity.autowrap_mode = TextServer.AUTOWRAP_OFF
 		identity.custom_minimum_size.x = 172
-		panel._text(row,GameText.five_class("tavern.stats") % [item.aptitude.hp,item.aptitude.atk,item.aptitude.def]).autowrap_mode = TextServer.AUTOWRAP_OFF
-		panel._act(row,GameText.five_class("tavern.unlock" if item.locked else "tavern.lock"),"five_tavern_lock",id)
-		panel._act(row,GameText.five_class("nav.buy"),"five_hire",id)
-	panel._text(parent,GameText.five_class("tavern.manage"))
+		identity.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		Dossier.apply_style(identity, {"normal":Dossier.surface(Color.TRANSPARENT, 4, 4, false)}, {"font_color":Dossier.PINE})
+		Dossier.label(row, GameText.five_class("tavern.stats") % [item.aptitude.hp,item.aptitude.atk,item.aptitude.def], &"body", 16, UI.INK)
+		Dossier.space(row)
+		var toggle: Button = panel._act(row,GameText.five_class("tavern.unlock" if item.locked else "tavern.lock"),"five_tavern_lock",id)
+		toggle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		Dossier.style_button(toggle, item.locked)
+		var recruit: Button = panel._short_action(row, GameText.five_class("nav.buy"), "five_hire", id)
+		recruit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var quote: Dictionary = recruit.get_meta("growth_offer")
+		if quote.cost > 0:
+			var ink := UI.SEAL if int(panel.state.gold) < quote.cost else Dossier.PINE
+			var price := Dossier.resource(row, "gold", CopyFormat.amount_exact(quote.cost), ink, 16)
+			price.get_parent().custom_minimum_size.x = 95
+			row.move_child(price.get_parent(), -2)
+		elif recruit.disabled:
+			var reason := Dossier.label(row, quote.reason, &"caption", 14, UI.SEAL, true)
+			reason.custom_minimum_size.x = 112
+			row.move_child(reason, -2)
+
+
+static func _members(panel: CanvasLayer, parent: Control) -> void:
 	var ids := _filter(panel,parent)
 	if ids.is_empty():
 		panel._text(parent,GameText.five_class("tavern.none"))
 		return
-	_preview(panel,parent,"batch:"+",".join(ids))
+	var pages := ceili(float(ids.size()) / PER_PAGE)
+	panel.market_page = clampi(panel.market_page, 0, pages - 1)
+	var pager: Control = panel._row(parent)
+	if pages > 1:
+		panel._button(pager, GameText.gear_workshop("prev"), _turn.bind(panel, panel.market_page - 1)).disabled = panel.market_page == 0
+		panel._text(pager, GameText.five_class("tavern.page") % [ids.size(), panel.market_page + 1, pages])
+		panel._button(pager, GameText.gear_workshop("next"), _turn.bind(panel, panel.market_page + 1)).disabled = panel.market_page + 1 == pages
+	var start: int = PER_PAGE * panel.market_page
+	ids = ids.slice(start, start + PER_PAGE)
+	_preview(panel, pager, "batch:" + ",".join(ids))
 	for uid: String in ids:
 		var d: Dictionary = panel.state.five_class.members[uid]
-		var line: Control = panel._row(parent)
+		var card := Dossier.paper(parent, Dossier.SAGE if d.get("favorite", false) else Dossier.CREAM, 10, 7)
+		var line := HFlowContainer.new()
+		card.add_child(line)
+		UI.set_spacing(line, 10, 7)
 		var apt: Dictionary = d.aptitude
 		var info := GameText.five_class("tavern.stats") % [apt.hp,apt.atk,apt.def]
 		var role: String = panel.catalog.roles[panel.state.roster[uid].archetype].name
-		panel._text(line,CopyFormat.join_meta([panel._member_caption(uid),role,GameText.five_class(panel.APT_TIER_KEYS[d.quality]),info])).autowrap_mode = TextServer.AUTOWRAP_OFF
+		panel._button(line, panel._member_caption(uid), panel._open_member.bind(uid)).custom_minimum_size.x = 150
+		panel._text(line,CopyFormat.join_meta([role,GameText.five_class(panel.APT_TIER_KEYS[d.quality]),info])).autowrap_mode = TextServer.AUTOWRAP_OFF
 		panel._act(line,GameText.five_class("tavern.unlock" if d.get("locked",false) else "tavern.lock"),"five_mark",uid+"@locked")
 		panel._act(line,GameText.five_class("tavern.unkeep" if d.get("favorite",false) else "tavern.keep"),"five_mark",uid+"@favorite")
 		_preview(panel,line,uid)
@@ -82,7 +159,8 @@ static func _preview(panel: CanvasLayer, parent: Control, target: String) -> voi
 			stones.append("%s %d" % [GameText.stage_drop(key),q.refund.stones[key]])
 		var amount := "0" if stones.is_empty() else CopyFormat.join_meta(stones)
 		panel._text(parent,GameText.five_class("tavern.refund") % [q.refund.gear,q.refund.books,q.refund.gold,amount])
-		panel._button(parent,GameText.five_class("tavern.confirm") % q.ids.size(),_submit.bind(panel,q.confirm,title))
+		var confirm: Button = panel._button(parent,GameText.five_class("tavern.confirm") % q.ids.size(),_submit.bind(panel,q.confirm,title))
+		UI.style_seal_button(confirm)
 	panel._button(parent,GameText.five_class("tavern.cancel"),_toggle.bind(panel,""))
 
 
@@ -94,6 +172,7 @@ static func _submit(panel: CanvasLayer, token: String, title: String) -> void:
 static func _change(value: String, panel: CanvasLayer, field: String) -> void:
 	var filters: Dictionary = panel.get_meta("tavern_filters",{})
 	filters[field] = value.strip_edges()
+	panel.market_page = 0
 	panel.set_meta("tavern_filters",filters)
 	_toggle(panel,"")
 
@@ -109,6 +188,7 @@ static func _picker(panel: CanvasLayer, row: Control, field: String, labels: Dic
 
 static func _reset(panel: CanvasLayer) -> void:
 	panel.set_meta("tavern_draft","")
+	panel.market_page = 0
 	panel.set_meta("tavern_filters",{})
 	_toggle(panel,"")
 
@@ -127,6 +207,7 @@ static func _filter(panel: CanvasLayer, parent: Control) -> Array[String]:
 		search.release_focus()
 		_change(value,panel,"name")
 	)
+	panel._button(row, GameText.five_class("tavern.find"), func() -> void: _change(search.text,panel,"name"))
 	var jobs := {"":GameText.five_class("tavern.all")}
 	for key: String in panel.catalog.roles: jobs[key] = panel.catalog.roles[key].name
 	_picker(panel,row,"job",jobs,filters)

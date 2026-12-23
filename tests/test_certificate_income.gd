@@ -53,11 +53,23 @@ func _check_scroll(model: RefCounted) -> void:
 
 func _initialize() -> void:
 	_check_progress()
+	_check_daily_budget()
 	var slow := Income.hourly({"gold": 1000}, 90, 18)
 	var fast := Income.hourly({"gold": 1000}, 72, 18)
 	check(slow.gold == 1200 and not slow.capped, "victory credit")
 	check(fast.gold == 1250 and fast.capped, "victory cap")
 	var model := Model.new()
+	var cap := Income.preview(model, 1, 72.0, 0)
+	var normal := Income.preview(model, 1, 90.0, 0)
+	check(cap.capped and cap.handbooks == 650 and not normal.capped and normal.handbooks == 624,
+		"faster certification matters without multiplying gear drops")
+	for stage in [31, 96]:
+		var ordinary := Income.preview(model, stage, 90.0, 10)
+		var specialty := Income.preview(model, stage + 4, 90.0, 10)
+		check(is_equal_approx(ordinary.handbooks, (12500 * 1.5 + 2 * 220) * 1.2)
+			and is_equal_approx(specialty.handbooks, (12500 * 1.5 * 1.5 + 2 * 220) * 1.2)
+			and ordinary.xp == 0 and specialty.xp == 0, "shared handbooks at stage %d" % stage)
+	check(Income.Drops.materials(34).handbooks == 50, "the specialty drop supplements the hourly rate")
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
 	check(model._credit_production(3600).gold == 600, "starter gold")
@@ -75,10 +87,14 @@ func _initialize() -> void:
 	_check_scroll(isolated)
 	var single := model._credit_production(3600)
 	check(single.gold == 720 and single.handbooks == 600 + 4 * 12 and single.xp == 0, "single income")
+	s.last_seen = 20000 * 86400 - 32 * 3600
+	f.clock.day = 19998
+	f.clock.seconds = 0.0
 	var before := s.duplicate(true)
 	var end := int(s.last_seen) + 200 * 3600
 	var offline := model.apply_offline(end)
-	check(offline.seconds == 168 * 3600 and offline.gold == 168 * 720, "offline cap without decay")
+	check(offline.seconds == 168 * 3600 and offline.gold == 168 * 720, "seven days at full speed")
+	check(f.clock.day == 20007 and f.clock.seconds == 0, "midnight resets the daily clock")
 	check(f.inventory.size() > before.five_class.inventory.size(), "offline gear actually generated")
 	var replay := Model.new()
 	replay.restore_state(before)
@@ -91,3 +107,28 @@ func _initialize() -> void:
 	check(not Cert.active(replay.state.five_class, 0).is_empty(), "stay deployed")
 	print("RESULT: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
+
+func _check_daily_budget() -> void:
+	var model := Model.new()
+	model.use_camp_clock = true
+	var f: Dictionary = model.state.five_class
+	f.clock.day = 20000
+	model.state.created_at = 20000 * 86400
+	f.clock.seconds = 9.5 * 3600
+	var earned := model._produce(3600)
+	check(earned.wood == 120 and earned.gold == 600, "income stays at full rate past ten hours")
+	check(is_equal_approx(Income.preview(model, 1, 72.0, 0).handbooks, 650.0)
+		and model.class_hourly_income().wood == 120, "live previews show the current rate")
+	f.clock.wins = [26, 3]
+	var boundary := 20001 * 86400
+	var effective := model._effective_seconds(7200, boundary + 3600.0)
+	check(is_equal_approx(effective, 7200.0) and f.clock.wins == [0, 0] and f.clock.seconds == 3600,
+		"crossing midnight resets daily wins at full speed")
+	var start := boundary + 3600
+	var one := model._effective_seconds(49 * 3600, start + 49 * 3600)
+	f.clock.day = 20001
+	f.clock.seconds = 3600.0
+	var pieces := 0.0
+	for i in 49:
+		pieces += model._effective_seconds(3600, start + (i + 1) * 3600)
+	check(is_equal_approx(one, pieces) and f.clock.seconds == 7200, "multi-day credit matches hourly settlement")

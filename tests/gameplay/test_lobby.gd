@@ -58,7 +58,9 @@ func _canonical_names(check: Callable) -> void:
 	for category in library.CATEGORIES:
 		for entry in library.roles(category):
 			count += 1
-			complete = complete and names.NAMES.has(entry.id) and library.title(entry.id) == names.NAMES[entry.id] and library.group_title(entry.id) == names.group_label(names.group_id(entry.id))
+			var form: Variant = preload("res://data/progression/careers.json").data.forms.find_key(entry.id)
+			var job: String = str(form).get_slice(".", 0) if form != null else names.group_id(entry.id)
+			complete = complete and names.NAMES.has(entry.id) and library.title(entry.id) == names.NAMES[entry.id] and library.group_title(entry.id) == names.group_label(job)
 	check.call(complete and count == names.NAMES.size(), "names: the complete runtime catalog uses canonical names and subcategories")
 	for hero in Data.HEROES:
 		check.call(hero.name == library.title(hero.visual_id) and hero.job == library.group_title(hero.visual_id), "names: gameplay and gallery agree for " + hero.id)
@@ -67,7 +69,7 @@ func _canonical_names(check: Callable) -> void:
 	var member := Data.slot_hero(slots,"knight")
 	check.call(member.name == "统帅" and member.job == "统帅" and member.nickname == "尼尔" and slots == before, "names: old save nicknames survive without overriding formal names or changing the save")
 	check.call(library.CATEGORIES.Monsters == "魔物" and names.FAMILIES.Clockwork == "机巧" and not library.CATEGORIES.has("Familiars"), "names: active faction and subcategory labels use workbook terminology")
-	check.call(library.title("Humans/Alchemist/MadChemist") == "狂人药剂" and not names.NAMES.has("Familiars/Feline/Titan"), "names: humans retain canonical names and archived familiars are excluded")
+	check.call(library.title("Humans/Alchemist/MadChemist") == "调药师" and not names.NAMES.has("Familiars/Feline/Titan"), "names: humans retain canonical names and archived familiars are excluded")
 
 	# v15 could record a character with a different job from its slot.
 	var old_state := {"slots": Data.identity_slots(), "roster": []}

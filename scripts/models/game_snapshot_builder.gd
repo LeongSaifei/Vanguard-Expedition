@@ -167,6 +167,7 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 	var cap := Data.level_cap(camp)
 
 	var market_rows := {}
+	var visual_members := {}
 	var templates: Array = model.class_roster_ids() if state.has("five_class") else []
 	var slot_ids: Array = model.class_snapshot_ids() if model.state.has("five_class") else Data.SLOTS
 	# Currency changes affect offers, but do not change equipment or combat modifiers.
@@ -175,7 +176,7 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 		_build_equipment.bind(model, slot_ids))
 	for slot_id in slot_ids:
 		var id := String(slot_id)
-		var hero: Dictionary = Data.slot_hero(state.get("slots", {}), id)
+		var hero: Dictionary = model.hero_of(id)
 		if hero.is_empty():
 			continue
 		var archetype := String(hero.archetype)
@@ -187,6 +188,7 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 			hero.job = design.job
 			hero.design_role = design.role
 			hero.duty = design.duty
+			hero.skill = design.skill
 			gate = design.gate
 		var profile := Recruitment.slot_profile(hero, talent, gate, recruit_cost)
 		if state.has("five_class"):
@@ -197,7 +199,9 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 			"id": id, "archetype": archetype, "level": 1, "gear": 0,
 			"broken": false, "awakened": false, "spec": "", "talent": profile.talent,
 		}
-		var member_cap := int(member.get("five", {}).get("level_cap", cap))
+		if member.is_empty() and id in templates:
+			display.five = cache.read("candidate/" + id, [], model.class_candidate_profile.bind(id))
+		var member_cap := int(display.get("five", {}).get("level_cap", cap))
 		var commands := {}
 		for action in ["upgrade", "recruit", "party", "forge", "breakthrough", "awaken"]:
 			commands[action] = model.availability(action, id)
@@ -215,6 +219,11 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 		var spec_id := String(display.get("spec", ""))
 		var mat_id := Data.forge_material(display)
 		if templates.is_empty() or id in templates: catalog.append(hero)
+		# Several recruits can share a form. Prefer an owned member over a shop preview.
+		var visual := str(hero.visual_id)
+		var previous: Dictionary = members.get(visual_members.get(visual, ""), {})
+		if previous.is_empty() or not previous.owned and (not member.is_empty() or gate.ok and not previous.unlocked):
+			visual_members[visual] = id
 		var combat_profile: Dictionary = equipment.get(id, {})
 		var member_mods: Dictionary = combat_profile.get("totals", {})
 		var stats := cache.read("stats/" + id, [archetype, display, member_mods], _build_stats.bind(archetype, display, member_mods))
@@ -224,7 +233,7 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 			"owned": not member.is_empty(),
 			"stats": stats.shown,
 			"actions": commands, "party_offers": party_offers,
-			"level_cap": member_cap, "battle_class": StatMapper.battle_class(archetype, String(hero.get("visual_id", ""))),
+			"level_cap": member_cap, "battle_class": StatMapper.battle_class(archetype, Data.visual_of_slot(state.get("slots", {}), id)),
 			"talent": profile.talent, "cost": Data.member_cost(display),
 			"talent_tiers": profile.talent_tiers, "talent_attempt": profile.talent_attempt,
 			"talent_locked": model.talent_locked(id),
@@ -258,7 +267,7 @@ static func _build_roster(model: RefCounted, cache: Cache) -> Dictionary:
 		"lobby_free": free_refresh, "lobby_refresh": model.availability("lobby"),
 		"recruit_cost": recruit_cost, "recruit_discount": recruit_discount,
 		"recruit_discount_title": String(model.climate_blessing.get("title", "")) if recruit_discount > Data.RECRUIT_DISCOUNT_LABEL_THRESHOLD else "",
-		"catalog": catalog, "members": members,
+		"catalog": catalog, "members": members, "visual_members": visual_members,
 	}
 
 

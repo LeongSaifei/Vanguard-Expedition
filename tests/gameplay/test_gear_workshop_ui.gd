@@ -58,8 +58,24 @@ func _run() -> void:
 	await process_frame
 	_click("Item9")
 	_click("Action_five_wear")
-	_click("Cancel")
+	_check(sent.get("id") == "hero@weapon@9" and sent.action == "five_wear", "wear directly")
+	sent.clear()
+	_check(view.find_child("GearNavigation", true, false) == null, "residence has no forge tabs")
+	_check(view.find_child("GearGoImprove", true, false) != null and view.find_child("GearAction_enhance", true, false) == null, "residence links to forge")
+	snapshot.ui.tab = "Improve"
+	view.setup(snapshot, _query, _send)
+	_check(view.get_node("GearNavigation").get_child_count() == 3 and view.find_child("GearAction_five_wear", true, false) == null, "forge only shows forge operations")
+	_check(view.find_child("GearAction_enhance", true, false) != null, "spare gear can still be enhanced")
+	_click("Modify")
+	_click("Action_enchant")
+	var banner := view.find_child("ItemBanner", true, false) as Control
+	var confirm := view.find_child("GearConfirm", true, false) as Button
+	_check(banner != null and banner.is_visible_in_tree() and confirm != null and confirm.is_visible_in_tree(),
+		"review stays beside the chosen item")
+	_check(view.back_step() and view.find_child("GearConfirm", true, false) == null, "back cancels the review")
+	_check(view.back_step() and view.find_child("GearModify", true, false) != null, "back returns to item")
 	_check(sent.is_empty(), "cancel must leave inventory untouched")
+	_click("Modify")
 	_click("Action_enchant")
 	_click("Confirm")
 	_check(sent.get("target_uid") == "9", "enchant the chosen UID")
@@ -69,12 +85,16 @@ func _run() -> void:
 	_click("Confirm")
 	_check(sent.get("candidate_id") == 12, "candidate identity")
 	snapshot.five_class.progression.pending.clear()
+	snapshot.ui = {"tab":"Warehouse"}
 	view.setup(snapshot, _query, _send)
-	_click("Warehouse")
+	_check(view.find_child("GearModify", true, false) == null and view.find_child("GearGoImprove", true, false) != null, "bag sends upgrades to forge")
+	_check(view.find_child("GearAction_five_wear", true, false) == null and view.find_child("GearGoWear", true, false) != null, "bag sends wear to residence")
+	_check(view.find_child("LockButton_9", true, false) != null, "bag has lock control")
 	view._select_all()
 	_click("Action_salvage")
 	_click("Confirm")
 	_check(sent.get("uids") == ["9"], "selected batch")
+	snapshot.ui = {"tab":"Improve"}
 	view.setup(snapshot, _query, _send)
 	_click("Forge")
 	missing_plan = true
@@ -84,12 +104,16 @@ func _run() -> void:
 	snapshot.ui.notice.until = Time.get_ticks_msec() - 1
 	view.setup(snapshot, _query, _send)
 	_check(view.find_child("ProgressionError", true, false) == null, "expired blueprint error removed")
+	var make := view.find_child("GearAction_craft", true, false) as Button
+	_check(make != null and make.disabled, "craft unavailable while the blueprint is missing")
 	missing_plan = false
+	view.setup(snapshot, _query, _send)
 	_click("Action_craft")
 	_click("Cancel")
 	_click("Action_exchange")
 	_click("Confirm")
 	_check(sent.get("confirm_reserve") == true and sent.get("count") == 1, "reserve confirmation")
+	snapshot.ui = {"tab":"Warehouse"}
 	view.setup(snapshot, _query, _send)
 	_click("Held")
 	_click("Action_claim_batch")

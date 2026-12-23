@@ -54,6 +54,29 @@ static func refresh_shell(view: Control) -> void:
 	view.render_model_snapshot(projection.snapshot, projection.revisions)
 
 
+## Follow the selected member across a change of form, even for duplicate recruits.
+static func bind_character_forms(view: Control) -> void:
+	var snapshot: Dictionary = view.presentation
+	var mapped: Dictionary = snapshot.get("visual_members", {})
+	if view._visual_catalog == snapshot.catalog and (mapped.is_empty() or mapped == view.visual_members):
+		return
+	view._visual_catalog = snapshot.catalog.duplicate(true)
+	var current := str(view.selected_hero)
+	var previous: Dictionary = view.visual_members
+	var follow: bool = not current.is_empty() and previous.get(view.selected_visual, "") == current
+	previous.clear()
+	if not mapped.is_empty():
+		previous.merge(mapped)
+	else:
+		for hero: Dictionary in snapshot.catalog:
+			var visual := str(hero.get("visual_id", ""))
+			if visual.begins_with("Humans/") and view.character_library.entries.has(visual):
+				previous[visual] = str(hero.id)
+	if follow:
+		view.selected_visual = str(snapshot.members.get(current, {}).get("hero", {}).get("visual_id", ""))
+	view.character_library.prewarm_party_from_snapshot(snapshot)
+
+
 static func shell_projection(view: Control) -> Dictionary:
 	var source: Callable = view._project_domains
 	var since: Dictionary = view._domain_rev

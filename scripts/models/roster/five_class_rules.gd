@@ -78,7 +78,7 @@ static func add_individual(s: Dictionary, origin: String) -> String:
 	f.members[uid] = progress
 	s.roster.append(recruit)
 	f.member_serial = member_serial(uid)
-	s.codex.humans[s.slots[uid].visual] = {"recruited":true}
+	s.codex.humans[Career.form_visual(recruit.archetype, progress)] = {"recruited":true}
 	return uid
 
 
@@ -87,6 +87,22 @@ static func job(id: String) -> String:
 	for key in book.roles:
 		if id in book.roles[key].ids: return key
 	return ""
+
+## The live roster already records a profession. Verify it against the authored
+## template list, never infer it from an old portrait, name or skill.
+static func bind_roster_career(row: Dictionary, progress: Dictionary) -> bool:
+	if progress.has("career_revision"): return true
+	var origin := template_id(row.get("id", ""))
+	var role := job(origin)
+	if role.is_empty() or row.get("archetype") != role: return false
+	if progress.get("template_id", origin) != origin or progress.get("base_class_id", role) != role: return false
+	var mapping: Dictionary = Career.DATA.data.legacy_templates
+	if not mapping.has(origin) or mapping[origin] not in ["", role]: return false
+	if not str(progress.get("branch_id", "")).is_empty() or progress.get("has_specialized", false): return false
+	if not progress.get("talent_ranks", {}).is_empty() or progress.get("free_respec_used", false): return false
+	progress.merge(Career.initial(progress, origin, role))
+	return progress.has("career_revision")
+
 
 static func member(id: String, level: int) -> Dictionary:
 	return {"id":id,"archetype":job(id),"level":level,"gear":0,"broken":false,"awakened":false,"spec":""}
@@ -111,19 +127,37 @@ static func star(copies: int) -> int:
 static func talent_count(level: int) -> int:
 	return int(level>=book.talent_levels[0])+int(level>=book.talent_levels[1])
 
+## Recruitment, roster and combat all resolve the active kit from the same career record.
+static func career_key(base: String, progress: Dictionary) -> String:
+	return Career.active_key(base, progress)
+
+
+static func technique_node(progress: Dictionary) -> Dictionary:
+	var ranks: Dictionary = progress.get("talent_ranks", {})
+	if ranks.is_empty(): return {}
+	var branch: String = Career.project(progress, Career.DATA.data).branch_id
+	for node: Dictionary in Career.TalentTree.templates(branch, "branch").values():
+		if node.get("replace_slot") == "tech" and int(ranks.get(node.id, 0)) > 0:
+			return node
+	return {}
+
+
 static func profile(m: Dictionary, f: Dictionary, fixed_skills := true) -> Dictionary:
 	var id: String = m.id
 	var origin := template_id(id)
 	var key := job(id)
 	var d: Dictionary = f.members.get(id, {})
-	if d.is_empty(): d = development(int(m.level))
+	if d.is_empty():
+		d = development(int(m.level))
+		d.merge(Career.initial(d, origin, key))
 	var n := int(m.level)-1
 	var growth: Dictionary = book.growth
 	var p := d.duplicate(true)
 	var handler := origin
 	if fixed_skills and d.has("base_class_id"):
-		var branch: String = Career.project(d, Career.DATA.data).branch_id
-		var kit: Dictionary = Career.DATA.data.kits[key if branch.is_empty() else branch]
+		var active := career_key(key, d)
+		var branch := "" if active == key else active
+		var kit: Dictionary = Career.DATA.data.kits[active]
 		handler = kit.handler
 		p.tech = int(d.breaks >= 1)
 		p.ult = int(d.breaks >= 3 and not branch.is_empty())
@@ -141,6 +175,8 @@ static func profile(m: Dictionary, f: Dictionary, fixed_skills := true) -> Dicti
 		p.branch_passive = false
 	var h: Dictionary = book.heroes[p.get("base_handler", handler)]
 	p.merge({"id":handler,"member_id":id,"template_id":origin,"job":key,"variant":book.roles[key].ids.find(handler),"level":m.level,"interval":h.interval,"range":h.reach,"ti":0,"wl":0,"al":0})
+	if p.has("basic_heal_bp") and preload("res://scripts/models/expedition/core_switch.gd").enabled():
+		p.interval = preload("res://scripts/battle_core/pve_v2/priest.gd").INTERVAL
 	var series_items := []
 	var attack_pct := 0.0
 	var hp_pct := 0.0
@@ -195,7 +231,8 @@ static func profile(m: Dictionary, f: Dictionary, fixed_skills := true) -> Dicti
 	return p
 
 static func _growth(n: int, coefficients: Array) -> float:
-	return 1.0 + float(coefficients[0])*n + float(coefficients[1])*n*n
+	var late := maxi(0, n + 1 - int(book.growth.late_start))
+	return 1.0 + float(coefficients[0])*n + float(coefficients[1])*n*n + float(book.growth.late_cubic) * late * late * late
 
 static func total_xp(level: int) -> int:
 	var value := 0
@@ -263,7 +300,7 @@ static func fresh() -> Dictionary:
 		progress.aptitude = {"hp":6,"atk":6,"def":6}
 		progress.merge(Career.initial(progress, id, job(id)))
 		f.members[id]=progress
-		s.codex.humans[s.slots[id].visual]={"recruited":true}
+		s.codex.humans[Career.form_visual(job(id), progress)]={"recruited":true}
 	roll_shop(s)
 	return s
 

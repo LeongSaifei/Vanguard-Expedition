@@ -9,9 +9,9 @@ const MAX_QUALITY = Aptitude.MAX_QUALITY
 const MAX_LOCKS := 2
 const KIND_MANUAL := "manual"
 const KIND_PROMOTION := "promotion"
-# 9.6 试算价格，按锁项数和升品前品质索引。旧天赋道具不参与。
-const TICKET_COSTS := [1, 2, 4]
-const STONE_COSTS := [1, 2, 4, 8]
+const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+static var TICKET_COSTS := Array(PackedInt32Array(Rules.book.income.aptitude.ticket_costs))
+static var STONE_COSTS := Array(PackedInt32Array(Rules.book.income.aptitude.stone_costs))
 const LIMIT := preload("res://scripts/models/camp/camp_resources.gd").MAX_SAVED_BALANCE
 
 

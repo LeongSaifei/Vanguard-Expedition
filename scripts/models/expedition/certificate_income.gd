@@ -52,7 +52,7 @@ static func gold_rate(model: RefCounted) -> float:
 	if model.state.cleared.is_empty():
 		var perks: Dictionary = model.CampNpcs.production_perks(model.state)
 		return roundi(int(Rules.book.income.gold[0]) * (1.0 + perks.resident / 100.0))
-	return rates(model, 0).gold + rates(model, 1).gold
+	return rates(model, 0).gold
 
 
 static func credit(model: RefCounted, elapsed: float, only_team := -1) -> Dictionary:

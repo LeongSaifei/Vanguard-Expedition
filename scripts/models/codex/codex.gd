@@ -2,6 +2,7 @@ extends RefCounted
 ## 图鉴系统纯数据模型：管理魔物/人物分卷、三级探索态、出没线索与收集里程碑。
 ## 不依赖场景树或渲染；视图只读 snapshot() 投影，修改一律走 GameModel。
 
+const Careers := preload("res://data/progression/careers.json")
 const Data = preload("res://scripts/models/game_data.gd")
 const Expedition = preload("res://scripts/models/expedition/expedition.gd")
 const Names = preload("res://scripts/models/roster/character_names.gd")
@@ -86,7 +87,30 @@ static func boss_monster_ids() -> Array[String]:
 
 
 static func playable_human_ids() -> Array[String]:
-	return Data.all_human_visuals()
+	var roots: Array[String] = []
+	for job: String in Careers.data.classes:
+		roots.append(Careers.data.forms[job])
+	return roots
+
+
+## Only forms reachable from a career count. A learned leaf includes its parent route.
+static func _known_forms(state: Dictionary) -> Dictionary:
+	var known := {}
+	# In a roster without a career tree a random costume never grants a branch.
+	if not state.has("five_class"):
+		for member: Dictionary in state.get("roster", []):
+			var job := Data.archetype_of_member(member)
+			if Careers.data.classes.has(job): known[job] = true
+		return known
+	var records: Dictionary = state.get("codex", {}).get("humans", {})
+	var forms: Dictionary = Careers.data.forms
+	for key: String in forms:
+		if not records.get(forms[key], {}).get("recruited", false): continue
+		var ancestor := key
+		while not ancestor.is_empty() and not known.has(ancestor):
+			known[ancestor] = true
+			ancestor = ancestor.get_basename() if "." in ancestor else ""
+	return known
 
 
 static func stage_monster_entries(stage_index: int) -> Array:
@@ -140,6 +164,9 @@ static func sync_from_progress(state: Dictionary) -> void:
 		var slot_id := String(member.get("id", ""))
 		var archetype := Data.archetype_of_member(member)
 		var visual := Data.visual_of_slot(slots, slot_id) if (not slot_id.is_empty() and slots.has(slot_id)) else Data.visual_of(archetype)
+		var progress: Dictionary = state.get("five_class", {}).get("members", {}).get(slot_id, {})
+		if progress.has("base_class_id"):
+			visual = preload("res://scripts/models/roster/career/career_rules.gd").form_visual(archetype, progress)
 		if visual.is_empty():
 			continue
 		var row: Dictionary = humans.get(visual, {"recruited": false})
@@ -254,12 +281,7 @@ static func defeated_boss_count(state: Dictionary) -> int:
 
 
 static func recruited_human_count(state: Dictionary) -> int:
-	var codex := ensure_state(state)
-	var count := 0
-	for id in playable_human_ids():
-		if bool(codex.humans.get(id, {}).get("recruited", false)):
-			count += 1
-	return count
+	return _known_forms(state).size()
 
 
 static func met_neighbor_count(state: Dictionary) -> int:
@@ -369,15 +391,11 @@ static func snapshot(state: Dictionary, claim_reason: Callable = Callable()) -> 
 			"regions": (meta.regions as Array).duplicate(),
 		}
 	var humans_out := {}
-	var humans_recruited := 0
-	for id in playable_human_ids():
-		var saved: Dictionary = codex.humans.get(id, {})
-		var recruited := bool(saved.get("recruited", false))
-		humans_recruited += int(recruited)
-		humans_out[id] = {
-			"recruited": recruited,
-			"playable": true,
-		}
+	var known := _known_forms(state)
+	var humans_recruited := known.size()
+	var forms: Dictionary = Careers.data.forms
+	for key: String in forms:
+		humans_out[forms[key]] = {"form_key": key, "recruited": known.has(key), "playable": true}
 	var neighbors_out := {}
 	var neighbors_met := 0
 	var camp_lvl := int(state.get("camp", 1))

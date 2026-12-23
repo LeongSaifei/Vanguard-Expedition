@@ -391,6 +391,8 @@ func _present() -> void:
 			anchor.item_rect_changed.disconnect(_follow_target)
 	if not _anchors.is_empty() and is_instance_valid(_anchors[0]) and _anchors[0].tree_exited.is_connected(_schedule):
 		_anchors[0].tree_exited.disconnect(_schedule)
+	if not _anchors.is_empty() and is_instance_valid(_anchors[0]) and _anchors[0].visibility_changed.is_connected(_schedule):
+		_anchors[0].visibility_changed.disconnect(_schedule)
 	_anchors.clear()
 	hide()
 	if not is_inside_tree() or _host.modal.visible or _controller.awaiting_account: return
@@ -532,6 +534,7 @@ func _highlight(target: Control, hint: String) -> bool:
 	# Containers lay out the bench and reparent the fight button after the board changes phase.
 	# Gear confirmation replaces its own controls without rebuilding the parent sheet.
 	target.tree_exited.connect(_schedule, CONNECT_ONE_SHOT)
+	target.visibility_changed.connect(_schedule, CONNECT_ONE_SHOT)
 	var anchor: Control = target
 	while anchor != null:
 		_anchors.append(anchor)
@@ -1038,7 +1041,7 @@ func _present_task(on_map: bool, deploying: bool) -> void:
 	UI.set_copy(_hint_lbl, hint)
 	UI.set_copy(_primary_btn, GameText.interface("beginner_guide.learn"))
 	if _growth != null and _growth.sheet.visible and _growth.tab == 0:
-		var sections := {"equip":"gear", "enhance":"gear", "level":"level", "promote":"level", "talent":"talents"}
+		var sections := {"equip":"gear", "enhance":"gear", "level":"level", "promote":"quality", "talent":"talents"}
 		if sections.get(step.id, "") == _growth.section:
 			_primary_btn.hide()
 			var control := _task_target(step.id)
@@ -1109,7 +1112,7 @@ func _task_target(id: String) -> Control:
 	match id:
 		"level": return _action_button("five_study")
 		"talent": return _field("Add0")
-		"promote": return _field("AptitudePromoteButton") if _growth._apt_open else _field("AptitudeManageToggle")
+		"promote": return _field("AptitudePromoteButton")
 		"equip", "enhance":
 			var legacy := _action_button("five_wear" if id == "equip" else "five_enhance")
 			if legacy != null:

@@ -1,5 +1,5 @@
 extends RefCounted
-## Project validated equipped copies. Race equipment has its own legacy projection.
+## Project validated equipped copies. Campaign and race loadouts share this projection.
 
 const Sets = preload("res://scripts/models/roster/gear_sets.gd")
 const Affixes = preload("res://scripts/models/roster/gear_affixes.gd")

@@ -31,7 +31,7 @@ func _quote(request: Dictionary) -> Dictionary:
 	return {"ok": plan.ok, "reason": plan.reason, "plan": plan}
 
 
-func _refresh() -> void:
+func _refresh(mode := "") -> void:
 	var catalog := Rules.catalog()
 	var previews := {}
 	var options: Array = Rules.branches(hero.base_class_id, catalog)
@@ -41,6 +41,7 @@ func _refresh() -> void:
 		previews[branch] = {"kit":Rules.resolve_kit(sample, catalog), "talents":Talents.project(sample), "profile":{}}
 	editor.setup(hero.uid, {"previews":previews, "profile":{}, "breaks":hero.breaks,"ui": ui, "quality": hero.quality, "revision": hero.career_revision,
 		"career": Rules.project(hero, catalog), "talents": Talents.project(hero),
+		"mode": mode, "routes": Rules.form_tree(hero.base_class_id),
 		"kit": Rules.resolve_kit(hero, catalog), "respec_cost": catalog.respec_cost}, _quote)
 
 
@@ -60,17 +61,15 @@ func _run() -> void:
 	editor.size.x = 620
 	editor.confirmed.connect(func(request: Dictionary) -> void: sent.append(request))
 	hero.merge(Rules.initial({}, "mage", "mage"))
-	hero.level = 10
-	_refresh()
-	_check(editor.find_child("Add0", true, false).disabled, "placeholder with available points")
-	hero.talent_ranks = {"mage.basic.a1": 1}
-	_refresh()
-	_click("Reduce0")
-	_check(ui.career_editor.plan.refund_points == 1, "legacy placeholder refund")
+	_refresh("career")
+	var diagram := editor.find_child("FormTree", true, false)
+	_check(diagram != null and diagram.find_children("*", "Button", false, false).size() == 3, "one base and two careers")
+	for id: String in ["Branch0", "Branch1"]:
+		_check(editor.find_child(id, true, false).get_meta("locked"), "grey until learned: " + id)
+	_click("Branch1")
+	_check(editor.preview_route().key == "mage.b" and sent.is_empty() and hero.branch_id.is_empty(), "preview locked branch without spending")
+	_refresh("career")
 	_click("CancelDraft")
-	ui = {}
-	hero.level = 1
-	hero.merge(Rules.initial({}, "rogue", "rogue"), true)
 	_refresh()
 	_click("Branch0")
 	await process_frame
@@ -99,7 +98,7 @@ func _run() -> void:
 	_refresh()
 	_click("Branch0")
 	_click("ConfirmBranch")
-	_check(sent.size() == 1 and sent[0].choice_id == "rogue.a", "branch confirmation")
+	_check(sent.size() == 1 and sent[0].choice_id == "mage.a", "branch confirmation")
 	if not sent.is_empty():
 		hero.merge(_quote(sent.pop_back()).plan.changes, true)
 	_refresh()

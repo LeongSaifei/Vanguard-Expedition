@@ -9,6 +9,8 @@ const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
 const Battle = preload("res://scripts/views/expedition/battle/expedition_battle.gd")
 const Library = preload("res://scripts/views/shared/characters/character_library.gd")
 const Actor = preload("res://scripts/views/shared/characters/pixel_actor.gd")
+const CareerTree = preload("res://scripts/views/residence/career/career_tree.gd")
+const Sheet = preload("res://scripts/views/residence/five_class_character_sheet.gd")
 const SLOTS := ["weapon", "armor", "trinket"]
 const INK := Color("342820")
 const MUTED := Color("725738")
@@ -287,8 +289,14 @@ func _lobby() -> void:
 	_board.mouse_filter = MOUSE_FILTER_IGNORE
 	_map_hint = _label(left, "", 16, GREEN, true)
 	_map_hint.name = "MapHint"
-	_map_hint.custom_minimum_size.y = 56
+	_map_hint.custom_minimum_size.y = 28
 	_map_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	left.move_child(_map_hint, 1)
+	# Dojo visitors walk across the foot of the map. Keep both text and controls clear.
+	var walkway := Control.new()
+	walkway.custom_minimum_size.y = 74
+	walkway.mouse_filter = MOUSE_FILTER_IGNORE
+	left.add_child(walkway)
 	var right := _paper(row)
 	right.get_parent().custom_minimum_size.x = 425
 	right.get_parent().size_flags_horizontal = SIZE_FILL
@@ -306,8 +314,6 @@ func _lobby() -> void:
 	right.add_child(grid)
 	for key: String in _cat.maps:
 		var n := int(key)
-		if _legacy_room() and not _cat.rules.legacy_stages.has(float(n)):
-			continue
 		var button := _button(grid, _cat.maps[key], _select_map.bind(n), false, "Stage%d" % n)
 		button.size_flags_horizontal = SIZE_EXPAND_FILL
 		button.custom_minimum_size.y = 36
@@ -352,18 +358,13 @@ func _lobby() -> void:
 func _rules(parent: Control) -> void:
 	var rules := _paper(parent, 1.0, "eae0c8")
 	UI.set_spacing(rules, 6)
-	_label(rules, _t("fair") % CopyFormat.level(int(_cat.rules.level)), 16, GREEN, true)
-	_label(rules, _t("step_2"), 15, INK, true)
-	_label(rules, _t("step_3"), 15, INK, true)
-
-
-func _legacy_room() -> bool:
-	return not _room.is_empty() and int(_room.get("race_version", 1)) != int(_cat.rules.race_version)
+	for rule: Array in [["party", _t("step_2")], ["armor", _t("fair") % CopyFormat.level(int(_cat.rules.level))], ["speed", _t("step_3")]]:
+		var line := _row(rules, 9)
+		line.add_child(UI.icon_rect(rule[0], 18))
+		_label(line, rule[1], 15, INK, true).size_flags_horizontal = SIZE_EXPAND_FILL
 
 
 func _map_tactic(n: int) -> String:
-	if _legacy_room():
-		return ""
 	return str(_cat.rules.tactics[str(n)].hint)
 
 
@@ -379,7 +380,9 @@ func _show_map(n: int) -> void:
 func _select_map(n: int) -> void:
 	_stage = n
 	for key: int in _buttons:
-		UI.style_war_order_button(_buttons[key], "vermilion" if n == key else "cedar", 10, 5)
+		var choice: Button = _buttons[key]
+		Sheet.style_button(choice, n == key, true)
+		choice.disabled = n == key
 	_show_map(n)
 
 
@@ -429,6 +432,13 @@ func _copy() -> void:
 	_notice(_t("copied"))
 
 
+func _build_info(hero: Dictionary) -> String:
+	var technique := Sheet.skill_value(hero.tech_text, hero.tech_rank) if hero.effect.is_empty() else CareerTree.technique(hero.job, hero.effect)
+	return "\n".join([CopyFormat.meta(hero.role, hero.branch), CopyFormat.meta(hero.duty, technique),
+		CopyFormat.meta(hero.ultimate, Sheet.skill_value(hero.ult_text, hero.ult_rank)),
+		CopyFormat.meta(hero.passive, Sheet.skill_value(hero.passive_text))])
+
+
 func _ban() -> void:
 	var turn: bool = int(_room.seat) == _room.bans.size()
 	var row := _row(_body)
@@ -448,6 +458,7 @@ func _ban() -> void:
 			btn.size_flags_vertical = SIZE_EXPAND_FILL
 			btn.custom_minimum_size.y = 62
 			btn.accessibility_name = CopyFormat.meta(hero.name, hero.duty)
+			btn.accessibility_description = _build_info(hero)
 			btn.disabled = id in _room.bans
 			var tile := _row(btn, 4)
 			tile.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -480,7 +491,7 @@ func _pick(id: String) -> void:
 	_picked = id
 	UI.style_war_order_button(_buttons[id], "vermilion", 10, 5)
 	var hero: Dictionary = _cat.heroes[id]
-	UI.set_copy(_detail, CopyFormat.meta(hero.name, hero.intro))
+	UI.set_copy(_detail, _t("build") % [hero.name, hero.branch, hero.duty, hero.ultimate, hero.passive])
 	if _commit != null:
 		_commit.disabled = false
 		UI.set_copy(_commit, _t("ban_target") % hero.name)
@@ -504,7 +515,7 @@ func _new_board(parent: Control) -> void:
 func _planning() -> void:
 	var rules: Dictionary = _cat.rules
 	var header := _row(_body)
-	_label(header, _t("normalized") % [CopyFormat.level(int(rules.level)), int(rules.enhance), int(rules.tech), int(rules.ult)], 15, GREEN).size_flags_horizontal = SIZE_EXPAND_FILL
+	_label(header, _t("normalized") % [CopyFormat.level(int(rules.level)), Sheet.gear_quality_name(_data.preview.gear_quality), _data.preview.gear_rank], 15, GREEN).size_flags_horizontal = SIZE_EXPAND_FILL
 	_button(header, _t("leave"), _emit.bind("confirm_leave"), false, "Leave")
 	var row := _row(_body, 14)
 	row.size_flags_vertical = SIZE_EXPAND_FILL
@@ -539,7 +550,10 @@ func _planning() -> void:
 		text.alignment = BoxContainer.ALIGNMENT_CENTER
 		text.size_flags_horizontal = SIZE_EXPAND_FILL
 		_label(text, hero.name, 15).clip_text = true
-		_label(text, hero.role, 13, MUTED)
+		_label(text, CopyFormat.meta(hero.role, hero.duty), 13, MUTED).clip_text = true
+		unit.accessibility_description = _build_info(hero)
+		unit.mouse_filter = MOUSE_FILTER_STOP
+		for child: Control in unit.find_children("*", "Control", true, false): child.mouse_filter = MOUSE_FILTER_IGNORE
 		for key: String in SLOTS:
 			var btn := _button(grid, "", _select_gear.bind(key, i), false, key + str(i))
 			btn.custom_minimum_size = Vector2(96, 41)
@@ -564,6 +578,16 @@ func _move(hero: String, cell: Vector2i) -> void:
 		_emit("move", {"hero": hero, "x": cell.x, "y": cell.y})
 
 
+func _gear_info(item: Dictionary) -> String:
+	var stat_key := "effect_" + str(item.stat)
+	var series_key := "effect_" + str(item.series)
+	var flat := GameText.gear_workshop("flat") % [GameText.gear_workshop(stat_key), item.amount]
+	var progress := GameText.gear_workshop("set_progress") % [item.name, item.count]
+	var kind := GameText.gear_workshop(series_key)
+	var effect := GameText.gear_workshop("set_value") % [kind, String.num(item.bp / 100.0, 2).trim_suffix(".0")] if item.bp else CopyFormat.meta(kind, GameText.gear_workshop("set_next"))
+	return CopyFormat.meta(flat, CopyFormat.meta(progress, effect))
+
+
 func _update_plan() -> void:
 	var locked: bool = _room.has("mine") or _data.get("pending", "") == "lock"
 	_board.set_camera_enabled(not locked)
@@ -572,10 +596,11 @@ func _update_plan() -> void:
 	for i in 5:
 		for key: String in SLOTS:
 			var btn: Button = _buttons[key + str(i)]
-			var style := int(_cat.rules.gear[key][int(_data.plan.gear[key][i])])
+			var item: Dictionary = _data.preview.equipment[i][key]
 			var selected := _source == i and _slot == key
 			btn.disabled = locked
-			UI.set_copy(btn, _t(key + str(style)))
+			UI.set_copy(btn, _t("active_set") % [item.name, item.count] if item.bp else item.name)
+			btn.accessibility_description = _gear_info(item)
 			if selected:
 				UI.style_war_order_button(btn, "vermilion", 8, 5)
 			else:
@@ -590,10 +615,10 @@ func _select_gear(key: String, i: int) -> void:
 		_slot = ""
 		UI.set_copy(_detail, _t("swap_help"))
 		var order: Array = _data.plan.gear[key]
-		var styles: Array = _cat.rules.gear[key]
+		var series: Array = _cat.rules.gear[key]
 		if prior == i:
 			_update_plan()
-		elif styles[int(order[prior])] == styles[int(order[i])]:
+		elif series[int(order[prior])] == series[int(order[i])]:
 			UI.set_copy(_detail, _t("same_style"))
 			_update_plan()
 		else:
@@ -601,12 +626,8 @@ func _select_gear(key: String, i: int) -> void:
 		return
 	_slot = key
 	_source = i
-	var style := int(_cat.rules.gear[key][int(_data.plan.gear[key][i])])
-	var hero: Dictionary = _cat.heroes[_room.heroes[i]]
-	var description_key := "panel.styles." + str(style + (1 if key == "armor" else 4))
-	var desc: String = hero.weapons[style] if key == "weapon" else GameText.five_class(description_key)
-	desc = desc.replace("%A", GameText.five_class("panel.skills.6")).replace("%H", GameText.five_class("panel.skills.7"))
-	UI.set_copy(_detail, CopyFormat.meta(hero.name, desc) + "\n" + _t("swap_next") % _t(key))
+	var item: Dictionary = _data.preview.equipment[i][key]
+	UI.set_copy(_detail, _gear_info(item) + "\n" + _t("swap_next") % _t(key))
 	_update_plan()
 
 

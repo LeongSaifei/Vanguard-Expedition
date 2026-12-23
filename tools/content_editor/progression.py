@@ -11,7 +11,8 @@ FILES = {"five_class": "data/five_class.json", **{
     )
 }}
 CAMPAIGN = "data/expedition/campaign.json"
-DEPENDENCIES = (CAMPAIGN, "data/characters.json")
+WAVES = "data/expedition/waves.json"
+DEPENDENCIES = (CAMPAIGN, "data/characters.json", WAVES)
 RAW = {"iron", "hide", "dust"}
 RESOURCES = RAW | {"handbooks", "stone", "gold", "gold_mat", "purple", "aptitude_tickets",
                   "promotion_stones", "break_1", "break_2", "break_3", "break_4"}
@@ -93,6 +94,17 @@ def validate(data, stages, characters):
         require(hero["character_id"] in characters, f"{uid} 外观引用")
         require(hero["hp"] > 0 and hero["atk"] > 0 and hero["interval"] > 0 and hero["reach"] > 0, uid)
         require({"basic", "tech", "ult", "passive"} <= hero["skill_cues"].keys(), uid)
+        for slot in ("tech", "ult"):
+            pairs = hero["rates"][slot]
+            displayed = re.findall(r"(\d+(?:\.\d+)?)→(\d+(?:\.\d+)?)%", hero["kit"][slot])
+            require(pairs and pairs == [[float(a), float(b)] for a, b in displayed]
+                    and all(type(n) in (float, int) and n > 0 for pair in pairs for n in pair), f"{uid} 技能倍率 {slot}")
+    for key in ("hp", "atk"):
+        coeffs = book["growth"][key]
+        require(len(coeffs) == 2 and all(type(n) in (float, int) and n >= 0 for n in coeffs), f"{key} 属性成长")
+    late = book["growth"]
+    require(type(late["late_start"]) is int and 1 <= late["late_start"] <= 100, "后段成长起始等级")
+    require(type(late["late_cubic"]) in (float, int) and late["late_cubic"] >= 0, "后段成长系数")
     classes = career["classes"]
     require(classes.keys() == book["roles"].keys(), "职业引用")
     branches = [branch for row in classes.values() for branch in row["branches"]]
@@ -108,9 +120,33 @@ def validate(data, stages, characters):
     exchange(book["materials"]["exchange"])
     income = book["income"]
     require(positive(income["victory_seconds"]) and 1 <= income["handbooks"]["specialty_factor"] <= 10, "收益")
-    for rates in [income["gold"], income["wood"], income["handbooks"]["hourly"], income["handbooks"]["personal_hourly"]]:
+    require(positive(book["market"]["recruit"]) and positive(book["market"]["direct"]), "招募金币")
+    for key in ["daily_first_repeat_stones", "daily_first_repeat_tickets"]:
+        require(positive(income["aptitude"][key]), key)
+    require(type(income["handbooks"]["training_bonus_pct"]) is int and income["handbooks"]["training_bonus_pct"] >= 0, "训练场增益")
+    for building in book["buildings"].values():
+        require(all(type(cost) is int and cost >= 0 for cost in building[1:]), "建筑木材")
+    for rates in [income["gold"], income["wood"], income["handbooks"]["personal_hourly"]]:
         require(len(rates) == 3 and all(map(positive, rates)), "收益档")
+    hourly = income["handbooks"]["hourly"]
+    require(len(hourly) == 20 and all(map(positive, hourly)), "每五关一档手札")
+    require(all(a <= b for a, b in zip(hourly, hourly[1:])), "后续区域基础手札不可减少")
     require(all(positive(income["payout"][k]) for k in ("gold", "wood")), "发放批次")
+    for key in ["return_clear_xp"]:
+        require(len(income[key]) == 5 and all(map(positive, income[key])), key)
+    clock = income["time"]
+    require(positive(clock["fullHours"]) and clock["fullHours"] == 24
+            and positive(clock["rate"]) and positive(clock["slow"]) and clock["slow"] == clock["rate"]
+            and positive(clock["halfWins"]) and positive(clock["repeatCeil"]), "每日挂机与重刷")
+    for values, size, name in (
+        (book["breakthrough"]["gold"], 4, "突破金币"),
+        (income["aptitude"]["stone_costs"], 4, "升品石"),
+        (income["aptitude"]["ticket_costs"], 3, "洗练符"),
+    ):
+        require(len(values) == size and all(map(positive, values)) and values == sorted(values), name)
+    bonus = book["camp_progression"]["wood_bonus_pct"]
+    require(len(bonus) == len(book["buildings"]["fire"]) - 1 and all(type(v) is int and v >= 0 for v in bonus)
+            and bonus == sorted(bonus), "营火木材加成")
     plans = data["gear_blueprints"]
     require(plans["cost"].keys() == {"normal", "purple", "gold"}
             and plans["cost"]["normal"].keys() == RAW
@@ -169,7 +205,11 @@ def check(raw):
 
 def index(store):
     raw = store.read([*FILES.values(), *DEPENDENCIES])
-    return {"revision": store.revision(raw), "value": {k: raw[f].decode() for k, f in FILES.items()}}
+    values = {k: raw[f].decode() for k, f in FILES.items()}
+    # Keep formations, skills and shared wave membership under the stage editor.
+    scales = {k: v["template"]["scale"] for k, v in strict(raw[WAVES]).items()}
+    values["wave_scales"] = json.dumps(scales, indent=2)
+    return {"revision": store.revision(raw), "value": values}
 
 
 def prepare(store, req):
@@ -179,6 +219,16 @@ def prepare(store, req):
         raise Conflict("养成配置或关卡已更改，请保留草稿后重新载入")
     proposed = raw.copy()
     for key, text in req["value"].items():
+        if key == "wave_scales" and isinstance(text, str):
+            scales = strict(text)
+            waves = strict(raw[WAVES])
+            require(isinstance(scales, dict) and scales.keys() == waves.keys(), "敌人模板")
+            for wave, scale in scales.items():
+                require(type(scale) in (float, int) and 0.001 <= scale <= 1000, f"敌人强度 {wave}")
+                if waves[wave]["template"]["scale"] != scale:
+                    waves[wave]["template"]["scale"] = scale
+            proposed[WAVES] = json.dumps(waves, ensure_ascii=False).encode()
+            continue
         require(key in FILES and isinstance(text, str), "配置文件")
         proposed[FILES[key]] = text.encode()
     check(proposed)

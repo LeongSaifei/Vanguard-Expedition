@@ -694,7 +694,7 @@ func _check_paladin_contact() -> void:
 		and restored.slots.cleric.archetype == "knight" and restored.roster[0].archetype == "knight"
 		and restored.roster[0].level == 7 and restored.roster[0].gear == 2
 		and restored.roster[0].spec == "bulwark" and restored.party == ["cleric"]
-		and Expedition.Data.slot_hero(restored.slots, "cleric").name == "誓卫",
+		and Expedition.Data.slot_hero(restored.slots, "cleric").name == "反击剑卫",
 		"saved Paladin keeps his appearance, level, gear and team while moving to the matching knight branch")
 	if restored.is_empty():
 		return

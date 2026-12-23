@@ -77,9 +77,38 @@ class ProgressionEditing(unittest.TestCase):
         self.assertEqual(again["value"]["profile"], "night")
         self.assertEqual(again["group"], "试炼谷")
 
+    def test_combined_balance(self):
+        self.docs["wave_scales"]["wave_stage_100"] = 1.45
+        self.docs["five_class"]["income"]["time"].update(rate=95, slow=95)
+        hourly = self.docs["five_class"]["income"]["handbooks"]["hourly"]
+        hourly[-1] += 100
+        expected_hourly = hourly[-1]
+        self.docs["gear_attributes"]["mage"]["growth"][3] += 1
+        raw, changes, _ = self.prepare()
+        self.assertEqual(set(changes), {stages.WAVES, progression.FILES["five_class"], progression.FILES["gear_attributes"]})
+        before = json.loads(raw[stages.WAVES])
+        before["wave_stage_100"]["template"]["scale"] = 1.45
+        self.assertEqual(json.loads(changes[stages.WAVES]), before)
+        edited = json.loads(changes[progression.FILES["five_class"]])
+        self.assertEqual(edited["income"]["handbooks"]["hourly"][-1], expected_hourly)
+        self.assertEqual(edited["income"]["time"]["slow"], 95)
+        self.store.commit(raw, changes)
+        self.assertRaises(catalog.Conflict, self.prepare)
+
     def test_invalid(self):
         original = deepcopy(self.docs)
         for patch in (
+            lambda d: d["five_class"]["heroes"]["rogue"]["rates"]["tech"][0].__setitem__(0, 170),
+            lambda d: d["five_class"]["growth"].update(hp=[-1, 0]),
+            lambda d: d["wave_scales"].pop("wave_slot_1"),
+            lambda d: d["wave_scales"].update(wave_stage_100=0),
+            lambda d: d["five_class"]["income"]["time"].update(slow=101),
+            lambda d: d["five_class"]["income"]["time"].update(slow=18),
+            lambda d: d["five_class"]["income"]["time"].update(fullHours=10),
+            lambda d: d["five_class"]["income"]["handbooks"]["hourly"].pop(),
+            lambda d: d["five_class"]["income"]["handbooks"]["hourly"].__setitem__(12, 1),
+            lambda d: d["five_class"]["income"]["aptitude"].update(stone_costs=[1, 2, 3]),
+            lambda d: d["five_class"]["breakthrough"].update(gold=[5, 4, 2, 1]),
             lambda d: d["careers"]["kits"]["rogue.a"].update(handler="unknown"),
             lambda d: d["talents"]["unlock"].update(tech=9),
             lambda d: d["talents"]["catch_up"].update(ult=[1]),

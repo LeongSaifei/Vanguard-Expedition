@@ -57,8 +57,8 @@ func _test_model_and_migration(check: Callable) -> void:
 	var playable_monsters := Codex.playable_monster_ids()
 	var bosses := Codex.boss_monster_ids()
 	var playable_humans := Codex.playable_human_ids()
-	check.call(playable_monsters.size() == 50 and bosses.size() == 10 and playable_humans.size() == 50,
-		"codex: catalog counts all 50 playable monsters (10 bosses + 40 regional regulars) and all 50 playable humans")
+	check.call(playable_monsters.size() == 50 and bosses.size() == 10 and playable_humans.size() == 5,
+		"codex: catalog counts all 50 playable monsters (10 bosses + 40 regional regulars) and five base careers")
 
 	var model := Model.new()
 	var legacy := Model.new()
@@ -73,7 +73,7 @@ func _test_model_and_migration(check: Callable) -> void:
 		"codex contract: fresh codex_snapshot passes strict schema and count invariants")
 	check.call(int(snap.monsters_seen) == 0 and int(snap.monsters_defeated) == 0 and int(snap.monsters_total) == 50,
 		"codex: fresh campaign starts with 0/50 monsters seen or defeated")
-	check.call(int(snap.humans_recruited) == 3 and int(snap.humans_total) == 50 and not snap.has("unread_count"),
+	check.call(int(snap.humans_recruited) == 3 and int(snap.humans_total) == 35 and not snap.has("unread_count"),
 		"codex: starter roster members are recorded as recruited without unread state")
 
 	var target := "Monsters/Swamp/Infiltrator"
@@ -313,11 +313,30 @@ func _test_ui_and_links(tree: SceneTree, check: Callable) -> void:
 		"codex ui: selecting 全部 restores all playable entries cleanly")
 	page.volume_buttons["humans"].pressed.emit()
 	await tree.process_frame
-	check.call(page.cards.size() == 50 and page.gallery_grid.get_child_count() == 50
-		and page.tally_label.text == "3 / 50" and not page.upcoming_section.visible
-		and page.lineage_buttons.size() == 7 and page.lineage_buttons.has_all(["knight", "ranger", "cleric", "mage", "rogue", "warden"])
-		and heard_sounds.has("volume_turn"),
-		"codex ui: Humans volume displays all 50 playable heroes cleanly with pure tally 3 / 50 and volume_turn cue")
+	check.call(page.playable_order.humans.size() == 5 and page.cards.size() == 7 and page.gallery_grid.get_child_count() == 0
+		and not page.tally_label.visible and not page.upcoming_section.visible and not page.gallery_scroll.visible
+		and page.lineage_buttons.is_empty() and not page.collection_filter_btn.is_visible_in_tree() and heard_sounds.has("volume_turn"),
+		"codex ui: five profession cards branch into two specializations without a second gallery")
+	var career_config: Dictionary = preload("res://data/progression/careers.json").data
+	for job: String in career_config.classes:
+		var root_card: Button = page.cards[career_config.forms[job]]
+		root_card.pressed.emit()
+		for choice: String in career_config.classes[job].branches:
+			check.call(page.cards.has(career_config.forms[choice]), "codex has the branch " + choice)
+		var areas: Array[Rect2] = []
+		for tile: Button in page.career_directory.get_children():
+			var rect := tile.get_global_rect()
+			check.call(page.career_directory.get_global_rect().grow(1).encloses(rect) and tile.get("habitat_rect").texture != null,
+				"codex: each career portrait is visible and has artwork")
+			for prev in areas: check.call(not rect.intersects(prev), "codex career cards do not overlap")
+			areas.append(rect)
+	var hidden_form: String = career_config.forms["ranger.b"]
+	var locked_card: Button = page.cards[hidden_form]
+	locked_card.pressed.emit()
+	check.call(locked_card.get_meta("locked") and locked_card.get("actor").modulate.a < 0.6
+		and page.active_detail_id == hidden_form and page.detail_story.visible, "grey cards still open their full preview")
+	page.open_entry("humans", "Humans/Assassin/Shinobi")
+	check.call(page.active_detail_id == hidden_form, "unassigned appearance is not accessible as a career")
 	page.open_entry("humans", "Humans/Knight/Bulwark")
 	await tree.process_frame
 	check.call(heard_sounds.has("page_flip") and not _fact(page.detail_stats_block, "team").is_empty()
@@ -402,7 +421,9 @@ func _test_ui_and_links(tree: SceneTree, check: Callable) -> void:
 	check.call(is_equal_approx(hero_world_factor, 2.0) and hero_scale_locked,
 		"codex ui: right stage renders the Bulwark hero at its 2x gallery scale and locks scale across all actions")
 
-	page.open_entry("humans", "Humans/Samurai/Executioner")
+	# Exercise the original art in the stage without registering another career.
+	page.active_detail_id = "Humans/Samurai/Executioner"
+	page._refresh_detail()
 	await tree.process_frame
 	var all_strikes := true
 	for action in ["attack1", "attack2", "attack3", "attack4"]:
@@ -427,7 +448,8 @@ func _test_ui_and_links(tree: SceneTree, check: Callable) -> void:
 	page.action_chips.attack.pressed.emit()
 	page.stage_actor.actor.set_frame_and_progress(ProjectileArt.contact_frame("Humans/Ranger/Falconer", &"attack"), 0.0)
 	check.call(shot._shot.style == "talon" and shot._impact.x < 12.0, "codex ui: falcon variant follows the mirrored facing")
-	page.open_entry("humans", "Humans/Assassin/Shinobi")
+	page.active_detail_id = "Humans/Assassin/Shinobi"
+	page._refresh_detail()
 	await tree.process_frame
 	check.call(shot._shot.is_empty(), "codex ui: turning the page clears the previous specimen's shot")
 	page.action_chips.shurikenthrow.pressed.emit()
@@ -919,7 +941,7 @@ func _test_ui_and_links(tree: SceneTree, check: Callable) -> void:
 			and page.items_spread.active_item_id == "trinket_crooked_iron_pony",
 			"codex v10: Bag -> Codex reverse jump opens matching item in Items volume")
 
-	# 11) Unified 3-state collection filter on Monsters/Humans/Neighbors + Seasonal desk token + Collector's '赏' chop
+	# 11) Unified 3-state collection filter on Monsters/Neighbors + Seasonal desk token + Collector's '赏' chop
 	page.open_entry("monsters", "Monsters/Swamp/Infiltrator")
 	await tree.process_frame
 	var all_order_n: int = page._current_order().size()

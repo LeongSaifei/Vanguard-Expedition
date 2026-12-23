@@ -108,11 +108,11 @@
     <dialog id="progression-dialog" class="rounded border-0 shadow p-4" style="width:min(960px,95vw)">
       <div class="d-flex align-items-center gap-3 mb-3">
         <strong>养成配置</strong>
-        <select class="form-select w-auto" aria-label="配置文件"></select>
+        <select class="form-select w-auto" aria-label="配置文件"><option value="">数值总览</option></select>
         <button type="button" class="btn btn-outline-secondary ms-auto" data-close>关闭</button>
       </div>
-      <p>可同时修改多个文件。预览时一并检查职业、技能、材料和关卡引用。关闭后本页保留草稿。</p>
-      <textarea class="form-control font-monospace" style="height:42vh" aria-label="配置正文" spellcheck="false"></textarea>
+      <div id="balance" aria-label="数值总览"></div>
+      <textarea hidden class="form-control font-monospace" style="height:42vh" aria-label="配置正文" spellcheck="false"></textarea>
       <pre style="max-height:18vh;overflow:auto" aria-live="polite"></pre>
       <div class="d-flex gap-2">
         <button type="button" class="btn btn-outline-secondary" data-reset>重新载入</button>

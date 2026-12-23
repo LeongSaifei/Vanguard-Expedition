@@ -35,11 +35,11 @@
 | 内部 ID | 正式名 | 图标键 | 用途 | 淘汰词 |
 | --- | --- | --- | --- | --- |
 | `gold` | **金币** | `coin` | 招募、修习与营火扩建 | — |
-| `wood` | **木材** | `wood` | 营地通用建材 营火扩建与弓侍强化 | — |
-| `iron` | **铁锭** | `iron` | 重卫甲料 装备强化与营火扩建 | — |
-| `hide` | **兽皮** | `hide` | 暗忍轻甲料 装备强化 | — |
-| `dust` | **星尘** | `dust` | 术师法术料 装备强化 | ~~晶尘~~ |
-| `ash` | **灵灰** | `ash` | 祈师祝祷料 装备强化 | ~~圣灰~~ |
+| `wood` | **木材** | `wood` | 营地通用建材 营火扩建与射手强化 | — |
+| `iron` | **铁锭** | `iron` | 坦克甲料 装备强化与营火扩建 | — |
+| `hide` | **兽皮** | `hide` | 战士轻甲料 装备强化 | — |
+| `dust` | **星尘** | `dust` | 法师法术料 装备强化 | ~~晶尘~~ |
+| `ash` | **灵灰** | `ash` | 牧师祝祷料 装备强化 | ~~圣灰~~ |
 | `amber` | **琥珀** | `amber` | 统帅甲胄料 装备强化 | ~~琥珀脂~~ |
 | `metals` | **秘银** | `metal` | 突破与觉醒 星台每 12 小时凝 1 枚 | — |
 
@@ -49,22 +49,22 @@
 
 ### 2. 角色与职业
 
-每个可招募角色在 [角色表](../../data/characters.json) 有一个正式名和一个职业。人物卷、居所和招募共用六个职业。魔物由同一表登记正式名和族群。角色标识用于关联存档、图鉴与战斗记录，目录使用类别和角色文件夹名。
+五个基础职业各有两条转职路线，每条路线可选两种专属战技。[形态表](../../data/progression/careers.json)关联 35 套外观，[角色表](../../data/characters.json)提供名称和图鉴简介。下表按素材来源分组。
 
 <!-- glossary:jobs:begin -->
 
 | 职业 ID | 正式名 | 专属材料 | 可招募示例 | 淘汰词 |
 | --- | --- | --- | --- | --- |
-| `knight` | **重卫** | 铁锭（`iron`） | **重卫**（`Humans/Knight/Bulwark`）、**禁卫**（`Humans/Knight/Guardian`）、**十字军**（`Humans/Knight/Crusader`） | ~~铁卫~~ |
-| `ranger` | **弓侍** | 木材（`wood`） | **弓侍**（`Humans/Ranger/Marksman`）、**狙击手**（`Humans/Ranger/Sharpshooter`）、**风行者**（`Humans/Ranger/Windrunner`） | ~~神射手~~ |
-| `cleric` | **祈师** | 灵灰（`ash`） | **执政官**（`Humans/Warlock/Archon`）、**异端审判**（`Humans/Knight/Inquisitor`）、**执旗官**（`Humans/Knight/Banneret`） | ~~圣骑~~、~~圣职~~ |
-| `mage` | **术师** | 星尘（`dust`） | **术师**（`Humans/Warlock/Sorcerer`）、**火炎术士**（`Humans/Warlock/Pyromancer`）、**术士**（`Humans/Warlock/Warlock`） | — |
-| `rogue` | **暗忍** | 兽皮（`hide`） | **暗忍**（`Humans/Assassin/Assassin`）、**决斗家**（`Humans/Assassin/Duelist`）、**影忍**（`Humans/Assassin/Shinobi`） | — |
-| `warden` | **统帅** | 琥珀（`amber`） | **统帅**（`Humans/Knight/Commander`）、**战将**（`Humans/Samurai/Warlord`）、**破军**（`Humans/Samurai/Kensei`） | ~~统领~~、~~守望~~ |
+| `knight` | **坦克** | 铁锭（`iron`） | **披甲卫士**（`Humans/Knight/Bulwark`）、**长戟禁卫**（`Humans/Knight/Guardian`）、**近卫骑士**（`Humans/Knight/Crusader`） | ~~铁卫~~ |
+| `ranger` | **射手** | 木材（`wood`） | **猎弓手**（`Humans/Ranger/Marksman`）、**长弓手**（`Humans/Ranger/Sharpshooter`）、**风弓游侠**（`Humans/Ranger/Windrunner`） | ~~神射手~~ |
+| `cleric` | **牧师** | 灵灰（`ash`） | **结界师**（`Humans/Warlock/Archon`）、**异端审判**（`Humans/Knight/Inquisitor`）、**掌旗卫**（`Humans/Knight/Banneret`） | ~~圣骑~~、~~圣职~~ |
+| `mage` | **法师** | 星尘（`dust`） | **刻印师**（`Humans/Warlock/Sorcerer`）、**陨星法师**（`Humans/Warlock/Pyromancer`）、**赤焰术士**（`Humans/Warlock/Warlock`） | — |
+| `rogue` | **战士** | 兽皮（`hide`） | **暗忍**（`Humans/Assassin/Assassin`）、**决斗剑士**（`Humans/Assassin/Duelist`）、**影忍**（`Humans/Assassin/Shinobi`） | — |
+| `warden` | **统帅** | 琥珀（`amber`） | **统帅**（`Humans/Knight/Commander`）、**镇军大将**（`Humans/Samurai/Warlord`）、**横刀武士**（`Humans/Samurai/Kensei`） | ~~统领~~、~~守望~~ |
 
 <!-- glossary:jobs:end -->
 
-旅团有十二个槽位，每个槽位引用一个角色。例：战将属于统帅，角色图片、动作、特效与 Godot 场景均放在 `assets/characters/Humans/Warlord/`。旧存档角色键继续有效。若旧槽位的职业与角色表不同，读档保留角色、成长及专精分支顺序，并使用该角色的职业。
+角色的职业和技能由养成记录决定。素材目录沿用原标识，例如双刀客使用 `assets/characters/Humans/Spellblade/`。
 
 ### 3. 管理页面、营地建筑与室内子厅（`Glossary.PAGE_NAMES` / `CAMP_HALLS`）
 

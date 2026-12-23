@@ -159,7 +159,7 @@ func member_expedition_locked(member_id: String) -> bool:
 
 
 func combat_mods_for(member_id: String, team := -1) -> Dictionary:
-	return ForgeWorkshop.combat_mods_for(state, member_id, archetype_of(member_id), team, String(hero_of(member_id).get("visual_id", "")))
+	return ForgeWorkshop.combat_mods_for(state, member_id, archetype_of(member_id), team, Data.visual_of_slot(state.get("slots", {}), member_id))
 
 
 func can_join(team: int, id: String, slot := -1) -> Dictionary:

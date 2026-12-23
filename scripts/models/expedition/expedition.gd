@@ -1,21 +1,6 @@
 extends RefCounted
-## 养成战斗（远征）：把养成的队伍丢进 2D 战斗核心，和电脑刷出来的敌人打一场。
-##
-## 战斗规则、地图格式、受击形状全部来自 scripts/battle_core/point_circle——
-## 这里只负责「从养成状态生成双方单位」「关卡数据」「波次编排」「结算奖励」。
-##
-## 一关 = 若干波，波与波之间回满血再打下一波（"补给"）。
-## 节奏按"屏幕上的秒数"来定：单波 30 秒上限、实际 12~20 秒打完，整关 45~65 秒。
-## 时间靠**波数**堆，难度靠**敌方血量/伤害系数**调，两者互不干扰。
-##
-## 内核是 60Hz 定步，如果按真实时间推进，一波要 20 多秒，看着太磨。
-## 所以内核按 BATTLE_TEMPO 倍速跑，而对外所有时间（HUD、进度条、结算秒数）
-## 仍然是**真实秒数**——节奏变快，读数和上限都不变。
-##
-## 单单位数值：内核的 definitions 以职业为键（只认四个职业），同职业的敌我单位会
-## 共用一套数值。远征给每个 placement 单独带一份 definition 覆盖职业数值
-## （sim.gd 里标了 [PvE 扩展] 的那几行），所以同职业的两个己方角色、以及敌方的
-## 逐关成长都不会互相污染。
+## 远征编排队伍、波次和奖励。V2 以整关计时，每波重建双方队伍，沿用开战时的布阵。
+## 布阵预览只读当前所选波次，实战始终从第一波开始。
 
 const Glossary = preload("res://scripts/contracts/glossary.gd")
 const Data = preload("res://scripts/models/game_data.gd")
@@ -199,9 +184,13 @@ static func _prepare_map_rows() -> void:
 				var visual := enemy_visual(index, String(enemy.class_id), boss)
 				if visual.is_empty() or visuals.has(visual):
 					continue
-				visuals.append(visual)
-				monsters.append({"visual": visual, "boss": boss, "name": boss_title(index) if boss else CharacterNames.title(visual)})
-		monsters.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.boss and not b.boss)
+				var entry := {"visual": visual, "boss": boss, "name": boss_title(index) if boss else CharacterNames.title(visual)}
+				if boss:
+					visuals.push_front(visual)
+					monsters.push_front(entry)
+				else:
+					visuals.append(visual)
+					monsters.append(entry)
 		var location := {
 			"id": stage_id_at(index), "label": stage_name_at(index), "route_index": index,
 			"landmark_id": stage_record(index).landmark,
@@ -383,7 +372,11 @@ static func hero_archetype(hero_id: String, roster: Array, slots: Dictionary = {
 	return Data.default_archetype(hero_id)
 
 
-static func hero_visual_id(hero_id: String, archetype: String, slots: Dictionary) -> String:
+static func hero_visual_id(hero_id: String, archetype: String, slots: Dictionary, member: Dictionary = {}) -> String:
+	var progress: Dictionary = member.get("five", {})
+	if progress.has("base_class_id"):
+		var form := preload("res://scripts/models/roster/career/career_rules.gd").form_visual(archetype, progress)
+		if not form.is_empty(): return form
 	var visual := String(slots.get(hero_id, {}).get("visual", ""))
 	return Data.visual_of(archetype) if visual.is_empty() else visual
 
@@ -514,9 +507,9 @@ static func preview_deployment_snapshot(stage_index: int, party: Array, roster: 
 		var hid := String(party[i])
 		var member := _member(roster, hid)
 		var arch := hero_archetype(hid, roster, slots)
-		var visual := hero_visual_id(hid, arch, slots)
+		var visual := hero_visual_id(hid, arch, slots, member)
 		var cid := hero_class_id(hid, roster, slots)
-		var def := StatMapper.expedition_definition(arch, member, visual, unit_mods.get(hid, {}))
+		var def := StatMapper.expedition_definition(arch, member, hero_visual_id(hid, arch, slots), unit_mods.get(hid, {}))
 		if CoreSwitch.enabled():
 			def.merge(V2Setup._stats(member, arch, unit_mods.get(hid, {})), true)
 		var cell: Vector2i = resolved[hid]
@@ -549,14 +542,15 @@ static func preview_deployment_snapshot(stage_index: int, party: Array, roster: 
 			"boss": false,
 		})
 	var waves_arr: Array = template.get("waves", [])
+	var wave := clampi(int(extra.get("wave", 0)), 0, maxi(0, waves_arr.size() - 1))
 	if not waves_arr.is_empty():
-		var first_wave: Dictionary = waves_arr[0]
+		var selected_wave: Dictionary = waves_arr[wave]
 		var order := 0
-		for enemy in first_wave.get("enemies", []):
+		for enemy in selected_wave.get("enemies", []):
 			var ecell: Array = enemy.cell
 			var eid := "e%02d" % order
 			var ecid := String(enemy.class_id)
-			var edef := encounter_stats(stage_index, 0, enemy)
+			var edef := wave_enemy_stats(stage_index, enemy, extra.get("race", false))
 			var is_boss := bool(enemy.get("boss", false))
 			var evis := enemy_visual(stage_index, ecid, is_boss)
 			units.append({
@@ -591,7 +585,7 @@ static func preview_deployment_snapshot(stage_index: int, party: Array, roster: 
 		"swings": {},
 		"stage_id": stage_id_at(stage_index),
 		"stage_name": stage_name_at(stage_index),
-		"wave": 0,
+		"wave": wave,
 		"waves": wave_count(stage_index),
 		"duel": stage_of(stage_index) == Data.DUEL_STAGE,
 		"boss_title": boss_title(stage_index) if stage_of(stage_index) == Data.DUEL_STAGE else "",
@@ -605,7 +599,7 @@ static func preview_deployment_snapshot(stage_index: int, party: Array, roster: 
 		"placements": resolved,
 	}
 	for k in extra:
-		snap[k] = extra[k]
+		if k != "wave": snap[k] = extra[k]
 	return snap
 
 
@@ -785,7 +779,16 @@ func playback_cursor() -> Dictionary:
 
 
 ## Rebuild only the battle simulation. No model ticks, rewards or item debits during seek.
-func restore_cursor(cursor: Dictionary) -> bool:
+func restore_cursor(cursor: Dictionary, idle_display := false) -> bool:
+	if _seek_cursor(cursor):
+		return true
+	# Roster changes can move the wave boundary of a certified idle display.
+	# Only that display may resume at the same frame in a different phase.
+	return idle_display and active() and runtime_error.is_empty() and _play != null \
+		and _play.consumed_frames() == int(cursor.frames)
+
+
+func _seek_cursor(cursor: Dictionary) -> bool:
 	var deadline := Time.get_ticks_msec() + 15000
 	while _play != null and Time.get_ticks_msec() < deadline:
 		var left := int(cursor.frames) - _play.consumed_frames()
@@ -934,14 +937,15 @@ func _start_wave(index: int, random_seed: int) -> Array[String]:
 		var slot: Vector2i = _custom_placements[hero_id]
 		var member := _member(_roster, hero_id)
 		var arch := hero_archetype(hero_id, _roster, _slots)
-		var hero_visual := hero_visual_id(hero_id, arch, _slots)
-		var cid := StatMapper.battle_class(arch, hero_visual)
+		var source := hero_visual_id(hero_id, arch, _slots)
+		var hero_visual := hero_visual_id(hero_id, arch, _slots, member)
+		var cid := StatMapper.battle_class(arch, source)
 		var unit := {"id": "p%d" % i, "team": "red",
 			"class_id": cid,
 			"position": Vector2(float(slot.x) + 0.5, float(slot.y) + 0.5)}
 		# 同职业的两个角色（守卫/统领、法师/圣骑士）会共用 definitions 里的同一套数值，
 		# 这里给每个单位单独带一份 definition，让两个人的数值各算各的。
-		var udef := StatMapper.expedition_definition(arch, member, hero_visual, _unit_mods.get(hero_id, {}))
+		var udef := StatMapper.expedition_definition(arch, member, source, _unit_mods.get(hero_id, {}))
 		unit["definition"] = udef
 		var hero_name := Data.visual_name(hero_visual, String(Data.hero(arch).get("name", hero_id)))
 		var job_name := String(Data.hero(arch).get("job", cid))
@@ -1257,10 +1261,15 @@ func _defeat_reason(units: Array) -> String:
 ## The authored wave is the sole source of enemy strength, independent of the active party.
 ## Keep historical arguments for the catalogue and saved-party preview callers.
 static func encounter_stats(stage_index: int, _wave_index: int, enemy: Dictionary, _average_level := 1.0, _five_class := false) -> Dictionary:
+	return wave_enemy_stats(stage_index, enemy, false)
+
+
+static func wave_enemy_stats(stage_index: int, enemy: Dictionary, race: bool) -> Dictionary:
 	var visual := enemy_visual(stage_index, String(enemy.class_id), bool(enemy.get("boss", false)))
 	var combat: Dictionary = CharacterNames.records[visual].expedition_combat
 	var result: Dictionary = Config.classes()[enemy_class_id(stage_index, enemy)].duplicate()
-	var scale := float(template_of(stage_index).scale)
+	# 竞速队伍固定为 55 级，沿用原始波次的生命和攻击。主线成长倍率仅用于远征。
+	var scale := 1.0 if race else float(template_of(stage_index).scale)
 	result.hp = float(enemy.hp) * scale
 	result.damage = float(enemy.dmg) * scale
 	result.armor = V2Setup.enemy_armor(stage_index, bool(enemy.get("boss", false))) if CoreSwitch.enabled() else int(enemy.armor)

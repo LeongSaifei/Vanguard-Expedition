@@ -60,7 +60,37 @@ func _watch(p: Provider, expected: String) -> void:
 	p.leave_background()
 
 
+func _test_stone_ticks() -> void:
+	const Settlement = preload("res://scripts/models/expedition/drop_settlement.gd")
+	const Command = preload("res://scripts/models/actions/certificate_command.gd")
+	var m := Model.new()
+	var f: Dictionary = m.state.five_class
+	var old := Settlement.Drops.initial()
+	old.erase("stone_ticks")
+	check(Settlement.Drops.valid(old) and Settlement.Drops.restore(old).stone_ticks == 0, "old save starts with no specialty credit")
+	old.stone_ticks = 12
+	check(not Settlement.Drops.valid(old), "reject invalid specialty credit")
+	m.state.cleared.append(Expedition.stage_id_at(3))
+	_select(m, 4)
+	f.idle_scrolls = 2
+	var before := int(f.equipment.wallet.stone)
+	var quote := Command.scroll(m, "0:1", false)
+	check(quote.ok and not quote.materials.has("stone") and f.drops.stone_ticks == 0, "preview does not spend or credit")
+	check(Command.scroll(m, "0:1", true).ok and f.drops.stone_ticks == 6, "scroll adds six intervals")
+	check(Command.scroll(m, "0:1", false).materials.get("stone") == 1 and f.drops.stone_ticks == 6, "preview includes carry")
+	_select(m, 0)
+	Settlement.advance(m, 600.0, "online")
+	check(f.drops.stone_ticks == 6, "other stages do not consume specialty progress")
+	_select(m, 14)
+	Settlement.advance(m, 3000.0, "offline")
+	check(f.drops.stone_ticks == 11 and f.equipment.wallet.stone == before, "no early stone")
+	check(Settlement.Drops.restore(JSON.parse_string(JSON.stringify(f.drops))).stone_ticks == 11, "specialty survives save")
+	Settlement.advance(m, 600.0, "online")
+	check(f.equipment.wallet.stone == before + 1 and f.drops.stone_ticks == 0, "stone credited once after twelve ticks")
+
+
 func _initialize() -> void:
+	_test_stone_ticks()
 	var model := Model.new()
 	var p := Provider.new(model)
 	p.battle_changed.connect(func(frame: Dictionary): latest = frame)

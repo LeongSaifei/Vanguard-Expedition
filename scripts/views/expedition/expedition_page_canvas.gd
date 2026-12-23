@@ -749,16 +749,16 @@ static func _refresh_enemy_strip(host: Control, entry: Dictionary) -> void:
 	host.enemy_strip.visible = not visuals.is_empty()
 	if visuals.is_empty():
 		return
-	var limit  := mini(4, visuals.size())
-	var shown_visuals  := visuals.slice(0, limit)
+	var compact := visuals.size() > 4
+	var slot_width := 38 if compact else 48
 	# 同关敌阵预览共用同一像素密度倍率，保留魔物原画真实体型高矮差（如巨像与沼鼠同颗粒粗细）
-	var shared_enemy_scale  := PixelActor.shared_pixel_scale(host._library, shown_visuals, Vector2(38.0, 34.0), 54.0, 0.85, 0.30, 0.05)
+	var shared_enemy_scale  := PixelActor.shared_pixel_scale(host._library, visuals, Vector2(slot_width - 10.0, 34.0), 54.0, 0.85, 0.30, 0.05)
 	var is_duel  := bool(entry.get("duel", false))
 	var names_by_visual  := {}
 	for meta in entry.get("enemy_entries", []):
 		if meta is Dictionary:
 			names_by_visual[String(meta.get("visual", ""))] = String(meta.get("name", ""))
-	for i in limit:
+	for i in visuals.size():
 		var visual  := str(visuals[i])
 		var slot  := Button.new()
 		slot.name = "EnemyPreview_" + visual.replace("/", "_")
@@ -792,7 +792,7 @@ static func _refresh_enemy_strip(host: Control, entry: Dictionary) -> void:
 			elif st == "pressed" or st == "hover_pressed":
 				s.bg_color = Color(t.chip_active)
 			slot.add_theme_stylebox_override(st, s)
-		slot.custom_minimum_size = Vector2(48, 44)
+		slot.custom_minimum_size = Vector2(slot_width, 44)
 		slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 		# Exact CodexHabitat pixel lineage background (100% unified with CodexCard!).

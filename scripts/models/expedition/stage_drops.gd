@@ -4,18 +4,22 @@ const Affixes = preload("res://scripts/models/roster/gear_affixes.gd")
 const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
 const Plans = preload("res://scripts/models/workshop/gear_blueprints.gd")
 const Gear = preload("res://scripts/models/roster/equipment_rules.gd")
+const STONE_TICKS := 12
 const CAP := 1000000000
 const TIERS := ["break_1", "break_2", "break_3", "break_4"]
 static var book: Dictionary = preload("res://data/progression/stage_drops.json").data
 
 
 static func initial() -> Dictionary:
-	return {"preferences": ["", ""], "seconds": [0.0, 0.0],
+	return {"stone_ticks": 0, "preferences": ["", ""], "seconds": [0.0, 0.0],
 		"stones": {"break_1": 0, "break_2": 0, "break_3": 0, "break_4": 0}}
 
 
 static func valid(value: Variant) -> bool:
-	if not value is Dictionary or value.size() != 3:
+	if not value is Dictionary or value.size() != (4 if value.has("stone_ticks") else 3):
+		return false
+	var ticks: Variant = value.get("stone_ticks", 0)
+	if typeof(ticks) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(ticks) or ticks < 0 or ticks >= STONE_TICKS or int(ticks) != ticks:
 		return false
 	for field: String in ["preferences", "seconds"]:
 		if not value.get(field) is Array or value[field].size() != 2:
@@ -37,6 +41,7 @@ static func valid(value: Variant) -> bool:
 
 static func restore(value: Dictionary) -> Dictionary:
 	var result := value.duplicate(true)
+	result.stone_ticks = int(value.get("stone_ticks", 0))
 	for key: String in TIERS:
 		result.stones[key] = int(value.stones[key])
 	return result
@@ -95,6 +100,20 @@ static func materials(stage: int) -> Dictionary:
 	for key: String in result:
 		result[key] = int(result[key])
 	return result
+
+
+## Count completed specialty intervals. A quote only mutates the caller's draft.
+static func accrue(drops: Dictionary, stage: int, count: int) -> Dictionary:
+	var bundle := materials(stage)
+	for key: String in bundle:
+		bundle[key] *= count
+	if bundle.has("stone"):
+		var ticks := int(drops.get("stone_ticks", 0)) + int(bundle.stone)
+		drops.stone_ticks = ticks % STONE_TICKS
+		bundle.stone = floori(float(ticks) / STONE_TICKS)
+		if bundle.stone == 0:
+			bundle.erase("stone")
+	return bundle
 
 
 static func first_clear(stage: int) -> Dictionary:
@@ -188,6 +207,6 @@ static func snapshot(model: RefCounted, team_id: int, stage: int) -> Dictionary:
 	var recipes: Array = book.recipes.duplicate(true)
 	for recipe: Dictionary in recipes:
 		recipe.unlocked = Rules.cleared_stage(model.state, int(recipe.stage))
-	return {"roles": roles, "team": team_id, "stage": stage, "materials": materials(stage),
+	return {"stone_ticks": int(d.get("stone_ticks", 0)), "roles": roles, "team": team_id, "stage": stage, "materials": materials(stage),
 		"preference": d.preferences[team_id], "seconds": int(d.seconds[team_id]),
 		"stones": d.stones.duplicate(), "recipes": recipes}

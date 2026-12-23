@@ -193,6 +193,8 @@ func _run() -> void:
 	before = model.export_state()
 	check(Rules.add_individual(s,"rogue").is_empty() and model.export_state() == before, "201st rejected atomically")
 	_test_all_25_templates()
+	_test_independent_careers()
+	_test_career_forms()
 	_test_same_template_independent_upgrade()
 	_test_equipment_swap_and_ownership()
 	_test_training_and_guard()
@@ -209,6 +211,135 @@ func _run() -> void:
 	_benchmark_scales()
 	print("RESULT: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
+
+
+func _test_independent_careers() -> void:
+	var model := Model.new()
+	var state: Dictionary = model.state
+	var catalog := Rules.Career.catalog()
+	var options: Dictionary = model.class_catalog().branch_options
+	const Quote = preload("res://scripts/models/roster/career/career_quote.gd")
+	for job: String in catalog.classes:
+		var ids: Array = Rules.book.roles[job].ids
+		var first := Rules.add_individual(state, ids[0])
+		var second := Rules.add_individual(state, ids[1])
+		var d: Dictionary = state.five_class.members[first]
+		var other: Dictionary = state.five_class.members[second].duplicate(true)
+		var base: Dictionary = catalog.kits[job]
+		for uid: String in [first, second]:
+			var member := model.class_recruit_profile(uid)
+			check(member.id == base.handler and member.tech == 0 and member.ult == 0
+				and model.class_hall_entry(uid).duty == base.name, "both recruits start with the same base skills: " + job)
+		d.quality = 1
+		check(model.class_recruit_profile(first).tech == 0, "quality alone does not open techniques: " + job)
+		d.breaks = 1
+		var green := model.class_recruit_profile(first)
+		check(model.class_hall_entry(first).skill == base.tech, "green roster shows the shared technique: " + job)
+		check(green.tech == 1 and not green.branch_passive and green.ult == 0, "first breakthrough unlocks technique only: " + job)
+		d.quality = 2
+		d.breaks = 2
+		var branches := Rules.Career.branches(job, catalog)
+		check(options[job].size() == branches.size(), "all branch previews: " + job)
+		for target: String in branches:
+			var preview: Dictionary = options[job][branches.find(target)]
+			check(preview.duty == catalog.kits[target].name and preview.skill_cues.ult == catalog.kits[target].ult
+				and preview.skill_cues.passive == catalog.kits[target].passive, "branch preview matches combat kit: " + target)
+			var plan := Quote.propose_change(d, target, catalog, {"target_uid": first, "expected_revision": d.career_revision})
+			check(plan.ok, "legal career choice: " + target)
+			if not plan.ok: continue
+			d.merge(plan.changes, true)
+			var projected := model.class_recruit_profile(first)
+			check(projected.id == catalog.kits[target].handler and projected.branch_passive and projected.ult == 0
+				and model.class_hall_entry(first).duty == catalog.kits[target].name, "roster matches career: " + target)
+			check(model.class_hall_entry(first).skill == base.tech, "specialization retains the base technique: " + target)
+			d.breaks = 3
+			check(model.class_recruit_profile(first).ult == 1, "third breakthrough unlocks the selected ultimate: " + target)
+			d.breaks = 2
+			check(state.five_class.members[second] == other and model.class_recruit_profile(second).id == base.handler,
+				"another member keeps their own career: " + job)
+
+
+func _form_action(model: Model, uid: String, request: Dictionary) -> void:
+	request.target_uid = uid
+	request.expected_revision = model.state.five_class.get("progression", {}).get("revision", 0)
+	var raw := JSON.stringify(request)
+	var before := model.class_visual(uid)
+	var quote := model.availability("five_progression", raw)
+	check(quote.ok and before == model.class_visual(uid), "quoting a form does not equip it: " + uid)
+	var result := model.execute("five_progression", raw)
+	check(result.ok, "form action: " + str(request) + " " + result.reason)
+
+
+func _test_career_forms() -> void:
+	var model := Model.new()
+	if model.state.camp_hub.has("guide_tasks"): model.state.camp_hub.guide_tasks.skip_all = true
+	var config: Dictionary = Rules.Career.DATA.data
+	var visuals := {}
+	var names := {}
+	var cast := Race.catalog()
+	var selected := {}
+	for job: String in config.classes:
+		var origins: Array = Rules.book.roles[job].ids
+		var uid := Rules.add_individual(model.state, origins.back())
+		var peer := Rules.add_individual(model.state, origins.front())
+		var slot: Dictionary = model.state.slots[uid].duplicate(true)
+		var member: Dictionary = model.state.five_class.members[uid]
+		var aptitude: Dictionary = member.aptitude.duplicate()
+		var base: String = config.forms[job]
+		visuals[base] = true
+		names[model.class_label(uid)] = true
+		check(model.class_visual(uid) == base and model.class_visual(peer) == base, "shared recruit form: " + job)
+		member.quality = 3
+		member.breaks = 2
+		for row: Dictionary in model.state.roster:
+			if row.id == uid: row.level = 41
+		model.sync_profiles()
+		check(model.class_visual(uid) == base, "quality alone keeps the base form")
+		for branch: String in Rules.Career.branches(job, config):
+			_form_action(model, uid, {"action":"career", "choice_id":branch})
+			var normal: String = config.forms[branch]
+			visuals[normal] = true
+			names[model.class_label(uid)] = true
+			check(model.class_visual(uid) == normal, "branch form: " + branch)
+			var original := model.class_recruit_profile(uid)
+			var hero := model.hero_of(uid)
+			var row := model.member_by_id(uid)
+			check(hero.visual_id == normal and hero.name == Rules.Data.visual_name(normal)
+				and model.class_label(uid) == hero.name, "branch identity: " + branch)
+			check(row.five.member_id == uid and row.five.id == original.id and row.five.aptitude == aptitude
+				and model.state.slots[uid] == slot and model.class_visual(peer) == base, "independent member: " + branch)
+			check(model.class_appearance(origins.back(), {}).visual == base, "recruit preview stays base")
+			check(Setup.Expedition.hero_visual_id(uid, job, model.state.slots, row) == normal
+				and model.state.codex.humans.has(normal), "deployment and codex: " + branch)
+			selected[uid] = model.class_visual(uid)
+		for id: String in origins:
+			var preset: Dictionary = Race.RULES.data.builds[id]
+			var key: String = preset.branch
+			check(cast.heroes[id].visual == config.forms[key] and cast.heroes[id].name == Rules.Data.visual_name(config.forms[key]),
+				"race catalog uses the preset career: " + id)
+	check(visuals.size() == 15 and names.size() == 15, "15 distinct active form assets and names")
+	var profiles := GameCatalogView.character_profiles()
+	for job: String in config.classes:
+		var routes := Rules.Career.form_tree(job)
+		check(routes.size() == 3, "base and two playable branches: " + job)
+		for key: String in routes:
+			var visual: String = routes[key].visual
+			check(GameCatalogView.career_title(key) == Rules.Data.visual_name(visual)
+				and GameCatalogView.character_group_id(visual) == job and GameCatalogView.character_group_label(job) == Rules.book.roles[job].name
+				and routes[key].tech == Rules.book.heroes[job].skill_cues.tech and profiles.has(visual),
+				"form, job and technique agree across the roster and codex: " + key)
+	var snap := model.snapshot()
+	var state := Save.validate(model.export_state())
+	check(not state.is_empty(), "career forms keep the member save valid")
+	if state.is_empty(): return
+	var restored := Model.new()
+	restored.restore_state(state)
+	for uid: String in selected:
+		var expected: String = selected[uid]
+		check(snap.members[uid].hero.visual_id == expected and snap.visual_members[expected] == uid,
+			"codex and roster link the owned member")
+		check(restored.class_visual(uid) == expected and restored.class_label(uid) == model.class_label(uid),
+			"reload derives the same form: " + uid)
 
 
 func _test_all_25_templates() -> void:
@@ -229,6 +360,13 @@ func _test_all_25_templates() -> void:
 	for uid: String in created:
 		var unit := model.member_by_id(uid)
 		check(unit.five.member_id == uid and unit.five.template_id == Rules.template_id(uid), "profile maps individual to template " + uid)
+		var base: Dictionary = Rules.Career.DATA.data.kits[Rules.job(uid)]
+		if base.has("heal_bp"):
+			var stats := Setup._stats(unit, "cleric", {})
+			check(stats.attack_interval == unit.five.interval and is_equal_approx(stats.heal_base, unit.five.atk * base.heal_bp / 10000.0),
+				"healing and interval use the career instead of the recruit source: " + uid)
+		check(unit.five.id == base.handler and model.class_hall_entry(uid).duty == Rules.book.heroes[base.handler].duty,
+			"recruit source cannot assign a branch: " + uid)
 	check(s.roster.size() == 27 and model.class_roster_ids().size() == 25 and model.class_snapshot_ids().size() == 50, "roster vs catalog counts for 25 templates")
 	var snap := model.snapshot()
 	check(snap.catalog.size() == 25, "snapshot catalog stays 25")
@@ -236,6 +374,14 @@ func _test_all_25_templates() -> void:
 	for uid: String in created:
 		if not snap.members.has(uid):
 			all_present = false
+			continue
+		var entry := model.class_hall_entry(uid)
+		var hero: Dictionary = snap.members[uid].hero
+		check(hero.duty == entry.duty and hero.skill == entry.skill, "snapshot matches career: " + uid)
+		var origin := Rules.template_id(uid)
+		if not snap.members[origin].owned:
+			check(snap.members[origin].display_member.five.id == model.class_recruit_profile(uid).id,
+				"unowned preview matches career: " + origin)
 	check(all_present, "snapshot members includes all 25 new individuals")
 	check(not Save.validate(model.export_state()).is_empty(), "25 templates round-trip validate")
 
@@ -586,7 +732,9 @@ func _test_aptitude_preview_and_projection() -> void:
 	pa.aptitude.hp = 99
 	check(int(da.aptitude.hp) == 2, "profile aptitude is detached copy")
 	var race_team := Race.make_team(["rogue", "cleric", "knight", "ranger", "mage"], {"weapon": range(5), "armor": range(5), "trinket": range(5)})
-	check(not race_team.is_empty() and not (race_team.roster[0].five as Dictionary).has("aptitude"), "race team does not roll aptitude")
+	check(not race_team.is_empty() and race_team.roster.all(func(m: Dictionary) -> bool:
+		return m.five.aptitude == {"hp":9,"atk":9,"def":9} and Aptitude.valid(m.five.quality, m.five.aptitude)),
+		"race uses identical legal midpoint aptitude without rolling")
 
 
 func _test_aptitude_migration_and_corrupt_saves() -> void:
@@ -781,6 +929,14 @@ func _test_xp_settlement_and_training_catchup() -> void:
 	check(int(paid_repeat.handbooks) == 0 and int(paid_repeat.xp) == int(repeat_preview.xp), "repeat victory matches preview")
 	check(int(rf.members["rogue"].xp) == int(paid_repeat.xp) and int(rf.members[extra_hero].xp) == int(paid_repeat.xp), "repeat victory leaves deployed members unchanged")
 
+	var hourly := [500, 500, 2500, 2500, 2500, 2500, 12500, 12500, 12500, 12500, 12500, 12500, 12500, 12500, 12500, 12500, 12500, 12500, 12500, 12500]
+	check(Rules.book.income.handbooks.hourly.size() == hourly.size(), "one handbook rate per region")
+	for zone in hourly.size():
+		var slot := zone * 5
+		var rates := Model.handbook_rates(19, 0, [slot, slot + 4], [5, 5])
+		check(rates.teams[0] == hourly[zone] and rates.teams[1] == 0, "assigned region %d, not highest cleared" % zone)
+		var mixed_regions := Model.handbook_rates(19, 10, [slot, 0], [5, 5])
+		check(mixed_regions.teams[0] == hourly[zone] * 1.5 and mixed_regions.teams[1] == 0, "independent regional rates %d" % zone)
 	# 3. Handbook production rates across bands, training levels, specialty stages, empty/unassigned teams.
 	check(Model.is_specialty_stage(5) and not Model.is_specialty_stage(4), "stage 5 is specialty, stage 4 is normal")
 	var late_normal := Model.handbook_rates(6, 0, [30, 31], [5, 5])

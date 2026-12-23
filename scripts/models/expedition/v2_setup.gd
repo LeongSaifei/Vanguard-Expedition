@@ -43,7 +43,10 @@ static func _stats(member: Dictionary, arch: String, mods: Dictionary) -> Dictio
 		if arch == "cleric":
 			if p.get("trinket", -1) == 2:
 				stats["aid_given_pct"] = float(p.get("ti", 0))
-			stats.heal_base = Priest.HEAL * float(p.atk) / float(Five.book.heroes[Five.template_id(member.id)].atk)
+			if p.has("basic_heal_bp"):
+				stats.heal_base = float(p.atk) * float(p.basic_heal_bp) / 10000.0
+			else:
+				stats.heal_base = Priest.HEAL * float(p.atk) / float(Five.book.heroes[p.id].atk)
 			stats.attack_interval = Priest.INTERVAL
 		return stats
 	# Pre-five-class saves use their original growth values, without effective-HP conversion.
@@ -96,20 +99,18 @@ static func build(stage_index: int, party: Array, roster: Array, random_seed: in
 		if held and not Expedition.is_ranged_class(cid):
 			return _invalid()
 		players.append({"id": "p%d" % players.size(), "hero_id": id, "class_id": cid,
-			"visual": Expedition.hero_visual_id(id, arch, slots), "cell": cell, "team": "red",
+			"visual": Expedition.hero_visual_id(id, arch, slots, member), "cell": cell, "team": "red",
 			"position": Vector2(cell) + Vector2.ONE * 0.5, "fixed": held,
 			"stats": _stats(member, arch, unit_mods.get(id, {}))})
 	for player: Dictionary in players:
 		var profile: Dictionary = Expedition._member(roster, player.hero_id).get("five", {})
 		if not profile.is_empty():
 			player.stats["kit_profile"] = profile.duplicate(true)
-			if not profile.get("race_rules", false):
-				var kit: Dictionary = player.stats.kit_profile
-				kit.progression_v2 = true
-				kit.gear_effects = kit.get("gear_effects", {})
-				if kit.get("job") == "cleric" and not kit.has("basic_heal_bp"):
-					var template := Five.template_id(player.hero_id)
-					kit.basic_heal_bp = roundi(Priest.HEAL * 10000.0 / float(Five.book.heroes[template].atk))
+			var kit: Dictionary = player.stats.kit_profile
+			kit.progression_v2 = true
+			kit.gear_effects = kit.get("gear_effects", {})
+			if kit.get("job") == "cleric" and not kit.has("basic_heal_bp"):
+				kit.basic_heal_bp = roundi(Priest.HEAL * 10000.0 / float(Five.book.heroes[kit.id].atk))
 		var ally := party.find(profile.get("guard", ""))
 		if ally >= 0:
 			player.stats["guard_id"] = players[ally].id
@@ -125,7 +126,7 @@ static func build(stage_index: int, party: Array, roster: Array, random_seed: in
 			occupied[cell] = true
 			var cid := Expedition.enemy_class_id(stage_index, raw)
 			var boss := bool(raw.get("boss", false))
-			var def := Expedition.encounter_stats(stage_index, waves.size(), raw)
+			var def := Expedition.wave_enemy_stats(stage_index, raw, not race_ability.is_empty())
 			var stats := {"hp": def.hp, "damage": def.damage, "range": def.range,
 				"attack_interval": def.attack_interval, "is_boss": boss, "armor": def.armor,
 				"move_speed": def.move_speed, "ability": def.ability, "first": def.first, "cooldown": def.cooldown}

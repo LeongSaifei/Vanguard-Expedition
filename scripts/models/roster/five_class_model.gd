@@ -222,6 +222,8 @@ func five_victory(region: int, stage: int, team: int, mutual: bool) -> Dictionar
 	if first:
 		var number := region * Data.STAGES_PER_REGION + stage
 		payout.stage_bonus = StageDrops.grant(state, payout.stage_bonus)
+		if number == 4 and payout.stage_bonus.get("idle_scrolls", 0) == 1:
+			state.five_class.starter_scroll = true
 		payout.recruits = DropSettlement.arrivals(state, number)
 		payout.squad = number == (StageDrops.book.squad_stage if state.camp_hub.has("guide_tasks") else 5)
 		if number == 1:

@@ -91,6 +91,8 @@ static func validate_slice(source: Dictionary, result: Dictionary) -> bool:
 	if int(f.version) >= 8 and not _valid_clock(f): return false
 	if not Format.whole(f.get("idle_scrolls", 0), 0, Rules.BALANCE_CAP): return false
 	result.five_class = f.duplicate(true)
+	if not f.get("starter_scroll", false) is bool: return false
+	if f.get("starter_scroll", false) and int(f.get("idle_scrolls", 0)) < 1: return false
 	result.five_class.idle_scrolls = int(f.get("idle_scrolls", 0))
 	if f.version >= 3:
 		if f.get("gather") not in Rules.RAW or not f.get("gather_fraction") is Dictionary: return false

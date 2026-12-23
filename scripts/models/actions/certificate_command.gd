@@ -68,6 +68,8 @@ static func scroll(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 	var count := int(parts[1])
 	if not Guide.allowed(model.state, "scroll") or count < 1 or str(count) != parts[1] or count > int(f.get("idle_scrolls", 0)):
 		return _blocked(GameText.battle_ui("idle.short"))
+	var starter := bool(f.get("starter_scroll", false))
+	if starter and count != 1: return _blocked(GameText.battle_ui("idle.starter_first"))
 	var cert := Cert.active(f, team)
 	if cert.is_empty() or not Income.eligible(model.state, team, cert.stage_id) or not Cert._check(f, team, cert).ok:
 		return _blocked(GameText.battle_ui("idle.inactive"))
@@ -92,8 +94,13 @@ static func scroll(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 		if int(hero.level) == 100 or Income.Rules.level_cap(int(model.state.camp), int(f.members[uid].breaks)) >= 100:
 			halves += maxi(0, xp - room)
 	books += halves >> 1
-	var stage := int(cert.index) + 1
-	var materials := Settlement.Drops.materials(stage)
+	# Introductory voucher has a fixed payout and never touches hourly fractions.
+	if starter:
+		gold = 720
+		books = 900
+		xp = 0
+	var stage := 4 if starter else int(cert.index) + 1
+	var materials := {} if starter else Settlement.Drops.materials(stage)
 	for key: String in materials: materials[key] *= rolls
 	var draft: Dictionary = model.state.duplicate(true)
 	draft.gold += gold
@@ -102,6 +109,7 @@ static func scroll(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 		return blocked
 	var result := _reply("started")
 	result.reason = GameText.battle_ui("idle.quote") % [count, stage, gold, books, xp, rolls]
+	if starter: result.reason = GameText.battle_ui("idle.starter_quote") % [gold, books, rolls]
 	result.materials = materials
 	result.preview = {"stage": stage, "hours": count, "team": team, "gold": gold, "handbooks": books, "xp": xp, "gear": rolls}
 	if not apply: return result
@@ -121,7 +129,12 @@ static func scroll(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 		return blocked
 	f.idle_scrolls -= count
 	Guide.record(model.state, "scroll")
-	var paid := Income.credit(model, count * 3600.0, team)
+	var paid: Dictionary
+	if starter:
+		f.erase("starter_scroll")
+		paid = {"gold": gold, "handbooks": Income.Rules.credit_handbooks(f, books), "xp": 0}
+	else:
+		paid = Income.credit(model, count * 3600.0, team)
 	model.state.gold += paid.gold
 	Settlement.Drops.grant(model.state, materials)
 	result.receipt = loot.plan.receipt

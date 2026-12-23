@@ -34,6 +34,20 @@ func _check_progress() -> void:
 func _check_scroll(model: RefCounted) -> void:
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
+	check(f.get("starter_scroll", false) and f.idle_scrolls == 1, "intro scroll survives restore")
+	model.five_victory(0, 4, 0, false)
+	check(f.idle_scrolls == 1, "repeat cannot mint a second voucher")
+	var previous_gold := int(s.gold)
+	s.gold = Income.Rules.BALANCE_CAP - 719
+	check(not model.execute("five_scroll", "0:1").ok and f.idle_scrolls == 1 and f.starter_scroll, "overflow preserves introductory voucher")
+	s.gold = previous_gold
+	var original := s.duplicate(true)
+	var quote: Dictionary = model.availability("five_scroll", "0:1")
+	check(quote.ok and quote.preview.stage == 4 and quote.preview.gold == 720 and quote.preview.handbooks == 900 and s == original, "fixed preview on stage one")
+	var gift: Dictionary = model.execute("five_scroll", "0:1")
+	check(gift.ok and gift.receipt.stored == 6 and s.gold == original.gold + 720 and f.handbooks == original.five_class.handbooks + 900, "fixed payout")
+	check(f.idle_scrolls == 0 and not f.has("starter_scroll") and not model.execute("five_scroll", "0:1").ok, "voucher spent once")
+	check(f.team_books == original.five_class.team_books and f.team_gold == original.five_class.team_gold, "fractions preserved")
 	f.idle_scrolls = 2
 	if s.camp_hub.has("guide_tasks"): s.camp_hub.guide_tasks.skip_all = true
 	f.drops.seconds = [432.5, 249.0]
@@ -76,10 +90,19 @@ func _initialize() -> void:
 	check(Income.eligible(veteran, 1, active.stage_id), "old stage-five team keeps income")
 	veteran.camp_hub.guide_tasks = preload("res://scripts/contracts/guide/beginner_guide.gd").fresh()
 	check(not Income.eligible(veteran, 1, active.stage_id), "fresh team waits for stage ten")
+	var bonus_gold := 0
+	var bonus_books := 0
+	for n in range(3, 11):
+		var bundle := Income.Drops.first_clear(n)
+		bonus_gold += int(bundle.get("gold", 0))
+		bonus_books += int(bundle.get("handbooks", 0))
+		check(int(bundle.get("gold", 0)) <= 3500 and int(bundle.get("handbooks", 0)) <= 1500, "intro gift peak %d" % n)
+	check(bonus_gold == 10500 and bonus_books == 6800, "onboarding gift budget")
 	var saved_teams := JSON.parse_string(JSON.stringify(model.export_state())) as Dictionary
 	check(not preload("res://scripts/services/save_schema.gd").validate(saved_teams).is_empty(), "both unlocked teams survive reload")
 	var isolated := Model.new()
-	isolated.restore_state(s.duplicate(true))
+	var decoded := preload("res://scripts/services/save_schema.gd").validate(saved_teams)
+	isolated.restore_state(decoded)
 	_check_scroll(isolated)
 	var both := model._credit_production(3600)
 	check(both.gold == 1440 and both.handbooks == 1200 and both.xp == 24, "full income per team")

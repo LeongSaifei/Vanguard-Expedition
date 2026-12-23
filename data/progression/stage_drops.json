@@ -19,7 +19,7 @@
       "idle_scrolls": 1
     },
     "5": {
-      "gold": 500,
+      "gold": 1500,
       "handbooks": 1500,
       "iron": 10,
       "hide": 10,
@@ -27,17 +27,26 @@
       "stone": 30
     },
     "6": {
-      "wood": 1000
+      "wood": 1000,
+      "gold": 1500,
+      "handbooks": 500
     },
     "7": {
-      "gold": 10000,
-      "handbooks": 3000
+      "gold": 3500,
+      "handbooks": 1200
     },
     "8": {
-      "promotion_stones": 10
+      "promotion_stones": 10,
+      "gold": 1000,
+      "handbooks": 800
     },
     "9": {
-      "handbooks": 2000
+      "handbooks": 1500,
+      "gold": 1000
+    },
+    "10": {
+      "gold": 2000,
+      "handbooks": 1000
     },
     "21": {
       "break_2": 1

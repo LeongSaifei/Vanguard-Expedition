@@ -114,7 +114,9 @@ func _render() -> void:
 
 func _scrolls() -> void:
 	var count := int(model.state.five_class.get("idle_scrolls", 0))
-	_label(GameText.battle_ui("idle.count") % count)
+	var starter := bool(model.state.five_class.get("starter_scroll", false))
+	_label(GameText.battle_ui("idle.starter_first") if starter else GameText.battle_ui("idle.count") % count)
+	if starter: count = 1
 	if count == 0: return
 	var row := HFlowContainer.new()
 	add_child(row)
@@ -132,7 +134,7 @@ func _scrolls() -> void:
 	var quote: Dictionary = model.availability("five_scroll", raw)
 	_label(quote.reason)
 	if quote.ok:
-		_label(GameText.battle_ui("idle.special") % _materials(quote.materials))
+		if not quote.materials.is_empty(): _label(GameText.battle_ui("idle.special") % _materials(quote.materials))
 		_button(row, GameText.battle_ui("idle.confirm"), _consume.bind(raw))
 	_button(row, _t("cancel"), _select_count.bind(0))
 

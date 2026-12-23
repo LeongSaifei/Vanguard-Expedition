@@ -159,6 +159,7 @@ func check_welcome(game: Control) -> void:
 
 func run() -> void:
  var preview:=preload("res://scenes/ui/pages/settings_page.tscn").instantiate()
+ check(preview.seasonal_mode==null,"unmounted settings previews create no detached seasonal selector")
  check(preview.account==null,"unmounted settings previews create no detached account form")
  preview.free()
  var game:=Game.instantiate();root.add_child(game)
@@ -658,8 +659,7 @@ func check_race_flow(game: Control, account: Control) -> void:
  check(not lobby._board.reserve_bench_space and game.expedition.battle_layer.battle_view.reserve_bench_space,"race layout does not change expedition bench spacing")
  check(lobby._board.snapshot.placements.size()==5 and lobby._buttons.size()==15,"same five and all fifteen equipment pieces are available")
  lobby._buttons.weapon0.pressed.emit()
- var weapon_attack := 42 + 4 * 6  # Epic rogue weapon at +4.
- check(lobby._detail.text.contains("+%d" % weapon_attack) and lobby._detail.text.contains("2.8%")
+ check(lobby._detail.text.contains("+62") and lobby._detail.text.contains("2.8%")
   and lobby._buttons.weapon0.accessibility_description.contains("2.8%"),"series gear shows its actual stat and two-piece bonus")
  lobby._buttons.weapon1.pressed.emit()
  check(session._plan.gear.weapon==[0,1,2,3,4] and lobby._source==-1,"equivalent equipment is not silently moved")

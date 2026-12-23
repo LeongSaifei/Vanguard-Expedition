@@ -125,7 +125,7 @@
     ],
     "template": {
       "desc": "骨翼蝠会追咬近身伤员，两翼各放一名护卫。",
-      "scale": 1.0,
+      "scale": 1.08,
       "waves": [
         {
           "enemies": [
@@ -256,7 +256,7 @@
     ],
     "template": {
       "desc": "独眼咒灵专挑人多处，治疗和主攻手分开站。",
-      "scale": 1.0,
+      "scale": 1.15,
       "waves": [
         {
           "enemies": [
@@ -407,7 +407,7 @@
     ],
     "template": {
       "desc": "灯尾兽会扫击身旁两人，让一名护卫先接敌。",
-      "scale": 1.0,
+      "scale": 1.2,
       "waves": [
         {
           "enemies": [
@@ -607,86 +607,28 @@
       "camp_road"
     ],
     "template": {
-      "desc": "孢子专打人群，半血后还会压低攻速。",
+      "desc": "炮台锁定最近目标连续轰击，半血时再召两名护卫。",
       "scale": 1.0,
       "duel": true,
       "waves": [
         {
           "enemies": [
             {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                2
-              ],
-              "hp": 75,
-              "dmg": 15,
-              "armor": 6
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                8,
-                2
-              ],
-              "hp": 62,
-              "dmg": 16,
-              "armor": 3
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
               "class_id": "tank",
               "cell": [
-                7,
-                4
-              ],
-              "hp": 141,
-              "dmg": 15,
-              "armor": 20
-            },
-            {
-              "class_id": "warrior",
-              "cell": [
-                7,
+                8,
                 3
               ],
-              "hp": 86,
-              "dmg": 18,
-              "armor": 6
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                8,
-                5
-              ],
-              "hp": 71,
-              "dmg": 19,
-              "armor": 3
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "tank",
-              "cell": [
-                7,
-                4
-              ],
-              "hp": 1046,
-              "dmg": 62,
+              "hp": 2210,
+              "dmg": 30,
               "armor": 15,
               "boss": true
             },
             {
               "class_id": "warrior",
               "cell": [
-                8,
-                3
+                7,
+                1
               ],
               "hp": 124,
               "dmg": 25,
@@ -695,8 +637,8 @@
             {
               "class_id": "archer",
               "cell": [
-                8,
-                5
+                7,
+                6
               ],
               "hp": 110,
               "dmg": 27,
@@ -713,7 +655,7 @@
     ],
     "template": {
       "desc": "最远的人会挨炸，给他留出空位。",
-      "scale": 1.0,
+      "scale": 1.34,
       "waves": [
         {
           "enemies": [
@@ -850,7 +792,7 @@
     ],
     "template": {
       "desc": "蒸汽锤卫优先击退带盾的人，后排与前排留出空隙。",
-      "scale": 1.0,
+      "scale": 1.38,
       "waves": [
         {
           "enemies": [
@@ -977,7 +919,7 @@
     ],
     "template": {
       "desc": "伞菇巫瞄准重甲队员，近战分开避咒。",
-      "scale": 1.0,
+      "scale": 1.4,
       "waves": [
         {
           "enemies": [
@@ -1142,7 +1084,7 @@
               "class_id": "archer",
               "cell": [
                 9,
-                2
+                5
               ],
               "hp": 254,
               "dmg": 63,
@@ -1152,54 +1094,10 @@
               "class_id": "warrior",
               "cell": [
                 7,
-                5
+                1
               ],
               "hp": 288,
               "dmg": 51,
-              "armor": 9
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "tank",
-              "cell": [
-                7,
-                5
-              ],
-              "hp": 425,
-              "dmg": 43,
-              "armor": 18
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                9,
-                2
-              ],
-              "hp": 191,
-              "dmg": 50,
-              "armor": 6
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                9,
-                5
-              ],
-              "hp": 191,
-              "dmg": 50,
-              "armor": 6
-            },
-            {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                2
-              ],
-              "hp": 215,
-              "dmg": 39,
               "armor": 9
             }
           ]
@@ -1220,7 +1118,7 @@
               "class_id": "warrior",
               "cell": [
                 7,
-                5
+                4
               ],
               "hp": 307,
               "dmg": 54,
@@ -1230,7 +1128,7 @@
               "class_id": "archer",
               "cell": [
                 9,
-                2
+                6
               ],
               "hp": 270,
               "dmg": 68,
@@ -1244,7 +1142,7 @@
               "class_id": "tank",
               "cell": [
                 7,
-                2
+                3
               ],
               "hp": 572,
               "dmg": 56,
@@ -1254,7 +1152,7 @@
               "class_id": "mage",
               "cell": [
                 9,
-                5
+                4
               ],
               "hp": 285,
               "dmg": 43,
@@ -1264,7 +1162,7 @@
               "class_id": "warrior",
               "cell": [
                 7,
-                5
+                2
               ],
               "hp": 290,
               "dmg": 51,
@@ -1274,7 +1172,7 @@
               "class_id": "archer",
               "cell": [
                 9,
-                2
+                5
               ],
               "hp": 255,
               "dmg": 63,
@@ -1288,7 +1186,7 @@
               "class_id": "tank",
               "cell": [
                 7,
-                2
+                5
               ],
               "hp": 606,
               "dmg": 60,
@@ -1298,7 +1196,7 @@
               "class_id": "mage",
               "cell": [
                 9,
-                3
+                2
               ],
               "hp": 302,
               "dmg": 46,
@@ -1307,21 +1205,21 @@
             {
               "class_id": "archer",
               "cell": [
-                9,
-                2
+                7,
+                3
               ],
               "hp": 270,
-              "dmg": 67,
+              "dmg": 45,
               "armor": 6
             },
             {
               "class_id": "archer",
               "cell": [
-                9,
+                7,
                 4
               ],
               "hp": 270,
-              "dmg": 67,
+              "dmg": 45,
               "armor": 6
             }
           ]
@@ -1353,99 +1251,21 @@
         {
           "enemies": [
             {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                2
-              ],
-              "hp": 158,
-              "dmg": 29,
-              "armor": 9
-            },
-            {
-              "class_id": "mage",
-              "cell": [
-                9,
-                2
-              ],
-              "hp": 158,
-              "dmg": 25,
-              "armor": 9
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                9,
-                3
-              ],
-              "hp": 140,
-              "dmg": 37,
-              "armor": 6
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
               "class_id": "tank",
               "cell": [
-                7,
-                2
-              ],
-              "hp": 356,
-              "dmg": 36,
-              "armor": 18
-            },
-            {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                5
-              ],
-              "hp": 180,
-              "dmg": 33,
-              "armor": 9
-            },
-            {
-              "class_id": "archer",
-              "cell": [
                 9,
-                5
-              ],
-              "hp": 160,
-              "dmg": 42,
-              "armor": 6
-            },
-            {
-              "class_id": "mage",
-              "cell": [
-                9,
-                2
-              ],
-              "hp": 180,
-              "dmg": 29,
-              "armor": 9
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "tank",
-              "cell": [
-                7,
-                5
+                7
               ],
               "hp": 2441,
-              "dmg": 93,
+              "dmg": 45,
               "armor": 21,
               "boss": true
             },
             {
               "class_id": "archer",
               "cell": [
-                9,
-                5
+                7,
+                2
               ],
               "hp": 209,
               "dmg": 41,
@@ -1454,8 +1274,8 @@
             {
               "class_id": "mage",
               "cell": [
-                9,
-                4
+                7,
+                1
               ],
               "hp": 233,
               "dmg": 28,
@@ -1472,7 +1292,7 @@
     ],
     "template": {
       "desc": "用前排挡在狙击手与后排之间。",
-      "scale": 1.0,
+      "scale": 1.48,
       "waves": [
         {
           "enemies": [
@@ -1609,7 +1429,7 @@
     ],
     "template": {
       "desc": "锯齿蛛专门破盾，别让它们围住同一人。",
-      "scale": 1.0,
+      "scale": 1.54,
       "waves": [
         {
           "enemies": [
@@ -1766,7 +1586,7 @@
     ],
     "template": {
       "desc": "雷电会跳到附近同伴身上。",
-      "scale": 1.0,
+      "scale": 1.49,
       "waves": [
         {
           "enemies": [
@@ -1913,7 +1733,7 @@
     ],
     "template": {
       "desc": "先挡狙击，再分开接住电链。",
-      "scale": 1.0,
+      "scale": 1.52,
       "waves": [
         {
           "enemies": [
@@ -2124,7 +1944,7 @@
     ],
     "template": {
       "desc": "无首晶卫半血后同时劈向最近和最远的人。",
-      "scale": 1.0,
+      "scale": 1.6,
       "duel": true,
       "waves": [
         {
@@ -2249,7 +2069,7 @@
     ],
     "template": {
       "desc": "船锚会拉人，鱼叉猎手接着破甲。",
-      "scale": 1.0,
+      "scale": 1.53,
       "waves": [
         {
           "enemies": [
@@ -2396,7 +2216,7 @@
     ],
     "template": {
       "desc": "让赤螯蟹和鱼叉猎手分开接敌，避免连控。",
-      "scale": 1.0,
+      "scale": 1.56,
       "waves": [
         {
           "enemies": [
@@ -2553,7 +2373,7 @@
     ],
     "template": {
       "desc": "攻击最高的人会被封住技能。",
-      "scale": 1.0,
+      "scale": 1.56,
       "waves": [
         {
           "enemies": [
@@ -2710,7 +2530,7 @@
     ],
     "template": {
       "desc": "两侧分担破甲，让治疗远离铁钩。",
-      "scale": 1.0,
+      "scale": 1.54,
       "waves": [
         {
           "enemies": [
@@ -2921,7 +2741,7 @@
     ],
     "template": {
       "desc": "三个蛇头分别喷酸，半血后落点会溅射。",
-      "scale": 1.0,
+      "scale": 1.6,
       "duel": true,
       "waves": [
         {
@@ -3046,7 +2866,7 @@
     ],
     "template": {
       "desc": "给主攻手留好策应，减速后更怕追击。",
-      "scale": 1.0,
+      "scale": 1.61,
       "waves": [
         {
           "enemies": [
@@ -3203,7 +3023,7 @@
     ],
     "template": {
       "desc": "远投专打最远的人，前排要能破盾。",
-      "scale": 1.0,
+      "scale": 1.65,
       "waves": [
         {
           "enemies": [
@@ -3360,7 +3180,7 @@
     ],
     "template": {
       "desc": "执潮使沿直线减速，泥沼行尸会追击减速目标。",
-      "scale": 1.0,
+      "scale": 1.67,
       "waves": [
         {
           "enemies": [
@@ -3517,7 +3337,7 @@
     ],
     "template": {
       "desc": "两侧错位，减少浪潮命中人数。",
-      "scale": 1.0,
+      "scale": 1.58,
       "waves": [
         {
           "enemies": [
@@ -3728,7 +3548,7 @@
     ],
     "template": {
       "desc": "雾沼药婆半血后会破甲，还会给同伴加盾。",
-      "scale": 1.0,
+      "scale": 1.66,
       "duel": true,
       "waves": [
         {
@@ -3853,7 +3673,7 @@
     ],
     "template": {
       "desc": "孤立的人会遭到突袭，让后排结伴。",
-      "scale": 1.0,
+      "scale": 1.65,
       "waves": [
         {
           "enemies": [
@@ -4000,7 +3820,7 @@
     ],
     "template": {
       "desc": "用一名前排近身，别给独眼岩魔吸能。",
-      "scale": 1.0,
+      "scale": 1.66,
       "waves": [
         {
           "enemies": [
@@ -4157,7 +3977,7 @@
     ],
     "template": {
       "desc": "织星蛛会把人拉向驻守位，别围着驻守位布阵。",
-      "scale": 1.0,
+      "scale": 1.69,
       "waves": [
         {
           "enemies": [
@@ -4314,7 +4134,7 @@
     ],
     "template": {
       "desc": "分开两组，各自保护一名远程。",
-      "scale": 1.0,
+      "scale": 1.565,
       "waves": [
         {
           "enemies": [
@@ -4525,7 +4345,7 @@
     ],
     "template": {
       "desc": "吞星兽优先攻击远处的主攻手，半血后再袭一人。",
-      "scale": 1.0,
+      "scale": 1.62,
       "duel": true,
       "waves": [
         {
@@ -4650,7 +4470,7 @@
     ],
     "template": {
       "desc": "残血者会被飞刀追击，近战别扎堆。",
-      "scale": 1.025,
+      "scale": 1.496,
       "waves": [
         {
           "enemies": [
@@ -4851,7 +4671,7 @@
     ],
     "template": {
       "desc": "守墓人会保护伤员，别让两翼脱节。",
-      "scale": 1.025,
+      "scale": 1.433,
       "waves": [
         {
           "enemies": [
@@ -5052,7 +4872,7 @@
     ],
     "template": {
       "desc": "沉默会波及近邻，施法者别靠前。",
-      "scale": 1.0,
+      "scale": 1.51,
       "waves": [
         {
           "enemies": [
@@ -5253,7 +5073,7 @@
     ],
     "template": {
       "desc": "把治疗和主攻手分到两路。",
-      "scale": 1.04,
+      "scale": 1.539,
       "waves": [
         {
           "enemies": [
@@ -5508,7 +5328,7 @@
     ],
     "template": {
       "desc": "霜林哀女的尖啸会沉默一群人，两名施法者分开站。",
-      "scale": 1.04,
+      "scale": 1.489,
       "duel": true,
       "waves": [
         {
@@ -5677,7 +5497,7 @@
     ],
     "template": {
       "desc": "诱饵单走一路，主力留在另一侧。",
-      "scale": 1.05,
+      "scale": 1.586,
       "waves": [
         {
           "enemies": [
@@ -5878,7 +5698,7 @@
     ],
     "template": {
       "desc": "肉钩会拖走挡在最前的人。",
-      "scale": 1.05,
+      "scale": 1.554,
       "waves": [
         {
           "enemies": [
@@ -6079,7 +5899,7 @@
     ],
     "template": {
       "desc": "霜冠巫妖能冻住攻速降低的队员，别让灯笼鱼人拉走后排。",
-      "scale": 1.06,
+      "scale": 1.558,
       "waves": [
         {
           "enemies": [
@@ -6280,7 +6100,7 @@
     ],
     "template": {
       "desc": "定点守住一路，另一边让前排挡钩。",
-      "scale": 1.05,
+      "scale": 1.575,
       "waves": [
         {
           "enemies": [
@@ -6535,7 +6355,7 @@
     ],
     "template": {
       "desc": "寒烬骑士会追斩伤员，半血后剑气还能贯穿后排。",
-      "scale": 1.07,
+      "scale": 1.605,
       "duel": true,
       "waves": [
         {
@@ -6704,7 +6524,7 @@
     ],
     "template": {
       "desc": "火球分打三人，别让治疗抢在前面。",
-      "scale": 1.08,
+      "scale": 1.517,
       "waves": [
         {
           "enemies": [
@@ -6905,7 +6725,7 @@
     ],
     "template": {
       "desc": "炉火只烧近身的人，远程留在外圈。",
-      "scale": 1.05,
+      "scale": 1.428,
       "waves": [
         {
           "enemies": [
@@ -7106,7 +6926,7 @@
     ],
     "template": {
       "desc": "火鞭会拉近最远的人，可用定点抵挡。",
-      "scale": 1.09,
+      "scale": 1.499,
       "waves": [
         {
           "enemies": [
@@ -7307,7 +7127,7 @@
     ],
     "template": {
       "desc": "避免最远者被拖进炉火。",
-      "scale": 1.09,
+      "scale": 1.526,
       "waves": [
         {
           "enemies": [
@@ -7562,7 +7382,7 @@
     ],
     "template": {
       "desc": "近处践踏，远处喷发，给中间留出空隙。",
-      "scale": 1.1,
+      "scale": 1.546,
       "duel": true,
       "waves": [
         {
@@ -7731,7 +7551,7 @@
     ],
     "template": {
       "desc": "后排两人结伴，分担飞扑威胁。",
-      "scale": 1.06,
+      "scale": 1.389,
       "waves": [
         {
           "enemies": [
@@ -7932,7 +7752,7 @@
     ],
     "template": {
       "desc": "前排分开站，别被一鞭全推走。",
-      "scale": 1.09,
+      "scale": 1.472,
       "waves": [
         {
           "enemies": [
@@ -8133,7 +7953,7 @@
     ],
     "template": {
       "desc": "镜盾蜂会保护射手的目标，让近战从侧面进攻。",
-      "scale": 1.11,
+      "scale": 1.487,
       "waves": [
         {
           "enemies": [
@@ -8334,7 +8154,7 @@
     ],
     "template": {
       "desc": "分清上、下两路，守住镜盾蜂所在一侧。",
-      "scale": 1.11,
+      "scale": 1.429,
       "waves": [
         {
           "enemies": [
@@ -8589,7 +8409,7 @@
     ],
     "template": {
       "desc": "火雨先落在人群，半血后再砸最远的人。",
-      "scale": 1.09,
+      "scale": 1.321,
       "duel": true,
       "waves": [
         {
@@ -8758,7 +8578,7 @@
     ],
     "template": {
       "desc": "灯笼鱼人会拉走落单的人，两路各留一名护卫。",
-      "scale": 1.12,
+      "scale": 1.45,
       "waves": [
         {
           "enemies": [
@@ -8959,7 +8779,7 @@
     ],
     "template": {
       "desc": "引雷仪的电弧会弹向邻近队友，后排错开。",
-      "scale": 1.12,
+      "scale": 1.465,
       "waves": [
         {
           "enemies": [
@@ -9160,7 +8980,7 @@
     ],
     "template": {
       "desc": "蒸汽锤卫优先击退带盾的人，射手和前排别贴在一起。",
-      "scale": 1.12,
+      "scale": 1.474,
       "waves": [
         {
           "enemies": [
@@ -9371,7 +9191,7 @@
     ],
     "template": {
       "desc": "先守上桥，末波下桥有两只灯笼鱼人。",
-      "scale": 1.12,
+      "scale": 1.449,
       "waves": [
         {
           "enemies": [
@@ -9646,7 +9466,7 @@
     ],
     "template": {
       "desc": "苍苔菌王向密集处撒孢子，灯笼鱼人又会拉走孤兵。",
-      "scale": 1.08,
+      "scale": 1.193,
       "waves": [
         {
           "enemies": [
@@ -9825,7 +9645,7 @@
     ],
     "template": {
       "desc": "黄铜铳手瞄准最远的人，让前排挡在弹道上。",
-      "scale": 1.07,
+      "scale": 1.22,
       "waves": [
         {
           "enemies": [
@@ -10026,7 +9846,7 @@
     ],
     "template": {
       "desc": "礁岩巨灵也能打到最远的人，后排别排成直线。",
-      "scale": 1.09,
+      "scale": 1.226,
       "waves": [
         {
           "enemies": [
@@ -10227,7 +10047,7 @@
     ],
     "template": {
       "desc": "驻台留给远程，避开执潮使掀起的直线水浪。",
-      "scale": 1.08,
+      "scale": 1.193,
       "waves": [
         {
           "enemies": [
@@ -10438,7 +10258,7 @@
     ],
     "template": {
       "desc": "上路可以绕行，中路要接住两道水浪。",
-      "scale": 1.06,
+      "scale": 1.177,
       "waves": [
         {
           "enemies": [
@@ -10713,7 +10533,7 @@
     ],
     "template": {
       "desc": "石瞳龙蜥半血后整条射线都能眩晕，分开过桥。",
-      "scale": 1.0,
+      "scale": 1.085,
       "waves": [
         {
           "enemies": [
@@ -10892,7 +10712,7 @@
     ],
     "template": {
       "desc": "钟庭侯围绕伤员加速，分两路接住锯齿蛛。",
-      "scale": 0.98,
+      "scale": 1.022,
       "waves": [
         {
           "enemies": [
@@ -11103,7 +10923,7 @@
     ],
     "template": {
       "desc": "镜盾蜂能削弱箭矢，让法师和近战负责破盾。",
-      "scale": 1.015,
+      "scale": 1.092,
       "waves": [
         {
           "enemies": [
@@ -11324,7 +11144,7 @@
     ],
     "template": {
       "desc": "两条触手从上路推人，治疗站在侧后方。",
-      "scale": 0.97,
+      "scale": 1.002,
       "waves": [
         {
           "enemies": [
@@ -11545,7 +11365,7 @@
     ],
     "template": {
       "desc": "双闸之间容易挤成一线，留一侧给近战。",
-      "scale": 1.025,
+      "scale": 1.071,
       "waves": [
         {
           "enemies": [
@@ -11820,7 +11640,7 @@
     ],
     "template": {
       "desc": "无首晶卫沿直线破甲，半血后还会瞄准最远处。",
-      "scale": 1.05,
+      "scale": 1.092,
       "waves": [
         {
           "enemies": [
@@ -12009,7 +11829,7 @@
     ],
     "template": {
       "desc": "蚀甲虫和鱼叉猎手都能破甲，别让赤螯蟹追上同一人。",
-      "scale": 1.015,
+      "scale": 1.071,
       "waves": [
         {
           "enemies": [
@@ -12220,7 +12040,7 @@
     ],
     "template": {
       "desc": "伞菇巫削甲后，赤螯蟹的钳击会眩晕。",
-      "scale": 1.02,
+      "scale": 1.055,
       "waves": [
         {
           "enemies": [
@@ -12441,7 +12261,7 @@
     ],
     "template": {
       "desc": "下路鱼叉猎手先到，让护卫在弯道接敌。",
-      "scale": 1.03,
+      "scale": 1.082,
       "waves": [
         {
           "enemies": [
@@ -12662,7 +12482,7 @@
     ],
     "template": {
       "desc": "首波分三路，末波两名伞菇巫压向下桥。",
-      "scale": 1.04,
+      "scale": 1.124,
       "waves": [
         {
           "enemies": [
@@ -12927,7 +12747,7 @@
     ],
     "template": {
       "desc": "三首泽蛇半血后会同时喷向前后排，留出溅射间距。",
-      "scale": 1.04,
+      "scale": 1.134,
       "waves": [
         {
           "enemies": [
@@ -13116,7 +12936,7 @@
     ],
     "template": {
       "desc": "先减速再追击，受伤前排别独守一端。",
-      "scale": 0.945,
+      "scale": 0.997,
       "waves": [
         {
           "enemies": [
@@ -13327,7 +13147,7 @@
     ],
     "template": {
       "desc": "乌墨蛸会追着攻击最高的人减速，给他留护卫。",
-      "scale": 1.02,
+      "scale": 1.086,
       "waves": [
         {
           "enemies": [
@@ -13548,7 +13368,7 @@
     ],
     "template": {
       "desc": "霜冠巫妖会冻住攻速降低的人，把受影响的队员分开。",
-      "scale": 1.04,
+      "scale": 1.056,
       "waves": [
         {
           "enemies": [
@@ -13769,7 +13589,7 @@
     ],
     "template": {
       "desc": "上桥先遇泥沼行尸，下桥要留人分担重击。",
-      "scale": 1.04,
+      "scale": 1.113,
       "waves": [
         {
           "enemies": [
@@ -14044,7 +13864,7 @@
     ],
     "template": {
       "desc": "雾沼药婆半血后会削甲并给护卫套盾，别扎堆。",
-      "scale": 1.22,
+      "scale": 1.321,
       "waves": [
         {
           "enemies": [
@@ -14233,7 +14053,7 @@
     ],
     "template": {
       "desc": "沉舟船长钩走范围内最远的移动目标，缝尸屠夫的钩可以挡。",
-      "scale": 1.02,
+      "scale": 1.087,
       "waves": [
         {
           "enemies": [
@@ -14498,7 +14318,7 @@
     ],
     "template": {
       "desc": "火鞭会把最远的人拉近，让耐打的人站后面。",
-      "scale": 0.98,
+      "scale": 1.034,
       "waves": [
         {
           "enemies": [
@@ -14773,7 +14593,7 @@
     ],
     "template": {
       "desc": "拟形怪会给同伴套盾，先压住没有护盾的一侧。",
-      "scale": 0.955,
+      "scale": 1.003,
       "waves": [
         {
           "enemies": [
@@ -15058,7 +14878,7 @@
     ],
     "template": {
       "desc": "中路会连续出钩，后排从两端错位。",
-      "scale": 1.02,
+      "scale": 1.04,
       "waves": [
         {
           "enemies": [
@@ -15387,7 +15207,7 @@
     ],
     "template": {
       "desc": "吞星兽优先攻击远处的主攻手，半血后再袭一人。",
-      "scale": 1.23,
+      "scale": 1.298,
       "waves": [
         {
           "enemies": [
@@ -15630,7 +15450,7 @@
     ],
     "template": {
       "desc": "发条豹直扑最远处，后排两人相互照应。",
-      "scale": 1.0,
+      "scale": 1.066,
       "waves": [
         {
           "enemies": [
@@ -15895,7 +15715,7 @@
     ],
     "template": {
       "desc": "守墓人给同伴加速和护盾，双闸外留一排缓冲。",
-      "scale": 0.965,
+      "scale": 0.983,
       "waves": [
         {
           "enemies": [
@@ -16170,7 +15990,7 @@
     ],
     "template": {
       "desc": "缄口幽魂会沉默近处一群人，让治疗避开前排。",
-      "scale": 1.02,
+      "scale": 1.066,
       "waves": [
         {
           "enemies": [
@@ -16445,7 +16265,7 @@
     ],
     "template": {
       "desc": "上路发条豹之后，下路两只缄口幽魂封住技能。",
-      "scale": 1.0,
+      "scale": 1.03,
       "waves": [
         {
           "enemies": [
@@ -16774,7 +16594,7 @@
     ],
     "template": {
       "desc": "霜林哀女会沉默最密集的一群人，把两个施法者分开。",
-      "scale": 1.29,
+      "scale": 1.357,
       "waves": [
         {
           "enemies": [
@@ -17017,7 +16837,7 @@
     ],
     "template": {
       "desc": "隙刃螳跳向孤兵，掷刃亡兵追击残血。",
-      "scale": 1.0,
+      "scale": 2.16,
       "waves": [
         {
           "enemies": [
@@ -17282,7 +17102,7 @@
     ],
     "template": {
       "desc": "潮歌鲛人沉默主攻手，黑角刑官追击低血前排。",
-      "scale": 0.97,
+      "scale": 1.009,
       "waves": [
         {
           "enemies": [
@@ -17557,7 +17377,7 @@
     ],
     "template": {
       "desc": "飞刀会波及伤员身边的人，治疗留出距离。",
-      "scale": 1.0,
+      "scale": 1.066,
       "waves": [
         {
           "enemies": [
@@ -17832,7 +17652,7 @@
     ],
     "template": {
       "desc": "中桥吃紧时，南边还有一条绕行路。",
-      "scale": 1.05,
+      "scale": 1.118,
       "waves": [
         {
           "enemies": [
@@ -18161,7 +17981,7 @@
     ],
     "template": {
       "desc": "寒烬骑士击中残血会获得护盾，别让前排单独接战。",
-      "scale": 1.34,
+      "scale": 1.371,
       "waves": [
         {
           "enemies": [
@@ -18404,7 +18224,7 @@
     ],
     "template": {
       "desc": "织星蛛优先向驻守位收网，别被拉进行炉的攻击范围。",
-      "scale": 1.025,
+      "scale": 1.035,
       "waves": [
         {
           "enemies": [
@@ -18669,7 +18489,7 @@
     ],
     "template": {
       "desc": "四臂镰鬼会连续横扫，别让两名前排贴身并排。",
-      "scale": 0.975,
+      "scale": 1.009,
       "waves": [
         {
           "enemies": [
@@ -19219,7 +19039,7 @@
     ],
     "template": {
       "desc": "两排桥之间易被围住，末波下路先接火。",
-      "scale": 1.06,
+      "scale": 1.107,
       "waves": [
         {
           "enemies": [
@@ -19791,7 +19611,7 @@
     ],
     "template": {
       "desc": "独眼岩魔近身命中两人就能起盾，前排分守两门。",
-      "scale": 1.0,
+      "scale": 2.4,
       "waves": [
         {
           "enemies": [
@@ -20066,7 +19886,7 @@
     ],
     "template": {
       "desc": "硝火客轰最远处，独眼咒灵轰人群，远程分开。",
-      "scale": 1.22,
+      "scale": 1.276,
       "waves": [
         {
           "enemies": [
@@ -20341,7 +20161,7 @@
     ],
     "template": {
       "desc": "双生泥半血会起盾，别让它堵住中桥。",
-      "scale": 1.31,
+      "scale": 1.379,
       "waves": [
         {
           "enemies": [
@@ -20616,7 +20436,7 @@
     ],
     "template": {
       "desc": "末波五人从下路压来，留一名远程守住下方。",
-      "scale": 1.08,
+      "scale": 1.106,
       "waves": [
         {
           "enemies": [
@@ -20955,7 +20775,7 @@
     ],
     "template": {
       "desc": "独眼岩魔守下门，双生泥堵中门。烬城之主半血后，火雨也会落在最远处。",
-      "scale": 1.56,
+      "scale": 1.58,
       "waves": [
         {
           "enemies": [
@@ -20965,8 +20785,8 @@
                 7,
                 1
               ],
-              "hp": 1462,
-              "dmg": 300,
+              "hp": 1828,
+              "dmg": 375,
               "armor": 23
             },
             {
@@ -20975,8 +20795,8 @@
                 7,
                 7
               ],
-              "hp": 2374,
-              "dmg": 300,
+              "hp": 2968,
+              "dmg": 375,
               "armor": 31
             },
             {
@@ -20985,8 +20805,8 @@
                 7,
                 4
               ],
-              "hp": 1462,
-              "dmg": 300,
+              "hp": 1828,
+              "dmg": 375,
               "armor": 23
             }
           ]
@@ -20999,8 +20819,8 @@
                 7,
                 1
               ],
-              "hp": 1671,
-              "dmg": 343,
+              "hp": 1972,
+              "dmg": 405,
               "armor": 23
             },
             {
@@ -21009,8 +20829,8 @@
                 9,
                 4
               ],
-              "hp": 1489,
-              "dmg": 390,
+              "hp": 1757,
+              "dmg": 460,
               "armor": 18
             },
             {
@@ -21019,8 +20839,8 @@
                 7,
                 4
               ],
-              "hp": 2713,
-              "dmg": 343,
+              "hp": 3201,
+              "dmg": 405,
               "armor": 31
             },
             {
@@ -21029,8 +20849,8 @@
                 9,
                 7
               ],
-              "hp": 1482,
-              "dmg": 440,
+              "hp": 1749,
+              "dmg": 519,
               "armor": 20
             }
           ]
@@ -21043,8 +20863,8 @@
                 7,
                 4
               ],
-              "hp": 2587,
-              "dmg": 327,
+              "hp": 2975,
+              "dmg": 376,
               "armor": 31
             },
             {
@@ -21053,8 +20873,8 @@
                 7,
                 7
               ],
-              "hp": 1593,
-              "dmg": 327,
+              "hp": 1832,
+              "dmg": 376,
               "armor": 23
             },
             {
@@ -21063,8 +20883,8 @@
                 9,
                 1
               ],
-              "hp": 1413,
-              "dmg": 419,
+              "hp": 1625,
+              "dmg": 482,
               "armor": 20
             },
             {
@@ -21073,8 +20893,8 @@
                 9,
                 7
               ],
-              "hp": 1420,
-              "dmg": 372,
+              "hp": 1633,
+              "dmg": 428,
               "armor": 18
             },
             {
@@ -21083,8 +20903,8 @@
                 9,
                 2
               ],
-              "hp": 1413,
-              "dmg": 419,
+              "hp": 1625,
+              "dmg": 482,
               "armor": 20
             }
           ]
@@ -21097,8 +20917,8 @@
                 7,
                 1
               ],
-              "hp": 2752,
-              "dmg": 348,
+              "hp": 3027,
+              "dmg": 383,
               "armor": 31
             },
             {
@@ -21107,8 +20927,8 @@
                 7,
                 7
               ],
-              "hp": 2752,
-              "dmg": 348,
+              "hp": 3027,
+              "dmg": 383,
               "armor": 31
             },
             {
@@ -21117,8 +20937,8 @@
                 9,
                 4
               ],
-              "hp": 1511,
-              "dmg": 395,
+              "hp": 1662,
+              "dmg": 435,
               "armor": 18
             },
             {
@@ -21127,8 +20947,8 @@
                 9,
                 1
               ],
-              "hp": 1504,
-              "dmg": 446,
+              "hp": 1654,
+              "dmg": 491,
               "armor": 20
             },
             {
@@ -21137,8 +20957,8 @@
                 8,
                 7
               ],
-              "hp": 1695,
-              "dmg": 348,
+              "hp": 1865,
+              "dmg": 383,
               "armor": 23
             }
           ]

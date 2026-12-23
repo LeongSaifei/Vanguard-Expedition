@@ -27,6 +27,11 @@ func _prices() -> void:
 	check(Rules.refund("weapon", 3, 0).material * 2 == 44, "round individual pieces")
 	check(Rules.refund("weapon", 4, 0) == {"gold":180, "material":27, "purple":0, "gold_mat":1}, "gold refund")
 	check(Rules.standard_cost("armor", 0, 11).is_empty(), "invalid rank")
+	var raw := {"weapon": 7200, "armor": 3600, "trinket": 1200}
+	for slot: String in raw:
+		var cap := Rules.cumulative(slot, 4, 10)
+		check(cap.gold == 90000 and cap.material == raw[slot], "gold item budget " + slot)
+		check(Rules.refund(slot, 4, 10).gold == 81180, "gold refund includes base price " + slot)
 	for slot: String in Rules.SLOTS:
 		for q in range(5):
 			var paid := Rules.standard_cost(slot, q, 0)

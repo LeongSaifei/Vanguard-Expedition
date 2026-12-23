@@ -8,7 +8,7 @@ const Ledger = preload("res://scripts/models/roster/equipment_ledger.gd")
 const EquipmentRules = preload("res://scripts/models/roster/equipment_rules.gd")
 const FIRE_REBALANCE_VERSION := 7
 const Career = preload("res://scripts/models/roster/career/career_rules.gd")
-const VERSION := 14
+const VERSION := 15
 const MEMBER_LIMIT := 200
 const MAX_MEMBER_SERIAL := 2000000000
 const BALANCE_CAP := preload("res://scripts/models/camp/camp_resources.gd").MAX_SAVED_BALANCE
@@ -78,7 +78,7 @@ static func add_individual(s: Dictionary, origin: String) -> String:
 	f.members[uid] = progress
 	s.roster.append(recruit)
 	f.member_serial = member_serial(uid)
-	s.codex.humans[s.slots[uid].visual] = {"recruited":true}
+	s.codex.humans[Career.form_visual(recruit.archetype, progress)] = {"recruited":true}
 	return uid
 
 
@@ -111,7 +111,7 @@ static func recruit_level(_roster: Array) -> int:
 	return 1
 
 static func development(level: int) -> Dictionary:
-	return {"copies":1,"promotion_spent":0,"aptitude_revision":0,"handbooks_spent":0,"xp":0,"tech":int(level>=2),"ult":int(level>=4),"breaks":floori((level - 1) / 20.0),
+	return {"copies":1,"promotion_spent":0,"aptitude_revision":0,"handbooks_spent":0,"xp":0,"tech":0,"ult":0,"breaks":floori((level - 1) / 20.0),
 		"spent":{"tech":0,"ult":0},"spent_dust":{"tech":0,"ult":0},"paths":[0,0],
 		"items":{"weapon":"","armor":"","trinket":""},"guard":""}
 
@@ -127,36 +127,56 @@ static func star(copies: int) -> int:
 static func talent_count(level: int) -> int:
 	return int(level>=book.talent_levels[0])+int(level>=book.talent_levels[1])
 
-static func projected_skill_tier(level: int, unlock_level: int) -> int:
-	return 1 if level >= unlock_level else 0
+## Recruitment, roster and combat all resolve the active kit from the same career record.
+static func career_key(base: String, progress: Dictionary) -> String:
+	return Career.active_key(base, progress)
+
+
+static func technique_node(progress: Dictionary) -> Dictionary:
+	var ranks: Dictionary = progress.get("talent_ranks", {})
+	if ranks.is_empty(): return {}
+	var branch: String = Career.project(progress, Career.DATA.data).branch_id
+	for node: Dictionary in Career.TalentTree.templates(branch, "branch").values():
+		if node.get("replace_slot") == "tech" and int(ranks.get(node.id, 0)) > 0:
+			return node
+	return {}
+
 
 static func profile(m: Dictionary, f: Dictionary, fixed_skills := true) -> Dictionary:
 	var id: String = m.id
 	var origin := template_id(id)
 	var key := job(id)
 	var d: Dictionary = f.members.get(id, {})
-	if d.is_empty(): d = development(int(m.level))
+	if d.is_empty():
+		d = development(int(m.level))
+		d.merge(Career.initial(d, origin, key))
 	var n := int(m.level)-1
 	var growth: Dictionary = book.growth
 	var p := d.duplicate(true)
 	var handler := origin
 	if fixed_skills and d.has("base_class_id"):
-		var branch: String = Career.project(d, Career.DATA.data).branch_id
-		var kit: Dictionary = Career.DATA.data.kits[key if branch.is_empty() else branch]
+		var active := career_key(key, d)
+		var branch := "" if active == key else active
+		var kit: Dictionary = Career.DATA.data.kits[active]
 		handler = kit.handler
-		var tier := int(d.get("quality", 0))
-		p.tech = tier + 1 if tier >= 1 else 0
-		p.ult = tier + 1 if tier >= 3 and not branch.is_empty() else 0
+		p.tech = int(d.breaks >= 1)
+		p.ult = int(d.breaks >= 3 and not branch.is_empty())
 		p.branch_passive = not branch.is_empty()
+		p.branch_id = branch
+		p.active_branch_id = branch
+		p.talent_effects = []
 		p.paths = [0, 0]
-		if kit.has("heal_bp"):
-			p.basic_heal_bp = kit.heal_bp
+		p.base_handler = key
+		if key == "cleric":
+			p.basic_heal_bp = int(Career.DATA.data.kits[key].heal_bp)
 	elif fixed_skills:
-		var level := int(m.level)
-		p.tech = projected_skill_tier(level, 2)
-		p.ult = projected_skill_tier(level, 4)
-	var h: Dictionary = book.heroes[handler]
+		p.tech = int(d.breaks >= 1)
+		p.ult = 0
+		p.branch_passive = false
+	var h: Dictionary = book.heroes[p.get("base_handler", handler)]
 	p.merge({"id":handler,"member_id":id,"template_id":origin,"job":key,"variant":book.roles[key].ids.find(handler),"level":m.level,"interval":h.interval,"range":h.reach,"ti":0,"wl":0,"al":0})
+	if p.has("basic_heal_bp") and preload("res://scripts/models/expedition/core_switch.gd").enabled():
+		p.interval = preload("res://scripts/battle_core/pve_v2/priest.gd").INTERVAL
 	var series_items := []
 	var attack_pct := 0.0
 	var hp_pct := 0.0
@@ -188,21 +208,10 @@ static func profile(m: Dictionary, f: Dictionary, fixed_skills := true) -> Dicti
 	var base_def := int(h.armor) + floori(n / 10.0) * int(book.roles[key].armor_step)
 	var effects := {}
 	var invested: Dictionary = d.get("talent_ranks", {})
-	if not series_items.is_empty() or not invested.is_empty():
+	if not series_items.is_empty():
 		effects = preload("res://scripts/models/roster/gear_attributes.gd").aggregate(series_items, key)
-	if not invested.is_empty() and not effects.is_empty():
-		var talents := preload("res://scripts/models/roster/career/talent_rules.gd").project(p)
-		for bonus: Dictionary in talents.effects:
-			if bonus.kind in ["double_cast", "area_cast", "cast_energy", "cast_haste"]:
-				p[bonus.kind] = float(bonus.value)
-				if bonus.has("followup"):
-					p.tech_followup = bonus.followup.duplicate()
-				continue
-			var stat := str(bonus.get("stat", ""))
-			if bonus.kind == "basic_amp": stat = "normal"
-			if bonus.kind == "skill_amp": stat = "skill"
-			if effects.affixes.has(stat):
-				effects.affixes[stat] += roundi(float(bonus.value) * 10000.0)
+	if not invested.is_empty() and fixed_skills:
+		p.talent_effects = preload("res://scripts/models/roster/career/talent_rules.gd").project(p).effects
 	var stats: Dictionary
 	if effects.is_empty():
 		stats = Attributes.panel(base_hp, base_atk, base_def, hp_pct, attack_pct, armor_add, d.get("aptitude", {}))
@@ -267,7 +276,9 @@ static func fresh() -> Dictionary:
 	var f := _progression()
 	s.five_class=f
 	s.roster=[]
-	s.party=["rogue","cleric"]
+	s.party=["rogue","ranger"]
+	f.idle_scrolls = 0
+	s.camp_hub.guide_tasks = preload("res://scripts/contracts/guide/beginner_guide.gd").fresh()
 	s.gold=0
 	s.wood=0
 	s.codex.humans={}
@@ -286,9 +297,10 @@ static func fresh() -> Dictionary:
 		s.roster.append(member(id,1))
 		var progress := development(1)
 		_init_aptitude(progress)
+		progress.aptitude = {"hp":6,"atk":6,"def":6}
 		progress.merge(Career.initial(progress, id, job(id)))
 		f.members[id]=progress
-		s.codex.humans[s.slots[id].visual]={"recruited":true}
+		s.codex.humans[Career.form_visual(job(id), progress)]={"recruited":true}
 	roll_shop(s)
 	return s
 
@@ -373,6 +385,11 @@ static func upgrade_legacy(value: Dictionary) -> Dictionary:
 	return s
 
 
+static func second_open(s: Dictionary) -> bool:
+	var stage := int(preload("res://data/progression/stage_drops.json").data.squad_stage)
+	return cleared_stage(s, stage if s.get("camp_hub", {}).has("guide_tasks") else 5)
+
+
 static func cleared_stage(s: Dictionary, number: int) -> bool:
 	if number <= 0: return true
 	var region := floori(float(number - 1) / Data.STAGES_PER_REGION)
@@ -433,8 +450,6 @@ static func add_xp(m: Dictionary, d: Dictionary, amount: int, fire: int) -> void
 		if int(d.xp)<need: break
 		d.xp-=need
 		m.level+=1
-	d.tech=maxi(int(d.tech),int(m.level>=2))
-	d.ult=maxi(int(d.ult),int(m.level>=4))
 
 static func credit_handbooks(f: Dictionary, amount: int) -> int:
 	var accepted := clampi(amount, 0, BALANCE_CAP - int(f.handbooks))
@@ -607,6 +622,13 @@ static func migrate_checked(s: Dictionary) -> bool:
 		return false
 	if int(f.version) < 14 and not _migrate_equipment_v14(s):
 		return false
+	# v15 replaces the shared multi-rank tree. Keep the specialization even
+	# if the member must still break through twice to reactivate it.
+	if int(f.version) < 15:
+		for member: Dictionary in f.members.values():
+			if member.has("talent_ranks"):
+				if not member.talent_ranks is Dictionary: return false
+				member.talent_ranks = {}
 	f.version = VERSION
 	return true
 

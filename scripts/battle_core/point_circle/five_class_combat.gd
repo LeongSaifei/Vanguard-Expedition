@@ -2,6 +2,7 @@ extends RefCounted
 ## 在固定战斗时钟内结算角色命中、技能、护盾及控制。
 const CATALOG = preload("res://data/five_class.json")
 const CombatMath = preload("res://scripts/battle_core/progression/combat_math.gd")
+const Rogue = preload("res://scripts/battle_core/progression/rogue_talents.gd")
 const NO_GEAR := {}
 const SECONDARY := ["extra", "dot", "share", "ult_follow", "basic_splash", "splash", "ult_splash"]
 const HZ := 60
@@ -19,6 +20,10 @@ var progression := false
 var _gear_by_unit := {}
 var external_clock := false
 var report_support: Callable
+
+func base_handler(p: Dictionary) -> String:
+	return p.get("base_handler", p.id)
+
 
 func bind_wave(bodies: Dictionary, party_profiles: Dictionary) -> void:
 	var old:=units
@@ -40,9 +45,13 @@ func bind_wave(bodies: Dictionary, party_profiles: Dictionary) -> void:
 			u.hp=minf(u.max_hp,old[id].hp)
 			u.dead=u.hp<=0
 		var p:Dictionary=profiles[id]
+		if p.has("talent_effects") and p.job == "rogue":
+			u.rogue_mods = Rogue.compile_slots(p.talent_effects)
 		if not actors.has(id):
 			var early:=1.5 if p.job in ["mage","cleric"] and p.paths[0]==2 else 0.0
-			actors[id]={"energy":float(CATALOG.data.roles[p.job].energy[0])+(p.ti if p.trinket==0 else 0),"skill_at":roundi((CATALOG.data.heroes[p.id].cd/2.0-early)*HZ),"full_at":-1,"reserve":0.0,"swings":0,"hits":0}
+			actors[id]={"energy":float(CATALOG.data.roles[p.job].energy[0])+(p.ti if p.trinket==0 else 0),"skill_at":roundi((CATALOG.data.heroes[base_handler(p)].cd/2.0-early)*HZ),"full_at":-1,"reserve":0.0,"swings":0,"hits":0}
+		if p.has("branch_passive") and not p.ult:
+			actors[id].energy = 0.0
 		actors[id].merge({"target":"","streak":0,"combo":0,"bonus":false},true)
 		u.next_release_tick=u.interval_ticks
 		if now==0 and p.job=="knight" and p.paths[0]==2:
@@ -52,7 +61,11 @@ func bind_wave(bodies: Dictionary, party_profiles: Dictionary) -> void:
 
 func ratio(u: Dictionary) -> float: return float(u.hp)/float(u.max_hp)
 func dist(u: Dictionary,v: Dictionary) -> float: return u.position.distance_to(v.position)
-func passive(u: Dictionary) -> bool: return profiles.has(u.id) and profiles[u.id].level>=CATALOG.data.income.time.passive
+func passive(u: Dictionary) -> bool:
+	if not profiles.has(u.id): return false
+	var p: Dictionary = profiles[u.id]
+	if p.has("branch_passive"): return p.branch_passive
+	return p.level >= CATALOG.data.income.time.passive
 
 func near(u: Dictionary, friendly: bool, radius := INF) -> Array:
 	var found: Array=[]
@@ -175,7 +188,8 @@ func cooldown(u: Dictionary,key: String,t: float) -> bool:
 
 func rate(u: Dictionary,slot: String,index := 0) -> float:
 	var p:Dictionary=profiles[u.id]
-	var ends:Array=CATALOG.data.heroes[p.id].rates[slot][index]
+	var key := base_handler(p) if slot == "tech" else str(p.id)
+	var ends:Array=CATALOG.data.heroes[key].rates[slot][index]
 	return lerpf(float(ends[0]),float(ends[1]),(int(p[slot])-1)/4.0)
 
 func strike(u: Dictionary,v: Dictionary,pct: float,kind := "extra") -> void:
@@ -190,7 +204,7 @@ func targets(u: Dictionary, options: Array) -> Dictionary:
 	var forced:=String(get_tag(u,"taunt",get_tag(u,"lock","")))
 	for v in options:
 		if v.id==forced: return v
-	var key:String=profiles.get(u.id,{}).get("id","")
+	var key := base_handler(profiles[u.id]) if profiles.has(u.id) else ""
 	match key:
 		"s11": return options.back()
 		"ranger4": options.sort_custom(func(a,b):return shield_total(a)>shield_total(b))
@@ -200,7 +214,7 @@ func targets(u: Dictionary, options: Array) -> Dictionary:
 func preferred(u: Dictionary, fallback: String) -> String:
 	var forced:=String(get_tag(u,"taunt",get_tag(u,"lock","")))
 	if units.has(forced) and units[forced].hp>0: return forced
-	if profiles.get(u.id,{}).get("id","") not in ["s11","ranger4","ranger5"]: return fallback
+	if not profiles.has(u.id) or base_handler(profiles[u.id]) not in ["s11","ranger4","ranger5"]: return fallback
 	var e:=targets(u,reach(u))
 	return e.get("id",fallback)
 
@@ -260,6 +274,7 @@ func before_skills() -> void:
 		match ev.kind:
 			"heal","hot":
 				if heal(u,v,ev.amount)>0 and ev.kind=="hot" and passive(u): heal(u,v,0.25*u.damage)
+			"bleed": strike(u,v,ev.amount,"dot")
 			"burn": strike(u,v,ev.amount+(25 if ev.extra=="last" and passive(u) else 0),"dot")
 			"snipe": strike(u,v,ev.amount*(1.1 if passive(u) and dist(u,v)>=4 else 1.0),ev.extra)
 			"heavy":
@@ -281,16 +296,16 @@ func tick_skills() -> void:
 		if u.hp<=0: continue
 		var p:Dictionary=profiles[id]
 		var a:Dictionary=actors[id]
-		if not external_clock: a.energy=minf(100,a.energy+2.0/HZ)
+		if not external_clock and (p.ult or not p.has("branch_passive")): a.energy=minf(100,a.energy+2.0/HZ)
 		if not p.tech or a.skill_at>now or constrained(u) or get_tag(u,"silence",false): continue
 		var opts:=reach(u)
 		var v:=targets(u,opts)
-		if p.id=="rogue4":
+		if base_handler(p)=="rogue4":
 			var leaps:=near(u,false,3)
 			if not leaps.is_empty(): v=leaps.back()
-		if v.is_empty() and not (external_clock and p.job=="cleric") and p.id not in ["knight","s8","knight4","knight5","cleric","s10","cleric3","cleric4"]: continue
+		if v.is_empty() and not (external_clock and p.job=="cleric") and base_handler(p) not in ["knight","s8","knight4","knight5","cleric","s10","cleric3","cleric4"]: continue
 		var friends:=allies(u)
-		a.skill_at=now+int(CATALOG.data.heroes[p.id].cd)*HZ
+		a.skill_at=now+int(CATALOG.data.heroes[base_handler(p)].cd)*HZ
 		cast_tech(u,v,friends)
 		if p.weapon==0 and p.job=="knight": shield(u,u,0.03*u.max_hp,3,"weapon")
 
@@ -362,7 +377,8 @@ func burning(u: Dictionary,v: Dictionary) -> bool:
 
 func burn(u: Dictionary,v: Dictionary) -> void:
 	delayed=delayed.filter(func(e):return not(e.kind=="burn" and e.u==u.id and e.v==v.id))
-	for i in [1,2,3]: later(u,v,i,"burn",rate(u,"tech",1),"last" if i==3 else "")
+	var pct := 30.0 if profiles[u.id].has("base_handler") else rate(u,"tech",1)
+	for i in [1,2,3]: later(u,v,i,"burn",pct,"last" if i==3 else "")
 
 func mark(u: Dictionary,v: Dictionary) -> void:
 	tag(v,"mark"+String(u.id),8,mini(3,1+int(get_tag(v,"mark"+String(u.id),0))))
@@ -372,12 +388,17 @@ func cast_tech(u: Dictionary,v: Dictionary,friends: Array) -> void:
 	var a:Dictionary=actors[u.id]
 	var x:=rate(u,"tech")
 	var aided:Dictionary={}
-	match p.id:
+	var key := base_handler(p)
+	var branch := str(p.id) if p.has("base_handler") and passive(u) else ""
+	match key:
 		"rogue":
+			if a.combo >= 3:
+				if branch == "s7": x += 30
+				if branch == "rogue5": a.skill_at -= 2 * HZ
 			strike(u,v,x,"tech")
 			if a.combo>=3:
 				a.combo=0
-				tag(v,"breach",6 if passive(u) and not a.get("used_breach",false) else 4,12)
+				tag(v,"breach",6 if p.id == "rogue" and passive(u) and not a.get("used_breach",false) else 4,12)
 				a.used_breach=true
 		"s7":
 			strike(u,v,x+(30 if a.bonus else 0),"tech")
@@ -402,7 +423,9 @@ func cast_tech(u: Dictionary,v: Dictionary,friends: Array) -> void:
 			tag(u,"stance",2,x)
 			a.pending_block=true
 			later(u,v,2,"stance",x)
-		"knight": shield(u,u,u.max_hp*x/100,4,"tech")
+		"knight":
+			shield(u,u,u.max_hp*x/100,4,"tech")
+			if branch == "s8": guard(u).next_release_tick -= 24
 		"s8": shield(u,guard(u),u.max_hp*x/100,4,"tech")
 		"knight3":
 			var group:=near(u,false,2).slice(0,2)
@@ -419,6 +442,9 @@ func cast_tech(u: Dictionary,v: Dictionary,friends: Array) -> void:
 		"mage":
 			strike(u,v,x,"tech")
 			mark(u,v)
+			if branch == "mage4": burn(u, v)
+			if branch == "s9" and get_tag(v, "mark" + str(u.id), 0) == 3:
+				for e in neighbors(v, 2): strike(u, e, 35, "splash")
 		"s9":
 			var others:=neighbors(v,2)
 			strike(u,v,x,"tech")
@@ -437,22 +463,29 @@ func cast_tech(u: Dictionary,v: Dictionary,friends: Array) -> void:
 			strike(u,v,x,"tech")
 			if actors.has(v.id): actors[v.id].energy=maxf(0,actors[v.id].energy-8)
 		"cleric","s10","cleric3","cleric4":
-			var list:=friends.slice(0,2 if p.id=="s10" else 1)
-			if p.id=="cleric3":
+			var list:=friends.slice(0,2 if key=="s10" else 1)
+			if key=="cleric3":
 				var sick:=friends.filter(func(f):return afflicted(f))
 				if not sick.is_empty(): list=[sick[0]]
-			if p.id=="cleric4": list=[guard(u)]
+			if key=="cleric4": list=[guard(u)]
 			for f in list:
 				var val:float=u.damage*x/100.0*(1.12 if f==list[0] and p.paths[0]==1 else 1.0)
-				if p.id=="cleric4":
+				if key=="cleric4":
 					shield(u,f,val,4,"tech")
 					aided=f
 				else:
-					if p.id=="cleric3": cleanse(u,f)
+					if key=="cleric3": cleanse(u,f)
 					if heal(u,f,val,true)>0 and aided.is_empty(): aided=f
+					if branch == "s10": later(u, f, 2, "heal", u.damage * 0.25)
+					if branch == "cleric4": shield(u, f, u.damage * 0.30, 4, "tech")
 		"cleric5","ranger5": strike(u,v,x,"tech")
 		"ranger":
-			strike(u,v,x+(int(a.combo) if a.target==v.id else 0)*rate(u,"tech",1),"tech")
+			var stacks := int(a.combo) if a.target == v.id else 0
+			x += stacks * rate(u,"tech",1)
+			if branch == "s11" and dist(u,v) >= 4: x *= 1.1
+			strike(u,v,x,"tech")
+			if branch == "ranger3" and stacks == 3:
+				for e in neighbors(v, 1): strike(u, e, 65, "splash")
 			a.combo=0
 		"s11": later(u,v,0.8,"snipe",x,"tech")
 		"ranger3":
@@ -590,7 +623,7 @@ func basic_release(u: Dictionary) -> bool:
 	var friends:=allies(u)
 	var low:Dictionary=friends[0]
 	var pct:=0.0
-	match p.id:
+	match base_handler(p):
 		"cleric": pct=75 if ratio(low)<0.8 else 0
 		"s10": pct=55 if ratio(low)<0.85 else 0
 		"cleric3":
@@ -610,6 +643,7 @@ func basic_release(u: Dictionary) -> bool:
 	return true
 
 func gain(u: Dictionary) -> void:
+	if profiles[u.id].has("branch_passive") and not profiles[u.id].ult: return
 	actors[u.id].energy=minf(100,actors[u.id].energy+CATALOG.data.roles[profiles[u.id].job].energy[1])
 
 func basic_pct(u: Dictionary,v: Dictionary) -> float:
@@ -619,19 +653,23 @@ func basic_pct(u: Dictionary,v: Dictionary) -> float:
 	var changed:bool=a.target!="" and a.target!=v.id
 	if a.target!=v.id:
 		a.streak=0
-		if p.id=="ranger": a.combo=0
+		if base_handler(p)=="ranger": a.combo=0
 	a.target=v.id
 	a.streak+=1
 	a.hits+=1
 	var third:bool=int(a.hits)%3==0
-	var x:float=CATALOG.data.heroes[p.id].basic_pct
-	match p.id:
-		"rogue","ranger": a.combo=mini(3,a.combo+1)
+	var x:float=CATALOG.data.heroes[base_handler(p)].basic_pct
+	match base_handler(p):
+		"rogue","ranger":
+			if base_handler(p) == "rogue" and p.has("branch_passive") and not p.tech:
+				if third: x += Rogue.DATA.data.third
+			else:
+				a.combo=mini(3,a.combo+1)
 		"s7","knight3","s9","ranger3":
-			var others:=neighbors(v,2 if a.bonus and p.id=="s9" else 1)
-			for e in others: strike(u,e,{"s7":35,"knight3":25,"s9":20,"ranger3":65 if a.bonus else 35}[p.id],"basic_splash")
-			if p.id=="s7" and not others.is_empty() and passive(u): a.bonus=true
-			if p.id in ["s9","ranger3"]: a.bonus=false
+			var others:=neighbors(v,2 if a.bonus and base_handler(p)=="s9" else 1)
+			for e in others: strike(u,e,{"s7":35,"knight3":25,"s9":20,"ranger3":65 if a.bonus else 35}[base_handler(p)],"basic_splash")
+			if base_handler(p)=="s7" and not others.is_empty() and passive(u): a.bonus=true
+			if base_handler(p) in ["s9","ranger3"]: a.bonus=false
 		"rogue3": x+=20 if ratio(u)<0.5 else 0
 		"rogue4": x+=25 if changed else 0
 		"rogue5":
@@ -693,6 +731,11 @@ func mitigate(entry: Dictionary,v: Dictionary) -> float:
 	if get_tag(v,"thorns")!=null: armor+=20
 	if t.get("job","")=="rogue" and t.paths[0]==2 and now<=6*HZ: armor+=10
 	var penetration := float(get_tag(v,"breach",0)) + float(u.get("armor_penetration",0))
+	if u.has("rogue_mods"):
+		var mods := Rogue.for_hit(u, entry)
+		if not mods.is_empty():
+			amount *= Rogue.factor(self, u, v, mods)
+			penetration += float(mods.get("pierce", 0))
 	if progression:
 		var channel := "normal" if basic or kind == "basic_splash" else "skill"
 		if kind in ["environment", "boss_aura"]:
@@ -726,7 +769,7 @@ func mitigate(entry: Dictionary,v: Dictionary) -> float:
 			if passive(v) and (kind=="ult" or bosses.has(u.id)): a.skill_at-=2*HZ
 		if basic and t.id=="knight4":
 			a.taken=int(a.get("taken",0))+1
-			if int(a.taken)%3==0: a.bonus=true
+			if not t.has("base_handler") and int(a.taken)%3==0: a.bonus=true
 			if passive(v) and get_tag(v,"repeat"+String(u.id),false): tag(u,"slow",2,0.12)
 			tag(v,"repeat"+String(u.id),3)
 			if a.get("blocks",0)>0 and get_tag(v,"blocks")!=null:
@@ -765,6 +808,8 @@ func after_damage(entry: Dictionary,v: Dictionary,damage: float) -> void:
 	if progression and entry.kind in SECONDARY and not entry.get("stance_counter", false):
 		return
 	if not p.is_empty() and u.hp>0:
+		if u.has("rogue_mods"):
+			Rogue.follow(self, u, v, entry, dealt)
 		# Rogue skills have one primary hit. Splash and weapon extras never chain.
 		if damage>0 and p.job=="rogue" and p.weapon==1 and (entry.kind=="tech" or entry.get("stance_counter",false)):
 			for enemy in neighbors(v,1): strike(u,enemy,42)

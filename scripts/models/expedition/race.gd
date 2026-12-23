@@ -27,13 +27,8 @@ static func _member_build(id: String) -> Dictionary:
 		{"target_uid":id, "expected_revision":d.career_revision})
 	if not proposal.ok: return {}
 	d.merge(proposal.changes, true)
-	var ranks: Dictionary = rules.talents.branch.duplicate()
-	ranks.merge(rules.talents.choices[preset.choice])
-	for key: String in rules.talents.common:
-		d.talent_ranks[job + "." + key] = int(rules.talents.common[key])
-	for key: String in ranks:
-		d.talent_ranks[d.branch_id + "." + key] = int(ranks[key])
-	if Talents.validate(d) != "" or Talents.TalentTree.spent(d.talent_ranks) != Talents.TalentTree.total(d):
+	d.talent_ranks = Talents.allocation(d, rules.talents.choices[preset.choice])
+	if Talents.validate(d) != "" or Talents.project(d).available != 0:
 		return {}
 	return d
 
@@ -47,20 +42,15 @@ static func catalog() -> Dictionary:
 		for id: String in ids:
 			var d := _member_build(id)
 			if d.is_empty(): return {}
-			var h: Dictionary = Five.book.heroes[id]
+			var visual := Five.Career.form_visual(job, d)
 			var profile := Five.profile(Five.member(id, d.level), {"members":{id:d}, "inventory":{}, "buildings":{"fire":Five.building_max("fire")}})
 			var kit: Dictionary = Five.book.heroes[profile.id]
-			var tech: String = kit.skill_cues.tech
-			var effect := {}
-			var nodes := Talents.TalentTree.templates(d.branch_id, "branch")
-			for node: Dictionary in nodes.values():
-				if d.talent_ranks.has(node.id) and node.get("replace_slot") == "tech":
-					tech = node.name
-					effect = node.effect
-			heroes[id] = {"name": Five.Data.visual_name(h.character_id, id), "visual": h.character_id,
-				"job": job, "role": h.role, "duty": tech, "branch": kit.duty, "effect": effect,
+			var base: Dictionary = Five.book.heroes[job]
+			var tech: String = base.skill_cues.tech
+			heroes[id] = {"name": Five.Data.visual_name(visual, id), "visual": visual,
+				"job": job, "role": kit.role, "duty": tech, "branch": kit.duty, "effect": {},
 				"ultimate": kit.skill_cues.ult, "passive": kit.skill_cues.passive,
-				"tech_text": kit.kit.tech, "tech_rank": profile.tech, "ult_rank": profile.ult,
+				"tech_text": base.kit.tech, "tech_rank": profile.tech, "ult_rank": profile.ult,
 				"ult_text": kit.kit.ult, "passive_text": kit.kit.passive}
 	var maps := {}
 	for n: float in RULES.data.stages:
@@ -106,7 +96,7 @@ static func make_team(ids: Array, gear: Dictionary, stage := 0) -> Dictionary:
 		m.five = Five.profile(m, f)
 		if not m.five.has("gear_effects") or m.five.level_cap < r.level: return {}
 		roster.append(m)
-		slots[id] = {"visual": Five.book.heroes[id].character_id, "archetype": role}
+		slots[id] = {"visual": Five.Career.form_visual(role, d), "archetype": role}
 	return {"slots": slots, "roster": roster, "gear_quality": int(equipment.quality), "gear_rank": int(equipment.enhance)}
 
 static func default_plan(room: Dictionary) -> Dictionary:
@@ -152,7 +142,7 @@ static func preview(room: Dictionary, plan: Dictionary) -> Dictionary:
 	var team := formation(room, plan)
 	if team.is_empty():
 		return {}
-	var snapshot := Expedition.preview_deployment_snapshot(team.stage, room.heroes, team.roster, team.cells, team.slots)
+	var snapshot := Expedition.preview_deployment_snapshot(team.stage, room.heroes, team.roster, team.cells, team.slots, {"race": true})
 	snapshot.gear_quality = team.gear_quality
 	snapshot.gear_rank = team.gear_rank
 	snapshot.equipment = []

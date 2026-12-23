@@ -32,6 +32,10 @@ static func _stats(member: Dictionary, arch: String, mods: Dictionary) -> Dictio
 		stats["initial_energy"] = int(energy[0]) + bonus
 		stats["release_energy"] = int(energy[1])
 		stats["energy_rate"] = int(energy[2])
+		if p.has("branch_passive") and not p.ult:
+			stats.initial_energy = 0
+			stats.release_energy = 0
+			stats.energy_rate = 0
 		match int(p.get("armor", -1)):
 			0: stats["first_hit_guard"] = true
 			1: stats["low_hp_regen"] = true
@@ -39,7 +43,10 @@ static func _stats(member: Dictionary, arch: String, mods: Dictionary) -> Dictio
 		if arch == "cleric":
 			if p.get("trinket", -1) == 2:
 				stats["aid_given_pct"] = float(p.get("ti", 0))
-			stats.heal_base = Priest.HEAL * float(p.atk) / float(Five.book.heroes[Five.template_id(member.id)].atk)
+			if p.has("basic_heal_bp"):
+				stats.heal_base = float(p.atk) * float(p.basic_heal_bp) / 10000.0
+			else:
+				stats.heal_base = Priest.HEAL * float(p.atk) / float(Five.book.heroes[p.id].atk)
 			stats.attack_interval = Priest.INTERVAL
 		return stats
 	# Pre-five-class saves use their original growth values, without effective-HP conversion.
@@ -92,7 +99,7 @@ static func build(stage_index: int, party: Array, roster: Array, random_seed: in
 		if held and not Expedition.is_ranged_class(cid):
 			return _invalid()
 		players.append({"id": "p%d" % players.size(), "hero_id": id, "class_id": cid,
-			"visual": Expedition.hero_visual_id(id, arch, slots), "cell": cell, "team": "red",
+			"visual": Expedition.hero_visual_id(id, arch, slots, member), "cell": cell, "team": "red",
 			"position": Vector2(cell) + Vector2.ONE * 0.5, "fixed": held,
 			"stats": _stats(member, arch, unit_mods.get(id, {}))})
 	for player: Dictionary in players:
@@ -103,8 +110,7 @@ static func build(stage_index: int, party: Array, roster: Array, random_seed: in
 			kit.progression_v2 = true
 			kit.gear_effects = kit.get("gear_effects", {})
 			if kit.get("job") == "cleric" and not kit.has("basic_heal_bp"):
-				var template := Five.template_id(player.hero_id)
-				kit.basic_heal_bp = roundi(Priest.HEAL * 10000.0 / float(Five.book.heroes[template].atk))
+				kit.basic_heal_bp = roundi(Priest.HEAL * 10000.0 / float(Five.book.heroes[kit.id].atk))
 		var ally := party.find(profile.get("guard", ""))
 		if ally >= 0:
 			player.stats["guard_id"] = players[ally].id
@@ -120,16 +126,29 @@ static func build(stage_index: int, party: Array, roster: Array, random_seed: in
 			occupied[cell] = true
 			var cid := Expedition.enemy_class_id(stage_index, raw)
 			var boss := bool(raw.get("boss", false))
-			var def := Expedition.encounter_stats(stage_index, waves.size(), raw)
+			var def := Expedition.wave_enemy_stats(stage_index, raw, not race_ability.is_empty())
 			var stats := {"hp": def.hp, "damage": def.damage, "range": def.range,
 				"attack_interval": def.attack_interval, "is_boss": boss, "armor": def.armor,
 				"move_speed": def.move_speed, "ability": def.ability, "first": def.first, "cooldown": def.cooldown}
+			if stage_index == 4 and boss:
+				stats.erase("ability")
+				stats["ruin_turret"] = true
 			templates[cid] = {"class_id": cid}
 			enemies.append({"id": "e%02d" % enemies.size(), "class_id": cid, "template_id": cid,
 				"cell": cell, "unit_id": "e%02d" % enemies.size(), "fixed": false, "position": Vector2(cell) + Vector2.ONE * 0.5,
 				"visual": Expedition.enemy_visual(stage_index, String(raw.class_id), boss),
 				"is_boss": boss, "stats": stats})
-		waves.append({"enemies": enemies})
+		var reserves := []
+		if stage_index == 4:
+			for enemy: Dictionary in enemies:
+				if enemy.is_boss:
+					enemy.fixed = true
+					continue
+				var guard: Dictionary = enemy.duplicate(true)
+				guard.id += "_reserve"
+				guard.unit_id = guard.id
+				reserves.append(guard)
+		waves.append({"enemies": enemies, "reserves": reserves})
 	return {"ok": true, "errors": errors, "expedition": true, "map": map_data, "race_ability": race_ability,
 		"placements": players, "classes": _classes(), "templates": templates, "waves": waves,
 		"rules": {"default_seed": random_seed, "total_ticks": roundi(STAGE_SECONDS / Expedition.STEP), "timeout": STAGE_SECONDS}}

@@ -3,6 +3,7 @@ extends RefCounted
 ## Modal dialog presentation, focus trapping/restoration, archive meta summary, and import/export prompts.
 ## Stateless collaborator operating on GameView (zero RefCounted back-references).
 
+const Motion = preload("res://scripts/views/shared/rendering/ui_motion.gd")
 const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
 const CopyCatalog = preload("res://scripts/contracts/copy_catalog.gd")
 
@@ -245,6 +246,16 @@ static func confirm_restore(view: Control) -> void:
 	)
 
 
+static func dismiss_notice(toast: Label) -> void:
+	if not toast.visible: return
+	if Motion.global_motion_enabled() <= 0.0:
+		toast.hide()
+		return
+	var fade := Motion.restart_tween(toast, &"dismiss")
+	fade.tween_property(toast, "modulate:a", 0.0, 0.24)
+	fade.tween_callback(toast.hide)
+
+
 static func present_toast_notice(view: Control, value: String, level: StringName = &"info") -> void:
 	view.events.append(value)
 	if view.events.size() > 40:
@@ -259,11 +270,15 @@ static func present_toast_notice(view: Control, value: String, level: StringName
 	var is_critical: bool = level == NotificationService.LEVEL_CRITICAL or trimmed.contains(GameText.interface("game_view.notice.save_fail_keyword"))
 	var suppress: bool = trimmed.is_empty() or bool(view._is_idle_onboarding_notice(trimmed)) or (in_combat and not is_critical)
 	if view.management_window != null and view.management_window.visible and not suppress:
+		Motion.kill_tween(refs.toast, &"dismiss")
+		refs.toast.modulate.a = 1.0
 		refs.toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 		refs.toast.offset_left = -280.0
 		refs.toast.offset_right = 280.0
-		refs.toast.offset_bottom = -10.0
-		refs.toast.offset_top = -42.0
+		var bottom := minf(-102.0 if view.active_page == "expedition" and not in_combat else -22.0, refs.management_surface.offset_bottom - 16.0)
+		refs.toast.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		refs.toast.offset_top = bottom - (58.0 if trimmed.contains("\n") else 38.0)
+		refs.toast.offset_bottom = bottom
 		UI.set_copy(refs.toast, trimmed)
 		refs.toast.show()
 		refs.toast.get_node("MessageTimer").start()

@@ -15,6 +15,24 @@ const SaveStore = preload("res://scripts/services/save_store.gd")
 const Game = preload("res://scenes/ui/game_view.tscn")
 
 
+static func prepare_legacy_roster(model: RefCounted) -> void:
+	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+	# Recreate a pre-guide starter party for the original identity and dismissal checks.
+	var s: Dictionary = model.state
+	s.camp_hub.erase("guide_tasks")
+	s.party[1] = "cleric"
+	s.roster[1] = Rules.member("cleric", 1)
+	var progress := Rules.development(1)
+	Rules._init_aptitude(progress)
+	progress.aptitude = {"hp":6, "atk":6, "def":6}
+	progress.merge(Rules.Career.initial(progress, "cleric", "cleric"))
+	s.five_class.members.erase("ranger")
+	s.five_class.members.cleric = progress
+	s.codex.humans.erase(s.slots.ranger.visual)
+	s.codex.humans[s.slots.cleric.visual] = {"recruited":true}
+	model.sync_profiles()
+
+
 func run(tree: SceneTree, check: Callable) -> void:
 	_canonical_names(check)
 	_roll_is_deterministic(check)
@@ -40,7 +58,9 @@ func _canonical_names(check: Callable) -> void:
 	for category in library.CATEGORIES:
 		for entry in library.roles(category):
 			count += 1
-			complete = complete and names.NAMES.has(entry.id) and library.title(entry.id) == names.NAMES[entry.id] and library.group_title(entry.id) == names.group_label(names.group_id(entry.id))
+			var form: Variant = preload("res://data/progression/careers.json").data.forms.find_key(entry.id)
+			var job: String = str(form).get_slice(".", 0) if form != null else names.group_id(entry.id)
+			complete = complete and names.NAMES.has(entry.id) and library.title(entry.id) == names.NAMES[entry.id] and library.group_title(entry.id) == names.group_label(job)
 	check.call(complete and count == names.NAMES.size(), "names: the complete runtime catalog uses canonical names and subcategories")
 	for hero in Data.HEROES:
 		check.call(hero.name == library.title(hero.visual_id) and hero.job == library.group_title(hero.visual_id), "names: gameplay and gallery agree for " + hero.id)
@@ -49,7 +69,7 @@ func _canonical_names(check: Callable) -> void:
 	var member := Data.slot_hero(slots,"knight")
 	check.call(member.name == "统帅" and member.job == "统帅" and member.nickname == "尼尔" and slots == before, "names: old save nicknames survive without overriding formal names or changing the save")
 	check.call(library.CATEGORIES.Monsters == "魔物" and names.FAMILIES.Clockwork == "机巧" and not library.CATEGORIES.has("Familiars"), "names: active faction and subcategory labels use workbook terminology")
-	check.call(library.title("Humans/Alchemist/MadChemist") == "狂人药剂" and not names.NAMES.has("Familiars/Feline/Titan"), "names: humans retain canonical names and archived familiars are excluded")
+	check.call(library.title("Humans/Alchemist/MadChemist") == "调药师" and not names.NAMES.has("Familiars/Feline/Titan"), "names: humans retain canonical names and archived familiars are excluded")
 
 	# v15 could record a character with a different job from its slot.
 	var old_state := {"slots": Data.identity_slots(), "roster": []}
@@ -310,6 +330,7 @@ func _five_class_independent_recruit(check: Callable) -> void:
 	const FiveModel = preload("res://scripts/models/roster/five_class_model.gd")
 	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
 	var model := FiveModel.new()
+	prepare_legacy_roster(model)
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
 	s.cleared = [Data.stage_id(0, 1), Data.stage_id(0, 2)]

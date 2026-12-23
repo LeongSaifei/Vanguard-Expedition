@@ -63,7 +63,7 @@ static func _refresh_detail(host: Control, preserve_stage := false) -> void:
 	host._refresh_page_counter()
 
 	var tier  := "unseen" if masked else ("sketch" if state in ["seen", "unrecruited", "locked"] else ("upcoming" if state == "upcoming" else ("boss" if is_boss else "collected")))
-	var group  = GameCatalogView.character_group_id(id)
+	var group := GameCatalogView.character_group_id(id)
 	if not keep_stage:
 		host.habitat_stage.set_daylight(host.daylight)
 		host.habitat_stage.configure(group, not is_monster, masked, state == "upcoming", tier, maxi(0, serial_num - 1))
@@ -75,7 +75,7 @@ static func _refresh_detail(host: Control, preserve_stage := false) -> void:
 		host.stage_actor.set_visual(host.library, id, host.PixelActor.VisualMode.IDLE)
 		host.stage_actor.arrange()
 		host._sync_stage_depth_visual(tier)
-		host.stage_actor.modulate = CodexCard.SILHOUETTE_TINT if masked else (CodexCard.SEEN_TINT if state == "seen" else (CodexCard.UPCOMING_TINT if state == "upcoming" else (CodexCard.UNRECRUITED_TINT if state in ["unrecruited", "locked"] else Color.WHITE)))
+		host.stage_actor.modulate = CodexCard.SILHOUETTE_TINT if masked else (CodexCard.SEEN_TINT if state == "seen" else (CodexCard.UPCOMING_TINT if state == "upcoming" else Color.WHITE))
 		host.stage_frame.mouse_default_cursor_shape = Control.CURSOR_ARROW if masked else Control.CURSOR_POINTING_HAND
 		_rebuild_action_chips(host, id, masked)
 		if masked:
@@ -83,7 +83,7 @@ static func _refresh_detail(host: Control, preserve_stage := false) -> void:
 			host.stage_actor.set_motion_enabled(false)
 			host.habitat_stage.set_motion_enabled(false)
 
-	var group_title  = host.library.group_title(id)
+	var group_title := GameCatalogView.character_group_label(group)
 	UI.set_copy(host.detail_name, (GameText.codex_ui("codex_entry_presenter.refresh_detail.host_detail_name_text") if is_boss else GameText.codex_ui("codex_entry_presenter.refresh_detail.host_detail_name_text_2")) if masked else host.library.title(id))
 	var member_id  := String(host.visual_members.get(id, ""))
 	host.detail_roster_btn.visible = (not is_monster) and not member_id.is_empty()
@@ -91,12 +91,15 @@ static func _refresh_detail(host: Control, preserve_stage := false) -> void:
 	var member: Dictionary = host.presentation.get("members", {}).get(member_id, {})
 	var has_growth: bool = member.get("hero", {}).has("design_role")
 	if has_growth:
+		if not masked:
+			group_title = CopyFormat.meta(member.hero.design_role, member.hero.duty)
 		UI.set_copy(host.detail_roster_btn, GameText.five_class("nav.character" if member.get("owned", false) else "nav.acquire"))
 	else:
 		UI.set_copy(host.detail_roster_btn, GameText.codex_ui("codex_page_canvas.build_right_monograph.host_detail_roster_btn_text"))
 	var facts: Array = []
 	var notes: Array = []
-	var profile_open: bool = state in (["defeated", "upcoming"] if is_monster else ["recruited", "upcoming"])
+	var form_key := str(host.codex_data.get("humans", {}).get(id, {}).get("form_key", ""))
+	var profile_open: bool = state in (["defeated", "upcoming"] if is_monster else ["recruited", "upcoming"]) or "." in form_key
 	facts.append(["group", GameText.codex_ui("fact.family" if is_monster else "fact.job"), group_title])
 	if is_monster:
 		if not masked:
@@ -132,6 +135,12 @@ static func _refresh_detail(host: Control, preserve_stage := false) -> void:
 				facts.append(["specialization", GameText.codex_ui("fact.specialization"), String(GameCatalogView.spec_of(archetype, specialization).get("name", specialization))])
 			if bool(progress.get("awakened", false)) or bool(progress.get("broken", false)):
 				facts.append(["growth", GameText.codex_ui("fact.growth"), GameText.codex_ui("codex_entry_presenter.refresh_colophon_for_entry_4" if progress.get("awakened", false) else "codex_entry_presenter.refresh_colophon_for_entry_5")])
+		elif state == "locked" and "." in form_key:
+			var condition := GameText.career_tree("locked_branch")
+			if form_key.count(".") == 2:
+				condition = GameText.career_tree("route_via") % GameCatalogView.career_title(form_key.get_basename())
+				condition = CopyFormat.meta(condition, profile.skill_name)
+			notes.append(["recruitment", GameText.codex_ui("fact.conditions"), condition])
 		elif state == "locked" and member.has("unlock_text"):
 			notes.append(["recruitment", GameText.codex_ui("fact.conditions"), String(member.unlock_text)])
 
@@ -148,7 +157,7 @@ static func _refresh_detail(host: Control, preserve_stage := false) -> void:
 		combat_notes.append(["counter", GameText.codex_ui("fact.counter"), profile.counter])
 		if not String(monster_attributes.get("tactic", "")).is_empty():
 			combat_notes.append(["race", GameText.codex_ui("fact.race"), monster_attributes.tactic])
-	elif not masked and not has_growth:
+	elif not masked and not has_growth and (not member.is_empty() or GameCatalogView.career_key_for_visual(id).is_empty()):
 		if not member.is_empty():
 			var hstats: Dictionary = member.get("stats", {})
 			stats = {"hp": hstats.get("hp", 0), "damage": hstats.get("atk", 0),
@@ -172,7 +181,9 @@ static func _refresh_detail(host: Control, preserve_stage := false) -> void:
 			facts.append([key, String(STAT_LABELS[key]), String.num(snappedf(float(stats[key]), 0.01)).trim_suffix(".0") + suffix])
 	if profile_open:
 		var move := String(profile.get("skill_name", "")).strip_edges()
-		if not has_growth and not move.is_empty():
+		if form_key.is_empty():
+			move = String(member.get("hero", {}).get("skill", move)).strip_edges()
+		if not move.is_empty():
 			facts.append(["move", GameText.codex_ui("fact.move"), move])
 		if is_monster:
 			notes.append(["effect", GameText.codex_ui("fact.effect"), profile.effect])

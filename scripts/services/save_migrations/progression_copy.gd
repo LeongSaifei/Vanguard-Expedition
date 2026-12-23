@@ -45,7 +45,7 @@ static func plan(raw: Variant, confirmed_templates: Dictionary = {}) -> Dictiona
 		upgraded.version = raw.version
 		raw = upgraded
 	var source: Dictionary = raw.five_class
-	if not Format.whole(source.get("version"), 12, 14):
+	if not Format.whole(source.get("version"), 12, Rules.VERSION):
 		return _fail("unsupported_ledger")
 	if source.has("conversion_receipt"):
 		return _fail("already_converted")

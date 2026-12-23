@@ -5,6 +5,7 @@ render_mode unshaded;
 #include "res://assets/camp/shaders/camp_ground_light.gdshaderinc"
 #include "res://assets/camp/shaders/camp_roof_weather.gdshaderinc"
 uniform bool preserve_base_color = false;
+uniform bool facility_locked = false;
 uniform float hover_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float press_amount : hint_range(0.0, 1.0) = 0.0;
 varying vec4 vertex_tint;
@@ -55,8 +56,8 @@ void fragment() {
 	rim = max(rim, texture(TEXTURE, UV - vec2(0.0, offset.y)).a);
 	float outline = max(rim - tex.a, 0.0) * hover_amount;
 	float light = hover_amount * (0.13 + 0.025 * sin(TIME * ui_motion_enabled * 1.4 + UV.y * 3.0));
-	color += vec3(1.0, 0.74, 0.33) * (light + press_amount * 0.16);
-	color = mix(color, vec3(1.0, 0.83, 0.48), outline);
+	color += (facility_locked ? vec3(0.075) : vec3(1.0, 0.74, 0.33)) * (light + press_amount * 0.16);
+	color = mix(color, facility_locked ? vec3(0.68, 0.70, 0.73) : vec3(1.0, 0.83, 0.48), outline);
 	// Soft night-air halo extends gently outside the sprite silhouette without clipping!
 	float alpha = max(max(tex.a, outline * 0.85), air_halo * 0.46);
 	vec3 water = camp_ambient(vec3(0.80, 0.89, 0.92));

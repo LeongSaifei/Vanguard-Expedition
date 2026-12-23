@@ -13,8 +13,7 @@ const HoverPlacement = preload("res://scripts/views/shared/widgets/hover_placeme
 const WindowMode = preload("res://scripts/views/shared/shell/window_mode.gd")
 const CharacterLibrary = preload("res://scripts/views/shared/characters/character_library.gd")
 const CharacterBrowser = preload("res://scripts/views/shared/characters/character_browser.gd")
-const SeasonalSlipToast = preload("res://scripts/views/shared/widgets/seasonal_slip_toast.gd")
-const AlmanacArt = preload("res://scripts/views/camp/almanac/almanac_art.gd")
+var seasonal_notice := GameViewSeasonalSlips.new()
 const Glossary = preload("res://scripts/contracts/glossary.gd")
 const AlmanacContract = preload("res://scripts/contracts/almanac_contract.gd")
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
@@ -26,6 +25,8 @@ signal online_requested(action: String, args: Dictionary)
 signal online_updated(data: Dictionary)
 signal race_frame(snapshot: Dictionary)
 signal class_member_requested(id: String)
+signal linked_page_resumed(key: String)
+signal handbook_topic_opened(topic: String)
 var character_sheet_open := false
 signal save_requested
 signal new_game_requested
@@ -164,20 +165,12 @@ func refresh_model_projection() -> void:
 func render(snapshot: Dictionary) -> void:
 	render_model_snapshot(snapshot.duplicate(true), {})
 
-
 ## The controller hands off the already detached model snapshot.
 func render_model_snapshot(snapshot: Dictionary, domain_rev: Dictionary) -> void:
 	_settlement_pending = false
 	_domain_rev = domain_rev
 	presentation = snapshot
-	if _visual_catalog != presentation.catalog:
-		_visual_catalog = presentation.catalog.duplicate(true)
-		visual_members.clear()
-		for hero in presentation.catalog:
-			var visual_id := str(hero.get("visual_id", ""))
-			if visual_id.begins_with("Humans/") and character_library.entries.has(visual_id):
-				visual_members[visual_id] = str(hero.id)
-		character_library.prewarm_party_from_snapshot(presentation)
+	PagePresenter.bind_character_forms(self)
 	if selected_visual.is_empty():
 		# Prefer the first owned hero instead of an unimplemented catalog placeholder.
 		for hero in presentation.catalog:
@@ -389,11 +382,7 @@ func _register_back_handlers(router: InputRouter) -> void:
 			_navigate("camp")
 			return true
 		return false)
-	router.register_back_handler(&"linked_page", InputRouter.PRIORITY_PAGE_FALLBACK, func() -> bool:
-		if not management_window.visible or _page_trail.is_empty():
-			return false
-		_navigate(_page_trail.pop_back(), "resume")
-		return true)
+	router.register_back_handler(&"linked_page", InputRouter.PRIORITY_PAGE_FALLBACK, GameWindowShell.resume_link.bind(self))
 	router.register_back_handler(&"window_close", InputRouter.PRIORITY_WINDOW, func() -> bool:
 		if management_window.visible:
 			_return_to_camp()
@@ -428,7 +417,7 @@ func _bind_scene() -> void:
 			_roster_drawer_pinned = false
 			if ui_audio != null:
 				ui_audio.play_residence("drawer_close"))
-	_mount_seasonal_slips()
+	GameViewSeasonalSlips.mount_seasonal_slips(self)
 	if refs.has("camp_backdrop") and pages.camp.has_method("bind_backdrop"):
 		pages.camp.bind_backdrop(refs.camp_backdrop)
 	if refs.has("close_window") and pages.camp.has_method("bind_window_chrome"):
@@ -447,16 +436,16 @@ func _bind_scene() -> void:
 	if floating_status.has_signal("hide_requested"):
 		floating_status.hide_requested.connect(_set_concealed.bind(true))
 	if floating_status.has_signal("camp_requested"):
-		floating_status.camp_requested.connect(_toggle_navigate.bind("camp"))
+		floating_status.camp_requested.connect(facility_transition.request.bind(self, "camp"))
 	if floating_status.has_signal("almanac_requested"):
-		floating_status.almanac_requested.connect(_toggle_navigate.bind("almanac"))
+		floating_status.almanac_requested.connect(facility_transition.request.bind(self, "almanac"))
 	if floating_status.has_signal("storehouse_requested"):
 		floating_status.storehouse_requested.connect(_open_storehouse_from_dock)
-	floating_status.expedition_requested.connect(_toggle_navigate.bind("expedition"))
-	floating_status.settings_requested.connect(_toggle_navigate.bind("settings"))
+	floating_status.expedition_requested.connect(facility_transition.request.bind(self, "expedition"))
+	floating_status.settings_requested.connect(facility_transition.request.bind(self, "settings"))
 	floating_status.quit_requested.connect(_request_quit)
 	if floating_status.has_signal("page_requested"):
-		floating_status.page_requested.connect(_toggle_navigate)
+		floating_status.page_requested.connect(func(key: String) -> void: facility_transition.request(self, key))
 	if floating_status.has_signal("team_requested"):
 		floating_status.team_requested.connect(_open_expedition_team_from_dock)
 	if floating_status.has_signal("reminder_requested"):
@@ -474,8 +463,9 @@ func _bind_scene() -> void:
 	var battle_hud: Control = expedition.battle_layer.hud
 	battle_hud.mouse_default_cursor_shape = Control.CURSOR_MOVE
 	battle_hud.gui_input.connect(_drag_management_window)
-	refs.toast.get_node("MessageTimer").timeout.connect(func():
-		expedition.battle_layer.battle_notice.hide())
+	refs.toast.get_node("MessageTimer").timeout.connect(func() -> void:
+		expedition.battle_layer.battle_notice.hide()
+		GameModalController.dismiss_notice(refs.toast))
 	# Borderless handmade-washi semantic Toast slip (replaces legacy 1px bordered box!)
 	refs.toast.add_theme_stylebox_override("normal", UI.floating_slip(18.0, 16.0, 7.0))
 	UI.set_ink(refs.toast, UI.INK)
@@ -492,9 +482,8 @@ func _bind_scene() -> void:
 			refs.toast.draw_rect(Rect2(0.0, 3.0, 3.0, ts.y - 6.0), accent))
 	refs.home.pressed.connect(GameWindowShell.press_return.bind(self))
 	GameWindowShell.sync_return(self)
-	refs.camp_shortcut.pressed.connect(_toggle_navigate.bind("camp"))
-	for key in nav:
-		nav[key].pressed.connect(facility_transition.request.bind(self, key))
+	refs.camp_shortcut.pressed.connect(facility_transition.request.bind(self, "camp"))
+	facility_transition.bind_navigation(self)
 	if camp_dock.has_signal("storehouse_requested"):
 		camp_dock.storehouse_requested.connect(_open_storehouse_from_dock)
 	PagePresenter.bind_dock_signals(self)
@@ -527,6 +516,7 @@ func _bind_scene() -> void:
 			if not camp_dock.is_resource_strip_point(event.position):
 				window_mode.arm_drag())
 	expedition.team_status_changed.connect(camp_dock.set_expedition_team_status)
+	preload("res://scripts/views/camp/dock/camp_dock_chrome.gd").bind_idle(camp_dock, expedition, self)
 	expedition.team_status_changed.connect(_on_expedition_team_status_celebration)
 	expedition.region_changed.connect(_sync_audio_context)
 	pages.camp.room_changed.connect(_sync_audio_context)
@@ -554,8 +544,8 @@ func _bind_scene() -> void:
 	expedition.battle_layer.positioned_sound_requested.connect(_play_expedition_audio)
 	expedition.battle_layer.visibility_changed.connect(_sync_expedition_frame)
 	# 战斗结算仍可跳转到完整的旅团整备页。
-	expedition.team_selection_requested.connect(func(): _open_party_management(expedition.selected_team))
-	expedition.party_member_requested.connect(func(id): _open_party_management(expedition.selected_team, id))
+	expedition.team_selection_requested.connect(func(): facility_transition.scene(_open_party_management.bind(expedition.selected_team), self, "roster"))
+	expedition.party_member_requested.connect(func(id): facility_transition.scene(_open_party_management.bind(expedition.selected_team, id), self, "roster"))
 	expedition.codex_monster_requested.connect(func(visual_id: String): open_codex_entry("monsters", visual_id))
 	if expedition.has_signal("forge_oil_requested"):
 		expedition.forge_oil_requested.connect(func(oil_id: String, team_idx: int):
@@ -643,6 +633,9 @@ func _inspect_lobby_candidate(id: String) -> void:
 
 
 func _bind_settings_controls() -> void:
+	pages.settings.handbook_requested.connect(func(destination: String, topic: String) -> void:
+		_navigate(destination, "", true)
+		if active_page == destination: handbook_topic_opened.emit(topic))
 	pages.settings.account.action.connect(online_requested.emit)
 	online_updated.connect(pages.settings.account.present_account)
 	var slider: HSlider = refs.camp_time
@@ -719,6 +712,7 @@ func _bind_settings_controls() -> void:
 			camp_dock.set_occasion_override(fest_id, ev_id)
 			_save_settings())
 	pages.settings.climate_reset_requested.connect(_reset_climate_auto)
+	seasonal_notice.bind_dock(self)
 	pages.settings.confirm_aptitude_reroll.toggled.connect(func(_enabled: bool) -> void: _save_settings())
 	pages.settings.defaults_reset_requested.connect(_reset_default_preferences)
 	pages.settings.fps_chosen.connect(func(target_fps: int):
@@ -1037,6 +1031,7 @@ func _reset_default_preferences() -> void:
 			refs[weather_ref].set_pressed_no_signal(true)
 	start_compact_enabled = false
 	pages.settings.confirm_aptitude_reroll.set_pressed_no_signal(true)
+	pages.settings.seasonal_mode.select(0)
 	villager_bubbles_enabled = true
 	if refs.has("start_compact"):
 		refs.start_compact.set_pressed_no_signal(false)
@@ -1097,18 +1092,15 @@ func _record_climate_chronicle() -> void:
 
 
 func _sync_camp_page_environment(event: StringName = &"", minute := -1) -> void:
+	GameViewSeasonalSlips.check_seasonal_arrival_slips(self)
 	_record_climate_chronicle()
 	var env := PageContract.make_environment(camp_dock, presentation)
 	if not env.is_empty():
 		var page_env := PageContract.make_page_environment(camp_dock, _camp_clock_text, climate_chronicle, event, minute)
 		_services().pages.broadcast_environment(env, page_env)
-	_check_seasonal_arrival_slips()
 	if event != &"" and management_window.visible:
 		_services().pages.present_environment(active_page, presentation)
 
-
-func _mount_seasonal_slips() -> void:
-	GameViewSeasonalSlips.mount_seasonal_slips(self)
 
 
 func show_seasonal_slip(title: String, subtitle: String, stamp_tex: Texture2D, accent := Color("9c3e2e"), duration := 5.5, context: Dictionary = {}) -> void:
@@ -1126,9 +1118,6 @@ func _live_showcase_scene_state() -> Dictionary:
 func _build_showcase_scene_state(day_num: int, s_idx: int, w_idx: int, minute: float, fest_id := "", ev_id := "", term_decor := "", boost_phenom := "") -> Dictionary:
 	return GameViewSeasonalSlips.build_showcase_scene_state(self, day_num, s_idx, w_idx, minute, fest_id, ev_id, term_decor, boost_phenom)
 
-
-func _check_seasonal_arrival_slips() -> void:
-	GameViewSeasonalSlips.check_seasonal_arrival_slips(self)
 
 func _replay_codex_almanac_showcase(entry: Dictionary) -> void:
 	GameViewSeasonalSlips.replay_codex_almanac_showcase(self, entry)
@@ -1150,6 +1139,7 @@ func _dispatch_npc_interact(npc_id: String, verb: String) -> void:
 
 
 func _open_bag_item(item_id: String) -> void:
+	if facility_transition.defer_link(self, "bag", _open_bag_item.bind(item_id)): return
 	_navigate("bag", "", true)
 	if pages.has("bag") and pages.bag.has_method("select_item_by_id") and not item_id.is_empty():
 		pages.bag.select_item_by_id(item_id)
@@ -1235,6 +1225,7 @@ func _build_codex_panel() -> Node:
 	return codex_page
 
 func open_codex_entry(volume: String, visual_id: String) -> void:
+	if facility_transition.defer_link(self, "codex", open_codex_entry.bind(volume, visual_id)): return
 	if modal != null and modal.visible:
 		return
 	_navigate("codex", volume, true)
@@ -1242,6 +1233,7 @@ func open_codex_entry(volume: String, visual_id: String) -> void:
 		codex_page.open_entry(volume, visual_id)
 
 func open_codex_almanac(sub_filter := "") -> void:
+	if facility_transition.defer_link(self, "codex", open_codex_almanac.bind(sub_filter)): return
 	if modal != null and modal.visible:
 		return
 	_navigate("codex", "almanac", true)
@@ -1253,6 +1245,7 @@ func open_codex_almanac(sub_filter := "") -> void:
 
 
 func open_codex_items(item_id := "") -> void:
+	if facility_transition.defer_link(self, "codex", open_codex_items.bind(item_id)): return
 	if modal != null and modal.visible:
 		return
 	_navigate("codex", "items", true)
@@ -1336,7 +1329,7 @@ func _select_roster_team(team: int) -> void:
 
 
 func _open_party_management(team: int = 0, member_id: String = "") -> void:
-	if modal.visible:return
+	if facility_transition.locked(self, "roster") or modal.visible:return
 	roster_team = team
 	_filter_roster(1)
 	_navigate("roster", "", true)
@@ -1374,6 +1367,7 @@ func _sync_expedition_frame() -> void:
 		_apply_page_chrome("expedition", expedition.battle_running)
 
 func _open_forge_station(station_key: String, focus_member := "", target_mat := "") -> void:
+	if facility_transition.defer_link(self, "forge", _open_forge_station.bind(station_key, focus_member, target_mat)): return
 	if modal.visible:
 		return
 	_navigate("forge", "", true)
@@ -1385,8 +1379,8 @@ func _toggle_navigate(key: String) -> void:
 	GameWindowShell.toggle_navigate(self, key)
 
 func _open_expedition_team_from_dock(team: int) -> void:
-	if modal.visible:
-		return
+	if modal.visible or (team == 1 and facility_transition.locked(self, "team_b")): return
+	if facility_transition.defer_link(self, "expedition", _open_expedition_team_from_dock.bind(team)): return
 	expedition.view_team_from_camp(team)
 	_navigate("expedition", "team", true)
 
@@ -1435,7 +1429,7 @@ func _play_floating_sound(kind: String) -> void:
 			ui_audio.play("wood", -21.0)
 
 func _open_storehouse_from_dock() -> void:
-	if modal.visible:
+	if facility_transition.locked(self, "camp") or modal.visible:
 		return
 	var already_in_store: bool = management_window.visible and active_page == "camp" and pages.has("camp") and (str(pages.camp.active_drawer) == "store" or str(pages.camp.get("_pending_room")) == "store")
 	if already_in_store:
@@ -1447,7 +1441,7 @@ func _open_storehouse_from_dock() -> void:
 		pages.camp.open_drawer("store", entering_camp)
 
 func _open_forge_from_dock() -> void:
-	if modal.visible:
+	if facility_transition.locked(self, "forge") or modal.visible:
 		return
 	var browser = refs.get("roster_browser")
 	var already_in_forge: bool = management_window.visible and active_page == "roster" and is_instance_valid(browser) and browser.is_drawer_open() and browser.journal_tabs.current_tab == 1
@@ -1492,7 +1486,7 @@ func _quick_greet_neighbor_from_dock(npc_id: String) -> void:
 
 
 func _open_neighbor_from_dock(npc_id: String) -> void:
-	if modal != null and modal.visible:
+	if facility_transition.locked(self, "camp") or (modal != null and modal.visible):
 		return
 	var env: Dictionary = camp_dock.villagers.current_env_context() if is_instance_valid(camp_dock) and is_instance_valid(camp_dock.villagers) else {}
 	if is_instance_valid(camp_dock) and is_instance_valid(camp_dock.villagers):
@@ -1532,14 +1526,13 @@ func show_npc_interaction_result(result: Dictionary) -> void:
 		camp_dock.villagers.show_speech_bubble(npc_id, line, verb in ["gift", "wish_gift", "favor", "moment"] or bool(result.get("leveled_up", false)) or bool(result.get("play_great", false)))
 
 func _navigate(key: String, initial_volume := "", linked := false) -> void:
+	if modal.visible or facility_transition.locked(self, key): return
 	if key == "shop" and pages.has("camp") and pages.camp.has_method("open_drawer"):
-		if modal.visible:
-			return
 		_navigate("camp", "", linked)
 		pages.camp.open_drawer("shop", true)
 		management_window.title = Glossary.window_title("shop")
 		return
-	if modal.visible or _services().pages.mount_page(key) == null:
+	if _services().pages.mount_page(key) == null:
 		return
 	facility_transition.opened(key)
 	if key == "settings" and initial_volume == "account" and active_page == "pvp":
@@ -1560,7 +1553,7 @@ func _navigate(key: String, initial_volume := "", linked := false) -> void:
 		if prev_page != key and npc_overlays != null:
 			npc_overlays.close_all(true)
 		_services().bus.emit_page_navigated(prev_page, key)
-	management_window.title = Glossary.window_title(key)
+	management_window.title = GameText.interface("beginner_guide.dock.tasks") if key == "tasks" else Glossary.window_title(key)
 	_apply_page_chrome(key, key == "expedition" and expedition.battle_running)
 	window_mode.set_management_layout("map" if key == "expedition" else "panel")
 	var dock_key := "camp" if key == "shop" else key
@@ -1597,6 +1590,7 @@ func _navigate(key: String, initial_volume := "", linked := false) -> void:
 			motion_feedback.reveal(pages[key])
 	refs.management_surface.grab_focus()
 	registry.focus_page(key, page_changed)
+	GameWindowShell.sync_return(self)
 
 func _on_hall_character_clicked(visual_id: String) -> void:
 	if visual_id == selected_visual and refs.has("roster_browser") and refs.roster_browser.has_method("is_drawer_open") and refs.roster_browser.is_drawer_open():
@@ -1748,7 +1742,7 @@ func reset_session() -> void:
 	events.clear()
 	if active_page == "settings" and pages.settings.selected_section == pages.settings.ACCOUNT_SECTION:
 		return
-	_navigate("expedition")
+	_return_to_camp()
 
 
 func tick_display(delta: float) -> void:
@@ -1862,7 +1856,7 @@ func _handle_input(event: InputEvent, viewport: Viewport) -> void:
 		return
 	var target := InputActions.matched_page(event)
 	if not target.is_empty():
-		_navigate(target)
+		facility_transition.link(self, target, "", false)
 		viewport.set_input_as_handled()
 		return
 	if _handle_page_shortcuts(event, viewport):

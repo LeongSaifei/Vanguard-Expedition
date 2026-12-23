@@ -1,5 +1,6 @@
 extends RefCounted
 ## Warehouse plans mutate only private copies. The caller owns revision and balance checks.
+const Affixes = preload("res://scripts/models/roster/gear_affixes.gd")
 const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
 const Recipes = preload("res://scripts/models/workshop/gear_recipes.gd")
 const Plans = preload("res://scripts/models/workshop/gear_blueprints.gd")
@@ -19,7 +20,26 @@ static func _whole(n: Variant, high: int) -> bool:
 
 
 static func _key(item: Dictionary) -> String:
-	return "%s:%s:%s:%d" % [item.slot, item.job, item.series, int(item.q)]
+	var base := "%s:%s:%s:%d" % [item.slot, item.job, item.series, int(item.q)]
+	if item.get("affix", {}).is_empty(): return base
+	return base + ":%s:%d" % [item.affix.kind, int(item.affix.bp)]
+
+
+static func _valid_roll(item: Dictionary, fields: int) -> bool:
+	if not _valid_type(item): return false
+	if not item.has("affix"): return item.size() == fields
+	if item.size() != fields + 1 or not item.affix is Dictionary: return false
+	var affix: Dictionary = item.affix.duplicate()
+	if not _whole(affix.get("bp"), 10000): return false
+	affix.bp = int(affix.bp)
+	return Affixes.valid(int(item.q), affix)
+
+
+static func _auto_matches(mode: Variant, item: Dictionary) -> bool:
+	# Legacy switches only authorize salvaging plain items.
+	if mode is bool: return mode and item.affix.is_empty()
+	if mode == "all" or item.affix.is_empty(): return true
+	return mode == "below_max" and item.affix.bp < Affixes.roll_options(item.q, item.affix.kind).back().bp
 
 
 static func _valid_type(item: Dictionary) -> bool:
@@ -35,13 +55,14 @@ static func valid(data: Variant) -> bool:
 		return false
 	if not data.get("auto") is Array or data.auto.size() != 5:
 		return false
-	for flag: Variant in data.auto:
-		if not flag is bool:
+	for q in 5:
+		var flag: Variant = data.auto[q]
+		if not flag is bool and not (q >= 2 and flag is String and flag in ["below_max", "all"]):
 			return false
 	var total := 0
 	for id: Variant in data.batches:
 		var batch: Variant = data.batches[id]
-		if not batch is Dictionary or batch.size() != 5 or not _valid_type(batch):
+		if not batch is Dictionary or not _valid_roll(batch, 5):
 			return false
 		if id != _key(batch) or not _whole(batch.get("count"), PENDING_LIMIT) or batch.count < 1:
 			return false
@@ -56,6 +77,7 @@ static func restore(data: Dictionary) -> Dictionary:
 	for batch: Dictionary in copy.batches.values():
 		batch.q = int(batch.q)
 		batch.count = int(batch.count)
+		if batch.has("affix"): batch.affix.bp = int(batch.affix.bp)
 	return copy
 
 
@@ -129,7 +151,7 @@ static func _fail(reason: String) -> Dictionary:
 
 static func _item(batch: Dictionary) -> Dictionary:
 	return {"slot": batch.slot, "job": batch.job, "series": batch.series, "q": int(batch.q),
-		"enhance": 0, "style": 0, "affix": {}, "locked": false, "gift": false}
+		"enhance": 0, "style": 0, "affix": batch.get("affix", {}).duplicate(), "locked": false, "gift": false}
 
 
 static func _gain(item: Dictionary) -> Dictionary:
@@ -150,7 +172,11 @@ static func quote(f: Dictionary, req: Dictionary, occupied: Dictionary = {}) -> 
 				return _fail("invalid")
 			if req.q == 4 and req.enabled and req.get("confirm_gold") != true:
 				return _fail("confirm_gold")
+			var mode: Variant = req.get("mode", "")
+			if not mode is String or mode not in ["", "below_max", "all"]: return _fail("invalid")
+			if mode != "" and (req.q < 2 or not req.enabled): return _fail("invalid")
 			w.auto[int(req.q)] = req.enabled
+			if mode != "": w.auto[int(req.q)] = mode
 		"salvage":
 			var ids: Variant = req.get("uids")
 			if not ids is Array or ids.is_empty() or ids.size() > CAPACITY:
@@ -204,11 +230,12 @@ static func receive(f: Dictionary, items: Array, source: String, balances: Dicti
 	var space := mini(CAPACITY - Rules.bag_size(f), SERIAL_LIMIT - f.serial)
 	var receipt := {"quality": [0, 0, 0, 0, 0], "stored": 0, "held": 0, "paused": 0, "salvaged": 0}
 	for raw: Variant in items:
-		if not raw is Dictionary or not _valid_type(raw) or raw.size() != 4:
+		if not raw is Dictionary or not _valid_roll(raw, 4):
 			return _fail("item")
 		var item := _item(raw)
+		if not item.affix.is_empty(): item.affix.bp = int(item.affix.bp)
 		receipt.quality[item.q] += 1
-		if source in ["online", "offline"] and w.auto[item.q]:
+		if source in ["online", "offline"] and _auto_matches(w.auto[item.q], item):
 			var gain := _gain(item)
 			if _fits(balances, result.gain, gain):
 				_add(result.gain, gain, 1)
@@ -224,6 +251,7 @@ static func receive(f: Dictionary, items: Array, source: String, balances: Dicti
 		var id := _key(item)
 		if not w.batches.has(id):
 			w.batches[id] = {"slot": item.slot, "job": item.job, "series": item.series, "q": item.q, "count": 0}
+		if not item.affix.is_empty(): w.batches[id].affix = item.affix.duplicate()
 		w.batches[id].count += 1
 		receipt.held += 1
 	receipt.auto_gain = result.gain.duplicate()

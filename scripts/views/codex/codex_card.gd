@@ -25,6 +25,7 @@ var entry_state := "unseen"
 var plate_index := 1
 var is_boss_entry := false
 var selected_card := false
+var _career_card := false
 var _craft_tier := "unseen"
 
 var shadow: ColorRect
@@ -214,6 +215,20 @@ func configure(library: RefCounted, id: String, volume: String, title_text: Stri
 	var masked := state == "unseen" or (volume == "neighbors" and state == "upcoming")
 	accessibility_name = format_cn_serial(plate_index) if masked else title_text
 
+## Both the folio and the management sheet use the same animated character plates.
+func configure_form(library: RefCounted, form: Dictionary, title: String, known: bool, selected: bool, active: bool, serial: int) -> void:
+	_career_card = true
+	custom_minimum_size = Vector2.ZERO
+	set_meta("form_id", form.key)
+	set_meta("locked", not known)
+	set_meta("current", active)
+	var mark := GameText.career_tree("route_active") if active else ""
+	configure(library, form.visual, "humans", title, "recruited" if known else "locked", false, serial, mark)
+	accessibility_description = preload("res://scripts/contracts/copy_format.gd").meta(GameCatalogView.character_title(form.visual), form.tech)
+	set_selected(selected)
+	show_plate(true)
+
+
 func _paint_entry() -> void:
 	var is_neighbor := volume_id == "neighbors"
 	var is_upcoming := entry_state == "upcoming"
@@ -271,6 +286,12 @@ func _paint_entry() -> void:
 			else:
 				_clear_tag()
 
+	if _career_card:
+		if entry_state == "locked":
+			_clear_tag()
+			actor.modulate = Color(0, 0, 0, 0.55)
+			UI.set_ink(caption, Color("756f65"))
+		selected_bar.color = Color("b47d30")
 	_apply_paper_tone()
 	var depth_str := 0.0 if _craft_tier == "unseen" else (0.35 if _craft_tier in ["sketch", "upcoming"] else 0.85)
 	figure_depth_material.set_shader_parameter("strength", depth_str)
@@ -371,7 +392,8 @@ func _draw_plate_craft() -> void:
 		return
 	var b := _body_rect
 	var s := _stage_rect
-
+	if _career_card and selected_card:
+		plate_craft.draw_rect(b.grow(1), Color("bb8539"), false, 2)
 	if _craft_tier == "unseen":
 		# 未识墨拓片：微凹盲压纸痕，无浮起厚纸高光
 		plate_craft.draw_rect(Rect2(b.position.x + 1.0, b.position.y, b.size.x - 2.0, 1.5), Color(0.26, 0.20, 0.13, 0.10))
@@ -466,8 +488,8 @@ func _arrange() -> void:
 	stock_material.set_shader_parameter("extent", body.size)
 	shadow_material.set_shader_parameter("card_size", body.size)
 
-	var caption_height := 23.0
-	var pad := 5.0
+	var caption_height := clampf(body.size.y * 0.18, 17, 24) if _career_card else 23.0
+	var pad := 3.0 if _career_card else 5.0
 	var stage_rect := Rect2(
 		body.position + Vector2(pad, pad),
 		Vector2(maxf(1.0, body.size.x - pad * 2.0), maxf(1.0, body.size.y - pad * 2.0 - caption_height))
@@ -477,8 +499,9 @@ func _arrange() -> void:
 	habitat_rect.size = stage_rect.size
 	card_shadow_layer.position = Vector2.ZERO
 	card_shadow_layer.size = size
-	actor.position = stage_rect.position + Vector2(6.0, 4.0)
-	actor.size = Vector2(maxf(12.0, stage_rect.size.x - 12.0), maxf(12.0, stage_rect.size.y - 8.0))
+	var inset := Vector2.ZERO if _career_card else Vector2(6, 4)
+	actor.position = stage_rect.position + inset
+	actor.size = (stage_rect.size - 2.0 * inset).max(Vector2(12, 12))
 	actor.arrange()
 	npc_portrait.position = stage_rect.position
 	npc_portrait.size = stage_rect.size
@@ -492,7 +515,7 @@ func _arrange() -> void:
 	caption.position = Vector2(body.position.x + 5, body.end.y - caption_height - 1)
 	caption.size = Vector2(maxf(1.0, body.size.x - 10), caption_height)
 	var font: Font = caption.get_theme_font("font")
-	var font_size := 12
+	var font_size := clampi(int(caption_height * 0.78), 13, 16) if _career_card else 12
 	while font_size > 10 and Typography.text_width(font, caption.text, font_size) > caption.size.x:
 		font_size -= 1
 	if caption.get_theme_font_size("font_size") != font_size:

@@ -122,11 +122,14 @@ func bind_providers(list: Array) -> void:
 		_listen(provider.availability_changed, _on_availability.bind(i))
 		_listen(provider.map_changed, _on_map.bind(i))
 		_listen(provider.battle_changed, _on_battle.bind(i))
+		if provider.has_signal("idle_visuals") and DisplayServer.get_name() != "headless" and page.has_signal("idle_requested"):
+			_listen(provider.idle_visuals, page.battle_layer.warm_idle)
 		if provider.has_method("set_board_observer"):
 			provider.set_board_observer(_watching_board.bind(i))
 	_listen(page.team_status_changed, status.set_expedition_team_status)
 	if page.has_signal("certificates_requested"):
 		_listen(page.certificates_requested, _on_certificates)
+	if page.has_signal("idle_requested"): _listen(page.idle_requested, _open_idle)
 	_listen(page.stage_selection_requested, _on_stage_selection)
 	_listen(page.stage_location_requested, _on_stage_location)
 	_listen(page.team_selection_requested, _on_team_selection)
@@ -182,6 +185,7 @@ func _refresh_each() -> void:
 			page.set_preparation(str(data.stage), str(data.team), bool(data.valid), str(data.reason), i, data.get("supplies", {}))
 			var map_data: Dictionary = provider.map_presentation()
 			page.set_map(map_data.get("texture"), map_data.get("locations", []), str(map_data.get("selected_id", "")), i)
+		_sync_idle(i)
 
 
 func _on_preparation(stage_text: String, team_text: String, valid: bool, reason: String, team_index: int) -> void:
@@ -200,6 +204,7 @@ func _on_availability(available: bool, team_index: int) -> void:
 
 func _on_map(texture: Texture2D, locations: Array, selected_id: String, team_index: int) -> void:
 	page.set_map(texture, locations, selected_id, team_index)
+	_sync_idle(team_index)
 	var inputs := provider_at(team_index).shared_map_inputs()
 	var refresh_maps: bool = inputs.is_empty() or inputs != _shared_map_inputs.get(team_index)
 	if refresh_maps:
@@ -228,6 +233,7 @@ func _watching_board(index: int) -> bool:
 
 func _on_battle(snapshot: Dictionary, team_index: int) -> void:
 	page.set_battle(snapshot, team_index)
+	if snapshot.has("settlement") or snapshot.is_empty(): _sync_idle(team_index)
 
 
 func _on_stage_selection() -> void:
@@ -248,13 +254,28 @@ func _on_team_selection() -> void:
 		provider.request_team_selection()
 
 
+func _sync_idle(team: int) -> void:
+	var provider := provider_at(team)
+	if not page.has_method("show_idle_status") or provider == null or not provider.has_method("certificate_view"): return
+	var context: Dictionary = provider.certificate_view()
+	if context.is_empty() or not context.model.has_method("idle_status"): return
+	var id := str(page.team_maps.get(team, {}).get("selected_id", ""))
+	page.show_idle_status(team, context.model.idle_status(team, id))
+
+
 func _on_certificates() -> void:
-	var provider := _viewing()
+	_open_idle(page.viewing_team if page.viewing_team >= 0 else page.selected_team, "")
+
+
+func _open_idle(team: int, focus: String) -> void:
+	var provider := provider_at(team)
 	if provider == null or not provider.has_method("certificate_view"):
 		return
 	var context: Dictionary = provider.certificate_view()
 	if context.is_empty():
 		return
+	context.focus = focus
+	context.teams = providers.size()
 	page.open_certificates(context, _change_certificate.bind(provider), _toggle_display.bind(provider, context.team))
 
 
@@ -262,7 +283,8 @@ func _change_certificate(action: String, raw: String, provider: Module) -> Dicti
 	var view: Dictionary = provider.certificate_view()
 	var result: Dictionary = view.model.execute(action, raw)
 	if result.ok:
-		if view.showing:
+		_sync_idle(view.team)
+		if view.showing and action == "five_certificate":
 			provider.abort_run()
 		page.refresh_certificate_display(provider.certificate_view())
 	return result
@@ -270,7 +292,7 @@ func _change_certificate(action: String, raw: String, provider: Module) -> Dicti
 
 func _toggle_display(provider: Module, team: int) -> bool:
 	if provider.certificate_view().showing:
-		provider.abort_run()
+		provider.leave_background()
 		page.open_map()
 		return true
 	if not provider.show_background():
@@ -369,7 +391,10 @@ func _on_battle_redeploy() -> void:
 func _on_abort() -> void:
 	var provider := _viewing()
 	if provider != null:
-		provider.abort_run()
+		if provider.has_method("certificate_view") and provider.certificate_view().get("showing", false):
+			provider.leave_background()
+		else:
+			provider.abort_run()
 
 
 func _on_battle_pause_toggled() -> void:
@@ -390,6 +415,14 @@ func _on_settle_action(action: String) -> void:
 	if provider == null:
 		return
 	match action:
+		"idle":
+			var index := int(page.viewing_team)
+			var stage := str(page.team_snaps.get(index, {}).get("settlement", {}).get("stage_id", ""))
+			if index < 0 or stage.is_empty(): return
+			provider.settle_map()
+			page.open_map()
+			page._set_selected_team(index, true)
+			_open_idle(index, stage)
 		"team":
 			# 去整备 = 离开结算面板。不先把倒计时掐掉，几秒后会在居所页后台又开一场，
 			# 玩家回来发现"战报没了、体力一样的队伍打赢了一关"。
@@ -429,6 +462,7 @@ func reset_session() -> void:
 		provider.reset_session()
 		var map_data: Dictionary = provider.map_presentation()
 		page.set_map(map_data.get("texture"), map_data.get("locations", []), str(map_data.get("selected_id", "")), i)
+		_sync_idle(i)
 	page.reset_preparation()
 	status.clear_team_status()
 	for i in providers.size():

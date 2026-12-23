@@ -1,80 +1,144 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>远征旅团 · 角色养成</title>
+<title>远征旅团 · 职业与转职</title>
 <style>
-*{box-sizing:border-box}body{background:#f3f0e9;color:#193b34;font:15px/1.75 "Microsoft YaHei",sans-serif;margin:0}
-main{max-width:1000px;margin:auto;padding:20px}h1{font:700 30px SimSun,serif;margin:10px 0 18px}h2{font-size:18px;margin:0}
-section,details{background:#fffef9;border:1px solid #deded5;border-radius:12px;padding:18px 24px;margin:12px 0}
-.controls,.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:14px}
-label,span{display:block;color:#526860}select,input{font:inherit;width:100%;accent-color:#195749;color:#164236}
-select{border:1px solid #bfcfc4;background:white;border-radius:6px;padding:5px}
-b{font-size:22px;color:#195749}strong{color:#a94f31}p{margin:6px 0}svg,img{width:100%;display:block}
-summary{cursor:pointer;font-weight:bold}.header{display:flex;gap:18px;align-items:center;justify-content:space-between}.header select{width:auto}
-small{color:#63716a}#kit{margin-top:10px}#kit b{font-size:15px}#kit p{border-top:1px solid #ece9df;padding-top:6px}
-@media(max-width:600px){.controls,.stats{grid-template-columns:1fr 1fr}section,details{padding:12px}main{padding:10px}svg text{font-size:21px}}
-</style><main><h1>角色养成</h1><section class="controls">
-<label>角色<select id="hero"><option value="rogue">暗忍</option><option value="s7">决斗家</option><option value="rogue3">影忍</option><option value="rogue4">游荡者</option><option value="rogue5">影刃</option><option value="knight">重卫</option><option value="s8">禁卫</option><option value="knight3">十字军</option><option value="knight4">重骑</option><option value="knight5">剑客</option><option value="mage">术师</option><option value="s9">火炎术士</option><option value="mage3">术士</option><option value="mage4">爆破法师</option><option value="mage5">死灵法师</option><option value="cleric">执政官</option><option value="s10">异端审判</option><option value="cleric3">执旗官</option><option value="cleric4">禅心尊者</option><option value="cleric5">时灵法师</option><option value="ranger">弓侍</option><option value="s11">狙击手</option><option value="ranger3">风行者</option><option value="ranger4">重弩士</option><option value="ranger5">火炮重手</option></select></label><label>品质<select id="tier"></select></label>
-<label>职业<select id="branch"></select></label><label>角色等级　<strong id="lv"></strong><input id="level" type="range" min="1" max="100" value="60"></label>
-<label>三项资质各　<strong id="amount"></strong><input id="apt" type="range" min="1" max="17" value="9"></label>
-<label>三件装备<select id="quality"><option>未穿戴</option></select></label>
-<label>强化　<strong id="rank"></strong><input id="enh" type="range" min="0" max="10" value="4"></label>
-<label>天赋点上限　<b id="talents"></b></label></section>
-<section><div class="stats" id="stats"></div><p id="costs"></p><small>按升到当前等级所需的最低突破次数计算。属性含资质和三件装备，未计天赋、套装、附魔和战斗增益。</small>
-<div id="kit"></div></section><section><div class="header"><h2>随等级变化</h2><select aria-label="曲线" id="metric"></select></div>
-<svg id="chart" viewBox="0 0 800 204" role="img" aria-label="一至一百级数值变化"></svg><p id="value"></p></section>
-<details><summary>模板基础属性</summary><img loading="lazy" src="growth.png" alt="模板基础属性"></details><details><summary>经验、突破与挂机</summary><img loading="lazy" src="level-costs.png" alt="经验、突破与挂机"></details><details><summary>职业分支技能</summary><img loading="lazy" src="skills.png" alt="职业分支技能"></details><details><summary>材料消耗和产量</summary><img loading="lazy" src="materials.png" alt="材料消耗和产量"></details><details><summary>装备、升品与营地</summary><img loading="lazy" src="other-costs.png" alt="装备、升品与营地"></details><details><summary>重刷与掉落</summary><img loading="lazy" src="idle-reference.png" alt="重刷与掉落"></details></main><script>
-const data={"heroes":{"rogue":{"hp":274,"atk":25,"armor":17,"kit":{"basic":"单体 100%A，每击得 1 势，上限 3","tech":"5 秒，主目标 135→195%A，满 3 势则消耗并破甲 12，持续 4 秒","ult":"主目标 280→400%A，有破甲优先施放，对一名邻敌再打 80%A","passive":"首次给敌人破甲时，延长 2 秒，每场一次"},"reach":1,"interval":1.35},"s7":{"hp":265,"atk":23,"armor":15,"kit":{"basic":"主目标 85%A，一名邻敌 35%A","tech":"6 秒，主目标及最近两名邻敌各受 95→145%A","ult":"身边 2 格至少两敌时释放，最多三人各受 155→235%A，仅一敌时该敌受 220→300%A","passive":"普攻同时命中两人后，下次战技对主目标追加 30%A，不叠层"},"reach":1,"interval":1.4},"rogue3":{"hp":286,"atk":26,"armor":12,"kit":{"basic":"单体 100%A，自己低于半血时额外 20%A","tech":"6 秒，主目标 130→190%A，消耗自身当前生命的 8%，再回复本次实际伤害的 25%","ult":"自己血比 ≤50% 优先，主目标 240→340%A，自身每缺 10% 生命再加 12%A，最多加 96%A","passive":"首次降到 35% 血且存活，获 8%H 盾 3 秒，每场一次"},"reach":1,"interval":1.45},"rogue4":{"hp":250,"atk":28,"armor":11,"kit":{"basic":"单体 100%A，主动换目标后第一次打 125%A","tech":"7 秒，跃至 3 格内最远敌人身旁最近的可用落点，打 140→200%A，锁定该人 3 秒，无落点则原地打当前目标","ult":"优先射程内后排（基础射程 ≥3），对其打 250→370%A，若没有后排则打当前目标","passive":"跃击后 2 秒内受到的首次普攻减伤 30%"},"reach":1,"interval":1.25},"rogue5":{"hp":288,"atk":26,"armor":19,"kit":{"basic":"单体 95%A，格挡成功后下次打 145%A","tech":"6 秒，获得 2 秒架势，下次直接伤害减少 35%，向来源反击 105→165%A，未被打则到期打当前目标相同倍率","ult":"射程内敌人正在准备重击时优先施放，主目标 210→310%A，并眩晕 1 秒","passive":"架势若挡住重击，战技剩余 CD 减 2 秒，每次架势限一次"},"reach":1,"interval":1.55},"knight":{"hp":396,"atk":15,"armor":30,"kit":{"basic":"单体 95%A，每第三击使目标强制攻击自己 1 秒","tech":"7 秒，自身获 11→17%H 盾，持续 4 秒","ult":"自己血比 ≤65% 或被两敌锁定，获 17→25%H 盾 5 秒，嘲讽 2 格内最多两敌 1.5 秒","passive":"自己的战技盾被打破时回 3%H，内置 CD 7 秒"},"reach":1,"interval":1.7},"s8":{"hp":390,"atk":17,"armor":25,"kit":{"basic":"单体 100%A，每第三击给守护对象 2%H 盾 2 秒","tech":"7 秒，守护对象获 9→15%H 盾 4 秒","ult":"守护对象血比 ≤65% 或成为重击目标，为其分摊 35→55% 直接伤害 4 秒，分摊伤害先扣自身护盾，守护自己时自身 ≤50% 血改获 16%H 盾 4 秒","passive":"每次大招首次成功分摊后，守护对象下一次普攻提前 0.4 秒"},"reach":1,"interval":1.65},"knight3":{"hp":365,"atk":19,"armor":23,"kit":{"basic":"主目标 85%A，一名邻敌 25%A","tech":"7 秒，2 格内最多两敌向自己拉 1 格，各受 80→140%A，无法移动者仍受伤。命中后另获自身 7.5%H 盾 3 秒","ult":"2 格内至少两敌或自己血比 ≤60% 时释放，范围内最多三敌各受 115→175%A，眩晕 1.25 秒","passive":"战技命中至少两人，获 5%H 盾 3 秒"},"reach":1,"interval":1.7},"knight4":{"hp":371,"atk":18,"armor":28,"kit":{"basic":"单体 105%A，每被普攻命中 3 次，下次普攻追加 35%A","tech":"6 秒，3 秒内抵挡接下来两次普攻，每次减伤 30%，向攻击者各反击 55→95%A","ult":"自己被敌人锁定时释放，4 秒内护甲 +20，前四次受到的直接攻击各反击 60→100%A","passive":"同一敌人 3 秒内第二次普攻命中自己时，使其攻速降低 12%，持续 2 秒"},"reach":1,"interval":1.75},"knight5":{"hp":359,"atk":16,"armor":22,"kit":{"basic":"单体 90%A，每第三击给最低血比友军 2%H 盾 2 秒","tech":"8 秒，最低血比两人各获 6→10%H 盾 4 秒","ult":"至少两人血比 ≤80% 或一人 ≤45%，全队存活者各获 8→12%H 盾 5 秒","passive":"自己本次给盾时，若目标低于半血，该盾额外 +2%H"},"reach":2,"interval":1.7},"mage":{"hp":165,"atk":33,"armor":7,"kit":{"basic":"单体 85%A，给目标 1 印，最多 3 印，最后一次叠加起 8 秒","tech":"6 秒，主目标 120→180%A，再加 1 印","ult":"优先三印目标，主目标 170→250%A，每消耗本人一枚印再加 45→65%A","passive":"引爆三印且目标存活，保留 1 印"},"reach":4,"interval":1.8},"s9":{"hp":173,"atk":30,"armor":8,"kit":{"basic":"单体 90%A，一名邻敌受 20%A","tech":"7 秒，主目标 110→160%A，最近两名邻敌各 65→95%A","ult":"选择射程内 2 格邻域敌数最多者，至少可命中两人时优先，主目标 165→245%A，最多两名邻敌各 145→205%A","passive":"战技命中三人，则下次普攻溅射多打一人"},"reach":4,"interval":1.85},"mage3":{"hp":191,"atk":27,"armor":10,"kit":{"basic":"单体 85%A，使目标移速降低 20% 持续 1.5 秒","tech":"6 秒，主目标 100→150%A，并使其攻速降低 18% 持续 3 秒","ult":"选择射程内正攻击我方最低血比成员的敌人，优先打它，对主目标及一名邻敌各打 130→190%A，冻结 1.2 秒（按眩晕结算）","passive":"冻结结束后，目标移速降低 35% 持续 2 秒"},"reach":3,"interval":1.7},"mage4":{"hp":178,"atk":29,"armor":8,"kit":{"basic":"单体 85%A，打中自己灼烧的目标额外 15%A","tech":"6 秒，主目标立即受 65→95%A，再于第 1、2、3 秒各受 30→45%A 灼烧","ult":"优先本人已挂灼烧的目标，打 180→260%A，并立刻结算该目标剩余灼烧，一名邻敌获得一份新战技灼烧","passive":"灼烧自然跳满三次，最后一跳额外 25%A"},"reach":3,"interval":1.65},"mage5":{"hp":170,"atk":27,"armor":9,"kit":{"basic":"单体 90%A，每第三击令目标下次普攻延后 0.25 秒","tech":"6 秒，射程内优先当前能量最高者，打 105→165%A 并扣其 8 能量","ult":"敌人能量 ≥75 时对其中最高者释放，打 175→255%A，沉默 1.5 秒，若场上全是无能量敌人，则对当前目标直接打 230→310%A","passive":"对沉默目标普攻额外 25%A，该效果每个目标 2 秒最多一次"},"reach":4,"interval":1.6},"cleric":{"hp":204,"atk":25,"armor":12,"kit":{"basic":"最低血比者 \u003c80% 时改为治疗 75%A，否则单体攻击 85%A","tech":"5 秒，最低血比者回 125→185%A，满血也可施放","ult":"有人血比 ≤55% 时给最低者回 235→335%A，并在 2 秒后再回 50%A","passive":"普攻／战技过量治疗的 50% 存入储量，最多 80%A，友军受伤存活且 ≤45% 血时释放至补满或耗尽，CD 4 秒"},"reach":3,"interval":1.6},"s10":{"hp":196,"atk":24,"armor":10,"kit":{"basic":"最低血比者 \u003c85% 时改为治疗 55%A，否则攻击 80%A","tech":"6 秒，最低血比两人各回 82→114%A","ult":"至少两人 ≤75% 或一人 ≤40%，锁定最低血比三人，第 0、2、4 秒各回 52→76%A","passive":"本人持续治疗同一目标第三跳若确有回血，再回 25%A"},"reach":3,"interval":1.65},"cleric3":{"hp":212,"atk":24,"armor":13,"kit":{"basic":"单体攻击 90%A，若有人受控，改给其中血比最低者回 60%A","tech":"6 秒，优先有负面状态的最低血比者，驱散一项再回 108→164%A，无负面则治疗最低者","ult":"有友军受硬控或最低血比 ≤50%，对两名友军各驱散一项并回 125→185%A，有负面者优先","passive":"成功解除硬控后，该友军 2 秒免一次新的硬控，单人 CD 10 秒"},"reach":3,"interval":1.6},"cleric4":{"hp":210,"atk":27,"armor":11,"kit":{"basic":"单体攻击 85%A，每第三次普攻改给最低血比友军 60%A 盾 3 秒","tech":"6 秒，给守护对象 115→175%A 盾 4 秒，无其他人时给自己","ult":"有重击正锁定队友，或一人 ≤55% 血，给该目标 200→300%A 盾，另给最低血比的另一人 90%A 盾，均持续 5 秒","passive":"本人战技盾被打破时，给持盾者回 35%A，每次盾一次"},"reach":3,"interval":1.7},"cleric5":{"hp":190,"atk":24,"armor":9,"kit":{"basic":"单体攻击 95%A，将实际扣除敌方生命的 35% 治疗最低血比友军","tech":"5 秒，主目标 105→155%A，再给最低血比友军回复本击实际扣血的 50%","ult":"有友军 ≤70% 血时攻击当前目标 190→270%A，按实际扣血的 65% 各自治疗最低血比两人","passive":"治疗对象若正攻击自己的当前目标，本次有效治疗量提高 15%"},"reach":4,"interval":1.4},"ranger":{"hp":187,"atk":24,"armor":9,"kit":{"basic":"单体 95%A，同目标每击加 1 标，最多 3，换人清空","tech":"5 秒，主目标 75→115%A，消耗本人全部标记，每层追加 28→44%A","ult":"当前目标三标或血比 ≤35% 时优先，第 0、0.4、0.8 秒各打 80→120%A。目标死亡，余箭转向射程内最低现血者","passive":"三箭均命中同一人，末箭追加 55%A"},"reach":4,"interval":1.1},"s11":{"hp":172,"atk":32,"armor":8,"kit":{"basic":"单体 115%A，优先射程内距离最远者","tech":"7 秒，锁定最远敌人，瞄准 0.8 秒后打 155→225%A","ult":"距离 ≥4 格优先，瞄准 1 秒后单体 285→405%A，瞄准时目标死亡则重新选最远者，保留已用瞄准时间","passive":"命中时距离仍 ≥4 格，战技和大招伤害 +10%"},"reach":5,"interval":1.65},"ranger3":{"hp":194,"atk":23,"armor":10,"kit":{"basic":"主目标 80%A，弹向最近一名邻敌造成 35%A","tech":"6 秒，最多命中三个不同敌人，依次打 100→140%A、70→100%A、40→60%A，每次弹跳限前一人 2 格","ult":"能打到第二人时优先，主目标 155→235%A，最多两名邻敌各 95→135%A","passive":"战技第三跳成功命中，下次普攻的弹射伤害提高到 65%A"},"reach":4,"interval":1.2},"ranger4":{"hp":199,"atk":26,"armor":11,"kit":{"basic":"单体 95%A，射程内有盾者优先，普攻仅对盾的扣除量 ×1.35","tech":"6 秒，先削除最多 70→110%A 现有盾，再对该人打 95→145%A","ult":"场上有盾优先，射程内盾值最高者先被削除最多 150→230%A 盾，再受 150→230%A 伤害","passive":"技能成功击破盾时破甲 10，持续 3 秒，同一目标 CD 5 秒"},"reach":4,"interval":1.3},"ranger5":{"hp":183,"atk":26,"armor":8,"kit":{"basic":"单体 95%A，优先射程内当前生命绝对值最低者","tech":"5 秒，最低现血敌人受 115→175%A，若本击击杀，立即向另一名射程内敌人追加一击 55%A","ult":"目标血比 ≤35% 时优先，最低现血者受 210→310%A，施放前已 ≤35% 时追加 70%A","passive":"本人直接击杀后，下次普攻提前 0.45 秒，内置 CD 2 秒"},"reach":4,"interval":1.25}},"jobs":{"rogue":"rogue","s7":"rogue","rogue3":"rogue","rogue4":"rogue","rogue5":"rogue","knight":"knight","s8":"knight","knight3":"knight","knight4":"knight","knight5":"knight","mage":"mage","s9":"mage","mage3":"mage","mage4":"mage","mage5":"mage","cleric":"cleric","s10":"cleric","cleric3":"cleric","cleric4":"cleric","cleric5":"cleric","ranger":"ranger","s11":"ranger","ranger3":"ranger","ranger4":"ranger","ranger5":"ranger"},"roles":{"rogue":["战士",2],"knight":["坦克",3],"mage":["法师",1],"cleric":["牧师",1],"ranger":["射手",1]},"branches":{"rogue":["rogue.a","rogue.b"],"knight":["knight.a","knight.b"],"mage":["mage.a","mage.b"],"cleric":["cleric.a","cleric.b"],"ranger":["ranger.a","ranger.b"]},"kits":{"rogue":{"handler":"rogue"},"rogue.a":{"handler":"s7"},"rogue.b":{"handler":"rogue5"},"knight":{"handler":"knight"},"knight.a":{"handler":"s8"},"knight.b":{"handler":"knight4"},"mage":{"handler":"mage"},"mage.a":{"handler":"s9"},"mage.b":{"handler":"mage4"},"cleric":{"handler":"cleric","heal_bp":7500},"cleric.a":{"handler":"s10","heal_bp":7500},"cleric.b":{"handler":"cleric4","heal_bp":7500},"ranger":{"handler":"ranger"},"ranger.a":{"handler":"s11"},"ranger.b":{"handler":"ranger3"}},"xp":[0,51,105,162,223,288,359,435,517,606,702,806,919,1042,1173,1316,1469,1634,1810,2000,2203,2423,2662,2922,3208,3522,3867,4246,4661,5116,5614,6158,6750,7393,8091,8847,9662,10541,11486,12500,13586,14745,15980,17291,18681,20151,21702,23336,25055,26860,28753,30736,32809,34974,37234,39590,42043,44594,47246,50000,52866,55891,59129,62636,66465,70673,75313,80441,86112,92380,99300,106928,115318,124525,134605,145610,157598,170622,184738,200000,216486,234361,253814,275034,298209,323527,351176,381346,414225,450000,488852,530927,576361,625293,677858,734195,794441,858732,927206,1000000],"breaks":{"levels":[20,40,60,80],"gold":[1800,5400,16200,48600],"metals":[1,1,1,1]},"points":[5,2,2],"caps":[8,11,14,17,20],"stones":[0,1,7,67,547],"growth":{"hp":[0.021,0.0001],"atk":[0.02,9e-05],"late_start":70,"late_cubic":0.00025},"gear":{"rogue":{"base":[4,9,20,42,86],"growth":[1,2,3,6,8]},"knight":{"base":[4,9,20,42,86],"growth":[1,2,3,6,8]},"mage":{"base":[4,9,20,42,86],"growth":[1,2,3,6,8]},"cleric":{"base":[4,9,20,42,86],"growth":[1,2,3,6,8]},"ranger":{"base":[4,9,20,42,86],"growth":[1,2,3,6,8]},"armor":{"base":[40,90,200,420,860],"growth":[10,20,30,60,80]},"trinket":{"base":[4,9,20,42,86],"growth":[1,2,3,6,8]}},"prices":{"version":2,"factor":{"weapon":6,"armor":3,"trinket":1},"gold_max":[3000,4500,6000,12000,36000],"units_max":[50,75,100,200,400],"base_gold":[30,60,100,150,200],"base_units":[1,2,3,4,5],"base_purple":10,"base_gold_mat":1,"change_purple":[1,1,2,3,5],"purple_per_gold_mat":10}}
+*{box-sizing:border-box}body{background:#f4f1e9;color:#203931;font:15px/1.55 "Microsoft YaHei",sans-serif;margin:0}
+main{max-width:1100px;margin:auto;padding:24px}h1,h2,h3{font-family:SimSun,serif;margin:0}h1{font-size:29px}h2{font-size:21px}label{display:block}button,select,input{font:inherit;color:inherit;cursor:pointer;accent-color:#236451}
+section,details{background:#fffef9;border:1px solid #deded1;padding:20px;border-radius:12px;margin-top:14px}
+nav,header,.header,#jobs{display:flex;align-items:center;justify-content:space-between;gap:8px}header{padding:12px 0 18px}
+#jobs{background:#193e36;border-radius:10px;padding:6px;gap:4px}button{background:none;border:0;padding:11px;border-radius:7px}
+#jobs button{color:#f2eddb;flex:1;font-size:18px;font-family:SimSun,serif;font-weight:bold}
+#jobs button[aria-pressed=true]{background:#f5dfad;color:#273e35}
+#routes,.stats,.controls{display:grid;gap:12px}#routes{grid-template-columns:repeat(3,1fr);margin:12px 0 0}
+#routes button{border:1px solid #d8d8c8;background:#fffef9;text-align:left;padding:13px 18px}
+#routes button[aria-pressed=true]{border-color:#236451;background:#e2eee4;box-shadow:inset 4px 0 #236451}
+#routes button:disabled{cursor:default;background:#ebeae2;color:#747870}button:not(:disabled):hover{outline:2px solid #b8894a}
+#routes b{font-size:19px;display:block;font-family:SimSun,serif}small,summary,span,label{color:#5e7066}small{font-size:13px}
+.layout{display:grid;grid-template-columns:245px 1fr;gap:14px}.layout section{min-width:0}label+label{margin-top:9px}
+input,select{width:100%;display:block}input{margin:4px 0}select{border:1px solid #d3d8cd;background:#fffef9;border-radius:6px;padding:5px}
+label strong{float:right;color:#865526}.header select{width:auto}.stats{grid-template-columns:repeat(5,1fr);gap:6px;margin:14px 0}
+.stats span{background:#f4f3ea;padding:8px;border-radius:6px;font-size:13px}.stats b{display:block;font-size:19px;color:#173e35}
+#kit p{display:grid;grid-template-columns:86px 105px 1fr;align-items:baseline;gap:8px;border-top:1px solid #e3e4d9;padding:12px 0;margin:0}
+#tree h3{margin-top:16px;font-size:16px}#tree ul{display:grid;padding:0;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:8px;list-style:none}
+#tree li{padding:12px;background:#f6f4ec;border-radius:6px}#tree li span,#tree li small{display:block}
+#kit b{color:#25624d}#kit .locked{color:#857d6d}svg,img{display:block;width:100%}summary{font-weight:bold;cursor:pointer}
+#costs{font-size:13px;background:#f6efe0;border-radius:6px;padding:10px 12px;margin:6px 0 0}#costs strong{color:#8c502f}
+p{margin:6px 0}#value{color:#226556}#unlock{font-size:13px;color:#81522b}
+@media(max-width:760px){main,section,details{padding:12px}.layout{display:block}.controls{grid-template-columns:1fr 1fr}label+label{margin:0}#jobs button{padding:10px 0;font-size:16px}#routes{gap:5px}#routes button{padding:9px}#routes b{font-size:16px}.stats{grid-template-columns:repeat(3,1fr)}#kit p{grid-template-columns:75px 1fr;gap:2px}#kit p span:last-child{grid-column:1/-1}header small{display:none}svg text{font-size:21px}}
+</style><main>
+<header><h1>职业与转职</h1><small>远征旅团　 /　 成员养成</small></header>
+<nav id="jobs" aria-label="基础职业"></nav><div id="routes" role="group" aria-label="转职路线"></div>
+<div class="layout"><section><div class="controls">
+<label>品质<select id="tier"></select></label>
+<label>等级<strong id="lv"></strong><input id="level" type="range" min="1" max="100" value="60"></label>
+<label>生命资质<strong id="hpValue"></strong><input id="hp" type="range" min="1" value="9"></label>
+<label>攻击资质<strong id="atkValue"></strong><input id="atk" type="range" min="1" value="9"></label>
+<label>护甲资质<strong id="defValue"></strong><input id="def" type="range" min="1" value="9"></label>
+<label>装备品质 · 三件<select id="quality"><option>未穿戴</option></select></label>
+<label>强化<strong id="rank"></strong><input id="enh" type="range" min="0" max="10" value="4"></label>
+</div></section>
+<section><div class="header"><h2 id="career"></h2><span id="unlock"></span></div>
+<div class="stats" id="stats"></div><div id="kit"></div><p id="costs"></p></section></div>
+<details><summary id="talentTitle">天赋</summary><div id="tree"></div></details>
+<section><div class="header"><h2>成长曲线</h2><select aria-label="曲线" id="metric"></select></div>
+<svg id="chart" viewBox="0 0 800 204" role="img" aria-label="一至一百级数值变化"></svg><p id="value"></p>
+<small>含资质与装备基础属性，未加天赋、套装和附魔。突破按到达当前等级所需次数计算。</small></section>
+<details><summary>职业与转职属性</summary><img loading="lazy" src="growth.png" alt="职业与转职属性"></details><details><summary>经验、突破与挂机</summary><img loading="lazy" src="level-costs.png" alt="经验、突破与挂机"></details><details><summary>职业分支技能</summary><img loading="lazy" src="skills.png" alt="职业分支技能"></details><details><summary>材料消耗和产量</summary><img loading="lazy" src="materials.png" alt="材料消耗和产量"></details><details><summary>装备、升品与营地</summary><img loading="lazy" src="other-costs.png" alt="装备、升品与营地"></details><details><summary>重刷与掉落</summary><img loading="lazy" src="idle-reference.png" alt="重刷与掉落"></details></main><script>
+const data={"routes":{"rogue":["rogue","rogue.a","rogue.b"],"knight":["knight","knight.a","knight.b"],"mage":["mage","mage.a","mage.b"],"cleric":["cleric","cleric.a","cleric.b"],"ranger":["ranger","ranger.a","ranger.b"]},"kits":{"rogue":{"hp":274,"atk":25,"armor":17,"duty":"破甲开路","interval":1.35,"reach":1,"kit":{"basic":"单体 100%A，每击得 1 势，上限 3","tech":"5 秒，主目标 135→195%A，满 3 势则消耗并破甲 12，持续 4 秒"},"cues":{"basic":"积势","tech":"破甲"}},"rogue.a":{"hp":265,"atk":23,"armor":15,"duty":"双目标横扫","interval":1.4,"reach":1,"kit":{"basic":"主目标 85%A，一名邻敌 35%A","tech":"6 秒，主目标及最近两名邻敌各受 95→145%A","ult":"身边 2 格至少两敌时释放，最多三人各受 155→235%A，仅一敌时该敌受 220→300%A","passive":"普攻同时命中两人后，下次战技对主目标追加 30%A，不叠层"},"cues":{"basic":"双目标攻击","tech":"横扫邻敌","ult":"近身群攻","passive":"追加伤害"}},"rogue.b":{"hp":288,"atk":26,"armor":19,"duty":"反制重击","interval":1.55,"reach":1,"kit":{"basic":"单体 95%A，格挡成功后下次打 145%A","tech":"6 秒，获得 2 秒架势，下次直接伤害减少 35%，向来源反击 105→165%A，未被打则到期打当前目标相同倍率","ult":"射程内敌人正在准备重击时优先施放，主目标 210→310%A，并眩晕 1 秒","passive":"架势若挡住重击，战技剩余 CD 减 2 秒，每次架势限一次"},"cues":{"basic":"格挡追击","tech":"架势反击","ult":"打断重击","passive":"缩短冷却"}},"knight":{"hp":396,"atk":15,"armor":30,"duty":"单人承伤","interval":1.7,"reach":1,"kit":{"basic":"单体 95%A，每第三击使目标强制攻击自己 1 秒","tech":"7 秒，自身获 11→17%H 盾，持续 4 秒"},"cues":{"basic":"牵制","tech":"自身护盾"}},"knight.a":{"hp":390,"atk":17,"armor":25,"duty":"近身护卫","interval":1.65,"reach":1,"kit":{"basic":"单体 100%A，每第三击给守护对象 2%H 盾 2 秒","tech":"7 秒，守护对象获 9→15%H 盾 4 秒","ult":"守护对象血比 ≤65% 或成为重击目标，为其分摊 35→55% 直接伤害 4 秒，分摊伤害先扣自身护盾，守护自己时自身 ≤50% 血改获 16%H 盾 4 秒","passive":"每次大招首次成功分摊后，守护对象下一次普攻提前 0.4 秒"},"cues":{"basic":"护卫授盾","tech":"守护护盾","ult":"分摊伤害","passive":"护卫加速"}},"knight.b":{"hp":371,"atk":18,"armor":28,"duty":"格挡反伤","interval":1.75,"reach":1,"kit":{"basic":"单体 105%A，每被普攻命中 3 次，下次普攻追加 35%A","tech":"6 秒，3 秒内抵挡接下来两次普攻，每次减伤 30%，向攻击者各反击 55→95%A","ult":"自己被敌人锁定时释放，4 秒内护甲 +20，前四次受到的直接攻击各反击 60→100%A","passive":"同一敌人 3 秒内第二次普攻命中自己时，使其攻速降低 12%，持续 2 秒"},"cues":{"basic":"受击蓄力","tech":"格挡反击","ult":"加甲反伤","passive":"压低攻速"}},"mage":{"hp":165,"atk":33,"armor":7,"duty":"三印爆破","interval":1.8,"reach":4,"kit":{"basic":"单体 85%A，给目标 1 印，最多 3 印，最后一次叠加起 8 秒","tech":"6 秒，主目标 120→180%A，再加 1 印"},"cues":{"basic":"叠印","tech":"伤害叠印"}},"mage.a":{"hp":173,"atk":30,"armor":8,"duty":"密集群攻","interval":1.85,"reach":4,"kit":{"basic":"单体 90%A，一名邻敌受 20%A","tech":"7 秒，主目标 110→160%A，最近两名邻敌各 65→95%A","ult":"选择射程内 2 格邻域敌数最多者，至少可命中两人时优先，主目标 165→245%A，最多两名邻敌各 145→205%A","passive":"战技命中三人，则下次普攻溅射多打一人"},"cues":{"basic":"邻敌溅射","tech":"三人群攻","ult":"密集轰击","passive":"扩大溅射"}},"mage.b":{"hp":178,"atk":32,"armor":8,"duty":"延时灼烧","interval":1.65,"reach":3,"kit":{"basic":"单体 85%A，打中自己灼烧的目标额外 15%A","tech":"6 秒，主目标立即受 80→110%A，再于第 1、2、3 秒各受 30→45%A 灼烧","ult":"优先本人已挂灼烧的目标，打 180→260%A，并立刻结算该目标剩余灼烧，一名邻敌获得一份新战技灼烧","passive":"灼烧自然跳满三次，最后一跳额外 25%A"},"cues":{"basic":"灼伤追击","tech":"持续灼烧","ult":"引燃邻敌","passive":"灼烧增伤"}},"cleric":{"hp":204,"atk":25,"armor":12,"duty":"单点急救","interval":1.5,"reach":3,"kit":{"basic":"回复攻击的 75%","tech":"5 秒，最低血比者回 125→185%A，满血也可施放"},"cues":{"basic":"普通治疗","tech":"单人治疗"}},"cleric.a":{"hp":196,"atk":24,"armor":10,"duty":"多人续航","interval":1.5,"reach":3,"kit":{"basic":"回复攻击的 75%","tech":"6 秒，最低血比两人各回 82→114%A","ult":"至少两人 ≤75% 或一人 ≤40%，锁定最低血比三人，第 0、2、4 秒各回 52→76%A","passive":"本人持续治疗同一目标第三跳若确有回血，再回 25%A"},"cues":{"basic":"普通治疗","tech":"双人治疗","ult":"三次群疗","passive":"额外回复"}},"cleric.b":{"hp":210,"atk":27,"armor":11,"duty":"提前套盾","interval":1.5,"reach":3,"kit":{"basic":"回复攻击的 75%","tech":"6 秒，给守护对象 115→175%A 盾 4 秒，无其他人时给自己","ult":"有重击正锁定队友，或一人 ≤55% 血，给该目标 200→300%A 盾，另给最低血比的另一人 90%A 盾，均持续 5 秒","passive":"本人战技盾被打破时，给持盾者回 35%A，每次盾一次"},"cues":{"basic":"普通治疗","tech":"守护护盾","ult":"双人护盾","passive":"破盾治疗"}},"ranger":{"hp":187,"atk":24,"armor":9,"duty":"单体连射","interval":1.1,"reach":4,"kit":{"basic":"单体 95%A，同目标每击加 1 标，最多 3，换人清空","tech":"5 秒，主目标 75→115%A，消耗本人全部标记，每层追加 28→44%A"},"cues":{"basic":"集中标记","tech":"引爆标记"}},"ranger.a":{"hp":172,"atk":32,"armor":8,"duty":"远距狙击","interval":1.65,"reach":5,"kit":{"basic":"单体 115%A，优先射程内距离最远者","tech":"7 秒，锁定最远敌人，瞄准 0.8 秒后打 155→225%A","ult":"距离 ≥4 格优先，瞄准 1 秒后单体 285→405%A，瞄准时目标死亡则重新选最远者，保留已用瞄准时间","passive":"命中时距离仍 ≥4 格，战技和大招伤害 +10%"},"cues":{"basic":"锁定远敌","tech":"蓄力狙击","ult":"远距重击","passive":"远距增伤"}},"ranger.b":{"hp":194,"atk":26,"armor":10,"duty":"弹射清群","interval":1.2,"reach":4,"kit":{"basic":"主目标 95%A，弹向最近一名邻敌造成 35%A","tech":"6 秒，最多命中三个不同敌人，依次打 120→160%A、70→100%A、40→60%A，每次弹跳限前一人 2 格","ult":"能打到第二人时优先，主目标 155→235%A，最多两名邻敌各 95→135%A","passive":"战技第三跳成功命中，下次普攻的弹射伤害提高到 65%A"},"cues":{"basic":"邻敌弹射","tech":"三段弹跳","ult":"范围弹射","passive":"弹射增伤"}}},"tickets":[1,2,4],"roles":{"rogue":["战士",2],"knight":["坦克",3],"mage":["法师",1],"cleric":["牧师",1],"ranger":["射手",1]},"xp":[0,51,105,162,223,288,359,435,517,606,702,806,919,1042,1173,1316,1469,1634,1810,2000,2203,2423,2662,2922,3208,3522,3867,4246,4661,5116,5614,6158,6750,7393,8091,8847,9662,10541,11486,12500,13586,14745,15980,17291,18681,20151,21702,23336,25055,26860,28753,30736,32809,34974,37234,39590,42043,44594,47246,50000,52866,55891,59129,62636,66465,70673,75313,80441,86112,92380,99300,106928,115318,124525,134605,145610,157598,170622,184738,200000,216486,234361,253814,275034,298209,323527,351176,381346,414225,450000,488852,530927,576361,625293,677858,734195,794441,858732,927206,1000000],"breaks":{"levels":[20,40,60,80],"gold":[1800,5400,16200,48600],"metals":[1,1,1,1]},"points":{"caps":[7,8,10,12,14],"depth_breaks":[0,0,1,2,3,4],"unlock":{"basic":0,"tech":1,"passive":2,"ult":3},"placeholder":{"name":"待开放","description":"此节点暂时没有战斗效果。","effects":[{"kind":"noop","value":0}]},"basic_points":[[2,2,3,3,3],[3,4,5,5,6],[5,5,7,8,9]],"catch_up":{"tech":[1,2,3,4,5,6,6],"passive":[1,2,4,5,6],"ult":[1,3,6]}},"caps":[8,11,14,17,20],"stones":[0,1,7,67,547],"growth":{"hp":[0.021,0.0001],"atk":[0.02,9e-05],"late_start":70,"late_cubic":0.00025},"gear":{"rogue":{"base":[4,9,20,42,86],"growth":[1,2,3,6,8]},"knight":{"base":[4,9,20,42,86],"growth":[1,2,3,6,8]},"mage":{"base":[4,9,20,42,86],"growth":[1,2,3,6,8]},"cleric":{"base":[4,9,20,42,86],"growth":[1,2,3,6,8]},"ranger":{"base":[4,9,20,42,86],"growth":[1,2,3,6,8]},"armor":{"base":[40,90,200,420,860],"growth":[10,20,30,60,80]},"trinket":{"base":[4,9,20,42,86],"growth":[1,2,3,6,8]}},"prices":{"version":2,"factor":{"weapon":6,"armor":3,"trinket":1},"gold_max":[3000,4500,6000,12000,90000],"units_max":[50,75,100,200,1200],"base_gold":[30,60,100,150,200],"base_units":[1,2,3,4,5],"base_purple":10,"base_gold_mat":1,"change_purple":[1,1,2,3,5],"purple_per_gold_mat":10}}
 const el=id=>document.getElementById(id), fmt=n=>n.toLocaleString("zh-CN"), val=id=>+el(id).value
 const labels=["生命","攻击","护甲","累计经验","累计突破金币","战技首段","大招首段"]
 for (const name of "白绿蓝紫金") for(const id of ["tier","quality"])el(id).add(new Option(name))
 for (const name of labels)el("metric").add(new Option(name))
 el("tier").selectedIndex=3;el("quality").selectedIndex=4
-function draw(event){
- const job=data.jobs[el("hero").value],role=data.roles[job],q=el("tier").selectedIndex,l=val("level")
- const prev=el("branch").selectedIndex
- el("branch").replaceChildren(new Option(role[0],job))
- if(q>=2)data.branches[job].forEach((key,i)=>el("branch").add(new Option(role[0]+" · "+String.fromCharCode(65+i),key)))
- el("branch").selectedIndex=prev<0||event?.target===el("hero")?(q>=2?1:0):Math.min(prev,el("branch").options.length-1)
- const chosen=el("branch").value,cls=data.kits[chosen],h=data.heroes[cls.handler],promoted=chosen!==job
- const tech=q>=1?q+1:0,ult=promoted&&q>=3?q+1:0,g=el("quality").selectedIndex-1
- el("enh").disabled=g<0;el("apt").max=data.caps[q]
- const a=val("apt"),r=g<0?0:val("enh")
- el("lv").textContent=l;el("rank").textContent=g<0?"—":"+"+r;el("amount").textContent=a+" / "+data.caps[q]
- const ready=level=>data.breaks.levels.filter(n=>level>n).length
- const [step,perBreak,perQuality]=data.points
- el("talents").textContent=Math.floor(l/step)+ready(l)*perBreak+q*perQuality
+let job=Object.keys(data.routes)[0], route=0
+function switcher(id,choices,choose){
+ for(const [key,label] of choices){
+  const b=document.createElement("button")
+  b.type="button"; b.value=key; b.textContent=label
+  b.onclick=()=>{choose(key);draw()}
+  el(id).append(b)
+ }
+}
+switcher("jobs",Object.entries(data.roles).map(([key,r])=>[key,r[0]]),key=>{job=key;route=0})
+switcher("routes",[0,1,2].map(i=>[i,""]),i=>route=i)
+function pools(level,quality,breaks,branch){
+ const cfg=data.points, cap=cfg.caps[quality]
+ return Object.entries(cfg.unlock).map(([key,start])=>{
+   if(breaks<start||(start>=2&&!branch))return 0
+   if(breaks===4)return level>=85+5*start?cap:cap-1
+   if(key==="basic")return breaks?cfg.basic_points[breaks-1][quality]:Math.min(2,Math.floor(level/10))
+   const curve=cfg.catch_up[key],i=Math.min(curve.length-1,Math.max(0,Math.floor(level/10)-2*start))
+   return curve[i]+Math.floor((cap-7)*i/(curve.length-1))
+ })
+}
+function draw(){
+ const role=data.roles[job],q=el("tier").selectedIndex,l=val("level")
+ const ready=level=>data.breaks.levels.filter(n=>level>n).length\n const breaks=ready(l)\n if(breaks<2)route=0
+ for(const b of el("jobs").children)b.setAttribute("aria-pressed",b.value===job)
+ data.routes[job].forEach((key,i)=>{
+  const b=el("routes").children[i],hint=document.createElement("small"),title=document.createElement("b")
+  b.disabled=i>0&&breaks<2;b.setAttribute("aria-pressed",route===i)
+  hint.textContent=i?(breaks<2?"突破两次可转职":"转职"):"基础职业"
+  title.textContent=data.kits[key].duty
+  b.replaceChildren(hint,title)
+ })
+ const chosen=data.routes[job][route],h=data.kits[chosen],promoted=route>0
+ const tech=+(breaks>=1),ult=+(promoted&&breaks>=3),g=el("quality").selectedIndex-1
+ el("enh").disabled=g<0
+ for(const key of ["hp","atk","def"]){
+  el(key).max=data.caps[q]
+  el(key+"Value").textContent=val(key)+" / "+data.caps[q]
+ }
+ const r=g<0?0:val("enh")
+ el("lv").textContent=l;el("rank").textContent=g<0?"—":"+"+r
+ el("career").textContent=role[0]+" · "+h.duty
+ el("unlock").textContent=breaks<1?"首次突破开启战技":breaks<2?"突破两次可转职":!promoted?"可选择转职":breaks<3?"突破三次开启大招":"已转职"
+ const budgets=pools(l,q,breaks,promoted),points=budgets.reduce((a,b)=>a+b,0)
+ el("talentTitle").textContent="各技能天赋点"
+ el("tree").textContent=budgets.map((p,i)=>["普攻","战技","被动","大招"][i]+" "+p).join("　")
  const flat=key=>g<0?0:data.gear[key].base[g]+r*data.gear[key].growth[g]
  const scale=(key,n)=>h[key]*(1+data.growth[key][0]*n+data.growth[key][1]*n*n+data.growth.late_cubic*Math.max(0,n+1-data.growth.late_start)**3)
  const interpolate=(left,right,rank)=>+left+(+right-left)*(rank-1)/4
  const formula=/(\d+(?:\.\d+)?)→(\d+(?:\.\d+)?)%([AH]?)/g
  const series=data.xp.map((xp,n)=>{
-   const stat=(base,key)=>Math.round(base*(1+a*.005)+flat(key)+1e-9)
-   const hp=stat(scale("hp",n),"armor"),atk=stat(scale("atk",n),job),armor=stat(h.armor+Math.floor(n/10)*role[1],"trinket")
+   const stat=(base,key,apt)=>Math.round(base*(1+val(apt)*.005)+flat(key)+1e-9)
+   const hp=stat(scale("hp",n),"armor","hp"),atk=stat(scale("atk",n),job,"atk"),armor=stat(h.armor+Math.floor(n/10)*role[1],"trinket","def")
    function first(key,rank){
      if(!rank)return 0
      const [,left,right,kind]=[...h.kit[key].matchAll(formula)][0]
      return Math.round(interpolate(left,right,rank)*(kind==="H"?hp:kind==="A"?atk:100)/100)
    }
-   return [hp,atk,armor,xp,data.breaks.gold.slice(0,ready(n+1)).reduce((a,b)=>a+b,0),first("tech",tech),first("ult",ult)]
+   return [hp,atk,armor,xp,data.breaks.gold.slice(0,ready(n+1)).reduce((a,b)=>a+b,0),first("tech",+(ready(n+1)>=1)),first("ult",+(promoted&&ready(n+1)>=3))]
  })
  const stats=series[l-1]
- el("stats").innerHTML=stats.slice(0,3).map((v,i)=>"<span>"+labels[i]+"　<b>"+fmt(v)+"</b></span>").join("")+"<span>攻击间隔　<b>"+h.interval+"</b> 秒</span>"
- const price=g<0?0:3*Math.ceil(data.prices.gold_max[g]*(r**4+20*r)/10200)
- el("costs").textContent="累计经验 "+fmt(stats[3])+"　突破 "+fmt(stats[4])+" 金币　升品石 "+data.stones[q]+"　强化 "+fmt(price)+" 金币"
+ el("stats").innerHTML=[...stats.slice(0,3),h.interval+" 秒",h.reach+" 格"].map((v,i)=>"<span>"+[...labels.slice(0,3),"攻击间隔","射程"][i]+"<b>"+fmt(v)+"</b></span>").join("")
+ const scaled=amount=>Math.ceil(amount*(r**4+20*r)/10200)
+ const price=g<0?0:3*scaled(data.prices.gold_max[g])
+ const materials=["weapon","armor","trinket"].map((slot,i)=>["铁锭","兽皮","星尘"][i]+" "+fmt(g<0?0:scaled(data.prices.units_max[g])*data.prices.factor[slot])).join("　")
+ const tree="分技能独立计点"
+ el("costs").innerHTML="<strong>天赋 "+points+" 点</strong>　"+tree+"　·　突破 "+ready(l)+" 次<br>累计经验 "+fmt(stats[3])+"　突破 "+fmt(stats[4])+" 金币　升品石 "+data.stones[q]+"<br>强化 "+fmt(price)+" 金币　"+materials+"<br>洗练锁定 0 / 1 / 2 项　"+data.tickets.join(" / ")+" 符"
  el("kit").replaceChildren()
- for(const [name,key,rank] of [["普攻","basic",1],["战技","tech",tech],["大招","ult",ult],["被动","passive",+promoted]]){
-  const row=document.createElement("p"),tag=document.createElement("b")
-  tag.textContent=name+(rank>1?" "+rank+" 阶":"")+"　"
-  let line=h.kit[key].replace(formula,(_,x,y,u)=>Number(interpolate(x,y,rank).toFixed(2))+"%"+u).replaceAll("%A","% 攻击").replaceAll("%H","% 生命")
-  if(!rank)line=key==="tech"?"绿色开放":key==="ult"?"紫色且已转职开放":"转职开放"
-  else if(key==="basic"&&cls.heal_bp)line="治疗量为攻击的 "+cls.heal_bp/100+"%"
-  row.append(tag,line);el("kit").append(row)
+ for(const [name,key,rank] of [["普攻","basic",1],["战技","tech",tech],["被动","passive",+promoted],["大招","ult",ult]]){
+  const row=document.createElement("p"),tag=document.createElement("span"),cue=document.createElement("b"),desc=document.createElement("span")
+  tag.textContent=name+(rank>1?" "+rank+" 阶":"")
+  cue.textContent=h.cues[key]||"随转职"
+  if(rank){
+   desc.textContent=h.kit[key].replace(formula,(_,x,y,u)=>Number(interpolate(x,y,rank).toFixed(2))+"%"+u).replaceAll("%A","% 攻击").replaceAll("%H","% 生命")
+  }else{
+   row.className="locked"
+   const previews=data.routes[job].slice(1).map(id=>data.kits[id].cues[key]).join(" / ")
+   desc.textContent=key==="tech"?"突破一次":promoted?"突破三次":previews+(key==="ult"?" · 突破三次":" · 转职后")
+  }
+  row.append(tag,cue,desc);el("kit").append(row)
  }
  const k=el("metric").selectedIndex, max=Math.max(1,...series.map(row=>row[k])),x=i=>88+i*6.9,y=v=>166-145*v/max
  const svg=[0,.5,1].map(p=>'<path d="M88 '+y(max*p)+'H774" stroke="#dedfd6"/><text x="80" y="'+(y(max*p)+5)+'" text-anchor="end">'+fmt(Math.round(p*max))+'</text>').join("")
  el("chart").innerHTML=svg+[1,20,40,60,80,100].map(i=>'<text x="'+x(i-1)+'" y="192" text-anchor="middle">'+i+'</text>').join("")+
  '<path fill="none" stroke="#126453" stroke-width="3" d="M88 '+y(series[0][k])+series.map((row,i)=>" H"+x(i)+" V"+y(row[k])).join("")+'"/><circle cx="'+x(l-1)+'" cy="'+y(stats[k])+'" r="6" fill="#ab512e"/>'
- el("value").textContent=l+" 级　"+labels[k]+" "+fmt(stats[k])+(k>4?"　按第一段成长倍率折算，未计护甲或触发条件。":"")
+ const unavailable=(k===5&&!tech)||(k===6&&!ult)
+ el("chart").style.display=unavailable?"none":""
+ el("value").textContent=unavailable?(k===5?"绿色品质开放战技":"紫色且已转职开放大招"):l+" 级　"+labels[k]+" "+fmt(stats[k])+(k>4?"　按第一段成长倍率折算，未计护甲或触发条件。":"")
 }
-document.querySelectorAll("input,select").forEach(item=>item.oninput=draw)
+el("talentTitle").parentNode.ontoggle=draw
+document.querySelectorAll(".controls input,.controls select,#metric").forEach(item=>item.oninput=draw)
 draw()
 </script></html>

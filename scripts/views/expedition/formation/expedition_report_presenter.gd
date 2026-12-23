@@ -319,6 +319,11 @@ static func _build_settlement(host: Control) -> void:
 	codex_btn.hide()
 	host.settle_codex_button = codex_btn
 	foot_row.add_child(host.settle_codex_button)
+	var idle := Button.new()
+	idle.name = "SettleIdle"
+	UI.style_cedar_slip_button(idle, 10, 6)
+	foot_row.add_child(idle)
+	idle.pressed.connect(func() -> void: host.settle_action.emit("idle"))
 
 	host.settle_hint = _paper_label(host, "", 11, UI.MUTED)
 	host.settle_hint.visible = false
@@ -561,6 +566,7 @@ static func _finish_ending(host: Control) -> void:
 	if host.settle_sparks is TriumphBackdrop:
 		(host.settle_sparks as TriumphBackdrop).set_active(host._last_won and host._motion_enabled)
 	_set_actions_enabled(host, true)
+	host.report_ready.emit()
 	host.call_deferred("_focus_settlement")
 
 
@@ -606,6 +612,11 @@ static func _focus_settlement(host: Control) -> void:
 ## 生成结算战报的养成奖励短签（旅团手札 / 上阵者经验 / 资质洗练符 / 升品石）；各自为 0 或缺失时不产出空项。
 static func progression_reward_tags(data: Dictionary) -> Array[String]:
 	var tags: Array[String] = []
+	if data.get("kit", false): tags.append(GameText.five_class("drop.starter"))
+	if data.get("squad", false): tags.append(GameText.five_class("drop.squad"))
+	elif not str(data.get("arrival", "")).is_empty(): tags.append(GameText.five_class("drop.arrival") % data.arrival)
+	for key: String in data.get("stage_bonus", {}):
+		tags.append("%s ×%d" % [GameText.stage_drop(key), data.stage_bonus[key]])
 	var handbooks := int(data.get("handbooks", 0))
 	var xp := int(data.get("xp", 0))
 	var tickets := int(data.get("aptitude_tickets", 0))
@@ -691,6 +702,9 @@ static func _show_settlement(host: Control, data: Dictionary) -> void:
 	var hide_dup_first  := won and first and int(data.get("metals_overflow", 0)) <= 0
 	host.settle_note.visible = (not host.settle_note.text.is_empty()) and (not hide_dup_first)
 	var certification: Dictionary = data.get("certification", {})
+	var idle: Button = host.settle_codex_button.get_parent().get_node("SettleIdle")
+	idle.visible = won and not data.get("background", false) and not certification.is_empty()
+	UI.set_copy(idle, GameText.five_class("cert.here_active" if certification.get("enabled", false) else "cert.here"))
 	if data.get("background", false):
 		UI.set_copy(host.settle_note, GameText.battle_ui("certificate.display"))
 		host.settle_note.show()
@@ -916,7 +930,8 @@ static func _artifact_button(host: Control, node_name: String, kind: String, tex
 	btn.name = node_name
 	UI.set_copy(btn, text)
 	btn.accessibility_name = text
-	btn.custom_minimum_size = Vector2(44, 42)
+	btn.action_caption = text
+	btn.custom_minimum_size = Vector2(74, 54)
 	btn.configure(kind, "normal", text, "", 0.95)
 	btn.pressed.connect(callback)
 	return btn
@@ -954,7 +969,7 @@ static func _style_settlement_action(host: Control, button: Button, primary: boo
 			art.seal_glyph_color = Color("fff7df")
 			art.whisper_above = true
 		else:
-			art.custom_minimum_size = Vector2(44, 42)
+			art.custom_minimum_size = Vector2(66, 58)
 			art.pixel_scale = 0.95
 			art.seal_glyph = ""
 			art.whisper_above = true

@@ -289,8 +289,14 @@ func _lobby() -> void:
 	_board.mouse_filter = MOUSE_FILTER_IGNORE
 	_map_hint = _label(left, "", 16, GREEN, true)
 	_map_hint.name = "MapHint"
-	_map_hint.custom_minimum_size.y = 56
+	_map_hint.custom_minimum_size.y = 28
 	_map_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	left.move_child(_map_hint, 1)
+	# Dojo visitors walk across the foot of the map. Keep both text and controls clear.
+	var walkway := Control.new()
+	walkway.custom_minimum_size.y = 74
+	walkway.mouse_filter = MOUSE_FILTER_IGNORE
+	left.add_child(walkway)
 	var right := _paper(row)
 	right.get_parent().custom_minimum_size.x = 425
 	right.get_parent().size_flags_horizontal = SIZE_FILL
@@ -352,9 +358,10 @@ func _lobby() -> void:
 func _rules(parent: Control) -> void:
 	var rules := _paper(parent, 1.0, "eae0c8")
 	UI.set_spacing(rules, 6)
-	_label(rules, _t("fair") % CopyFormat.level(int(_cat.rules.level)), 16, GREEN, true)
-	_label(rules, _t("step_2"), 15, INK, true)
-	_label(rules, _t("step_3"), 15, INK, true)
+	for rule: Array in [["party", _t("step_2")], ["armor", _t("fair") % CopyFormat.level(int(_cat.rules.level))], ["speed", _t("step_3")]]:
+		var line := _row(rules, 9)
+		line.add_child(UI.icon_rect(rule[0], 18))
+		_label(line, rule[1], 15, INK, true).size_flags_horizontal = SIZE_EXPAND_FILL
 
 
 func _map_tactic(n: int) -> String:
@@ -373,7 +380,9 @@ func _show_map(n: int) -> void:
 func _select_map(n: int) -> void:
 	_stage = n
 	for key: int in _buttons:
-		UI.style_war_order_button(_buttons[key], "vermilion" if n == key else "cedar", 10, 5)
+		var choice: Button = _buttons[key]
+		Sheet.style_button(choice, n == key, true)
+		choice.disabled = n == key
 	_show_map(n)
 
 
@@ -421,10 +430,6 @@ func _wait_for_player(right: Control) -> void:
 func _copy() -> void:
 	DisplayServer.clipboard_set(_room.code)
 	_notice(_t("copied"))
-
-
-func _show_build(hero: Dictionary) -> void:
-	UI.set_copy(_detail, _build_info(hero))
 
 
 func _build_info(hero: Dictionary) -> String:
@@ -546,7 +551,9 @@ func _planning() -> void:
 		text.size_flags_horizontal = SIZE_EXPAND_FILL
 		_label(text, hero.name, 15).clip_text = true
 		_label(text, CopyFormat.meta(hero.role, hero.duty), 13, MUTED).clip_text = true
-		Sheet.clickable(unit, _show_build.bind(hero), _build_info(hero))
+		unit.accessibility_description = _build_info(hero)
+		unit.mouse_filter = MOUSE_FILTER_STOP
+		for child: Control in unit.find_children("*", "Control", true, false): child.mouse_filter = MOUSE_FILTER_IGNORE
 		for key: String in SLOTS:
 			var btn := _button(grid, "", _select_gear.bind(key, i), false, key + str(i))
 			btn.custom_minimum_size = Vector2(96, 41)

@@ -6,6 +6,114 @@ const CampNpcOverlays = preload("res://scripts/views/camp/neighbors/camp_npc_ove
 const AlmanacArt = preload("res://scripts/views/camp/almanac/almanac_art.gd")
 
 
+const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
+const Motion = preload("res://scripts/views/shared/rendering/ui_motion.gd")
+var latest: Array = []
+var marker: BaseButton
+var banner: Control
+var message := ""
+var automatic := false
+var gold := false
+
+
+func bind_dock(view: Control) -> void:
+	# A preview may instantiate and discard GameView without ever mounting it.
+	marker = BaseButton.new()
+	banner = Control.new()
+	var button: Button = view.nav.almanac
+	marker.name = "ReadSeasonalNotice"
+	marker.focus_mode = Control.FOCUS_NONE
+	marker.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	marker.accessibility_name = GameText.interface("seasonal.read")
+	marker.draw.connect(func() -> void:
+		marker.draw_circle(Vector2(12, 7), 6, Color("31231b"))
+		marker.draw_circle(Vector2(12, 7), 5 if marker.is_hovered() else 4, Color("ffca52")))
+	marker.pressed.connect(read_latest.bind(view))
+	marker.visible = false
+	button.add_child(marker)
+	marker.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	marker.position += Vector2(-15, -3)
+	marker.size = Vector2(18, 18)
+	banner.mouse_filter = Control.MOUSE_FILTER_STOP
+	banner.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	banner.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			banner.accept_event()
+			read_latest(view))
+	banner.z_index = 100
+	banner.visible = false
+	view.camp_dock.add_child(banner)
+	banner.draw.connect(_paint_banner)
+	view.management_window.visibility_changed.connect(_quiet.bind(view))
+	view.get_window().focus_exited.connect(_quiet.bind(view))
+	view.get_window().visibility_changed.connect(_quiet.bind(view))
+	view.pages.settings.seasonal_mode.item_selected.connect(func(mode: int) -> void:
+		_quiet(view)
+		if mode == 2: latest.clear()
+		marker.visible = not latest.is_empty()
+		view._save_settings())
+
+
+func clear_overlay(view: Control) -> void:
+	_quiet(view)
+	if is_instance_valid(view.seasonal_slip_mgmt) and view.seasonal_slip_mgmt.is_showing():
+		view.seasonal_slip_mgmt.dismiss(false)
+
+
+func _quiet(view: Control) -> void:
+	banner.hide()
+	if automatic and is_instance_valid(view.seasonal_slip_mgmt):
+		view.seasonal_slip_mgmt.dismiss(false)
+	automatic = false
+
+
+func _paint_banner() -> void:
+	var ink := Color("ffda85") if gold else Color("fff5dc")
+	banner.draw_rect(Rect2(Vector2.ZERO, banner.size), Color("211b18f5"))
+	banner.draw_rect(Rect2(0, 0, 3, banner.size.y), ink)
+	UI.Typography.draw_centered_caption(banner, Vector2(banner.size.x / 2, 22), banner.size.x - 18, UI.DEFAULT_FONT, message, 14, ink)
+
+
+func read_latest(view: Control) -> bool:
+	if view.modal.visible or not marker.visible or latest.is_empty(): return false
+	_quiet(view)
+	marker.hide()
+	view.show_seasonal_slip.callv(latest)
+	latest = []
+	return true
+
+
+func arrive(view: Control, title: String, subtitle: String, stamp: Texture2D, accent: Color, duration: float, context: Dictionary) -> void:
+	var mode: int = view.pages.settings.seasonal_mode.selected
+	if mode == 2: return
+	latest = [title, subtitle, stamp, accent, duration, context]
+	marker.accessibility_name = GameText.interface("seasonal.read") + "  " + title
+	marker.show()
+	var root: Window = view.get_window()
+	if view.management_window.visible or view.modal.visible or view.window_mode.is_hidden_to_tray() or not root.visible or root.mode == Window.MODE_MINIMIZED or not view.camp_dock.is_visible_in_tree():
+		return
+	if mode == 1 and root.has_focus() and not view.seasonal_slip_mgmt.is_showing():
+		automatic = true
+		view.show_seasonal_slip.callv(latest)
+		return
+	var pid := str(context.get("phenomenon", ""))
+	gold = not pid.is_empty() or context.get("category") != GameText.interface("seasonal_slip_toast.category.term")
+	message = title + "  " + str(context.get("blessing", ""))
+	if not pid.is_empty() and pid not in view.climate_chronicle.get("phenomena", []):
+		message = GameText.interface("seasonal.first") % title
+	banner.position = Vector2(8, 34)
+	banner.size = Vector2(minf(365, view.camp_dock.size.x - 16), 32)
+	banner.show()
+	banner.queue_redraw()
+	var tween := Motion.restart_tween(banner)
+	banner.modulate.a = 1.0
+	if view.motion_feedback.enabled and not pid.is_empty():
+		banner.modulate.a = 0.4
+		tween.tween_property(banner, "modulate:a", 1.0, 0.18)
+	tween.tween_interval(4.0)
+	tween.tween_callback(banner.hide)
+
+
 static func mount_seasonal_slips(view: Control) -> void:
 	if view.seasonal_showcase_window == null:
 		view.seasonal_showcase_window = Window.new()
@@ -24,7 +132,7 @@ static func mount_seasonal_slips(view: Control) -> void:
 	if view.seasonal_slip_mgmt == null:
 		view.seasonal_slip_mgmt = SeasonalSlipToast.new()
 		view.seasonal_slip_mgmt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		view.seasonal_slip_mgmt.almanac_requested.connect(view._navigate.bind("almanac"))
+		view.seasonal_slip_mgmt.almanac_requested.connect(view.facility_transition.link.bind(view, "almanac", "", false))
 		view.seasonal_slip_mgmt.dismissed.connect(func():
 			if is_instance_valid(view.seasonal_showcase_window) and not view.seasonal_slip_mgmt.is_showing():
 				view.seasonal_showcase_window.visible = false)
@@ -166,7 +274,8 @@ static func check_seasonal_arrival_slips(view: Control) -> void:
 				var r_fx := "meteors" if r_key == "meteor_storm" else ("blossom" if r_key == "sakura_gale" else ("snow" if r_key == "diamond_dust" else ("rainbow" if r_key == "crimson_tempest" else "blood_moon")))
 				var bl_short = String(view.camp_dock.climate_blessing.get("short", ""))
 				var scene_st := build_showcase_scene_state(view, day_num, s_idx, w_idx, r_min, "", "", term_decor, r_key)
-				view.show_seasonal_slip(r_name, r_hint, AlmanacArt.rare_stamp_texture(r_key, true, stamp_size), r_col, 6.5, {
+				view.seasonal_notice.arrive(view, r_name, r_hint, AlmanacArt.rare_stamp_texture(r_key, true, stamp_size), r_col, 6.5, {
+					"phenomenon": r_key,
 					"category": GameText.almanac_ui("codex_almanac_catalog.category_titles_5"),
 					"blessing": bl_short,
 					"fx_theme": r_fx,
@@ -189,7 +298,7 @@ static func check_seasonal_arrival_slips(view: Control) -> void:
 			var show_min := 21.5 * 60.0 if occ_id in night_occasions else 10.5 * 60.0
 			var fx_theme := "blossom" if occ_id == "hanami" else ("snow" if occ_id in ["christmas", "new_years_eve"] else ("meteors" if occ_id == "starlight_watch" else "default"))
 			var scene_st := build_showcase_scene_state(view, day_num, s_idx, 0 if occ_id in ["hanami", "mid_autumn", "starlight_watch"] else w_idx, show_min, occ_id if occ_kind == "festival" else "", occ_id if occ_kind != "festival" else "", term_decor)
-			view.show_seasonal_slip(occ_name, occ_desc, AlmanacArt.occasion_stamp_texture(occ_id, true, stamp_size), occ_col, 5.5, {
+			view.seasonal_notice.arrive(view, occ_name, occ_desc, AlmanacArt.occasion_stamp_texture(occ_id, true, stamp_size), occ_col, 5.5, {
 				"category": GameText.interface("seasonal_slip_toast.category.festival" if occ_kind == "festival" else "seasonal_slip_toast.category.event"),
 				"blessing": bl_short,
 				"fx_theme": fx_theme,
@@ -208,7 +317,7 @@ static func check_seasonal_arrival_slips(view: Control) -> void:
 		var t_phen := String(cond.get("solar_term_phenology", ""))
 		var t_custom := String(cond.get("solar_term_custom", ""))
 		var scene_st := build_showcase_scene_state(view, day_num, s_idx, w_idx, 9.5 * 60.0, "", "", term_decor)
-		view.show_seasonal_slip(term_name, t_phen if not t_phen.is_empty() else t_hint, AlmanacArt.solar_term_stamp_texture(s_idx, stamp_size), season_accents[s_idx], 5.5, {
+		view.seasonal_notice.arrive(view, term_name, t_phen if not t_phen.is_empty() else t_hint, AlmanacArt.solar_term_stamp_texture(s_idx, stamp_size), season_accents[s_idx], 5.5, {
 			"category": GameText.interface("seasonal_slip_toast.category.term"),
 			"tag": t_hint,
 			"blessing": t_custom,
@@ -230,7 +339,7 @@ static func check_seasonal_arrival_slips(view: Control) -> void:
 		var sp_short := String(sp_bl.get("short", ""))
 		var sp_col := Color(String(spell_d.get("color", "5c7a8a")))
 		var scene_st := build_showcase_scene_state(view, day_num, s_idx, w_idx, 15.5 * 60.0, "", "", term_decor)
-		view.show_seasonal_slip(sp_name, String(spell_d.get("desc", sp_phase)), AlmanacArt.spell_stamp_texture(spell_id, true, stamp_size), sp_col, 5.5, {
+		view.seasonal_notice.arrive(view, sp_name, String(spell_d.get("desc", sp_phase)), AlmanacArt.spell_stamp_texture(spell_id, true, stamp_size), sp_col, 5.5, {
 			"category": GameText.interface("seasonal_slip_toast.category.spell"),
 			"tag": GameText.interface("seasonal_slip_toast.spell_days") % sp_dur,
 			"blessing": sp_short,
@@ -263,7 +372,8 @@ static func check_seasonal_arrival_slips(view: Control) -> void:
 					var bl_short = String(view.camp_dock.climate_blessing.get("short", ""))
 					var scene_st := build_showcase_scene_state(view, day_num, 3 if pid == "aurora" else s_idx, p_w, p_min, "", "", term_decor, pid)
 					var stamp_tex := AlmanacArt.phenomenon_stamp_texture(pid, true, stamp_size)
-					view.show_seasonal_slip(p_name, p_hint, stamp_tex, p_col, 5.5, {
+					view.seasonal_notice.arrive(view, p_name, p_hint, stamp_tex, p_col, 5.5, {
+						"phenomenon": pid,
 						"category": GameText.interface("seasonal_slip_toast.category.phenomenon"),
 						"blessing": bl_short,
 						"fx_theme": p_fx,

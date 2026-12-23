@@ -110,7 +110,12 @@ mouse_default_cursor_shape = 2
 theme_type_variation = &"PrimaryButton"
 metadata/game_ref = "home"
 
-[node name="Toast" type="Label" parent="."]
+[node name="Feedback" type="CanvasLayer" parent="."]
+layer = 8
+
+[node name="Toast" type="Label" parent="Feedback"]
+theme = ExtResource("theme")
+grow_vertical = 0
 visible = false
 layout_mode = 1
 anchors_preset = 5
@@ -128,7 +133,7 @@ text_overrun_behavior = 0
 mouse_filter = 2
 metadata/game_ref = "toast"
 
-[node name="MessageTimer" type="Timer" parent="Toast"]
+[node name="MessageTimer" type="Timer" parent="Feedback/Toast"]
 wait_time = 4.0
 one_shot = true
 
@@ -148,5 +153,3 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 color = Color(0.08, 0.06, 0.04, 0.56)
 metadata/game_ref = "management_blocker"
-
-[connection signal="timeout" from="Toast/MessageTimer" to="Toast" method="hide"]

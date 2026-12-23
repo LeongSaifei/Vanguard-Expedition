@@ -10,8 +10,7 @@ const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
 
 
 static func sync_expedition_entry(view: Control) -> void:
-	var team: int = view.expedition.viewing_team
-	var caption := TeamStatus.destination(team, view.expedition.team_snaps.get(team, {}))
+	var caption := TeamStatus.destination(-1, {})
 	view.camp_dock.set_expedition_destination(caption)
 	view.floating_status.set_expedition_destination(caption)
 	if view.active_page == "expedition":
@@ -29,6 +28,10 @@ static func sync_return(view: Control) -> void:
 		return
 	var field := _field(view)
 	var caption := GameText.interface("game_view.mouse_back")
+	if view.active_page == "expedition" and not view._page_trail.is_empty() and not (is_instance_valid(view.expedition.formation) and view.expedition.formation.visible):
+		var previous: String = view._page_trail.back()
+		if Glossary.page_names_map().has(previous):
+			caption = GameText.five_class("nav.return") % Glossary.page_name(previous)
 	if not field.is_empty():
 		if field.get("phase", "") == "deploy":
 			caption = GameText.battle_ui("expedition.return_map")
@@ -52,6 +55,14 @@ static func press_return(view: Control) -> void:
 		view._return_to_camp()
 	else:
 		view._handle_back_action(true)
+
+
+static func resume_link(view: Control) -> bool:
+	if not view.management_window.visible or view._page_trail.is_empty(): return false
+	var previous: String = view._page_trail.pop_back()
+	view._navigate(previous, "resume")
+	if view.active_page == previous: view.linked_page_resumed.emit(previous)
+	return true
 
 
 ## A page occurs at most once. A link back to an ancestor closes that loop.
@@ -301,6 +312,9 @@ static func toggle_navigate(view: Control, key: String) -> void:
 			view._return_to_camp()
 			return
 	if showing and view.active_page == key:
+		if key == "expedition" and view.expedition.viewing_team >= 0:
+			view._navigate(key, "map", true)
+			return
 		if key == "camp" and not pages.camp.active_drawer.is_empty():
 			pages.camp.open_drawer("")
 			view.management_window.title = Glossary.window_title("camp")
@@ -323,7 +337,7 @@ static func toggle_navigate(view: Control, key: String) -> void:
 		return
 	var target := ""
 	if key == "expedition":
-		target = "team" if view.expedition.viewing_team >= 0 else "map"
+		target = "map"
 	view._navigate(key, target, true)
 
 

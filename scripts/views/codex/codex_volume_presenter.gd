@@ -12,6 +12,18 @@ const CodexIcons = preload("res://scripts/views/codex/codex_icons.gd")
 const CodexContract = preload("res://scripts/contracts/codex_contract.gd")
 
 
+static func bind_members(host: Control, presentation: Dictionary) -> void:
+	if presentation.has("visual_members"):
+		host.visual_members = presentation.visual_members.duplicate()
+		return
+	var members: Dictionary = presentation.get("members", {})
+	if members.is_empty(): return
+	host.visual_members.clear()
+	for id: String in members:
+		var visual := str(members[id].get("hero", {}).get("visual_id", ""))
+		if not visual.is_empty(): host.visual_members[visual] = id
+
+
 static func _load_catalogs(host: Control) -> void:
 	host.almanac = GameCatalogView.character_profiles()
 	for hero in GameCatalogView.heroes():
@@ -28,16 +40,16 @@ static func _load_catalogs(host: Control) -> void:
 	host.upcoming_order["monsters"] = m_up
 	host.volume_order["monsters"] = m_play + m_up
 
-	var h_play  := GameCatalogView.codex_playable_human_ids()
-	var h_up: Array[String] = []
-	for role in host.library.roles("Humans"):
-		var id  := String(role.id)
-		if not h_play.has(id):
-			h_up.append(id)
-	h_up.sort()
-	host.playable_order["humans"] = h_play.duplicate()
-	host.upcoming_order["humans"] = h_up
-	host.volume_order["humans"] = h_play + h_up
+	var roots := GameCatalogView.codex_playable_human_ids()
+	var routes: Array[String] = []
+	for visual: String in roots:
+		var base := GameCatalogView.career_key_for_visual(visual)
+		var forms := GameCatalogView.career_routes(base)
+		host.career_forms[base] = forms
+		for form: Dictionary in forms.values(): routes.append(form.visual)
+	host.playable_order["humans"] = roots
+	host.upcoming_order["humans"] = []
+	host.volume_order["humans"] = routes
 
 	var n_play  := GameCatalogView.neighbor_ids()
 	host.playable_order["neighbors"] = n_play.duplicate()
@@ -67,6 +79,10 @@ static func _rebuild_lineage_bar(host: Control) -> void:
 		host.lineage_bar.remove_child(child)
 		child.queue_free()
 	host.lineage_buttons.clear()
+	var is_book: bool = host.active_volume == CodexContract.VOLUME_HUMANS
+	host.lineage_bar.get_parent().visible = not is_book
+	host.tally_label.visible = not is_book
+	if is_book: return
 	_add_lineage_button(host, "", GameText.codex_ui("achievement_page.ready"))
 	if host.active_volume == "neighbors":
 		for g in GameCatalogView.NPC_GROUPS:
@@ -77,7 +93,7 @@ static func _rebuild_lineage_bar(host: Control) -> void:
 	if not host.active_lineage.is_empty() and not groups.has(host.active_lineage):
 		host.active_lineage = ""
 	for group in groups:
-		var title  := GameCatalogView.character_group_label(group)
+		var title := GameCatalogView.character_group_label(group)
 		_add_lineage_button(host, group, title)
 	_sync_lineage_pressed(host)
 
@@ -120,9 +136,114 @@ static func _sync_lineage_pressed(host: Control) -> void:
 
 static func _rebuild_cards(host: Control) -> void:
 	host.cards.clear()
+	var human: bool = host.active_volume == CodexContract.VOLUME_HUMANS
+	host.gallery_scroll.visible = not human
+	if host.career_directory != null:
+		host.career_directory.get_parent().remove_child(host.career_directory)
+		host.career_directory.queue_free()
+		host.career_directory = null
+	if human:
+		_bind_grid(host, host.gallery_grid, [])
+		_bind_grid(host, host.upcoming_grid, [])
+		host.upcoming_section.hide()
+		host.empty_box.hide()
+		var tree := Control.new()
+		tree.name = "CareerDirectory"
+		tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		tree.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		host.career_directory = tree
+		host.gallery_scroll.get_parent().add_child(tree)
+		tree.resized.connect(_layout_career.bind(tree))
+		tree.draw.connect(_draw_career.bind(host, tree))
+		return
 	_bind_grid(host, host.gallery_grid, host.playable_order.get(host.active_volume, []))
 	_bind_grid(host, host.upcoming_grid, host.upcoming_order.get(host.active_volume, []))
 	host._update_grid_columns()
+
+
+## The five roots stay under the pointer. Only rebind the two branches and four leaves.
+static func _show_career(host: Control) -> void:
+	var tree: Control = host.career_directory
+	if tree == null: return
+	var key := GameCatalogView.career_key_for_visual(host.active_detail_id)
+	var base := key.get_slice(".", 0)
+	if not host.career_forms.has(base): return
+	var forms: Dictionary = host.career_forms[base]
+	var signature := [key]
+	var records: Dictionary = host.codex_data.get("humans", {})
+	var nodes: Array[Dictionary] = []
+	for job: String in host.career_forms:
+		nodes.append(host.career_forms[job][job])
+	for branch: String in forms[base].children:
+		nodes.append(forms[branch])
+	for branch: String in forms[base].children:
+		for leaf: String in forms[branch].children: nodes.append(forms[leaf])
+	for form in nodes: signature.append(bool(records.get(form.visual, {}).get("recruited", false)))
+	if tree.get_meta("forms", []) == signature: return
+	tree.set_meta("forms", signature)
+	host.cards.clear()
+	var root_count: int = host.career_forms.size()
+	for i in nodes.size():
+		var form := nodes[i]
+		var col := 0 if i < root_count else (1 if i < root_count + 2 else 2)
+		var card: CodexCard
+		if tree.get_child_count() > i:
+			card = tree.get_child(i)
+		else:
+			card = CodexCard.new()
+			card.name = "CareerCard%d" % i
+			card.mouse_entered.connect(_form_hint.bind(host, card))
+			card.mouse_exited.connect(host._hide_whisper)
+			card.set_motion_enabled(host.motion_enabled)
+			card.pressed.connect(host._on_plate_pressed.bind(card))
+			card.set_meta("column", col)
+			card.set_meta("row", i if col == 0 else (i - root_count if col == 1 else i - root_count - 2))
+			tree.add_child(card)
+		var title := GameCatalogView.character_group_label(form.key) if col == 0 else GameCatalogView.character_title(form.visual)
+		card.configure_form(host.library, form, title, signature[i + 1], form.key == key, false, i + 1)
+		card.set_meta("whisper", card.accessibility_description)
+
+		host.cards[form.visual] = card
+	_layout_career(tree)
+
+
+static func _form_hint(host: Control, card: CodexCard) -> void:
+	if card.is_visible_in_tree():
+		host._show_whisper(card.get_global_rect().get_center(), card.get_meta("whisper", ""))
+
+
+static func _layout_career(tree: Control) -> void:
+	if tree.size.x < 1 or tree.size.y < 1: return
+	var columns := 2 if tree.get_child_count() == 7 else 3
+	var width := floorf(tree.size.x * (0.38 if columns == 2 else 0.27))
+	var gap := (tree.size.x - columns * width) / (columns - 1.0)
+	for card: CodexCard in tree.get_children():
+		var col := int(card.get_meta("column"))
+		var step: float = (tree.size.y - 8) / [5.0, 2.0, 4.0][col]
+		var height := floorf(minf(width * (1.24 if col == 1 else 1.1), step - 5))
+		var center := (float(card.get_meta("row")) + 0.5) * step + 4
+		card.position = Vector2(roundf(col * (width + gap)), roundf(center - height * 0.5))
+		card.size = Vector2(width, height)
+	tree.queue_redraw()
+
+
+static func _draw_career(host: Control, tree: Control) -> void:
+	if host.career_directory != tree or host.active_volume != CodexContract.VOLUME_HUMANS: return
+	var key := GameCatalogView.career_key_for_visual(host.active_detail_id)
+	var forms: Dictionary = host.career_forms.get(key.get_slice(".", 0), {})
+	if forms.is_empty() or not host.cards.has(host.active_detail_id): return
+	for highlight: bool in [false, true]:
+		for form: Dictionary in forms.values():
+			var parent: Control = host.cards[form.visual]
+			for child: String in form.children:
+				if highlight != (key == child or key.begins_with(child + ".")): continue
+				var node: Control = host.cards[forms[child].visual]
+				var start := parent.position + parent.size * Vector2(1, 0.5)
+				var end := node.position + node.size * Vector2(0, 0.5)
+				var mid := roundf((start.x + end.x) * 0.5)
+				var ink := Color("ad6e22") if highlight else Color("a6977a")
+				tree.draw_polyline(PackedVector2Array([start, Vector2(mid, start.y), Vector2(mid, end.y), end]), ink, 3 if highlight else 1.6, true)
+				tree.draw_circle(Vector2(mid, start.y), 3.2, ink, true, -1, true)
 
 
 static func _bind_grid(host: Control, grid: GridContainer, ids: Array) -> void:
@@ -145,6 +266,9 @@ static func _bind_grid(host: Control, grid: GridContainer, ids: Array) -> void:
 
 
 static func _refresh_header(host: Control) -> void:
+	if host.active_volume == CodexContract.VOLUME_HUMANS:
+		UI.set_copy(host.tally_label, "")
+		return
 	var cur  := 0
 	var total  := 1
 	if host.active_volume == CodexContract.VOLUME_ALMANAC:
@@ -167,12 +291,10 @@ static func _refresh_header(host: Control) -> void:
 	else:
 		var m_done  := int(host.codex_data.get("monsters_defeated", 0))
 		var m_total  := int(host.codex_data.get("monsters_total", GameCatalogView.codex_playable_monster_ids().size()))
-		var h_done  := int(host.codex_data.get("humans_recruited", 0))
-		var h_total  := int(host.codex_data.get("humans_total", GameCatalogView.codex_playable_human_ids().size()))
 		var n_done  := int(host.codex_data.get("neighbors_met", 0))
 		var n_total  := int(host.codex_data.get("neighbors_total", GameCatalogView.neighbor_list().size()))
-		cur = m_done if host.active_volume == "monsters" else (n_done if host.active_volume == "neighbors" else h_done)
-		total = m_total if host.active_volume == "monsters" else (n_total if host.active_volume == "neighbors" else h_total)
+		cur = m_done if host.active_volume == "monsters" else n_done
+		total = m_total if host.active_volume == "monsters" else n_total
 		if host.tally_label != null:
 			UI.set_copy(host.tally_label, "%d / %d" % [cur, total])
 
@@ -200,6 +322,7 @@ static func _entry_state(host: Control, volume: String, id: String) -> String:
 	if not hinfo.is_empty():
 		if bool(hinfo.get("recruited", false)):
 			return "recruited"
+		if "." in str(hinfo.get("form_key", "")): return "locked"
 		var member_id  := String(host.visual_members.get(id, ""))
 		var mdata: Dictionary = host.presentation.get("members", {}).get(member_id, {})
 		if not mdata.is_empty() and not bool(mdata.get("unlocked", true)):
@@ -234,6 +357,7 @@ static func _concise_place(host: Control, enc_meta: Dictionary) -> String:
 
 
 static func _refresh_cards(host: Control) -> void:
+	if host.active_volume == CodexContract.VOLUME_HUMANS: return
 	var catalog  := GameCatalogView.codex_encounter_catalog()
 	for id in host.cards:
 		var card: Button = host.cards[id]
@@ -272,6 +396,7 @@ static func _matches_entry(host: Control, id: String) -> bool:
 
 
 static func _apply_filters(host: Control, reset_scroll: bool) -> void:
+	if host.active_volume == CodexContract.VOLUME_HUMANS: return
 	if host.active_volume == CodexContract.VOLUME_ALMANAC:
 		host._refresh_almanac_view(reset_scroll)
 		return
@@ -312,6 +437,8 @@ static func _apply_filters(host: Control, reset_scroll: bool) -> void:
 
 
 static func _current_order(host: Control) -> Array[String]:
+	if host.active_volume == CodexContract.VOLUME_HUMANS:
+		return host.volume_order.humans
 	var order: Array[String] = []
 	for id in host.playable_order.get(host.active_volume, []):
 		var card: Button = host.cards.get(id)

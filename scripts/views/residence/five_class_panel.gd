@@ -10,6 +10,7 @@ signal content_rebuilt
 
 var _gear_ui := {}
 var _career_ui := {}
+var _candidate_career := {}
 var section := "level"
 var skill := "tech"
 var camp_area := "build"
@@ -23,6 +24,11 @@ var market_area := "hire"
 var market_page := 0
 var idle_selection := {}
 var _gear_entry := ""
+var _gear_travel := false
+var _market_scroll := 0
+var _map_return: Dictionary = {}
+var _from_handbook := false
+var _page_return := ""
 var opener: Control
 var page_heading := Label.new()
 var catalog: Dictionary
@@ -42,7 +48,7 @@ var sheet := PanelContainer.new()
 var content := VBoxContainer.new()
 var scroll := ScrollContainer.new()
 var status := Label.new()
-var purse := Label.new()
+var purse := HBoxContainer.new()
 var selected := "rogue"
 var tab := 0
 var pending := false
@@ -50,7 +56,7 @@ var _structural_refresh := false
 var decor_state := []
 var routes_enabled := false
 var _member_indices := {}
-var _template_counts := {}
+var _job_counts := {}
 var _study_member := ""
 var _study_target := 1
 const APT_KEYS: Array[String] = ["hp", "atk", "def"]
@@ -112,7 +118,7 @@ func setup(controller: RefCounted, view: Control) -> void:
 	UI.Typography.apply(page_heading, &"heading", 24)
 	page_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(purse)
-	UI.Typography.apply(purse, &"caption", 14)
+	UI.set_spacing(purse, 16)
 	stack.add_child(scroll)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -129,10 +135,13 @@ func setup(controller: RefCounted, view: Control) -> void:
 	game.session_reset.connect(_sync_session)
 	AppServices.of(host).bus.page_navigated.connect(_page_changed)
 	host.management_window.visibility_changed.connect(_window_changed)
+	host.linked_page_resumed.connect(_resume_from_map)
+	host.handbook_topic_opened.connect(_open_handbook_topic)
 	_sync_session()
 
 
 func _sync_session() -> void:
+	_map_return.clear()
 	close()
 	_gear_entry = ""
 	idle_selection.clear()
@@ -151,16 +160,21 @@ func _sync_session() -> void:
 		host.pages.camp.clear_growth_routes()
 		if host.pages.has("forge"):
 			host.pages.forge.install_equipment_route(Callable())
+		if host.pages.has("bag"): Pages.install_warehouse_route(host.pages.bag, Callable())
 	_sync_decor()
 	_page_changed("", host.active_page)
 
 
 func _window_changed() -> void:
-	if not host.management_window.visible: close()
+	if not host.management_window.visible:
+		_map_return.clear()
+		close()
 
 
 func _page_changed(_previous: String, current: String) -> void:
-	close()
+	if not _map_return.is_empty() and current != _map_return.page and not host._page_trail.has(_map_return.page):
+		_map_return.clear()
+	if not _gear_travel: close()
 	entry.visible = routes_enabled and current == "roster"
 	if routes_enabled and current == "bag":
 		Pages.install_warehouse_route(host.pages.bag, _open_facility.bind("warehouse"))
@@ -168,42 +182,52 @@ func _page_changed(_previous: String, current: String) -> void:
 		host.pages.forge.install_equipment_route(_open_facility.bind("gear"))
 
 
+func _location() -> Dictionary:
+	return {"tab":tab, "sections":section_trail.duplicate(), "section":section, "selected":selected, "skill":skill, "slot":slot,
+		"candidate":recruit_id, "study":_study_target, "member":_study_member, "source":from_market,
+		"scroll":scroll.scroll_vertical, "camp":camp_area, "market":market_area, "caption":page_heading.text,
+		"team":drop_team, "offer":offer_id, "handbook":_from_handbook}
+
+
 func _push_facility(area: String) -> void:
-	if sheet.visible:
-		trail.append({"tab":tab, "sections":section_trail.duplicate(), "section":section, "selected":selected, "skill":skill, "slot":slot,
-			"candidate":recruit_id, "study":_study_target, "member":_study_member, "source":from_market,
-			"scroll":scroll.scroll_vertical, "camp":camp_area, "market":market_area, "caption":page_heading.text})
+	if sheet.visible: trail.append(_location())
 	_open_facility(area)
+
+
+func _gear_link(target: String, part: String, item: String) -> void:
+	Pages.travel_gear(self, target, part, item)
 
 
 func _back() -> bool:
 	if not sheet.visible: return false
+	if camp_area == "idle" and tab == 3:
+		var drops := content.find_child("StageDrops", true, false)
+		if drops != null and not str(drops.get("pending")).is_empty():
+			drops.cancel_review()
+			return true
+	if tab == 1 or (tab == 0 and section == "gear"):
+		var workshop := content.find_child("GearWorkshop", true, false)
+		if workshop != null and workshop.back_step(): return true
 	if tab == 0 and not section_trail.is_empty():
 		_section(section_trail.pop_back(), true)
 		return true
 	if not from_market and not trail.is_empty():
-		var previous: Dictionary = trail.pop_back()
-		_reset_detail()
-		tab = previous.tab
-		section = previous.section
-		section_trail.assign(previous.sections)
-		selected = previous.selected
-		skill = previous.skill
-		slot = previous.slot
-		recruit_id = previous.candidate
-		_study_target = previous.study
-		_study_member = previous.member
-		from_market = previous.source
-		camp_area = previous.camp
-		market_area = previous.market
-		_render()
-		scroll.set_deferred("scroll_vertical", previous.scroll)
+		var previous: Dictionary = trail.back()
+		if previous.has("gear"):
+			if not Pages.visit_place(self, previous.place): return true
+			_gear_ui[previous.selected] = previous.gear
+			_gear_entry = ""
+		trail.pop_back()
+		_restore_location(previous)
 		return true
 	if from_market:
 		from_market = false
 		_open_facility("market")
+		scroll.set_deferred("scroll_vertical", _market_scroll)
 		return true
+	var resume_help: bool = _from_handbook and not host._page_trail.is_empty() and host._page_trail.back() == "settings"
 	close()
+	if resume_help: return GameWindowShell.resume_link(host)
 	if is_instance_valid(opener) and opener.is_visible_in_tree(): opener.grab_focus()
 	return true
 
@@ -233,25 +257,25 @@ func _roster_limit() -> int:
 
 func _rebuild_roster_cache() -> void:
 	_member_indices.clear()
-	_template_counts.clear()
+	_job_counts.clear()
 	var groups := {}
 	var roster: Dictionary = state.get("roster", {})
 	for uid: String in roster:
-		var origin_id := _template_id(uid)
-		if origin_id.is_empty(): continue
-		_template_counts[origin_id] = int(_template_counts.get(origin_id, 0)) + 1
-		if not groups.has(origin_id):
+		var job := str(roster[uid].get("archetype", ""))
+		if job.is_empty(): continue
+		_job_counts[job] = int(_job_counts.get(job, 0)) + 1
+		var visual: String = model.class_visual(uid)
+		if not groups.has(visual):
 			var empty: Array[String] = []
-			groups[origin_id] = empty
-		groups[origin_id].append(uid)
-	for origin_id: String in groups:
-		var group: Array[String] = groups[origin_id]
+			groups[visual] = empty
+		groups[visual].append(uid)
+	for visual: String in groups:
+		var group: Array[String] = groups[visual]
 		if group.size() <= 1: continue
 		group.sort_custom(func(a: String, b: String) -> bool:
-			var a_legacy := a == origin_id
-			var b_legacy := b == origin_id
-			if a_legacy != b_legacy:
-				return a_legacy
+			var a_starter: bool = catalog.heroes.has(a)
+			var b_starter: bool = catalog.heroes.has(b)
+			if a_starter != b_starter: return a_starter
 			return a.naturalnocasecmp_to(b) < 0)
 		for i in group.size():
 			_member_indices[group[i]] = i + 1
@@ -323,11 +347,59 @@ func _open_member(id: String) -> void:
 	open()
 
 
+func _open_handbook_topic(topic: String) -> void:
+	if not routes_enabled or topic not in ["gear", "camp", "idle", "level", "career"]: return
+	_from_handbook = true
+	match topic:
+		"gear", "camp", "idle": _open_facility(topic)
+		"level", "career":
+			_open_selected()
+			if tab == 0: _section("quality" if topic == "career" else "level")
+
+
+func _restore_location(previous: Dictionary) -> void:
+	_reset_detail()
+	_from_handbook = previous.get("handbook", false)
+	tab = previous.tab
+	section = previous.section
+	section_trail.assign(previous.sections)
+	selected = previous.selected
+	skill = previous.skill
+	slot = previous.slot
+	recruit_id = previous.candidate
+	_study_target = previous.study
+	_study_member = previous.member
+	from_market = previous.source
+	camp_area = previous.camp
+	market_area = previous.market
+	drop_team = previous.get("team", drop_team)
+	offer_id = previous.get("offer", "")
+	if sheet.visible: _render()
+	else: open()
+	scroll.set_deferred("scroll_vertical", previous.scroll)
+
+
+func _resume_from_map(key: String) -> void:
+	if _map_return.is_empty() or _map_return.page != key: return
+	var saved := _map_return
+	_map_return = {}
+	if not routes_enabled or not host.management_window.visible: return
+	trail.assign(saved.trail)
+	_restore_location(saved.location)
+
+
 func _travel_to_expedition(stage_id := "") -> void:
+	if host.modal.visible: return
+	if sheet.visible and host.active_page != "expedition":
+		_map_return = {"page":host.active_page, "location":_location(), "trail":trail.duplicate()}
+	var from_idle := tab == 3 and camp_area == "idle"
 	close()
 	host._navigate("expedition", "map", true)
-	if not stage_id.is_empty() and host.expedition != null and not host.expedition.battle_running:
+	if host.active_page != "expedition" or host.expedition == null or host.expedition.battle_running: return
+	if not stage_id.is_empty():
 		host.expedition.stage_location_requested.emit(stage_id)
+	elif from_idle and (drop_team == 0 or model.second_squad_open()):
+		host.expedition.view_team_from_camp(drop_team)
 
 
 func _open_facility(area: String) -> void:
@@ -339,7 +411,7 @@ func _open_facility(area: String) -> void:
 			tab = 4
 		"gear", "warehouse":
 			tab = 1
-			_gear_entry = "Warehouse" if area == "warehouse" else "Craft"
+			_gear_entry = "Warehouse" if area == "warehouse" else "Basic"
 		"camp", "stock", "idle":
 			tab = 3
 			camp_area = "build" if area == "camp" else area
@@ -347,6 +419,8 @@ func _open_facility(area: String) -> void:
 
 
 func open() -> void:
+	if not sheet.visible and host.management_window.visible and host.facility_transition.defer_scene(host, "roster", open):
+		return
 	if not sheet.visible:
 		origin = host.active_page
 		opener = host.management_window.gui_get_focus_owner()
@@ -367,6 +441,8 @@ func _clear_salvage_confirm() -> void:
 
 
 func close() -> void:
+	_from_handbook = false
+	_drop_route()
 	trail.clear()
 	tavern_confirm = ""
 	var was_open := sheet.visible
@@ -393,8 +469,10 @@ func _dirty(force := false) -> void:
 func _model_dirty(force := false) -> void:
 	_sync_decor()
 	if not model.state.has("five_class") or pending or not sheet.visible: return
-	var records := content.find_child("IdleRecords", true, false)
-	if not force and records != null and not str(records.get("pending")).is_empty(): return
+	if not force and not _structural_refresh and tab == 3 and camp_area == "idle":
+		for id: String in ["IdleRecords", "StageDrops"]:
+			var review := content.find_child(id, true, false)
+			if review != null and not str(review.get("pending")).is_empty(): return
 	if not force and content.find_child("GearConfirm", true, false) != null:
 		return
 	pending = true
@@ -419,6 +497,7 @@ func _button(parent: Control, caption: String, cb: Callable) -> Button:
 	parent.add_child(b)
 	UI.set_copy(b,_plain_rates(caption))
 	b.pressed.connect(cb)
+	Dossier.style_button(b)
 	return b
 
 func _row(parent: Control = content) -> HFlowContainer:
@@ -426,6 +505,16 @@ func _row(parent: Control = content) -> HFlowContainer:
 	UI.set_spacing(row, 8, 5)
 	parent.add_child(row)
 	return row
+
+
+func _short_action(parent: Control, title: String, action: String, id: String) -> Button:
+	var button := _act(parent, title, action, id)
+	button.accessibility_name = button.text
+	UI.set_copy(button, title)
+	button.autowrap_mode = TextServer.AUTOWRAP_OFF
+	button.custom_minimum_size.x = 0
+	if not button.disabled: UI.style_seal_button(button)
+	return button
 
 
 func _act(parent: Control,title: String,action: String,id: String) -> Button:
@@ -509,15 +598,12 @@ func _use(action: String,id: String,title: String) -> void:
 			return
 	_clear_salvage_confirm()
 	var result:Dictionary=game.perform(action,id)
-	if result.ok and action in ["five_craft", "five_gift", "five_remove", "five_wear", "five_style"]:
+	if result.ok and action in ["five_craft", "five_gift", "five_style"]:
 		var ui: Dictionary = _gear_ui.get(selected, {})
-		if action in ["five_craft", "five_gift", "five_remove"]:
-			ui.basic_mode = "stock"
-			ui.spare_page = 0
-			ui.recent = result.get("uid", "")
-		else:
-			ui.basic_mode = "make"
-			ui.erase("recent")
+		ui.erase("basic_mode")
+		ui.erase("editing")
+		if action != "five_style" and result.has("uid"):
+			Pages.Workshop.show_product(ui, id.get_slice("@", 1), str(result.uid))
 	if result.ok and action in ["five_first", "five_buy", "five_direct", "five_hire"]:
 		var target_id := String(result.get("member_id", id))
 		if not target_id.is_empty() and model.state.five_class.members.has(target_id):
@@ -526,7 +612,7 @@ func _use(action: String,id: String,title: String) -> void:
 			tab = 0
 			_reset_detail()
 			title = GameText.five_class("nav.recruit_ok") % model.class_label(target_id)
-	status.visible = not result.ok or action not in ["five_craft", "five_gift", "five_remove", "five_wear", "five_style", "five_enhance", "five_lock"]
+	status.visible = not result.ok or action not in ["five_build", "five_decor", "five_gather", "five_exchange", "five_cancel_exchange", "five_tavern_lock", "five_mark", "five_craft", "five_gift", "five_remove", "five_wear", "five_style", "five_enhance", "five_lock"]
 	UI.set_copy(status,title if result.ok else String(result.reason))
 	_dirty()
 
@@ -544,21 +630,22 @@ func _choose(parent: Control, identifiers: Array,current: String,callback: Calla
 	picker.item_selected.connect(func(i:int): callback.call(identifiers[i]))
 
 func _select(id: String) -> void:
+	_drop_route()
 	if tab == 1 or section == "gear":
 		var previous: Dictionary = _gear_ui.get(selected, {})
-		_gear_entry = previous.get("tab", "Equip")
-		var page: Dictionary = _gear_ui.get(id, {})
-		page.merge({"slot":previous.get("slot","weapon"), "item":"", "marked":{}, "page":0}, true)
-		for key in ["notice", "editing", "changing", "resume", "basic_mode", "recent"]:
-			page.erase(key)
-		_gear_ui[id] = page
+		var next := {"tab":previous.get("tab", "Equip"), "slot":previous.get("slot", "weapon")}
+		if next.tab == "Warehouse":
+			for key in ["item", "filters", "page", "open_filters", "list_scroll"]:
+				if previous.has(key): next[key] = previous[key]
+		_gear_entry = ""
+		_gear_ui[id] = next
 	section_trail.clear()
 	selected=id
 	_study_member = ""
 	scroll.scroll_vertical = 0
 	if _apt_member != id:
 		_reset_apt_state(id)
-	skill = "basic" if int(state.five_class.members[id].get("quality", 0)) == 0 else "tech"
+	skill = "basic" if int(state.five_class.members[id].get("breaks", 0)) == 0 else "tech"
 	status.hide()
 	_clear_salvage_confirm()
 	_render()
@@ -582,14 +669,11 @@ func _render(background := false) -> void:
 	var next: Dictionary = model.class_snapshot()
 	var keep := incremental and Pages.can_reuse(self, next)
 	state = next
-	var wallet := PackedStringArray()
 	var balances := ["gold","wood","iron","hide","dust"]
-	if tab == 4 or section == "acquire": balances = ["gold"]
-	elif section == "skills": balances = ["gold", "iron"]
-	elif section == "level" and tab == 0: balances = ["gold", "wood"]
-	for key: String in balances:
-		wallet.append(CopyFormat.resource_item(key, int(state.get(key,state.materials.get(key,0)))))
-	UI.set_copy(purse,CopyFormat.join_meta(wallet))
+	if tab in [2, 4] or (tab == 0 and section == "acquire"): balances = ["gold"]
+	elif tab == 0 and section == "skills": balances = ["gold", "iron"]
+	elif tab == 3 and camp_area in ["build", "supplies"]: balances = ["gold", "wood"]
+	Pages.update_balances(purse, balances, state)
 	if keep: return
 	for child in content.get_children():
 		content.remove_child(child)
@@ -599,30 +683,57 @@ func _render(background := false) -> void:
 	var titles := ["nav.character", "nav.gear", "nav.acquire", "nav.camp", "nav.market"]
 	var heading := GameText.five_class(titles[tab])
 	purse.visible = tab in [1, 3] or (tab == 4 and market_area == "hire") or section in ["acquire", "gear", "skills"]
+	if tab == 1:
+		var place := Pages.gear_place(self)
+		heading = GameText.five_class("nav.warehouse" if place == "bag" else "nav.gear")
+		if place == "bag": purse.hide()
 	if tab == 4 and market_area == "manage": heading = GameText.five_class("nav.mgmt")
 	UI.set_copy(page_heading, heading)
 	var return_name := Glossary.page_name(origin)
 	if origin == "camp" and not String(host.pages.camp.active_drawer).is_empty():
 		return_name = Glossary.camp_hall_name(host.pages.camp.active_drawer)
+	if _from_handbook: return_name = GameText.settings_ui("handbook.title")
 	if not trail.is_empty(): return_name = trail.back().caption
 	if from_market: return_name = GameText.five_class("nav.mgmt" if market_area == "manage" else "sheet.market")
 	if tab == 0 and not section_trail.is_empty(): return_name = GameText.five_class(Dossier.AREA_LABELS[section_trail.back()])
-	GameWindowShell.set_return_caption(host, GameText.five_class("nav.return") % return_name)
+	_page_return = GameText.five_class("nav.return") % return_name
+	GameWindowShell.set_return_caption(host, _page_return)
 	match tab:
 		0: _character(selected, true)
 		1:
-			var page := Dossier.new()
-			page.build(content, selected, model.class_recruit_profile(selected), catalog, model, host.character_library, true, true, _member_tag(selected))
-			page.picker_row.hide()
-			_choose(page.member_row, state.roster.keys(), selected, _select)
-			_gear(page.right)
+			if Pages.gear_place(self) == "bag":
+				var bar := HBoxContainer.new()
+				content.add_child(bar)
+				UI.set_spacing(bar, 10)
+				Dossier.label(bar, GameText.gear_workshop("preview_for"), &"caption", 16, Dossier.PINE)
+				_choose(bar, state.roster.keys(), selected, _select)
+				_gear(content)
+			else:
+				var page := Dossier.new()
+				page.build(content, selected, model.class_recruit_profile(selected), catalog, model, host.character_library, true, true, _member_tag(selected))
+				page.picker_row.hide()
+				_choose(page.member_row, state.roster.keys(), selected, _select)
+				_gear(page.right)
 		2: _character(recruit_id, false)
 		3: _camp()
 		4: _market(content)
 	content_rebuilt.emit()
 
 
+func _drop_route() -> void:
+	_candidate_career.clear()
+	var editor: Dictionary = _career_ui.get(selected, {}).get("career_editor", {})
+	if editor.has("route"):
+		for key: String in ["route", "slot", "notice"]: editor.erase(key)
+		if editor.get("request", {}).get("action") == "career":
+			editor.request = {}
+			editor.plan = {}
+	if section == "talents": editor.erase("focus_talent")
+
+
 func _reset_detail() -> void:
+	if tab == 4 and sheet.visible: _market_scroll = scroll.scroll_vertical
+	_drop_route()
 	section_trail.clear()
 	_apt_confirm = ""
 	offer_id = ""
@@ -642,12 +753,13 @@ func _go_to(value: String) -> void:
 func _section(value: String, following_link := false, preview_promotion := false) -> void:
 	if value == section:
 		return
+	_drop_route()
 	if not following_link: section_trail.clear()
 	_apt_confirm = ""
 	tavern_confirm = ""
 	section = value
 	if value == "gear": _gear_entry = "Equip"
-	if value == "skills" and tab == 0 and skill == "tech" and int(state.five_class.members[selected].get("quality", 0)) == 0:
+	if value == "skills" and tab == 0 and skill == "tech" and int(state.five_class.members[selected].get("breaks", 0)) == 0:
 		skill = "basic"
 	scroll.scroll_vertical = 0
 	_clear_salvage_confirm()
@@ -661,6 +773,17 @@ func _section(value: String, following_link := false, preview_promotion := false
 	_render()
 	var button := content.find_child("Section_" + value, true, false) as Button
 	if button and not button.disabled: button.grab_focus()
+
+
+## Keep the selected card and its quote when drilling into skills from the overview.
+func _inspect_form() -> void:
+	if tab != 0 or section != "level": return
+	section_trail.append(section)
+	section = "skills"
+	skill = "tech" if int(state.five_class.members[selected].get("breaks", 0)) > 0 else "basic"
+	scroll.scroll_vertical = 0
+	status.hide()
+	_render()
 
 
 func _skill(value: String) -> void:
@@ -685,23 +808,29 @@ func _character(id: String, owned: bool) -> void:
 	page.sections(section, owned, _section)
 	if owned:
 		_choose(page.member_row, state.roster.keys(), id, _select)
+	var feature: String = {"gear":"equip", "squad":"formation", "quality":"promote"}.get(section, "")
+	if not BeginnerGuide.allowed(model.state, feature):
+		_text(page.right, GameText.five_class("guide.locked"))
+		return
 	match section:
 		"level":
+			UI.set_spacing(page.right, 8)
+			Pages.career_editor(self, page, id, true)
 			Pages.show_stats(self, page, id, profile)
-			_growth(page, id, profile)
+			if BeginnerGuide.allowed(model.state,"level"): _growth(page, id, profile)
 			Pages.next_action(self, page, profile)
 		"quality":
 			page.quality_path(int(profile.get("quality", 0)))
 			page.aptitude(profile)
 			_aptitude_controls(page, id)
 		"skills": Pages.skills(self, page, profile, id, template_key, owned)
-		"talents": Pages.career_editor(self, page.right, id)
+		"talents": Pages.career_editor(self, page, id)
 		"squad": Pages.squad(self, page.right, id, profile)
 		"gear": _gear(page.right)
 		"acquire":
 			page.stats(profile, {})
 			if not offer_id.is_empty(): page.aptitude(profile)
-			var owned_count := int(_template_counts.get(template_key, 0))
+			var owned_count := int(_job_counts.get(profile.job, 0))
 			if owned_count > 0:
 				_text(page.right, GameText.five_class("market.owned_summary") % owned_count)
 			if state.roster.size() >= _roster_limit():
@@ -768,7 +897,7 @@ func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
 		if not idle.is_empty():
 			team = idle.team
 			hint = GameText.five_class("nav.active_idle") % [Glossary.team_name(team), idle.stage, idle.xp]
-	var panel := Dossier.paper(page.right, UI.PAPER_RAISED, 18, 13)
+	var panel := Dossier.paper(page.right, UI.PAPER_RAISED, 14, 8)
 	var info := VBoxContainer.new()
 	UI.set_spacing(info, 6)
 	panel.add_child(info)
@@ -797,8 +926,8 @@ func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
 		if needs_break and not break_fire_blocked:
 			var break_offer: Dictionary = model.availability("five_break", id)
 			var after_level := _break_after_level(level, int(profile.xp), mini(personal_cap + 20, camp_cap), break_offer)
-			if after_level > level:
-				Dossier.label(source_row, GameText.five_class("study.break_after") % CopyFormat.level(after_level), &"section", 15, UI.GREEN).name = "BreakAfterLevel"
+			var after_text := GameText.five_class("study.break_after") % CopyFormat.level(after_level) if after_level > level else GameText.five_class("study.break_keep") % int(profile.xp)
+			Dossier.label(source_row, after_text, &"section", 15, UI.GREEN).name = "BreakAfterLevel"
 	var bar := _row(info)
 	if camp_gated or break_fire_blocked:
 		_button(bar, GameText.five_class("nav.open_camp"), _push_facility.bind("camp")).name = "OpenCampButton"
@@ -852,10 +981,10 @@ func _study_panel(page: Dossier, id: String, profile: Dictionary, level: int, pr
 	var d: Dictionary = f.get("members", {}).get(id, {})
 	var handbooks := int(f.get("handbooks", 0))
 	var invested := int(d.get("handbooks_spent", 0))
-	var panel := Dossier.paper(page.right, Dossier.CREAM, 18, 16)
+	var panel := Dossier.paper(page.right, Dossier.CREAM, 14, 8)
 	panel.name = "StudyPanel"
 	var stack := VBoxContainer.new()
-	UI.set_spacing(stack, 11)
+	UI.set_spacing(stack, 5)
 	panel.add_child(stack)
 	var meta_row := HBoxContainer.new()
 	stack.add_child(meta_row)
@@ -904,10 +1033,10 @@ func _view_team(team: int) -> void:
 func _slot(value: String) -> void:
 	slot = value
 	var ui: Dictionary = _gear_ui.get(selected, {})
-	ui.merge({"slot":value, "page":0, "item":""}, true)
+	ui.merge({"slot":value, "template":value, "page":0, "item":""}, true)
 	ui.erase("basic_mode")
 	ui.erase("recent")
-	ui.erase("spare_page")
+	ui.erase("list_scroll")
 	_clear_salvage_confirm()
 	status.hide()
 	_render()
@@ -930,6 +1059,8 @@ func _operations(parent: Control, keys: Array, labels: Dictionary, current: Stri
 	for key: String in keys:
 		var button := Dossier.tab(row, GameText.five_class(labels[key]), current == key, callback.bind(key))
 		button.name = "Activity_" + key
+		var symbols := {"build":"upgrade", "stock":"bag", "idle":"map", "supplies":"ema", "hire":"recruit", "manage":"party"}
+		if symbols.has(key): Dossier.tab_icon(button, symbols[key], 20, key == current)
 
 
 func _camp_area(value: String) -> void:
@@ -950,23 +1081,26 @@ func _market_column(parent: Control, heading: String) -> VBoxContainer:
 	return column
 
 
-func _candidate(parent: Control, id: String, action: String) -> void:
-	var row := HBoxContainer.new()
-	parent.add_child(row)
-	var owned_count := int(_template_counts.get(id, 0))
-	var caption := CopyFormat.meta(model.class_label(id), catalog.heroes[id].duty)
+func _candidate(parent: Control, id: String, action: String) -> Button:
+	var row := Dossier.line(parent, 6)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var owned_count := int(_job_counts.get(model.class_candidate_profile(id).job, 0))
+	var form: Dictionary = model.class_appearance(id, {})
+	var caption := CopyFormat.meta(form.name, catalog.heroes[id].role)
 	if owned_count > 0:
 		caption = CopyFormat.meta(caption, GameText.five_class("market.owned_count") % owned_count)
 	var inspect := _button(row, caption, _open_candidate.bind(id))
-	inspect.icon = Dossier.character_texture(host.character_library, model.class_visual(id))
+	inspect.icon = Dossier.character_texture(host.character_library, form.visual)
 	inspect.expand_icon = true
 	inspect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	inspect.custom_minimum_size.x = 64
 	inspect.custom_minimum_size.y = 54
 	inspect.name = "Inspect_" + id
 	inspect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	inspect.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_act(row, GameText.five_class("nav.buy"), action, id)
+	inspect.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var claim := _short_action(row, GameText.five_class("nav.buy"), action, id)
+	if claim.disabled: claim.hide()
+	return claim
 
 
 func _market(parent: Control) -> void:
@@ -991,9 +1125,11 @@ func _process(_delta: float) -> void:
 	var rate: Array = catalog.materials.exchange[pair[0]][pair[1]]
 	var remaining := ceili((1.0 - float(f.get("exchange_progress", 0))) * int(state.get("exchange_seconds", 1)))
 	var trade := GameText.five_class("material.trade") % [CopyFormat.resource_item(pair[0], int(rate[0])), CopyFormat.resource_item(pair[1], int(rate[1]))]
-	var caption := GameText.five_class("material.queue") % [trade, remaining, queue.size()] if remaining > 0 else GameText.five_class("material.blocked")
+	var caption := GameText.five_class("material.blocked")
 	if remaining > 0:
-		caption += "    " + GameText.five_class("material.time") % [floori(progress * 100.0), ceili((queue.size() - progress) * int(state.exchange_seconds))]
+		var total := ceili((queue.size() - progress) * int(state.exchange_seconds))
+		caption = GameText.five_class("camp.order") % [trade, queue.size(), total]
+		caption += "　" + GameText.five_class("camp.active_order") % floori(progress * 100.0)
 	if caption != exchange_caption:
 		exchange_caption = caption
 		UI.set_copy(exchange_label, caption)
@@ -1010,81 +1146,18 @@ func _building_effect(key: String, level: int) -> String:
 	return GameText.five_class(effect_key) % args
 
 func _camp() -> void:
-	var f:Dictionary=state.five_class
 	if camp_area == "training": camp_area = "build"
 	_operations(content, ["build","stock","idle","supplies"],
 		{"build":"nav.build","stock":"nav.stock","idle":"nav.idle","supplies":"nav.supplies"}, camp_area, _camp_area)
-	if camp_area == "idle":
-		Pages.drop_panel(self, content)
-		return
-	if camp_area == "stock":
-		_text(content, GameText.five_class("panel.camp.1") % [state.rates.gold, state.rates.wood])
-		_text(content, CopyFormat.meta(catalog.buildings.training[0], _building_effect("training", int(f.buildings.training))))
-		_text(content,GameText.five_class("material.gather_rate") % [Glossary.resource_name(f.gather),roundi(state.rates[f.gather])])
-		var perks: Dictionary = state.production_perks
-		_text(content, GameText.five_class("material.perks") % [perks.resident, perks.pet, perks.artisan, perks.elder])
-		var targets := _row()
-		for key: String in catalog.materials.slots.values():
-			_act(targets,GameText.five_class("material.gather") % [Glossary.resource_name(key),roundi(int(catalog.materials.gather[state.band])*int(catalog.materials.yield_factor[key]) * (1.0 + perks.artisan / 100.0))],"five_gather",key)
-		_text(content,GameText.five_class("material.exchange_hint") % int(state.get("exchange_seconds", 1)))
-		if not f.get("exchange_queue", []).is_empty():
-			exchange_caption = ""
-			exchange_label = _text(content, "")
-			var line := HBoxContainer.new()
-			content.add_child(line)
-			exchange_bar = ProgressBar.new()
-			exchange_bar.show_percentage = false
-			exchange_bar.step = 0.1
-			exchange_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			exchange_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			exchange_bar.custom_minimum_size.y = 12
-			line.add_child(exchange_bar)
-			_act(line, GameText.five_class("material.cancel"), "five_cancel_exchange", "")
-			_process(0.0)
-		var exchange := _row()
-		for key: String in catalog.materials.slots.values():
-			if key != f.gather:
-				var trade: Array = catalog.materials.exchange[key][f.gather]
-				var title := GameText.five_class("material.trade") % [CopyFormat.resource_item(key,int(trade[0])),CopyFormat.resource_item(f.gather,int(trade[1]))]
-				if not f.get("exchange_queue", []).is_empty() and f.exchange_queue[0] == [key, f.gather]:
-					title = GameText.five_class("material.append") % title
-				_act(exchange,title,"five_exchange",key+"@"+str(f.gather))
-		return
-	if camp_area == "build":
-		var grid := GridContainer.new()
-		grid.columns = 2
-		content.add_child(grid)
-		UI.set_spacing(grid, 12, 10)
-		for key: String in catalog.buildings:
-			var card := Dossier.paper(grid, UI.PAPER_RAISED, 15, 10)
-			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var stack := VBoxContainer.new()
-			card.add_child(stack)
-			var line := HBoxContainer.new()
-			stack.add_child(line)
-			var label := Dossier.label(line, catalog.buildings[key][0], &"heading", 19, UI.INK)
-			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var level := int(f.buildings[key])
-			var limit: int = catalog.buildings[key].size() - 1
-			Dossier.label(line, "%d / %d" % [level, limit], &"section", 16, UI.GREEN)
-			if key == "fire":
-				_text(stack, GameText.five_class("camp.party_slots") % int(state.party_cap))
-			var effect := _building_effect(key, level)
-			_text(stack, effect)
-			if level < limit and _building_effect(key, level + 1) != effect:
-				Dossier.label(stack, GameText.five_class("camp.stats.next") % _building_effect(key, level + 1), &"section", 15, UI.GREEN)
-			if key == "fire" and level < limit:
-				var next_effect := "camp.fire_step.%d" % (level + 1)
-				_text(stack, GameText.five_class(next_effect))
-			if level < limit:
-				_act(_row(stack), GameText.five_class("panel.member.10"), "five_build", key)
-		return
-	var decor_row:=_row()
-	for id in ["color","chime","festival"]:
-		var name_key:String={"color":GameText.five_class("camp.color"),"chime":GameText.five_class("camp.chime"),"festival":GameText.five_class("camp.festival")}[id]
-		if f.get("decor",{}).has(id):
-			name_key=GameText.five_class("camp.toggle_off" if f.decor[id] else "camp.toggle_on") % name_key
-		_act(decor_row,name_key,"five_decor",id)
+	match camp_area:
+		"idle": Pages.drop_panel(self, content)
+		"stock":
+			var field := Dossier.column(content, 11)
+			field.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			Pages.camp_stock(self, field)
+		"build": Pages.camp_build(self, content)
+		"supplies": Pages.camp_decor(self, content)
+
 
 func _plain_rates(value: String) -> String:
 	return value.replace("%A",GameText.five_class("panel.skills.6")).replace("%H",GameText.five_class("panel.skills.7"))
@@ -1370,3 +1443,20 @@ func _submit_aptitude(preview_uid: String, operation: String, preview_revision: 
 		var msg := _apt_error_text(err_code) if not err_code.is_empty() else String(result.get("reason", GameText.five_class("aptitude.stale")))
 		UI.set_copy(status, msg)
 	_dirty()
+
+
+func open_guide(feature: String) -> void:
+	if feature in ["campfire", "recruit"]:
+		_open_facility("camp" if feature == "campfire" else "market")
+		return
+	_reset_detail()
+	from_market = false
+	tab = 0
+	selected = "rogue" if model.state.five_class.members.has("rogue") else model.state.roster[0].id
+	var skill_lessons := {"talent":"basic", "break1":"tech", "break2":"passive", "break3":"ult", "break4":"basic"}
+	if skill_lessons.has(feature):
+		Pages.prepare_skill_lesson(self, skill_lessons[feature], feature == "talent")
+	if feature in ["equip", "enhance"]: Pages.prepare_gear_lesson(self, feature)
+	_reset_apt_state(selected)
+	section = "talents" if skill_lessons.has(feature) else ("gear" if feature in ["equip", "enhance"] else ("quality" if feature == "promote" else "level"))
+	open()

@@ -187,6 +187,13 @@ class HeroTile extends PanelContainer:
 		UI.set_ink(job_lbl, UI.MUTED)
 		UI.set_copy(job_lbl, String(entry.get("job", "")))
 		col.add_child(job_lbl)
+		if team_index < 0:
+			var assign := Button.new()
+			UI.style_seal_button(assign, 3, 1, true)
+			UI.set_copy(assign, GameText.interface("beginner_guide.on_field"))
+			assign.pressed.connect(func(): quick_assign_active.emit(hero_id))
+			col.add_child(assign)
+			custom_minimum_size.y += 32
 
 		var _stats: Dictionary = entry.get("stats", {})
 		var _power := int(entry.get("power", 0))
@@ -691,7 +698,7 @@ func _build() -> void:
 	reserve_scroller = ScrollContainer.new()
 	reserve_scroller.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	reserve_scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	reserve_scroller.custom_minimum_size.y = 114.0
+	reserve_scroller.custom_minimum_size.y = 146.0
 	rcol.add_child(reserve_scroller)
 
 	reserve_row = HBoxContainer.new()

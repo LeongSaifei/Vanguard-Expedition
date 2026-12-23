@@ -120,6 +120,12 @@ func run() -> void:
  game.offline_reward={"seconds":3600,"gold":120,"wood":60}
  game.show_offline();await settle(2)
  check(not decree_name.is_empty() and receipt.note.visible and receipt.note.text.contains(decree_name),"batch G #64: offline receipt displays active decree bonus tag from camp_hub projection")
+ game._close_modal()
+ game.offline_reward={"seconds":28800,"gold":6000,"wood":720,"handbooks":5000,"xp_team_0":100,"drops":{"ok":true,"materials":{"dust":48},"plan":{"receipt":{"stored":40,"held":3,"salvaged":5,"paused":0,"auto_gain":{"stone":7}}}}}
+ game.show_offline();await settle(3)
+ for amount in ["5000","100","40","3","5","48","7"]:
+  check(receipt.note.visible and receipt.note.text.contains(amount),"certified payout detail "+amount)
+ fit(game,"certified receipt")
  game._close_modal();game.free();await process_frame
  print("OFFLINE_RECEIPT: %d checks, %d failures (%s)"%[checks,failures,"native" if native else "headless"])
  quit(1 if failures else 0)

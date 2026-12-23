@@ -288,6 +288,8 @@ static func enemy_visual(stage_index: int, class_id: String, is_boss := false) -
 
 ## 结算、关卡和图鉴共用魔物名。
 static func boss_title(stage_index: int) -> String:
+	if stage_index == 4:
+		return GameText.battle_ui("expedition_provider.ruin_turret")
 	if stage_index < 0 or stage_index >= total_stages():
 		return ""
 	return CharacterNames.title(enemy_visual(stage_index, "tank", true))
@@ -370,7 +372,11 @@ static func hero_archetype(hero_id: String, roster: Array, slots: Dictionary = {
 	return Data.default_archetype(hero_id)
 
 
-static func hero_visual_id(hero_id: String, archetype: String, slots: Dictionary) -> String:
+static func hero_visual_id(hero_id: String, archetype: String, slots: Dictionary, member: Dictionary = {}) -> String:
+	var progress: Dictionary = member.get("five", {})
+	if progress.has("base_class_id"):
+		var form := preload("res://scripts/models/roster/career/career_rules.gd").form_visual(archetype, progress)
+		if not form.is_empty(): return form
 	var visual := String(slots.get(hero_id, {}).get("visual", ""))
 	return Data.visual_of(archetype) if visual.is_empty() else visual
 
@@ -499,9 +505,9 @@ static func preview_deployment_snapshot(stage_index: int, party: Array, roster: 
 		var hid := String(party[i])
 		var member := _member(roster, hid)
 		var arch := hero_archetype(hid, roster, slots)
-		var visual := hero_visual_id(hid, arch, slots)
+		var visual := hero_visual_id(hid, arch, slots, member)
 		var cid := hero_class_id(hid, roster, slots)
-		var def := StatMapper.expedition_definition(arch, member, visual, unit_mods.get(hid, {}))
+		var def := StatMapper.expedition_definition(arch, member, hero_visual_id(hid, arch, slots), unit_mods.get(hid, {}))
 		if CoreSwitch.enabled():
 			def.merge(V2Setup._stats(member, arch, unit_mods.get(hid, {})), true)
 		var cell: Vector2i = resolved.get(hid, SLOTS[i % SLOTS.size()])
@@ -543,7 +549,7 @@ static func preview_deployment_snapshot(stage_index: int, party: Array, roster: 
 			var ecell: Array = enemy.cell
 			var eid := "e%02d" % order
 			var ecid := String(enemy.class_id)
-			var edef := encounter_stats(stage_index, wave, enemy)
+			var edef := wave_enemy_stats(stage_index, enemy, extra.get("race", false))
 			var is_boss := bool(enemy.get("boss", false))
 			var evis := enemy_visual(stage_index, ecid, is_boss)
 			units.append({
@@ -630,7 +636,7 @@ func _install_wave() -> void:
 	_falls.clear()
 	_swings.clear()
 	_swing_ticks.clear()
-	for row: Dictionary in _setup.placements + _setup.waves[_wave].enemies:
+	for row: Dictionary in _setup.placements + _setup.waves[_wave].enemies + _setup.waves[_wave].get("reserves", []):
 		var uid := String(row.id)
 		var visual := String(row.visual)
 		_visuals[uid] = visual
@@ -680,7 +686,7 @@ func _tick_v2(delta: float) -> void:
 		close()
 
 
-func begin(stage_index: int, party: Array, roster: Array, random_seed := 0, custom_placements: Dictionary = {}, slots: Dictionary = {}, unit_mods: Dictionary = {}, supply_options: Dictionary = {}, fixed: Dictionary = {}, race_ability: String = "") -> Array[String]:
+func begin(stage_index: int, party: Array, roster: Array, random_seed := 0, custom_placements: Dictionary = {}, slots: Dictionary = {}, unit_mods: Dictionary = {}, supply_options: Dictionary = {}, fixed: Dictionary = {}, race_ability: String = "", idle_preview := false) -> Array[String]:
 	close()
 	_stage = -1
 	_sim = null
@@ -739,7 +745,7 @@ func begin(stage_index: int, party: Array, roster: Array, random_seed := 0, cust
 			_stage = -1
 			return _setup.errors
 		_play = Session.new()
-		errors = _play.begin(_setup)
+		errors = _play.begin(_setup, {}, {"prefill_ticks": 1} if idle_preview else {})
 		if not errors.is_empty():
 			close()
 			_stage = -1
@@ -913,14 +919,15 @@ func _start_wave(index: int, random_seed: int) -> Array[String]:
 		var slot: Vector2i = _custom_placements.get(hero_id, SLOTS[i])
 		var member := _member(_roster, hero_id)
 		var arch := hero_archetype(hero_id, _roster, _slots)
-		var hero_visual := hero_visual_id(hero_id, arch, _slots)
-		var cid := StatMapper.battle_class(arch, hero_visual)
+		var source := hero_visual_id(hero_id, arch, _slots)
+		var hero_visual := hero_visual_id(hero_id, arch, _slots, member)
+		var cid := StatMapper.battle_class(arch, source)
 		var unit := {"id": "p%d" % i, "team": "red",
 			"class_id": cid,
 			"position": Vector2(float(slot.x) + 0.5, float(slot.y) + 0.5)}
 		# 同职业的两个角色（守卫/统领、法师/圣骑士）会共用 definitions 里的同一套数值，
 		# 这里给每个单位单独带一份 definition，让两个人的数值各算各的。
-		var udef := StatMapper.expedition_definition(arch, member, hero_visual, _unit_mods.get(hero_id, {}))
+		var udef := StatMapper.expedition_definition(arch, member, source, _unit_mods.get(hero_id, {}))
 		unit["definition"] = udef
 		var hero_name := Data.visual_name(hero_visual, String(Data.hero(arch).get("name", hero_id)))
 		var job_name := String(Data.hero(arch).get("job", cid))
@@ -1216,10 +1223,15 @@ func _defeat_reason(units: Array) -> String:
 ## The authored wave is the sole source of enemy strength, independent of the active party.
 ## Keep historical arguments for the catalogue and saved-party preview callers.
 static func encounter_stats(stage_index: int, _wave_index: int, enemy: Dictionary, _average_level := 1.0, _five_class := false) -> Dictionary:
+	return wave_enemy_stats(stage_index, enemy, false)
+
+
+static func wave_enemy_stats(stage_index: int, enemy: Dictionary, race: bool) -> Dictionary:
 	var visual := enemy_visual(stage_index, String(enemy.class_id), bool(enemy.get("boss", false)))
 	var combat: Dictionary = CharacterNames.records[visual].expedition_combat
 	var result: Dictionary = Config.classes()[enemy_class_id(stage_index, enemy)].duplicate()
-	var scale := float(template_of(stage_index).scale)
+	# 竞速队伍固定为 55 级，沿用原始波次的生命和攻击。主线成长倍率仅用于远征。
+	var scale := 1.0 if race else float(template_of(stage_index).scale)
 	result.hp = float(enemy.hp) * scale
 	result.damage = float(enemy.dmg) * scale
 	result.armor = V2Setup.enemy_armor(stage_index, bool(enemy.get("boss", false))) if CoreSwitch.enabled() else int(enemy.armor)

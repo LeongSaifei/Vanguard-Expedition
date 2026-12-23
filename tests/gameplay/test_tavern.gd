@@ -33,13 +33,14 @@ func _initialize() -> void:
 		history.break_gold = invalid
 		check(not Validation._valid_break_payment(history), "reject impossible payment history")
 	var model := Model.new()
+	preload("res://tests/gameplay/test_lobby.gd").prepare_legacy_roster(model)
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
 	s.gold = 200000
 	_render(model, "tavern.first_team")
 	var unlocked := Model.new()
-	for slot in range(1, 6):
-		unlocked.five_victory(0, slot, 0, false)
+	for slot in range(10):
+		unlocked.five_victory(slot / 5, slot % 5 + 1, 0, false)
 	_render(unlocked, "tavern.second_team")
 	var first := Tavern.snapshot(model)
 	check(first.offers.size()==5,"five offers")
@@ -126,7 +127,7 @@ func _render(model: RefCounted, guide_key: String) -> void:
 	panel._rebuild_roster_cache()
 	TavernPanel.render(panel,panel.content)
 	var guide := panel.content.find_child("TavernTeamGuide", true, false) as Label
-	check(guide != null and guide.text == GameText.five_class(guide_key), "team guide follows first boss unlock")
+	check(guide != null and guide.text == GameText.five_class(guide_key), "team guide follows squad unlock")
 	check(panel.content.find_children("TavernPortrait_*","TextureRect",true,false).size()==5,"five portraits")
 	check(panel.content.find_child("DismissBatch",true,false) == null,"recruitment is separate from dismissal")
 	panel.market_area = "manage"

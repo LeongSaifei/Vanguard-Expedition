@@ -172,15 +172,14 @@ function renderBalance(docs) {
   block("51–100 关首通", ["区域内关位", "1", "2", "3", "4", "5"], [
     ["手札", ...vector(income.return_clear_xp)], ["金币", ...vector(income.return_clear_gold)]
   ]);
-  block("技能与天赋", ["项目", "数值", "项目", "数值"], [
-    ["每点所需等级", field(talents,"level_step","talents"), "每次突破点数", field(talents,"per_break","talents")],
-    ["每次升品点数", field(talents,"per_quality","talents"), "战技 / 转职 / 大招", "绿 / 蓝 / 紫"]
+  block("技能与天赋", ["品质", "白", "绿", "蓝", "紫", "金"], [
+    ["各技能点数上限", ...talents.caps.map((_, i) => field(talents.caps, i, "talents"))]
   ]);
+  const careers = Object.entries(docs.careers.classes).flatMap(([job, rule]) =>
+    [job, ...rule.branches].map(id => ({job, branch: id !== job, hero: book.heroes[docs.careers.kits[id].handler]})));
   block("职业与分支基础值", ["职业", "生命", "攻击", "护甲", "攻击间隔", "射程"],
-    Object.entries(docs.careers.kits).map(([id, kit]) => {
-      const hero = book.heroes[kit.handler];
-      const [job, branch] = id.split(".");
-      return [book.roles[job].name + (branch ? " · " + branch.toUpperCase() : ""),
+    careers.map(({job, hero}) => {
+      return [book.roles[job].name + " · " + hero.duty,
         ...["hp", "atk", "armor", "interval", "reach"].map(k => field(hero, k))];
     }));
   block("每级属性成长", ["属性", "一次项", "二次项"], [
@@ -190,10 +189,8 @@ function renderBalance(docs) {
     ["生命与攻击", field(book.growth,"late_start"), field(book.growth,"late_cubic")]
   ]);
   const skillRows = [];
-  for (const [owner, kit] of Object.entries(docs.careers.kits)) {
-    const hero = book.heroes[kit.handler];
-    const [job, branch] = owner.split(".");
-    const name = book.roles[job].name + (branch ? " · " + branch.toUpperCase() : "");
+  for (const {job, branch, hero} of careers) {
+    const name = book.roles[job].name + " · " + hero.duty;
     for (const slot of ["tech", "ult"]) {
       if (!branch && slot === "ult") continue;
       const rates = hero.rates[slot];

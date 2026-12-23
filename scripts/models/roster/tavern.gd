@@ -173,6 +173,9 @@ static func _dismiss(model: RefCounted, raw: String, apply: bool, r: Dictionary)
 	f.handbooks += refund.books
 	var waiting: Array = f.get("waiting_recruits", [])
 	while not waiting.is_empty() and s.roster.size() < Rules.MEMBER_LIMIT:
-		if Rules.add_individual(s, waiting.front()).is_empty(): break
+		var uid := Rules.add_individual(s, waiting.front())
+		if uid.is_empty(): break
+		if s.camp_hub.has("guide_tasks"):
+			f.members[uid].aptitude = {"hp":4,"atk":4,"def":4}
 		waiting.pop_front()
 	return r

@@ -58,10 +58,11 @@ static func availability(model: RefCounted, action: String, raw_id: String) -> D
 				code = &"action.state_changed"
 		"beginner_guide_claim":
 			var summary := BeginnerGuide.evaluate_state(state)
-			if bool(summary.get("reward_claimed", false)) or not bool(summary.get("all_done", false)):
+			if BeginnerGuide.payout(summary, raw_id).is_empty():
 				code = &"action.state_changed"
 		"beginner_guide_dismiss", "beginner_guide_visit":
-			pass
+			if state.get("camp_hub", {}).has("guide_tasks") and not BeginnerGuide.can_select(state, raw_id, action == "beginner_guide_dismiss"):
+				code = &"action.state_changed"
 		"forage_chop":
 			return CampForage.chop_offer(state, model.journey_day())
 		"forage_fish", "forage_leaf", "forage_wish", "forage_sell_fish", "forage_sell_fish_all", "forage_toggle_lock_fish", "forage_release_fish", "forage_open_coffer":
@@ -105,7 +106,14 @@ static func execute(model: RefCounted, action: String, raw_id: String) -> Dictio
 	if action == "camp_decree":
 		return CampHub.set_decree(model, raw_id)
 	if action == "beginner_guide_claim":
-		return _claim_beginner_guide(model)
+		return _claim_beginner_guide(model, raw_id)
+	if action in ["beginner_guide_dismiss", "beginner_guide_visit"] and model.state.get("camp_hub", {}).has("guide_tasks"):
+		var offer := availability(model, action, raw_id)
+		if offer.ok:
+			BeginnerGuide.select_task(model.state, raw_id, action == "beginner_guide_dismiss")
+			offer.changed = true
+			model.notify_changed()
+		return offer
 	if action == "beginner_guide_dismiss":
 		var hub := CampHub.ensure_state(model.state)
 		if bool(hub.get("guide_dismissed", false)):
@@ -134,6 +142,8 @@ static func execute(model: RefCounted, action: String, raw_id: String) -> Dictio
 
 
 static func _expansion_offer(model: RefCounted, cost: Dictionary) -> Dictionary:
+	if not BeginnerGuide.allowed(model.state, "campfire"):
+		return {"ok": false, "reason": GameText.five_class("guide.locked"), "cost": cost.gold, "gold_cost": 0}
 	var reason := ""
 	if model.camp_at_cap():
 		var at_max: bool = model.camp_at_maximum()
@@ -160,6 +170,7 @@ static func expand(model: RefCounted) -> Dictionary:
 	model._spend_material("iron", cost.iron)
 	model._ledger("out", "camp", cost.gold, cost.wood, GameText.camp_ui("camp_actions.expand") % (int(state.camp) + 1))
 	state.camp += 1
+	BeginnerGuide.record(state, "campfire")
 	CampNpcs.record_news(state, "camp", model.journey_day())
 	model._check_achievements()
 	model.notify_changed()
@@ -186,15 +197,19 @@ static func expand(model: RefCounted) -> Dictionary:
 	return offer
 
 
-static func _claim_beginner_guide(model: RefCounted) -> Dictionary:
-	var summary := BeginnerGuide.evaluate_state(model.state)
-	if bool(summary.get("reward_claimed", false)) or not bool(summary.get("all_done", false)):
+static func _claim_beginner_guide(model: RefCounted, target: String) -> Dictionary:
+	var payout := BeginnerGuide.payout(BeginnerGuide.evaluate_state(model.state), target)
+	if payout.is_empty():
 		return {"ok": false, "code": &"action.state_changed", "args": [], "cost": 0, "gold_cost": 0}
 	var hub := CampHub.ensure_state(model.state)
-	hub["guide_reward_claimed"] = true
-	model.state.gold = int(model.state.gold) + BeginnerGuide.REWARD_GOLD
-	model.state.wood = int(model.state.wood) + BeginnerGuide.REWARD_WOOD
-	model._ledger("in", "guide", BeginnerGuide.REWARD_GOLD, BeginnerGuide.REWARD_WOOD, GameText.interface("beginner_guide.ledger_note"))
-	model.notify_message(GameText.interface("beginner_guide.reward_claimed") % [BeginnerGuide.REWARD_GOLD, BeginnerGuide.REWARD_WOOD])
+	if payout.bonus: hub.guide_reward_claimed = true
+	if not payout.ids.is_empty():
+		var paid: Array = hub.guide_tasks.get("claimed", [])
+		paid.append_array(payout.ids)
+		hub.guide_tasks.claimed = paid
+	model.state.gold += payout.gold
+	model.state.wood += payout.wood
+	model._ledger("in", "guide", payout.gold, payout.wood, GameText.interface("beginner_guide.ledger_note"))
+	model.notify_message(GameText.interface("beginner_guide.reward_claimed") % [payout.gold, payout.wood])
 	model.notify_changed()
 	return {"ok": true, "code": &"", "args": [], "cost": 0, "gold_cost": 0, "changed": true}

@@ -45,6 +45,8 @@ static func _upgrade_benefits(host: Control, snapshot: Dictionary) -> PackedStri
 	if int(camp.get("next_level_cap", snapshot.level_cap)) > int(snapshot.level_cap):
 		parts.append(GameText.camp_ui("camp_management_presenter.upgrade_benefits") % [snapshot.level_cap, camp.next_level_cap])
 	for entry in [[GameText.camp_ui("camp_management_presenter.upgrade_benefits_2"), "party_limit", GameCatalogView.party_cap(int(camp.level) + 1)], [GameText.camp_ui("camp_management_presenter.upgrade_benefits_3"), "roster_limit", GameCatalogView.roster_cap(int(camp.level) + 1)], [GameText.camp_ui("camp_management_presenter.upgrade_benefits_4"), "job_limit", GameCatalogView.job_cap(int(camp.level) + 1)]]:
+		if entry[1] == "party_limit" and snapshot.get("camp_hub", {}).get("guide_summary", {}).has("features"):
+			continue
 		if int(entry[2]) > int(snapshot.get(entry[1], entry[2])):
 			parts.append("%s %d→%d" % [entry[0], snapshot[entry[1]], entry[2]])
 	for entry in [[GameText.camp_ui("almanac_chrome.blessing_text"), "gold_per_tick", "next_gold_per_tick"], [GameText.camp_ui("camp_recruit_dossier.present_candidate.mat_name"), "wood_per_tick", "next_wood_per_tick"]]:
@@ -122,7 +124,8 @@ static func _present_costs(host: Control, snapshot: Dictionary, capped: bool) ->
 static func _present_capacity(host: Control, snapshot: Dictionary, capped := false) -> void:
 	var camp_lvl := int(snapshot.camp.level)
 	var next_cap := int(snapshot.camp.get("next_level_cap", snapshot.level_cap))
-	var next_party := GameCatalogView.party_cap(camp_lvl + 1)
+	var staged: bool = snapshot.get("camp_hub", {}).get("guide_summary", {}).has("features")
+	var next_party := int(snapshot.party_limit) if staged else GameCatalogView.party_cap(camp_lvl + 1)
 	var next_roster := GameCatalogView.roster_cap(camp_lvl + 1)
 	var next_job := GameCatalogView.job_cap(camp_lvl + 1)
 	var rising := {

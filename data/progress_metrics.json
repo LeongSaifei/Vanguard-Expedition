@@ -271,7 +271,7 @@
   },
   "humans_recruited": {
     "mode": "collection",
-    "label": "已招募人物种类",
+    "label": "已解锁人物形态",
     "authorable": true
   },
   "neighbors_met": {

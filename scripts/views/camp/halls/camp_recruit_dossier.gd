@@ -318,7 +318,7 @@ func present_candidate(snapshot: Dictionary, hero_id: String) -> void:
 
 	var h_name := String(hero.get("name", "?"))
 	var h_arch := String(hero.get("archetype", hero_id))
-	var h_job := Glossary.job_name(h_arch)
+	var h_job := String(hero.get("design_role", Glossary.job_name(h_arch)))
 	var same_job_owned := 0
 	for mid in members:
 		var m_row: Dictionary = members[mid]
@@ -330,7 +330,7 @@ func present_candidate(snapshot: Dictionary, hero_id: String) -> void:
 	var own_tag := (GameText.camp_ui("camp_recruit_dossier.owned.count") % same_job_owned) if same_job_owned > 0 else GameText.camp_ui("camp_recruit_dossier.owned.none")
 	var vid := String(hero.get("visual_id", ""))
 	var prof: Dictionary = CatalogView.character_profiles().get(vid, {}) if not vid.is_empty() else {}
-	var skill_name := String(prof.get("skill_name", ""))
+	var skill_name := String(hero.get("skill", prof.get("skill_name", "")))
 	UI.set_copy(_name_label, h_name)
 	if not skill_name.is_empty():
 		UI.set_copy(_role_label, CopyFormat.join_meta([role_head, skill_name, own_tag]))

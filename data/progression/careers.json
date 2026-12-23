@@ -116,5 +116,42 @@
     "ranger.b": {
       "handler": "ranger3"
     }
+  },
+  "forms": {
+    "rogue": "Humans/Assassin/Rogue",
+    "rogue.a": "Humans/Samurai/Kensei",
+    "rogue.a.swift": "Humans/Samurai/Spellblade",
+    "rogue.a.steady": "Humans/Samurai/SwordSaint",
+    "rogue.b": "Humans/Assassin/Duelist",
+    "rogue.b.swift": "Humans/Samurai/Ronin",
+    "rogue.b.steady": "Humans/Monk/IronFist",
+    "knight": "Humans/Knight/Bulwark",
+    "knight.a": "Humans/Knight/Crusader",
+    "knight.a.swift": "Humans/Knight/Banneret",
+    "knight.a.steady": "Humans/Knight/Guardian",
+    "knight.b": "Humans/Knight/Paladin",
+    "knight.b.swift": "Humans/Knight/Cavalry",
+    "knight.b.steady": "Humans/Samurai/Warlord",
+    "mage": "Humans/Warlock/Sorcerer",
+    "mage.a": "Humans/Warlock/Electromancer",
+    "mage.a.swift": "Humans/Warlock/Evoker",
+    "mage.a.steady": "Humans/Warlock/Pyromancer",
+    "mage.b": "Humans/Warlock/Warlock",
+    "mage.b.swift": "Humans/Alchemist/Pyromaniac",
+    "mage.b.steady": "Humans/Alchemist/Bapper",
+    "cleric": "Humans/Alchemist/PlagueDoctor",
+    "cleric.a": "Humans/Alchemist/MadChemist",
+    "cleric.a.swift": "Humans/Alchemist/Toxicologist",
+    "cleric.a.steady": "Humans/Warlock/Chronomancer",
+    "cleric.b": "Humans/Warlock/Archon",
+    "cleric.b.swift": "Humans/Monk/WindDancer",
+    "cleric.b.steady": "Humans/Monk/ZenMaster",
+    "ranger": "Humans/Ranger/Marksman",
+    "ranger.a": "Humans/Ranger/Sharpshooter",
+    "ranger.a.swift": "Humans/Ranger/Ballista",
+    "ranger.a.steady": "Humans/Ranger/Cannoneer",
+    "ranger.b": "Humans/Ranger/Falconer",
+    "ranger.b.swift": "Humans/Ranger/Skirmisher",
+    "ranger.b.steady": "Humans/Ranger/Windrunner"
   }
 }

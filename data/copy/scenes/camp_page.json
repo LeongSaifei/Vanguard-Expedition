@@ -78,7 +78,7 @@
     "text": "刷新天赋"
   },
   "Drawer/Body/StorePanel/TopBar/Hint": {
-    "text": "离线累积 最多 8 小时"
+    "text": "离线累积 最多 168 小时"
   },
   "Drawer/Body/StorePanel/TopBar/ShowOfflineButton": {
     "text": "结算记录"

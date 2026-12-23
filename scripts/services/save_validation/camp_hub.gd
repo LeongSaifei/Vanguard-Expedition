@@ -14,6 +14,10 @@ static func validate_slice(source: Dictionary, result: Dictionary) -> bool:
 		var hub_data := _camp_hub_block(source.get("camp_hub", null))
 		if hub_data.is_empty():
 			return false
+		if source.camp_hub.has("guide_tasks"):
+			if not preload("res://scripts/contracts/guide/beginner_guide.gd").valid_tasks(source.camp_hub.guide_tasks):
+				return false
+			hub_data.guide_tasks = source.camp_hub.guide_tasks.duplicate(true)
 		result["camp_hub"] = hub_data
 	else:
 		result["camp_hub"] = CampHub.default_state()

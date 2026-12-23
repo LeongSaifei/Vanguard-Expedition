@@ -25,6 +25,14 @@ const GEAR_RARE_MAT_KEYS := {"purple": "gear.mat.purple", "gold_mat": "gear.mat.
 const TIER_INKS := [Color("#5c5346"), Color("#2f6b47"), Color("#255c8a"), Color("#6a3d85"), Color("#9a6514")]
 const TIER_BACKS := [Color("#f7f3e8"), Color("#dfeee3"), Color("#dde8f2"), Color("#ece2f2"), Color("#f5e8cc")]
 var right := VBoxContainer.new()
+var _portrait_image: TextureRect
+var _portrait_name: Label
+var _specialty: Label
+var _left: VBoxContainer
+var _stage: Control
+var _actual_visual := ""
+var _shown_visual := ""
+var _preview_mark: PanelContainer
 var picker_row := HBoxContainer.new()
 var member_row: HBoxContainer
 var aptitude_block: VBoxContainer
@@ -42,6 +50,35 @@ static func label(parent: Control, value: String, role: StringName, size_px: int
 	node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
 	UI.set_copy(node, value)
 	return node
+
+
+static func line(parent: Control, gap := 8) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	UI.set_spacing(row, gap)
+	return row
+
+
+static func column(parent: Control, gap := 8) -> VBoxContainer:
+	var stack := VBoxContainer.new()
+	parent.add_child(stack)
+	UI.set_spacing(stack, gap)
+	return stack
+
+
+static func space(parent: Control) -> void:
+	var gap := Control.new()
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(gap)
+
+
+static func resource(parent: Control, key: String, amount: String, ink := UI.INK, px := 17, dark := false) -> Label:
+	var group := line(parent, 6)
+	group.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	group.add_child(UI.icon_rect(UI.resource_symbol(key), 24 if px >= 19 else 20, &"dark" if dark else &"light", false))
+	return label(group, amount, &"section", px, ink)
 
 
 static func surface(color: Color, x: float, y: float, raised := true) -> StyleBoxFlat:
@@ -192,6 +229,7 @@ func build(parent: Control, id: String, profile: Dictionary, catalog: Dictionary
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	UI.set_spacing(split, 20)
 	var left := VBoxContainer.new()
+	_left = left
 	left.custom_minimum_size.x = 352
 	if pin_portrait and parent.get_parent() is ScrollContainer:
 		var viewport := parent.get_parent() as ScrollContainer
@@ -206,8 +244,10 @@ func build(parent: Control, id: String, profile: Dictionary, catalog: Dictionary
 		member_row = HBoxContainer.new()
 		left.add_child(member_row)
 		UI.set_spacing(member_row, 8)
-	var visual: String = model.class_visual(id)
-	_portrait(left, library, visual)
+	var form: Dictionary = model.class_appearance(id, profile)
+	_actual_visual = form.visual
+	_shown_visual = form.visual
+	_portrait(left, library, form.visual, int(profile.get("quality", 0)))
 	var identity := paper(left, PINE, 20, 16)
 	_waves(identity, Color(0.97, 0.84, 0.52, 0.19), 210, 24)
 	var bio := VBoxContainer.new()
@@ -221,8 +261,8 @@ func build(parent: Control, id: String, profile: Dictionary, catalog: Dictionary
 	var role := HBoxContainer.new()
 	bio.add_child(role)
 	UI.set_spacing(role, 9)
-	var specialty := label(role, CopyFormat.meta(catalog.heroes[handler].role, duty), &"section", 16, BRASS)
-	specialty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_specialty = label(role, CopyFormat.meta(catalog.heroes[handler].role, duty), &"section", 16, BRASS)
+	_specialty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if owned or profile.has("aptitude"):
 		var quality := clampi(int(profile.get("quality", 0)), 0, 4)
 		var badge := paper(role, TIER_BACKS[quality], 10, 2)
@@ -230,7 +270,8 @@ func build(parent: Control, id: String, profile: Dictionary, catalog: Dictionary
 	var line := HBoxContainer.new()
 	bio.add_child(line)
 	UI.set_spacing(line, 8)
-	label(line, model.class_label(id), &"display", 32, UI.IVORY)
+	_portrait_name = label(line, form.name, &"display", 32, UI.IVORY)
+	_portrait_name.name = "FormName"
 	if not member_tag.is_empty():
 		label(line, member_tag, &"caption", 14, BRASS).name = "MemberIndexTag"
 	var level := CopyFormat.level(profile.level)
@@ -268,6 +309,45 @@ func preview_stats(profile: Dictionary, target: Dictionary) -> void:
 		var delta := int(target.get(key, profile[key])) - int(profile[key])
 		_stat_deltas[key].get_parent().visible = delta > 0
 		UI.set_copy(_stat_deltas[key], "+%d" % delta if delta > 0 else "")
+
+
+## Keep the current and projected values under the portrait as the study target changes.
+func overview_stats(profile: Dictionary, next: Dictionary) -> void:
+	_stage.custom_minimum_size.y = 242
+	var paper_stats := paper(_left, CREAM, 14, 8)
+	paper_stats.name = "OverviewStats"
+	var body := VBoxContainer.new()
+	paper_stats.add_child(body)
+	UI.set_spacing(body, 4)
+	var header := HBoxContainer.new()
+	body.add_child(header)
+	var title := label(header, GameText.five_class("sheet.stats"), &"section", 15, PINE)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_level_preview = label(header, "", &"caption", 14, LEAF)
+	if not next.is_empty():
+		var capped := int(profile.level) >= int(profile.get("level_cap", 0))
+		UI.set_copy(_level_preview, GameText.five_class("sheet.after_break" if capped else "sheet.next") % CopyFormat.level(next.level))
+	var grid := GridContainer.new()
+	body.add_child(grid)
+	grid.columns = 2
+	for key: String in STAT_LABELS:
+		var line := HBoxContainer.new()
+		grid.add_child(line)
+		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UI.set_spacing(line, 4)
+		line.add_child(UI.icon_rect(STAT_ICONS[key], 16))
+		label(line, GameText.five_class(STAT_LABELS[key]), &"caption", 13, MUTED_INK)
+		var value := str(int(profile[key]))
+		if key == "interval": value = GameText.five_class("sheet.seconds") % float(profile[key])
+		if key == "range": value = GameText.five_class("sheet.tiles") % int(profile[key])
+		label(line, value, &"section", 16, UI.INK).name = "Attr_" + key
+		if key in APTITUDE_KEYS:
+			var mark := paper(line, SAGE, 3, 0)
+			var gain := int(next.get(key, profile[key])) - int(profile[key])
+			var delta := label(mark, "+%d" % gain, &"caption", 13, LEAF)
+			delta.name = "Delta_" + key
+			mark.visible = gain > 0
+			_stat_deltas[key] = delta
 
 
 func stats(profile: Dictionary, next: Dictionary) -> void:
@@ -487,8 +567,29 @@ static func retry_controls(row: Control, stack: Control, owner_panel: Variant, u
 		owner_panel._render_apt_confirm(stack, uid, quote)
 
 
-func _portrait(parent: Control, library: RefCounted, visual: String) -> void:
+func preview_form(form: Dictionary, library: RefCounted, specialty := "") -> void:
+	if not specialty.is_empty(): UI.set_copy(_specialty, specialty)
+	if form.visual == _shown_visual: return
+	_shown_visual = form.visual
+	_portrait_image.texture = character_texture(library, _shown_visual)
+	_portrait_image.set_meta("visual_id", _shown_visual)
+	UI.set_copy(_portrait_name, form.name)
+	_preview_mark.visible = _shown_visual != _actual_visual
+
+
+static func _quality_light(light: Control, grade: int) -> void:
+	var color: Color = TIER_INKS[grade]
+	var center := light.size * Vector2(0.5, 0.79)
+	light.draw_set_transform(center, 0.0, Vector2(1.0, 0.21))
+	for i in 5:
+		light.draw_arc(Vector2.ZERO, 96.0 + 3.0 * i, 0.0, TAU, 72, Color(color, 0.28 - i * 0.05), 3.0, true)
+	light.draw_arc(Vector2.ZERO, 96.0, 0.0, TAU, 72, Color(color, 0.87), 2.5, true)
+	light.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _portrait(parent: Control, library: RefCounted, visual: String, grade: int) -> void:
 	var stage := Control.new()
+	_stage = stage
 	parent.add_child(stage)
 	stage.custom_minimum_size.y = 345
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -498,11 +599,24 @@ func _portrait(parent: Control, library: RefCounted, visual: String) -> void:
 	backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	var cushion := _image(stage, CUSHION)
 	_place(cushion, 0.79, Vector2(192, 48), 21)
-	var texture := character_texture(library, visual)
-	if texture != null:
-		var portrait := _image(stage, texture)
-		portrait.name = "CharacterPortrait"
-		_place(portrait, 0.79, Vector2(224, 198), 0)
+	if grade > 0 and grade < TIER_INKS.size():
+		var light := Control.new()
+		light.name = "QualityLight"
+		stage.add_child(light)
+		light.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		light.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		light.draw.connect(_quality_light.bind(light, grade))
+		light.resized.connect(light.queue_redraw)
+	_portrait_image = _image(stage, character_texture(library, visual))
+	_portrait_image.name = "CharacterPortrait"
+	_portrait_image.set_meta("visual_id", visual)
+	_place(_portrait_image, 0.79, Vector2(224, 198), 0)
+	_preview_mark = paper(stage, PINE, 10, 4)
+	_preview_mark.name = "FormPreview"
+	_preview_mark.position = Vector2(12, 12)
+	_preview_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label(_preview_mark, GameText.five_class("form.preview"), &"caption", 14, UI.IVORY)
+	_preview_mark.hide()
 
 
 static func character_texture(library: RefCounted, visual: String) -> Texture2D:
@@ -582,7 +696,7 @@ func sections(current: String, owned: bool, callback: Callable) -> HBoxContainer
 	picker_row.add_child(tabs)
 	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UI.set_spacing(tabs, 7)
-	var areas := ["level", "quality", "skills", "talents", "gear", "squad"] if owned else ["acquire", "skills"]
+	var areas := ["level", "quality", "talents", "gear", "squad"] if owned else ["acquire", "skills"]
 	for area: String in areas:
 		var key: String = "nav.preview" if area == "skills" and not owned else AREA_LABELS[area]
 		var button := tab(tabs, GameText.five_class(key), area == current, callback.bind(area))
@@ -630,95 +744,100 @@ func quality_path(quality: int) -> void:
 		label(column, GameText.five_class(key), &"caption", 13, UI.IVORY if current else UI.INK).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
-func skills(hero: Dictionary, profile: Dictionary, selected: String, callback: Callable) -> void:
+static func branch_skills(options: Array, slot: String, rank: int, details := false) -> String:
+	var lines := PackedStringArray()
+	for option: Dictionary in options:
+		var caption := CopyFormat.join_meta([option.name, option.duty, option.skill_cues[slot]])
+		if details:
+			caption += "\n" + skill_value(option.kit[slot], rank)
+		lines.append(caption)
+	return "\n".join(lines)
+
+
+func skills(hero: Dictionary, profile: Dictionary, selected: String, callback: Callable, options: Array = []) -> void:
 	var modern := profile.has("base_class_id")
 	var promoted := bool(profile.get("branch_passive", false))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	UI.set_spacing(grid, 12, 12)
+	var choosing := modern and not promoted
+	var preview_rank := 1
+	var grid := HBoxContainer.new()
+	grid.name = "SkillStrip"
+	UI.set_spacing(grid, 6)
 	right.add_child(grid)
 	for key: String in SKILL_LABELS:
+		var branch_slot := choosing and key in ["passive", "ult"]
 		var cue := String(hero.skill_cues[key])
+		if branch_slot:
+			cue = _skill_gate(key)
 		var category := GameText.five_class(SKILL_LABELS[key])
 		var active := key == selected
 		var button := choice(grid, "", active, callback.bind(key))
 		button.accessibility_name = CopyFormat.meta(category, cue)
-		if not active:
+		if branch_slot:
+			button.accessibility_description = branch_skills(options, key, preview_rank, true)
+		elif not active:
 			var shown_rank := int(profile.get(key, 0)) if key in ["tech", "ult"] else 0
 			if modern and shown_rank == 0:
 				shown_rank = 4 if key == "ult" else 2 if key == "tech" else 0
 			button.accessibility_description = skill_value(str(hero.kit[key]), shown_rank)
 		button.name = "Skill_" + key
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size.y = 68
+		button.custom_minimum_size.y = 58
 		if active:
-			var bg := UI.make_box(PINE, Color.TRANSPARENT, 4, 0, 8, 6)
 			button.disabled = true
-			apply_style(button, {"disabled": bg})
+			apply_style(button, {"disabled": surface(PINE, 6, 2, false)})
+		var body := VBoxContainer.new()
+		button.add_child(body)
+		body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		body.alignment = BoxContainer.ALIGNMENT_CENTER
+		body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UI.set_spacing(body, 0)
 		var line := HBoxContainer.new()
-		button.add_child(line)
-		line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		line.offset_left = 14
-		line.offset_right = -14
+		body.add_child(line)
+		line.alignment = BoxContainer.ALIGNMENT_CENTER
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UI.set_spacing(line, 10)
+		UI.set_spacing(line, 4)
 		var symbol: String = {"basic":"weapon", "tech":"skill", "ult":"inscription", "passive":"doctrine"}[key]
-		line.add_child(UI.icon_rect(symbol, 24, &"dark" if active else &"light"))
-		label(line, category, &"caption", 14, BRASS if active else UI.MUTED).mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var name_label := label(line, cue, &"section", 18, UI.IVORY if active else UI.INK)
+		line.add_child(UI.icon_rect(symbol, 16, &"dark" if active else &"light"))
+		label(line, category, &"caption", 13, BRASS if active else UI.MUTED).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if modern and not branch_slot and key in ["tech", "ult"] and int(profile.get(key, 0)) == 0:
+			var lock := "skill.locked_green" if key == "tech" else "skill.locked_purple"
+			label(line, GameText.five_class(lock), &"caption", 12, BRASS if active else UI.MUTED).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var name_label := label(body, cue, &"section", 15, UI.IVORY if active else UI.INK)
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var lock := ""
-		if modern:
-			if key == "tech" and int(profile.get(key, 0)) == 0: lock = "skill.locked_green"
-			if key == "passive" and not promoted: lock = "skill.locked_branch"
-			if key == "ult" and int(profile.get(key, 0)) == 0:
-				lock = "skill.locked_purple" if promoted else ("skill.locked_branch" if int(profile.get("quality", 0)) >= 3 else "skill.locked_both")
-		if not lock.is_empty():
-			label(line, GameText.five_class(lock), &"caption", 13, UI.IVORY if active else UI.MUTED).mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var detail := paper(right, UI.PAPER_WARM, 18, 15)
-	detail.custom_minimum_size.y = 90
+	var detail := paper(right, UI.PAPER_WARM, 14, 9)
+	detail.custom_minimum_size.y = 72
 	var lines := VBoxContainer.new()
 	detail.add_child(lines)
 	UI.set_spacing(lines, 3)
 	var state := ""
 	var rank := int(profile.get(selected, 0)) if selected in ["tech", "ult"] else 0
 	if modern:
-		if selected == "tech" and rank == 0: state = GameText.five_class("skill.green")
+		if selected == "tech" and rank == 0: state = _skill_gate("tech")
 		if selected == "ult" and rank == 0:
-			state = GameText.five_class("skill.unlock_ult" if promoted else ("skill.branch" if int(profile.get("quality", 0)) >= 3 else "skill.purple"))
+			state = _skill_gate("ult")
 		if selected == "passive" and not profile.get("branch_passive", false): state = GameText.five_class("skill.branch")
 	else:
 		var unlock: int = {"basic":1, "tech":2, "ult":4, "passive":12}[selected]
 		if int(profile.level) < unlock: state = GameText.five_class("skill.unlock") % CopyFormat.level(unlock)
 	if selected == "ult": state = CopyFormat.meta(state, GameText.five_class("skill.energy")) if not state.is_empty() else GameText.five_class("skill.energy")
-	if modern and rank in [2, 3, 4] and "→" in str(hero.kit[selected]):
-		var progression := GameText.five_class("quality.upgrade") % [gear_quality_name(rank - 1), gear_quality_name(rank)]
-		state = CopyFormat.meta(state, progression) if not state.is_empty() else progression
 	var header := label(lines, state, &"section", 15, UI.SEAL)
 	header.name = "SkillHeader"
 	header.visible = not state.is_empty()
-	var shown := rank
-	if modern and rank == 0:
-		if selected == "tech": shown = 2
-		if selected == "ult": shown = 4
-	var source := str(hero.kit[selected])
-	var current := skill_value(source, shown, modern and rank in [2, 3, 4])
+	var current: String
+	if choosing and selected in ["ult", "passive"]:
+		current = branch_skills(options, selected, preview_rank)
+	else:
+		current = skill_value(hero.kit[selected], rank)
 	label(lines, current, &"body", 17, UI.INK, true).name = "SkillDescription"
 
 
-static func skill_value(source: String, rank := 0, compare := false) -> String:
+static func skill_value(source: String, _rank := 0) -> String:
 	var rule := RegEx.new()
 	rule.compile("([0-9.]+)→([0-9.]+)%")
 	var result := source
 	for hit: RegExMatch in rule.search_all(source):
-		var base := float(hit.get_string(1))
-		var step := (float(hit.get_string(2)) - base) / 4.0
-		var value := base + step * (clampi(rank, 1, 5) - 1)
-		var amount := String.num(value, 3).trim_suffix(".0")
-		if compare and step != 0.0 and rank < 5:
-			amount += "→" + String.num(value + step, 3).trim_suffix(".0")
-		result = result.replace(hit.get_string(), amount + "%")
+		result = result.replace(hit.get_string(), hit.get_string(1) + "%")
 	return result.replace("%A", GameText.five_class("panel.skills.6")).replace("%H", GameText.five_class("panel.skills.7"))
 
 
@@ -952,3 +1071,11 @@ static func empty_workshop(parent: Control) -> HBoxContainer:
 	var line := HBoxContainer.new()
 	banner.add_child(line)
 	return line
+
+
+static func _skill_gate(slot: String) -> String:
+	match slot:
+		"tech": return GameText.career_tree("open_tech")
+		"passive": return GameText.career_tree("open_passive")
+		"ult": return GameText.career_tree("open_ult")
+	return GameText.career_tree("open_basic")

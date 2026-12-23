@@ -183,8 +183,8 @@ func _sync_clock() -> void:
 func signed_in() -> bool:
 	return not _token.is_empty() and not _username.is_empty() and (_local_only or _revision >= 0) and _pending.is_empty()
 
-func finish_welcome() -> void:
-	var new_profile := _welcome and _revision == 0
+func finish_welcome(unstarted_campaign := false) -> void:
+	var new_profile := _welcome and (_revision == 0 or (_revision > 0 and unstarted_campaign))
 	_welcome = false
 	_visible = false
 	_http.cancel_request()

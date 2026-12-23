@@ -48,7 +48,7 @@ static func _ensure_lib() -> RefCounted:
 		_cache_registered = true
 		preload("res://scripts/services/cache_registry.gd").register(clear_cache)
 	if _lib == null:
-		_lib = CharacterLibrary.new(false)
+		_lib = CharacterLibrary.new(true)
 	return _lib
 
 
@@ -67,7 +67,7 @@ static func hero_portrait(visual_id: String, job_id: String) -> Dictionary:
 		vid = String(JOB_FALLBACK_VISUALS.get(job_id, "Humans/Knight/Bulwark"))
 		if _portrait_cache.has(vid):
 			return _portrait_cache[vid]
-	var frames: SpriteFrames = lib.frames(vid)
+	var frames: SpriteFrames = lib.idle_frames(vid, true)
 	if frames == null:
 		_portrait_cache[vid] = {}
 		return {}

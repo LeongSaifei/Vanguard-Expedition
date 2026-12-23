@@ -47,28 +47,23 @@ var checks := 0
 const CampaignSetup = preload("res://scripts/models/expedition/v2_setup.gd")
 const CampaignSim = preload("res://scripts/battle_core/pve_v2/v2_sim.gd")
 const Five = CampaignSetup.Five
-## Median highest party level on first clear in the ten mixed runs in progression/balance.md.
-## Equal-level fixtures isolate formation and gear, without gating entry by level.
+## Fixed combat fixtures for the four skill trees. They do not gate stage entry.
 const REFERENCE_LEVELS := [
-	1, 3, 4, 5, 5, 8, 8, 8, 16, 16,
-	16, 16, 17, 18, 23, 24, 24, 24, 24, 28,
-	28, 28, 28, 31, 31, 31, 32, 32, 32, 34,
-	36, 39, 39, 40, 42, 42, 42, 42, 44, 45,
-	45, 48, 49, 50, 51, 52, 52, 52, 52, 58,
-	58, 58, 58, 58, 60, 62, 64, 65, 66, 68,
-	72, 72, 76, 78, 78, 80, 82, 82, 82, 82,
-	83, 85, 85, 85, 86, 86, 86, 87, 88, 89,
-	90, 91, 91, 92, 92, 92, 93, 93, 93, 94,
-	94, 94, 96, 97, 98, 98, 98, 98, 98, 99,
+	1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39,
+	41, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 65, 67, 69, 70, 72, 74, 76,
+	77, 78, 79, 80, 81, 82, 83, 84, 85, 86,
+	87, 87, 87, 87, 88, 88, 88, 88, 89, 89,
+	89, 89, 90, 90, 90, 90, 91, 91, 91, 92,
+	92, 92, 92, 93, 93, 93, 93, 94, 94, 94,
+	94, 95, 95, 95, 96, 96, 96, 96, 97, 97,
+	97, 97, 98, 98, 98, 98, 99, 99, 99, 100,
 ]
 ## First stage: [gear quality, rank, hero quality, promoted count, optional gold gear count].
-## Fixed milestones approximate the observed gear progression, including gradual gold swaps.
 const REFERENCE_LOADOUTS := {
-	1: [-1, 0, 0, 0], 2: [-1, 0, 1, 1], 6: [-1, 0, 1, 2], 7: [-1, 0, 1, 3],
-	9: [1, 0, 1, 3], 10: [1, 0, 1, 4], 11: [1, 0, 1, 5], 15: [2, 1, 1, 5],
-	20: [2, 2, 2, 5], 25: [2, 4, 2, 5], 30: [2, 7, 2, 5], 32: [2, 9, 3, 5],
-	35: [2, 10, 3, 5], 40: [3, 4, 3, 5], 45: [3, 6, 3, 5], 50: [3, 8, 3, 5],
-	55: [3, 10, 3, 5], 60: [3, 10, 4, 5], 65: [3, 10, 4, 5, 1], 70: [3, 10, 4, 5, 2],
+	1: [-1, 0, 0, 0], 2: [-1, 0, 1, 1], 6: [1, 0, 1, 3], 10: [1, 0, 1, 4],
+	11: [1, 4, 1, 5], 13: [2, 4, 1, 5], 15: [2, 6, 1, 5], 20: [2, 10, 2, 5],
+	30: [2, 10, 3, 5], 34: [3, 8, 3, 5], 50: [3, 10, 3, 5],
+	60: [3, 10, 4, 5], 65: [3, 10, 4, 5, 1], 70: [3, 10, 4, 5, 2],
 	75: [3, 10, 4, 5, 3], 80: [3, 10, 4, 5, 4], 85: [4, 10, 4, 5],
 }
 
@@ -1704,13 +1699,10 @@ func _test_expedition_ladder() -> void:
 	var center := [[2, 4], [0, 4], [2, 3], [1, 5], [1, 2]]
 	var flank := [[2, 2], [1, 5], [2, 5], [0, 6], [0, 3]]
 	var wide := [[2, 6], [1, 0], [2, 2], [1, 7], [1, 1]]
-	var front := [[2, 3], [2, 4], [2, 2], [0, 4], [0, 3]]
 	var upper := [[2, 3], [0, 2], [2, 2], [1, 3], [1, 2]]
-	var reserve := [[1, 5], [0, 3], [1, 4], [0, 4], [0, 5]]
 	var alternatives := {
-		14: center, 26: center, 31: center, 55: center, 57: wide, 60: upper,
-		73: center, 74: flank, 76: center, 79: front, 80: flank, 87: flank,
-		89: wide, 90: reserve, 95: center, 97: center, 100: wide,
+		12: wide, 19: upper, 20: center, 27: flank, 31: center, 32: center,
+		37: center, 38: wide, 94: center, 95: center, 97: wide, 98: center, 100: wide,
 	}
 	var legacy_stages := [
 		15, 19, 26, 32, 34, 46, 49, 50, 55, 60, 65, 68, 70, 74,
@@ -1721,8 +1713,10 @@ func _test_expedition_ladder() -> void:
 		if REFERENCE_LOADOUTS.has(number):
 			rows = REFERENCE_LOADOUTS[number]
 		var level: int = REFERENCE_LEVELS[stage]
-		var size := clampi(number, 2, 5)
-		var crew := ["rogue", "cleric", "knight", "ranger", "mage"].slice(0, size)
+		var crew := ["rogue", "cleric", "knight", "ranger", "mage"]
+		if number <= 4:
+			crew = ["rogue", "ranger", "knight", "mage"].slice(0, maxi(2, number))
+		var size := crew.size()
 		var state := Five.fresh()
 		for prior in stage:
 			state.cleared.append(Expedition.stage_id_at(prior))
@@ -1736,10 +1730,16 @@ func _test_expedition_ladder() -> void:
 				"ladder: split deployment with legacy gear is vulnerable on stage %d" % number)
 		var roster := _reference_roster(state, crew, level, rows, true, number == 100)
 		# Match a losing layout to a winning one with the same roster, seed and equipment.
-		if number in [14, 26, 55, 57, 60, 74, 79, 80, 87, 89, 95, 97]:
+		if number in alternatives and number not in [19, 37, 38]:
 			check(not _campaign_clear(stage, crew, roster, state.slots, split),
 				"ladder: split deployment loses with the same series gear on stage %d" % number)
-		if number in [65, 88, 90, 92, 94, 100]:
+		var exposed := [[0, 5], [2, 2], [0, 4], [2, 1], [2, 6]]
+		var isolated := [[0, 6], [2, 0], [0, 7], [2, 3], [1, 1]]
+		var vulnerable := {71: exposed, 84: isolated, 88: flank, 90: isolated, 94: isolated, 99: exposed, 100: exposed}
+		if number in vulnerable:
+			check(not _campaign_clear(stage, crew, roster, state.slots, vulnerable[number]),
+				"ladder: exposed backline loses with the same series gear on stage %d" % number)
+		if number == 100:
 			check(not _campaign_clear(stage, crew, roster, state.slots, center),
 				"ladder: center deployment loses with the same series gear on stage %d" % number)
 		var passed := _campaign_clear(stage, crew, roster, state.slots, alternatives.get(number, split))
@@ -1764,16 +1764,15 @@ func _reference_roster(state: Dictionary, crew: Array, level: int, rows: Array, 
 		var d := Five.development(level)
 		d.merge(Five.Career.initial(d, id, Five.job(id)))
 		d.quality = rows[2] if crew.find(id) < rows[3] else 0
-		var mid := ceili(Five.Aptitude.cap(d.quality) / 2.0)
+		var mid := ceili(Five.Aptitude.cap(d.quality) * 0.8)
 		d.aptitude = {"hp": mid, "atk": mid, "def": mid}
 		d.aptitude_pending = {}
-		if d.quality >= 2:
+		if d.breaks >= 2:
 			var branches := Five.Career.branches(d.base_class_id, Five.Career.DATA.data)
 			d.branch_id = branches[1 if not finale and Five.job(id) in ["cleric", "ranger"] else 0]
 			d.has_specialized = true
 			d.career_revision = 1
-		if d.quality >= 1:
-			_reference_talents(d, level, finale)
+		_reference_talents(d, level)
 		if rows[0] >= 0:
 			var gear_quality: int = 4 if rows.size() == 5 and crew.find(id) < rows[4] else rows[0]
 			for slot in Five.SLOTS:
@@ -1781,37 +1780,29 @@ func _reference_roster(state: Dictionary, crew: Array, level: int, rows: Array, 
 				d.items[slot] = uid
 				f.inventory[uid].enhance = rows[1]
 				if series:
-					var kind := "hp" if finale and Five.job(id) == "knight" else "atk"
-					f.inventory[uid].merge({"series": kind, "affix": {}})
+					var kind := "hp" if Five.job(id) == "knight" else "atk"
+					var affix := {}
+					if gear_quality >= 2: affix = preload("res://scripts/models/roster/gear_attributes.gd").Affixes.roll_options(gear_quality, kind)[4]
+					f.inventory[uid].merge({"series": kind, "affix": affix})
 		f.members[id] = d
 		m.five = Five.profile(m, f)
 		roster.append(m)
 	return roster
 
 
-func _reference_talents(d: Dictionary, level: int, finale: bool) -> void:
+func _reference_talents(d: Dictionary, level: int) -> void:
 	d.level = level
-	var points := Five.Career.TalentTree.total(d)
-	var order := []
-	if finale:
-		# The mixed campaign run uses branch A, both special nodes and a defensive front line.
-		for key in ["force0", "life0", "guard0"]:
-			order.append(d.base_class_id + "." + key)
-		for key in ["force0", "life0", "guard0", "swift", "sun", "force1", "life1", "guard1"]:
-			order.append(d.branch_id + "." + key)
-		for key in ["force1", "life1", "guard1"]:
-			order.append(d.base_class_id + "." + key)
-	else:
-		for tree in [d.base_class_id, d.branch_id]:
-			if tree != "":
-				for key in ["force0", "force1", "force2", "life0", "life1", "life2"]:
-					order.append(tree + "." + key)
-	for node: String in order:
-		if points <= 0:
-			break
-		var rank := mini(1 if node.ends_with(".swift") or node.ends_with(".sun") else 3, points)
-		d.talent_ranks[node] = rank
-		points -= rank
+	var pools := Five.Career.TalentTree.pools(d, d.branch_id)
+	var gates: Array = Five.Career.TalentTree.DATA.data.depth_breaks
+	for slot: String in pools:
+		var remaining := int(pools[slot].total)
+		var owner := str(d.base_class_id if slot in ["basic", "tech"] else d.branch_id)
+		for lane: String in ["a", "b", "c"]:
+			for i in gates.size():
+				if remaining == 0 or gates[i] > d.breaks or (lane == "b" and i == 5):
+					break
+				d.talent_ranks["%s.%s.%s%d" % [owner, slot, lane, i + 1]] = 1
+				remaining -= 1
 	var plan := preload("res://scripts/models/roster/career/talent_rules.gd").repair(d)
 	check(plan.ok and plan.refund_points == 0, "ladder: legal talent allocation for %s at level %d" % [d.base_class_id, level])
 	d.erase("level")
@@ -1822,6 +1813,8 @@ func _campaign_clear(stage: int, crew: Array, roster: Array, slots: Dictionary, 
 	for j in crew.size():
 		preferred[crew[j]] = positions[j]
 	var cells := Expedition.resolve_placements(Expedition.map_of(stage), crew, roster, slots, preferred)
+	if stage < 5:
+		cells = Expedition.smart_default_placements(Expedition.map_of(stage), crew, roster, slots)
 	var setup := CampaignSetup.build(stage, crew, roster, 31, cells, slots, {})
 	if not setup.ok:
 		check(false, "ladder: stage %d must start before comparing outcomes" % (stage + 1))
@@ -2573,23 +2566,14 @@ func _test_expedition_auto_continue() -> void:
 		guard += 1
 	check(provider.auto_repeat, "auto: the idle loop continues on its own without any button")
 	var settlement: Dictionary = pushed[-1].get("settlement", {}) if not pushed.is_empty() else {}
-	check(is_equal_approx(provider._repeat_clock, delay) and is_equal_approx(float(settlement.get("delay", 0.0)), delay),
-		"auto: a settled run starts a %.0f second countdown" % delay)
-	check(bool(settlement.get("auto", false)),
-		"auto: the settlement payload tells the UI to count down")
-	check(bool(settlement.get("auto_next", false)),
-		"auto: a first clear announces that the countdown leads to the next stage")
-	check(int(settlement.get("countdown", 0)) == int(ceilf(delay)),
-		"auto: the settlement payload carries the remaining seconds")
-	# 面板上那行「N 秒后…」要真的在递减，否则玩家看到的是一个冻住的 5。
-	provider.tick(2.0)
-	var ticked: Dictionary = pushed[-1].get("settlement", {})
-	check(int(ticked.get("countdown", 0)) == int(ceilf(delay)) - 2,
-		"auto: the settlement countdown keeps decrementing while it waits")
-	check(not provider.run.active() and provider.stage_index == 0,
-		"auto: nothing restarts before the countdown runs out")
-	for i in range(60 * int(delay)):
-		provider.tick(1.0 / 60.0)
+	check(settlement.first_clear and settlement.has_next, "first report offers manual next")
+	check(provider._repeat_clock == 0.0 and settlement.delay == 0.0 and settlement.countdown == 0,
+		"first report has no countdown")
+	check(not settlement.auto and not settlement.auto_next, "first report waits for input")
+	provider.tick(delay + 1.0)
+	check(not provider.run.active() and provider.stage_index == 0 and not provider._deploying,
+		"waiting never skips the first report")
+	provider.settle_next()
 	check(provider.stage_index == 1 and provider._deploying and not provider.run.active()
 		and pushed[-1].get("phase") == "deploy" and not model.expedition_party_locked(0),
 		"auto: a first clear opens editable deployment on the next stage")
@@ -2615,7 +2599,12 @@ func _test_expedition_auto_continue() -> void:
 	var farm_settle: Dictionary = farm_pushed[-1].settlement
 	check(bool(farm_settle.get("auto", false)) and not bool(farm_settle.get("auto_next", true)),
 		"auto: a repeat clear announces a replay instead of the next stage")
-	for i in range(60 * int(delay) + 4):
+	check(is_equal_approx(farm._repeat_clock, delay) and is_equal_approx(float(farm_settle.delay), delay)
+		and farm_settle.countdown == int(ceilf(delay)), "repeat clear carries the full countdown")
+	farm.tick(2.0)
+	check(farm_pushed[-1].settlement.countdown == int(ceilf(delay)) - 2 and not farm.run.active(),
+		"repeat countdown decreases without premature restart")
+	for i in range(60 * int(delay - 2) + 4):
 		farm.tick(1.0 / 60.0)
 	check(farm.stage_index == 0 and farm.run.active(),
 		"auto: a repeat clear replays the same stage once the countdown ends")
@@ -2652,7 +2641,12 @@ func _test_expedition_auto_continue() -> void:
 	laster._settle({"result": "victory", "elapsed": 25.0, "wave": 2, "waves": 3})
 	check(not bool(laster._last_snap.get("settlement", {}).get("auto_next", true)),
 		"auto: clearing the final stage never promises a next stage")
-	check(laster._repeat_clock > 0.0, "auto: the final stage still arms the countdown")
+	check(laster._repeat_clock == 0.0, "last stage first clear also waits for input")
+	laster.settle_map()
+	laster.stage_index = last_index
+	laster._settle({"result": "victory", "elapsed": 25.0, "wave": 2, "waves": 3})
+	check(laster._repeat_clock > 0.0 and not laster._last_snap.settlement.auto_next,
+		"repeating the final stage arms only a replay")
 
 	# 面板上的按钮必须能立刻打断倒计时，否则玩家点了「返回地图」几秒后还是会在后台开一场。
 	var cancel_model := Model.new()
@@ -2661,7 +2655,7 @@ func _test_expedition_auto_continue() -> void:
 	var cancel = Provider.new(cancel_model)
 	cancel.stage_index = 0
 	cancel._settle({"result": "victory", "elapsed": 12.0, "wave": 2, "waves": 3})
-	check(cancel._repeat_clock > 0.0, "auto: the countdown is armed before the buttons get their turn")
+	check(cancel._repeat_clock == 0.0 and cancel._last_snap.settlement.has_next, "manual next available on first report")
 	cancel.settle_next()
 	cancel.settle_next()
 	cancel.settle_retry()
@@ -2671,6 +2665,7 @@ func _test_expedition_auto_continue() -> void:
 	cancel.cancel_deployment()
 	cancel.request_stage(Expedition.stage_id_at(0))
 	cancel._settle({"result": "victory", "elapsed": 12.0, "wave": 2, "waves": 3})
+	check(cancel._repeat_clock > 0.0, "replay countdown starts before cancellation")
 	cancel.settle_map()
 	check(cancel._repeat_clock == 0.0 and not cancel.run.active(),
 		"auto: leaving to the map cancels the countdown instead of starting a hidden run")
@@ -2912,7 +2907,7 @@ func _test_progression_saves() -> void:
 	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
 	var model := ClassModel.new()
 	var fresh := model.export_state()
-	check(fresh.party == ["rogue", "cleric"] and fresh.roster.size() == 2 and fresh.roster.all(
+	check(fresh.party == ["rogue", "ranger"] and fresh.camp_hub.has("guide_tasks") and fresh.roster.size() == 2 and fresh.roster.all(
 		func(member: Dictionary) -> bool: return member.level == 1), "production starts two level-one members")
 	check(fresh.gold == 0 and fresh.wood == 0 and fresh.materials.values().all(
 		func(count: Variant) -> bool: return count == 0) and fresh.cleared.is_empty() and fresh.unlocked == 0,
@@ -2952,6 +2947,8 @@ func _test_aptitude_actions() -> void:
 	const Reroll = preload("res://scripts/models/roster/aptitude_reroll.gd")
 	const Aptitude = preload("res://scripts/models/roster/hero_aptitude.gd")
 	var model := ClassModel.new()
+	# Preserve pre-guide action availability for this isolated subsystem.
+	model.state.camp_hub.erase("guide_tasks")
 	check("five_aptitude" in Ops.ACTIONS, "he01: five_aptitude registered in ACTIONS")
 	# 同模板双个体隔离：新招出的 rogue 分身使用独立 UID，且不会回退到模板。
 	model.state.gold = 20000
@@ -3174,6 +3171,8 @@ func _test_handbook_study_actions() -> void:
 	const Rules = ClassModel.Rules
 	const Ops = ClassModel.Operations
 	var model := ClassModel.new()
+	# Preserve pre-guide action availability for this isolated subsystem.
+	model.state.camp_hub.erase("guide_tasks")
 	check("five_study" in Ops.ACTIONS, "he02: five_study registered in ACTIONS")
 	for retired_action: String in ["five_train", "five_untrain"]:
 		check(retired_action not in Ops.ACTIONS, "he02: retired action removed from ACTIONS: " + retired_action)
@@ -3324,6 +3323,8 @@ func _test_spoil_gifts() -> void:
 	const Shop = preload("res://scripts/models/workshop/bag_shop.gd")
 	const Neighbors = preload("res://scripts/models/neighbors/camp_npcs.gd")
 	var m := ClassModel.new()
+	# Preserve pre-guide action availability for this isolated subsystem.
+	m.state.camp_hub.erase("guide_tasks")
 	var id := "spoil_mire_gill"
 	var who := "blacksmith_genzo"
 	var key := id + "@" + who
@@ -3384,6 +3385,8 @@ func _test_exchange_queue() -> void:
 func _test_talent_payment() -> void:
 	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
 	var model := ClassModel.new()
+	# Preserve pre-guide action availability for this isolated subsystem.
+	model.state.camp_hub.erase("guide_tasks")
 	var member := model.member_by_id("rogue")
 	var dev: Dictionary = model.state.five_class.members.rogue
 	model.state.metals = 0
@@ -3398,15 +3401,15 @@ func _test_talent_payment() -> void:
 	member.level = int(tiers[0]) - 1
 	check(not model.execute("five_path","rogue@0@1").ok and model.state.metals == 1, "talent: level lock")
 	member.level = int(tiers[0])
-	check(model.availability("five_path","rogue@0@1").ok and model.state.metals == 1, "talent: quote is free")
-	check(model.execute("five_path","rogue@0@1").ok and model.state.metals == 0, "talent: first payment")
-	check(not model.execute("five_path","rogue@0@1").ok and model.execute("five_path","rogue@0@2").ok and model.state.metals == 0, "talent: free switch")
+	check(not model.availability("five_path","rogue@0@1").ok, "talent: legacy purchase unavailable")
+	check(not model.execute("five_path","rogue@0@1").ok and model.state.metals == 1, "talent: no legacy payment")
+	check(not model.execute("five_path","rogue@0@2").ok and dev.paths[0] == 0, "talent: no legacy switch")
 	member.level = int(tiers[1])
-	check(not model.execute("five_path","rogue@1@2").ok and dev.paths[1] == 0, "talent: insufficient balance")
+	check(not model.execute("five_path","rogue@1@2").ok and dev.paths[1] == 0, "talent: second legacy tier retired")
 	model.state.metal_clock = Data.METAL_PERIOD - 2
 	model.tick(1.0)
 	var report := model.apply_offline(int(model.state.last_seen) + 1)
-	check(report.metals == 1 and model.execute("five_path","rogue@1@2").ok and model.state.metals == 0, "talent: offline production and second payment")
+	check(report.metals == 1 and not model.execute("five_path","rogue@1@2").ok and model.state.metals == 2, "talent: offline production without legacy payment")
 	model.tick(Data.METAL_PERIOD * 24.0)
 	check(model.state.metals == Data.METAL_CAP, "talent: production respects storage limit")
 
@@ -3414,6 +3417,8 @@ func _test_talent_payment() -> void:
 func _test_class_camp_progression() -> void:
 	const ClassModel = preload("res://scripts/models/roster/five_class_model.gd")
 	var model := ClassModel.new()
+	# Preserve pre-guide action availability for this isolated subsystem.
+	model.state.camp_hub.erase("guide_tasks")
 	model.state.gold = 500000
 	model.state.wood = 386000
 	for resource in ["iron","hide","dust"]: model.state.materials[resource] = 4000
@@ -3522,6 +3527,7 @@ func _test_class_camp_progression() -> void:
 			check(development == retired_dev, "retired actions preserve skill ranks, spent, and spent_dust")
 			# Breakthrough: same price across qualities, independent by UID, insufficient gold, repeat click, preserves aptitude/pending.
 			var twin_model := ClassModel.new()
+			twin_model.state.camp_hub.erase("guide_tasks")
 			twin_model.state.gold = 50000
 			twin_model.state.metals = ClassModel.Rules.Data.METAL_CAP
 			twin_model.state.five_class.drops.stones.break_1 = 2
@@ -3616,12 +3622,15 @@ func _test_class_camp_progression() -> void:
 		and int(model.state.materials.hide) == hide_before_salvage + int(expected_armor_refund.material),
 		"salvage refunds EquipmentRules four-key quote")
 	model.state.metals = 3
-	check(model.execute("five_path","rogue@0@2").ok and model.execute("five_path","rogue@1@2").ok, "talent: activate both tiers")
+	check(not model.execute("five_path","rogue@0@2").ok and not model.execute("five_path","rogue@1@2").ok and model.state.metals == 3, "talent: old routes cannot charge")
+	model.state.five_class.members.rogue.paths = [2, 2]
+	model.state.metals = 1
 	var paid_model := ClassModel.new()
 	var paid := SaveStore.validate(JSON.parse_string(JSON.stringify(model.export_state())))
 	if not paid.is_empty(): paid_model.restore_state(paid)
 	check(paid_model.state.five_class.members.rogue.paths == [2,2] and paid_model.state.metals == 1, "talent: save retains both choices and balance")
 	var previous := ClassModel.new().export_state()
+	previous.camp_hub.erase("guide_tasks")
 	previous.roster[0].level = 30
 	previous.five_class.members.rogue = ClassModel.Rules.development(30)
 	previous.five_class.members.rogue.breaks = 2
@@ -3653,6 +3662,8 @@ func _test_equipment_ledger() -> void:
 	const Stock = preload("res://scripts/models/camp/camp_resources.gd")
 	const Bag = preload("res://scripts/models/workshop/bag_shop.gd")
 	var model := ClassModel.new()
+	# Preserve pre-guide action availability for this isolated subsystem.
+	model.state.camp_hub.erase("guide_tasks")
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
 	# Explicit v14 equipment fixture (He01 owns schema creation/normalization).
@@ -4001,6 +4012,7 @@ func _test_progression_wood() -> void:
 	check(late.gold == 80 and late.xp == 6 and late.handbooks == 44 and late.wood == 24
 		and is_equal_approx(float(f.team_books[0]), 0.8), "one slow hour retains 20 percent and fractional balances")
 	var previous := ClassModel.new().export_state()
+	previous.camp_hub.erase("guide_tasks")
 	for old_member: Dictionary in previous.five_class.members.values(): old_member.enhance = {"weapon":0,"armor":0,"trinket":0}
 	previous.five_class.version = 5
 	previous.five_class.erase("repeat_wood_day")

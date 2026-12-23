@@ -1,5 +1,8 @@
 extends RefCounted
 ## Route requests from the current member and bind confirmations to the displayed revision.
+const Workshop = preload("res://scripts/views/residence/gear/gear_workshop.gd")
+const Glossary = preload("res://scripts/contracts/glossary.gd")
+const CareerTree = preload("res://scripts/views/residence/career/career_tree.gd")
 const Dossier = preload("res://scripts/views/residence/five_class_character_sheet.gd")
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
 const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
@@ -16,7 +19,7 @@ static func can_reuse(panel: Variant, next: Dictionary) -> bool:
 	var prev: Dictionary = panel.state
 	if not prev.has("five_class") or not next.roster.has(panel.selected):
 		return false
-	for key: String in ["roster", "party", "party_b", "party_cap", "core_enabled", "unlocked", "cleared"]:
+	for key: String in ["roster", "party", "party_b", "party_cap", "core_enabled", "unlocked", "cleared", "guide_tasks"]:
 		if prev.get(key) != next.get(key):
 			return false
 	var old: Dictionary = prev.five_class
@@ -53,6 +56,8 @@ static func command(request: Dictionary, panel: Variant, uid: String, revision: 
 	var result: Dictionary = panel.game.perform(action, raw)
 	if result.ok and op in ["career", "talents"]:
 		var editor: Dictionary = panel._career_ui.get(uid, {}).get("career_editor", {})
+		if op == "career":
+			panel.skill = editor.get("slot", "tech")
 		editor.request = {}
 		editor.plan = {}
 		if op == "career" and panel.section == "skills" and not panel.section_trail.is_empty():
@@ -71,7 +76,11 @@ static func command(request: Dictionary, panel: Variant, uid: String, revision: 
 
 static func install_warehouse_route(bag: Control, open_warehouse: Callable) -> void:
 	var bar := bag.find_child("CategoryBar", true, false)
-	if bar == null or bar.has_node("BagWarehouse"): return
+	if bar == null: return
+	if bar.has_node("BagWarehouse"):
+		bar.get_node("BagWarehouse").visible = open_warehouse.is_valid()
+		return
+	if not open_warehouse.is_valid(): return
 	var button := preload("res://scripts/views/shop_bag/bag_desk_chrome.gd").ChestDrawerTab.new()
 	button.name = "BagWarehouse"
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -81,24 +90,85 @@ static func install_warehouse_route(bag: Control, open_warehouse: Callable) -> v
 	bar.add_child(button)
 
 
+static func gear_place(panel: Variant) -> String:
+	var mode: String = panel._gear_entry
+	if mode.is_empty(): mode = panel._gear_ui.get(panel.selected, {}).get("tab", "Basic")
+	if mode == "Equip": return "roster"
+	return "bag" if mode in ["Warehouse", "Held", "Auto", "Worn"] else "forge"
+
+
+# The sheet owns its return path. Preserve the underlying dock history across a round trip.
+static func visit_place(panel: Variant, place: String) -> bool:
+	if panel.host.active_page == place: return true
+	panel._gear_travel = true
+	panel.host._navigate(place, "resume")
+	panel._gear_travel = false
+	return panel.host.active_page == place
+
+
+static func travel_gear(panel: Variant, target: String, part: String, item: String) -> void:
+	var current: Dictionary = panel._gear_ui[panel.selected]
+	var place := "roster" if target == "Equip" else "bag" if target in Workshop.STORAGE else "forge"
+	var frame: Dictionary = panel._location()
+	frame.gear = current.duplicate(true)
+	frame.gear.erase("notice")
+	frame.gear.marked = {}
+	frame.place = panel.host.active_page
+	frame.caption = Glossary.page_name(gear_place(panel))
+	# A link to a previous destination should not add a second copy of it to Back.
+	var prior := -1
+	for index in range(panel.trail.size() - 1, -1, -1):
+		var previous: Dictionary = panel.trail[index]
+		if not previous.has("gear"): break
+		if previous.selected == panel.selected and previous.gear.tab == target:
+			prior = index
+			break
+	if not visit_place(panel, place): return
+	panel._reset_detail()
+	panel.from_market = false
+	if prior >= 0:
+		var saved: Dictionary = panel.trail[prior]
+		panel.trail.resize(prior)
+		panel.from_market = saved.source
+		panel.section_trail.assign(saved.sections)
+		if saved.gear.item == item and (saved.gear.slot == part or target in Workshop.STORAGE):
+			panel._gear_ui[panel.selected] = saved.gear
+			panel.tab = saved.tab
+			panel.section = saved.section
+			panel.slot = part
+			panel.open()
+			panel.scroll.set_deferred("scroll_vertical", saved.scroll)
+			return
+	else:
+		panel.trail.append(frame)
+	panel.tab = 0 if target == "Equip" else 1
+	if target == "Equip": panel.section = "gear"
+	panel.slot = part
+	panel._gear_entry = ""
+	var dest := {"tab":target, "slot":part, "template":part, "item":item}
+	if item != "":
+		dest.recent = item
+		dest.linked_item = item
+	panel._gear_ui[panel.selected] = dest
+	panel.open()
+
+
 static func gear(panel: Variant, parent: Control) -> void:
 	var info: Dictionary = panel.model.class_workshop_data(panel.selected)
-	if not panel._gear_ui.has(panel.selected):
-		panel._gear_ui[panel.selected] = {}
 	var snap: Dictionary = panel.state.duplicate()
 	snap.merge(info, true)
-	snap.ui = panel._gear_ui[panel.selected]
-	if not panel._gear_entry.is_empty() or not snap.ui.has("tab"):
+	if not panel._gear_entry.is_empty() or not panel._gear_ui.has(panel.selected):
 		var target: String = panel._gear_entry if panel._gear_entry != "" else "Equip"
-		if target == "Craft": target = "Forge" if info.guided else "Basic"
-		if snap.ui.get("tab") != target:
-			snap.ui.merge({"tab":target, "item":"", "marked":{}, "page":0}, true)
-			for key in ["notice", "editing", "changing", "resume", "basic_mode", "recent"]:
-				snap.ui.erase(key)
+		var part: String = panel._gear_ui.get(panel.selected, {}).get("slot", "weapon") if target == "Equip" else "weapon"
+		panel._gear_ui[panel.selected] = {"tab":target, "slot":part, "template":part}
 		panel._gear_entry = ""
-	var workshop := preload("res://scripts/views/residence/gear/gear_workshop.gd").new()
+	snap.ui = panel._gear_ui[panel.selected]
+	snap.enhance_open = BeginnerGuide.allowed(panel.model.state, "enhance")
+	panel.slot = snap.ui.get("slot", "weapon")
+	var workshop := Workshop.new()
 	workshop.name = "GearWorkshop"
 	workshop.member_panel = panel
+	workshop.return_caption = panel._page_return
 	parent.add_child(workshop)
 	workshop.setup(snap, command.bind(panel, panel.selected, int(info.revision), false),
 		command.bind(panel, panel.selected, int(info.revision), true))
@@ -110,7 +180,7 @@ static func show_stats(panel: Variant, page: Dossier, id: String, profile: Dicti
 		var offer: Dictionary = panel.model.availability("five_break", id)
 		var target := int(offer.get("after_level", profile.level))
 		projected = panel.model.class_level_preview(id, target) if target > int(profile.level) else {}
-	page.stats(profile, projected)
+	page.overview_stats(profile, projected)
 
 
 static func next_action(panel: Variant, page: Dossier, profile: Dictionary) -> void:
@@ -124,20 +194,13 @@ static func next_action(panel: Variant, page: Dossier, profile: Dictionary) -> v
 	if not member.get("aptitude_pending", {}).is_empty():
 		reward = GameText.five_class("quality.pending")
 		caption = GameText.five_class("quality.resolve")
-	elif quality >= 2 and not profile.get("branch_passive", false):
+	elif int(member.get("breaks", 0)) >= 2 and not profile.get("branch_passive", false):
 		route = "skills"
 		reward = GameText.five_class("quality.no_branch")
 		caption = GameText.five_class("quality.action_career")
 	else:
-		var points := 0
-		if quality > 0:
-			var tree: Dictionary = panel.model.class_talent_tree(panel.selected)
-			points = int(tree.get("available", 0))
-			if not profile.get("branch_passive", false):
-				var capacity := 0
-				for node: Dictionary in tree.get("nodes", {}).values():
-					if node.tree == "common": capacity += int(node.max_rank)
-				if int(tree.get("spent", 0)) >= capacity: points = 0
+		var tree: Dictionary = panel.model.class_talent_tree(panel.selected)
+		var points := int(tree.get("available", 0))
 		if points > 0:
 			route = "talents"
 			icon = "combat/inscription"
@@ -154,7 +217,7 @@ static func next_action(panel: Variant, page: Dossier, profile: Dictionary) -> v
 			caption = GameText.five_class("quality.promote") % next
 		else:
 			return
-	var tile := Dossier.paper(page.right, Dossier.SAGE if ready else UI.PAPER_WARM, 18, 14)
+	var tile := Dossier.paper(page.right, Dossier.SAGE if ready else UI.PAPER_WARM, 14, 8)
 	var line := HBoxContainer.new()
 	tile.add_child(line)
 	UI.set_spacing(line, 10)
@@ -229,6 +292,7 @@ static func squad(panel: Variant, parent: Control, uid: String, profile: Diction
 				change.hide()
 		var capacity := maxi(team.size(), int(panel.state.party_cap))
 		var slots := HBoxContainer.new()
+		slots.name = "TeamSlots%d" % i
 		stack.add_child(slots)
 		UI.set_spacing(slots, 10)
 		var bench := GridContainer.new()
@@ -329,13 +393,23 @@ static func guard_picker(panel: Variant, parent: Control, uid: String, current: 
 
 static func skills(panel: Variant, page: Dossier, profile: Dictionary, id: String, template_key: String, owned: bool) -> void:
 	var catalog: Dictionary = panel.catalog
-	var draft: Dictionary = panel._career_ui.get(id, {}).get("career_editor", {}) if owned else {}
-	var previewing: bool = draft.get("request", {}).get("action") == "career" and draft.get("revision") == panel.state.five_class.get("progression", {}).get("revision", 0)
+	UI.set_spacing(page.right, 9)
+	var editor := career_editor(panel, page, id, true, profile if not owned else {})
+	var route: Dictionary = editor.preview_route() if editor != null else {}
+	var previewing := not route.is_empty()
 	if previewing:
-		var preview: Dictionary = panel.model.class_branch_preview(id, draft.plan.changes)
-		if not preview.is_empty():
-			profile = preview
-			Dossier.label(page.right, GameText.career_tree("preview") % catalog.heroes[profile.id].duty, &"section", 15, UI.SEAL).name = "BranchPreview"
+		var draft: Dictionary = panel._career_ui.get(id, {}).get("career_editor", {}) if owned else {}
+		if draft.get("request", {}).get("action") == "career":
+			var projection: Dictionary = panel.model.class_branch_preview(id, draft.plan.changes)
+			if not projection.is_empty(): profile = projection
+		# Locked routes and tavern offers are browse-only. Never send a talent edit to inspect a leaf.
+		profile = profile.duplicate()
+		profile.id = route.handler
+		profile.branch_passive = not route.branch.is_empty()
+		profile.ult = int(profile.branch_passive and int(profile.get("breaks", 0)) >= 3)
+		var kit: Dictionary = catalog.heroes[route.handler]
+		var form := {"visual":route.visual, "name":GameCatalogView.character_title(route.visual)}
+		page.preview_form(form, panel.host.character_library, CopyFormat.meta(kit.role, kit.duty))
 	var handler := str(profile.get("id", template_key))
 	var hero: Dictionary = catalog.heroes.get(handler, catalog.heroes[template_key])
 	if panel.state.core_enabled and hero.role == catalog.heroes.cleric.role:
@@ -350,17 +424,30 @@ static func skills(panel: Variant, page: Dossier, profile: Dictionary, id: Strin
 				var copy_key := "support." + String(key)
 				hero.kit[key] = GameText.five_class(copy_key)
 				hero.skill_cues[key] = GameText.five_class(copy_key + "_title")
-	page.skills(hero if previewing else with_talent(panel, id, profile, hero), profile, panel.skill, panel._skill)
-	if owned:
+	if profile.has("base_class_id") and profile.base_class_id != handler:
+		hero = hero.duplicate(true)
+		var base: Dictionary = catalog.heroes[profile.base_class_id]
+		for slot in ["basic", "tech"]:
+			if slot == "basic" and profile.has("basic_heal_bp"): continue
+			hero.skill_cues[slot] = base.skill_cues[slot]
+			hero.kit[slot] = base.kit[slot]
+	var options: Array = catalog.branch_options.get(profile.get("base_class_id", ""), [])
+	if route.has("effect"):
+		hero = hero.duplicate(true)
+		hero.skill_cues.tech = route.tech
+		hero.kit.tech = CareerTree.technique(profile.job, route.effect)
+	elif not previewing:
+		hero = with_talent(panel, id, profile, hero)
+	var selected: String = editor.preview_slot() if previewing else panel.skill
+	var callback: Callable = editor.select_slot if previewing else panel._skill
+	page.skills(hero, profile, selected, callback, options)
+	if owned and not previewing:
 		var header := page.right.find_child("SkillHeader", true, false) as Label
-		var quality := int(profile.get("quality", 0))
-		var need_grade: bool = panel.skill == "tech" and quality < 1 or panel.skill == "ult" and quality < 3
-		var improving: bool = panel.skill in ["tech", "ult"] and int(profile.get(panel.skill, 0)) in [2, 3, 4]
-		if not previewing and profile.has("base_class_id") and header.visible and (need_grade or improving):
+		if header.visible and profile.has("base_class_id") and selected in ["tech", "ult"] and int(profile.get(selected, 0)) == 0:
+			var target := "talents" if selected == "ult" and int(profile.get("breaks", 0)) >= 3 else "level"
 			UI.set_copy(header, header.text + "  ›")
 			header.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			Dossier.clickable(header, panel._go_to.bind("quality"), GameText.five_class("nav.quality"))
-		career_editor(panel, page.right, id, true)
+			Dossier.clickable(header, panel._go_to.bind(target), GameText.five_class("nav.skills" if target == "talents" else "nav.level"))
 
 
 static func with_talent(panel: Variant, uid: String, profile: Dictionary, hero: Dictionary) -> Dictionary:
@@ -370,42 +457,344 @@ static func with_talent(panel: Variant, uid: String, profile: Dictionary, hero: 
 		if effect.kind not in ["area_cast", "double_cast"]: continue
 		var updated := hero.duplicate(true)
 		updated.skill_cues.tech = tree.nodes[effect.source].name
-		updated.kit.tech = preload("res://scripts/views/residence/career/career_tree.gd").technique(profile.job, effect)
+		updated.kit.tech = CareerTree.technique(profile.job, effect)
 		return updated
 	return hero
 
 
-static func career_editor(panel: Variant, parent: Control, id: String, compare := false) -> void:
-	var data: Dictionary = panel.model.class_career_data(id, not compare)
-	if data.get("pending_class", false):
-		panel._text(parent, GameText.five_class("progression.pending_class"))
-	elif not data.is_empty():
-		if not panel._career_ui.has(id):
-			panel._career_ui[id] = {}
+static func _preview_talent_form(ranks: Dictionary, panel: Variant, page: Dossier, id: String) -> void:
+	if panel.selected != id or not panel.state.five_class.members.has(id): return
+	var progress: Dictionary = panel.state.five_class.members[id].merged({"talent_ranks": ranks}, true)
+	page.preview_form(panel.model.class_appearance(id, progress), panel.host.character_library)
+
+
+static func career_editor(panel: Variant, page: Dossier, id: String, compare := false, offer: Dictionary = {}) -> CareerTree:
+	var data: Dictionary
+	if not offer.is_empty():
+		var base: String = offer.job
+		var root: Dictionary = panel.catalog.form_trees[base][base]
+		data = {"revision": 0, "quality": offer.quality, "offer": true, "ui":panel._candidate_career,
+			"career":{"base_class_id":base, "branch_id":"", "branches":root.children, "can_specialize":false},
+			"talents":{"ranks":{}}}
+	else:
+		data = panel.model.class_career_data(id, not compare)
+		if data.get("pending_class", false):
+			panel._text(page.right, GameText.five_class("progression.pending_class"))
+			return null
+		if data.is_empty(): return null
+		if not panel._career_ui.has(id): panel._career_ui[id] = {}
 		data.ui = panel._career_ui[id]
-		data.mode = "career" if compare else "talents"
-		var career := preload("res://scripts/views/residence/career/career_tree.gd").new()
-		career.name = "CareerTree"
-		parent.add_child(career)
-		career.navigate.connect(panel._go_to)
+	data.mode = "career" if compare else "talents"
+	data.overview = panel.section == "level"
+	data.library = panel.host.character_library
+	data.routes = panel.catalog.form_trees[data.career.base_class_id]
+	var career := CareerTree.new()
+	career.name = "CareerTree"
+	page.right.add_child(career)
+	if data.overview:
+		career.preview_changed.connect(panel._inspect_form)
+	else:
 		career.preview_changed.connect(panel._render)
+	if offer.is_empty():
+		career.navigate.connect(panel._go_to)
+		if not compare: career.form_preview.connect(_preview_talent_form.bind(panel, page, id))
 		career.confirmed.connect(command.bind(panel, id, int(data.revision), true))
-		career.setup(id, data, command.bind(panel, id, int(data.revision), false))
+	career.setup(id, data, command.bind(panel, id, int(data.revision), false))
+	return career
+
+
+static func update_balances(purse: HBoxContainer, keys: Array, snap: Dictionary) -> void:
+	if purse.get_meta("keys", []) != keys:
+		for child in purse.get_children():
+			purse.remove_child(child)
+			child.queue_free()
+		purse.set_meta("keys", keys.duplicate())
+		for key: String in keys:
+			var amount := Dossier.resource(purse, key, "", Dossier.PINE, 16)
+			amount.name = "Balance_" + key
+	for i in keys.size():
+		var key: String = keys[i]
+		var amount := purse.get_child(i).get_child(1) as Label
+		var value := CopyFormat.amount_exact(int(snap.get(key, snap.materials.get(key, 0))))
+		if amount.text != value: UI.set_copy(amount, value)
+
+
+static func _amount(value: float) -> String:
+	return ("%.1f" % value).trim_suffix(".0")
+
+
+static func _camp_income(panel: Variant, parent: Control) -> void:
+	var snap: Dictionary = panel.state
+	var strip := Dossier.paper(parent, Dossier.PINE, 21, 14)
+	Dossier._waves(strip, Color(0.98, 0.86, 0.63, 0.16), 200, 19)
+	var stack := Dossier.column(strip, 6)
+	var row := Dossier.line(stack, 19)
+	Dossier.label(row, GameText.five_class("camp.yield"), &"section", 16, Dossier.BRASS)
+	for key: String in ["gold", "wood"]:
+		Dossier.resource(row, key, "+" + _amount(snap.rates[key]), Dossier.CREAM, 21, true)
+	Dossier.space(row)
+	Dossier.label(row, GameText.five_class("camp.offline"), &"caption", 15, Dossier.CREAM)
+	var boosts := PackedStringArray()
+	var training := int(snap.five_class.buildings.training)
+	if training > 0: boosts.append(CopyFormat.meta(panel.catalog.buildings.training[0], panel._building_effect("training", training)))
+	for perk: String in ["resident", "pet", "artisan", "elder"]:
+		var key := "camp.perk_" + perk
+		var bonus := int(snap.production_perks.get(perk, 0))
+		if bonus != 0: boosts.append(GameText.five_class(key) % bonus)
+	if not boosts.is_empty():
+		Dossier.label(stack, "　　 ".join(boosts), &"caption", 14, Dossier.SAGE, true)
+
+
+static func _gather_choice(panel: Variant, parent: Control, raw: String) -> void:
+	var active: bool = panel.state.five_class.gather == raw
+	var rate := GameText.five_class("camp.output") % _amount(panel.state.gather_rates[raw])
+	var action := GameText.five_class("material.selected" if active else "camp.gather")
+	var title := Glossary.resource_name(raw)
+	var tile: Button = panel._act(parent, title, "five_gather", raw)
+	tile.name = "Gather_" + raw
+	tile.accessibility_name = CopyFormat.meta(title, CopyFormat.meta(action, rate))
+	UI.set_copy(tile, "")
+	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tile.custom_minimum_size = Vector2(185, 164)
+	Dossier.style_button(tile, active)
+	var normal := Dossier.surface(Dossier.SAGE if active else Dossier.CREAM, 0, 0)
+	Dossier.apply_style(tile, {
+		"disabled": normal, "normal": normal,
+		"hover": Dossier.surface(Color("#fffdf7"), 0, 0),
+		"pressed": Dossier.surface(Dossier.OCHRE, 0, 0, false)
+	})
+	if active:
+		tile.mouse_default_cursor_shape = Control.CURSOR_ARROW
+	Dossier._waves(tile, Color(Dossier.LEAF, 0.20 if active else 0.09), 180, 18)
+	var art := UI.resource_icon(raw)
+	tile.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tile.draw.connect(func() -> void:
+		var center := Vector2(tile.size.x - 63, tile.size.y - 64)
+		tile.draw_circle(center, 43, Color(Dossier.LEAF if active else Dossier.BRASS, 0.10 if active else 0.23), true, -1.0, true)
+		tile.draw_texture_rect(art, Rect2(center - Vector2(36, 36), Vector2(72, 72)), false))
+	var inset := MarginContainer.new()
+	tile.add_child(inset)
+	inset.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	UI.set_margins(inset, 17, 14, 17, 14)
+	var stack := Dossier.column(inset, 6)
+	var heading := Dossier.line(stack, 10)
+	Dossier.label(heading, title, &"heading", 21, Dossier.PINE)
+	Dossier.space(heading)
+	var badge := Dossier.paper(heading, Dossier.PINE if active else Dossier.OCHRE, 10, 3)
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	Dossier.label(badge, action, &"section", 14, Dossier.CREAM if active else UI.INK)
+	Dossier.space(stack)
+	Dossier.label(stack, rate, &"heading", 23, Dossier.LEAF if active else UI.INK)
+	var stock := CopyFormat.amount_exact(int(panel.state.materials.get(raw, 0)))
+	Dossier.label(stack, GameText.five_class("camp.owned") % stock, &"caption", 15, Dossier.MUTED_INK)
+	inset.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child: Control in inset.find_children("*", "Control", true, false):
+		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+static func _exchange_line(panel: Variant, parent: Control, raw: String, target: String, queued: bool) -> void:
+	var formula: Array = panel.catalog.materials.exchange[raw][target]
+	var have: int = panel.state.materials.get(raw, 0)
+	var enough := have >= int(formula[0])
+	var slip := Dossier.paper(parent, Dossier.CREAM, 18, 11)
+	var row := Dossier.line(slip, 14)
+	var input := Dossier.resource(row, raw, CopyFormat.resource_item(raw, int(formula[0])), UI.INK if enough else UI.SEAL, 17)
+	input.get_parent().custom_minimum_size.x = 138
+	row.add_child(UI.icon_rect("next", 18))
+	Dossier.resource(row, target, CopyFormat.resource_item(target, int(formula[1])), Dossier.PINE, 17)
+	Dossier.space(row)
+	var action := GameText.five_class("camp.more" if queued else "camp.start")
+	var button: Button = panel._short_action(row, action, "five_exchange", raw + "@" + target)
+	var quote: Dictionary = button.get_meta("growth_offer")
+	if button.disabled:
+		var reason := str(quote.get("reason", ""))
+		if quote.get("code") == "five.resources":
+			reason = GameText.five_class("camp.lacking") % CopyFormat.resource_item(raw, int(formula[0]) - have)
+		var why := Dossier.label(row, reason, &"caption", 14, UI.SEAL)
+		row.move_child(why, -2)
+	button.custom_minimum_size.x = 112
+
+
+static func camp_stock(panel: Variant, parent: Control) -> void:
+	var f: Dictionary = panel.state.five_class
+	_camp_income(panel, parent)
+	var options := Dossier.line(parent, 12)
+	options.custom_minimum_size.y = 164
+	for raw: String in panel.catalog.materials.slots.values():
+		_gather_choice(panel, options, raw)
+	var heading := Dossier.line(parent, 15)
+	heading.custom_minimum_size.y = 39
+	Dossier.label(heading, GameText.five_class("camp.exchange"), &"heading", 20, UI.INK)
+	Dossier.space(heading)
+	Dossier.label(heading, GameText.five_class("camp.exchange_time") % int(panel.state.exchange_seconds), &"caption", 15, Dossier.MUTED_INK)
+	var queue: Array = f.get("exchange_queue", [])
+	if not queue.is_empty():
+		var receipt := Dossier.paper(parent, Dossier.SAGE, 18, 10)
+		var line := Dossier.line(receipt, 16)
+		var track := Dossier.column(line, 7)
+		track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		panel.exchange_caption = ""
+		panel.exchange_label = Dossier.label(track, "", &"section", 15, Dossier.PINE, true)
+		var bar := ProgressBar.new()
+		bar.show_percentage = false
+		bar.step = 0.1
+		bar.custom_minimum_size.y = 7
+		Dossier.apply_style(bar, {"background":Dossier.surface(Color(0.13, 0.26, 0.2, 0.12), 0, 0, false), "fill":Dossier.surface(Dossier.LEAF, 0, 0, false)})
+		track.add_child(bar)
+		panel.exchange_bar = bar
+		panel._act(line, GameText.five_class("material.cancel"), "five_cancel_exchange", "")
+		panel._process(0.0)
+	for raw: String in panel.catalog.materials.slots.values():
+		if raw != f.gather:
+			_exchange_line(panel, parent, raw, f.gather, not queue.is_empty())
+	parent.draw.connect(Dossier._horizon.bind(parent))
+
+
+static func _cost(panel: Variant, row: Control, button: Button) -> void:
+	var quote: Dictionary = button.get_meta("growth_offer")
+	if not quote.ok and quote.get("code") != "five.resources":
+		var why := Dossier.label(row, str(quote.get("reason", "")), &"caption", 15, Dossier.MUTED_INK, true)
+		why.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.move_child(why, 0)
+		return
+	for key: String in ["gold", "wood"]:
+		var price := int(quote.get("cost" if key == "gold" else "wood", 0))
+		if price <= 0: continue
+		var have := int(panel.state.get(key, 0))
+		var text := CopyFormat.amount_exact(price)
+		if have < price: text = CopyFormat.amount_exact(have) + " / " + text
+		var amount := Dossier.resource(row, key, text, UI.SEAL if have < price else Dossier.PINE, 16)
+		row.move_child(amount.get_parent(), -2)
+	Dossier.space(row)
+	row.move_child(button, -1)
+
+
+static func camp_build(panel: Variant, parent: Control) -> void:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	parent.add_child(grid)
+	UI.set_spacing(grid, 14, 14)
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var symbols := {"fire":"camp", "tavern":"recruit", "training":"training", "forge":"forge"}
+	for key: String in panel.catalog.buildings:
+		var level: int = panel.state.five_class.buildings[key]
+		var limit: int = panel.catalog.buildings[key].size() - 1
+		var card := Dossier.paper(grid, Dossier.CREAM, 19, 16)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var stack := Dossier.column(card, 10)
+		var heading := Dossier.line(stack, 14)
+		var stamp := Dossier.paper(heading, Dossier.SAGE if level > 0 else Dossier.OCHRE, 5, 5)
+		var art := UI.texture_rect(UI.icon(symbols[key]), 48)
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		stamp.add_child(art)
+		var title := Dossier.column(heading, 8)
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var line := Dossier.line(title)
+		Dossier.label(line, panel.catalog.buildings[key][0], &"heading", 21, Dossier.PINE)
+		Dossier.space(line)
+		Dossier.label(line, "%d / %d" % [level, limit], &"section", 16, Dossier.MUTED_INK)
+		var track := Control.new()
+		title.add_child(track)
+		track.custom_minimum_size.y = 7
+		track.draw.connect(_draw_levels.bind(track, level, limit))
+		var effect: String = panel._building_effect(key, level)
+		if key == "fire": effect = CopyFormat.meta(GameText.five_class("camp.party_slots") % int(panel.state.party_cap), effect)
+		Dossier.label(stack, effect, &"body", 16, UI.INK, true)
+		if level < limit:
+			var next: String = panel._building_effect(key, level + 1)
+			if next != panel._building_effect(key, level):
+				Dossier.label(stack, GameText.five_class("camp.stats.next") % next, &"section", 15, Dossier.LEAF, true)
+			if key == "fire":
+				var next_effect := "camp.fire_step.%d" % (level + 1)
+				Dossier.label(stack, GameText.five_class(next_effect), &"caption", 15, Dossier.MUTED_INK, true)
+		Dossier.space(stack)
+		var footer := Dossier.line(stack, 12)
+		if level >= limit:
+			Dossier.label(footer, GameText.five_class("camp.done"), &"section", 16, Dossier.LEAF)
+		else:
+			var button: Button = panel._short_action(footer, GameText.five_class("panel.member.10"), "five_build", key)
+			button.custom_minimum_size.x = 96
+			_cost(panel, footer, button)
+
+
+static func _draw_levels(track: Control, level: int, limit: int) -> void:
+	var step := track.size.x / limit
+	for i in limit:
+		track.draw_rect(Rect2(floorf(i * step), 0, maxf(1, floorf(step) - 2), 6), Dossier.LEAF if i < level else Color("#e6ddca"))
+
+
+static func camp_decor(panel: Variant, parent: Control) -> void:
+	var gallery := Dossier.column(parent)
+	gallery.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	gallery.draw.connect(Dossier._horizon.bind(gallery))
+	var line := Dossier.line(gallery, 14)
+	var decor: Dictionary = panel.state.five_class.get("decor", {})
+	var art := {
+		"color":UI.icon("achievements/festival_2"),
+		"chime":preload("res://assets/shop/closeup/prop_suzu_bell.png"),
+		"festival":UI.icon("achievements/npc_festival_spirit")
+	}
+	for id: String in ["color", "chime", "festival"]:
+		var card := Dossier.paper(line, Dossier.CREAM, 15, 15)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var column := Dossier.column(card, 15)
+		var picture := Dossier.paper(column, Dossier.PINE, 0, 23)
+		Dossier._waves(picture, Color(0.98, 0.86, 0.63, 0.19), 240, 22)
+		var icon := UI.texture_rect(art[id], 139)
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		picture.add_child(icon)
+		var name_key := "camp.item_" + id
+		var head := Dossier.line(column)
+		Dossier.label(head, GameText.five_class(name_key), &"heading", 21, Dossier.PINE)
+		Dossier.space(head)
+		var action := GameText.five_class("camp.install")
+		if id == "festival":
+			Dossier.label(head, GameText.five_class("camp.duration"), &"caption", 14, Dossier.MUTED_INK)
+			action = GameText.five_class("camp.light")
+		elif decor.has(id):
+			Dossier.label(head, GameText.five_class("camp.enabled" if decor[id] else "camp.stored"), &"caption", 14, Dossier.LEAF)
+			action = GameText.five_class("camp.hide" if decor[id] else "camp.open")
+		var row := Dossier.line(column)
+		var button: Button = panel._short_action(row, action, "five_decor", id)
+		if decor.has(id) and id != "festival":
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			if decor[id]: Dossier.secondary(button)
+		else:
+			_cost(panel, row, button)
+
 
 static func drop_panel(panel: Variant, parent: Control) -> void:
-	var bar: Control = panel._row(parent)
-	panel._button(bar, GameText.five_class("drop.travel"), panel._travel_to_expedition).name = "DropExpedition"
+	var bar := Dossier.line(parent, 10)
 	for team in 2:
-		var button: Button = panel._button(bar, GameText.five_class("drop.team0") if team == 0 else GameText.five_class("drop.team1"), choose_team.bind(panel, team))
+		var button := Dossier.choice(bar, GameText.five_class("drop.team0" if team == 0 else "drop.team1"), team == panel.drop_team, choose_team.bind(panel, team))
 		button.disabled = team == panel.drop_team
+		button.custom_minimum_size = Vector2(95, 36)
+	Dossier.space(bar)
+	var go: Button = panel._button(bar, GameText.five_class("drop.travel"), panel._travel_to_expedition)
+	go.name = "DropExpedition"
+	UI.style_seal_button(go)
+	var book := Dossier.line(parent, 15)
+	book.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var left := Dossier.paper(book, Dossier.CREAM, 17, 16)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var records := preload("res://scripts/views/residence/certificate_panel.gd").new()
 	records.name = "IdleRecords"
-	parent.add_child(records)
-	records.setup(panel.model, panel.drop_team, panel.game.perform, panel.idle_selection)
+	left.add_child(records)
+	records.focus_id = panel.idle_selection.get(panel.drop_team, "")
+	records.setup(panel.model, panel.drop_team, panel.game.perform)
+	var right := Dossier.paper(book, Dossier.CREAM, 17, 16)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var column := Dossier.column(right, 10)
+	var title := Dossier.line(column, 12)
+	Dossier.label(title, GameText.five_class("drop.loot"), &"heading", 20, Dossier.PINE)
 	if int(panel.state.five_class.assignments[panel.drop_team]) < 0:
-		panel._text(parent, GameText.five_class("drop.inactive"))
+		Dossier.label(title, GameText.five_class("drop.inactive"), &"caption", 14, Dossier.MUTED_INK)
 	var view := preload("res://scripts/views/residence/stage_drop_panel.gd").new()
-	parent.add_child(view)
+	column.add_child(view)
 	view.setup(panel.model.class_drop_data(panel.drop_team), panel._use.bind(GameText.five_class("drop.updated")))
 
 
@@ -493,3 +882,38 @@ static func study(panel: Variant, stack: Control, page: Dossier, uid: String, pr
 		page.preview_stats(profile, panel.model.class_level_preview(uid, target if ok else next))
 	picker.value_changed.connect(refresh)
 	refresh.call(picker.value)
+
+
+static func prepare_skill_lesson(panel: Variant, slot: String, first_point: bool) -> void:
+	var highest := -1
+	for uid: String in panel.model.state.five_class.members:
+		if first_point:
+			var tree: Dictionary = panel.model.class_talent_tree(uid)
+			if tree.get("pools", {}).get("basic", {}).get("available", 0) > 0:
+				panel.selected = uid
+				break
+		else:
+			var stage := int(panel.model.state.five_class.members[uid].get("breaks", 0))
+			if stage > highest:
+				highest = stage
+				panel.selected = uid
+	var session: Dictionary = panel._career_ui.get(panel.selected, {})
+	session["lesson_slot"] = slot
+	panel._career_ui[panel.selected] = session
+
+
+static func prepare_gear_lesson(panel: Variant, feature: String) -> void:
+	panel._gear_entry = ""
+	var f: Dictionary = panel.model.state.five_class
+	var slot := "weapon"
+	if feature == "enhance":
+		for uid: String in f.members:
+			var items: Dictionary = f.members[uid].items
+			for key: String in items:
+				if not str(items[key]).is_empty():
+					panel.selected = uid
+					slot = key
+					panel.tab = 1
+					panel._gear_ui[uid] = {"tab":"Improve", "slot":slot, "item":items[key]}
+					return
+	panel._gear_ui[panel.selected] = {"tab":"Equip", "slot":slot}

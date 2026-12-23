@@ -33,6 +33,8 @@ static func apply_preferences(view: Control, values: Dictionary) -> void:
 	view.villager_bubbles_enabled = bubbles_pref if bubbles_pref is bool else true
 	if view.refs.has("villager_bubbles"): view.refs.villager_bubbles.set_pressed_no_signal(view.villager_bubbles_enabled)
 	view.camp_dock.set_villager_bubbles_enabled(view.villager_bubbles_enabled)
+	var notice: Variant = values.get("seasonal_mode", 0)
+	view.pages.settings.seasonal_mode.select(notice if notice is int and notice in [0, 1, 2] else 0)
 	var confirm: Variant = values.get("confirm_aptitude_reroll", true)
 	view.pages.settings.confirm_aptitude_reroll.set_pressed_no_signal(confirm if confirm is bool else true)
 	var sc_pref: Variant = values.get("start_compact", false)
@@ -114,6 +116,7 @@ static func get_preferences(view: Control) -> Dictionary:
 		"pinned": view.refs.pinned.button_pressed,
 		"dock_pinned": view.refs.dock_pinned.button_pressed if view.refs.has("dock_pinned") else true,
 		"start_compact": view.start_compact_enabled,
+		"seasonal_mode": view.pages.settings.seasonal_mode.selected,
 		"confirm_aptitude_reroll": view.pages.settings.confirm_aptitude_reroll.button_pressed,
 		"villager_bubbles_enabled": view.villager_bubbles_enabled,
 		"daylight_mode": view.camp_dock.daylight_mode,

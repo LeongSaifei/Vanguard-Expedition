@@ -154,6 +154,8 @@ var _phase := "combat"
 var _active_ticks := 0
 var _budget_ticks := 0
 var _enemy_count := 0
+const RuinTurret := preload("res://scripts/battle_core/pve_v2/ruin_turret.gd")
+var _turret: RuinTurret
 var _artillery: Array[Dictionary] = []
 var _mage_bosses: Dictionary = {}
 var _warrior_bosses: Dictionary = {}
@@ -180,6 +182,7 @@ func start_wave(setup: Dictionary, wave_index: int, options: Dictionary = {}) ->
 	include_audio_release_ticks = _expedition
 	sync_attack_poses = _expedition
 	impact_bosses = {}
+	_turret = null
 	var new_map: Dictionary = (setup["map"] as Dictionary).duplicate(true)
 	var new_classes: Dictionary = (setup["classes"] as Dictionary).duplicate(true)
 	var templates: Dictionary = setup.get("templates", {}) as Dictionary
@@ -221,7 +224,10 @@ func start_wave(setup: Dictionary, wave_index: int, options: Dictionary = {}) ->
 		if _expedition and stats.get("is_boss", false):
 			impact_bosses[unit_id] = true
 		var unit := _make_unit(unit_id, TEAM_BLUE, class_id, _enemy_position(enemy), stats, new_classes, bool(enemy.get("fixed", false)))
-		if enemy.get("boss") == Artillery.PROFILE:
+		if stats.get("ruin_turret", false):
+			unit["boss"] = RuinTurret.PROFILE
+			_turret = RuinTurret.new(unit, wave.reserves)
+		elif enemy.get("boss") == Artillery.PROFILE:
 			unit["boss"] = Artillery.PROFILE
 			artillery.append({
 				"unit": unit, "aim": null, "target_id": "", "windup_target_id": "",
@@ -528,6 +534,8 @@ func _simulate_tick(tick: int) -> void:
 	if class_combat != null:
 		class_combat.advance()
 		_flush_skills(tick)
+	if _turret != null:
+		_turret.step(self, tick)
 	_advance_phases(tick)
 	_update_targets_and_movement(tick)
 	_begin_windups(tick)
@@ -1053,9 +1061,9 @@ func _emit(tick: int, event_type: String, data: Dictionary) -> Dictionary:
 	# is visible in HP and the ground effect, without one popup per unit per tick.
 	if event_type == "damage" and data.get("kind") == "boss_aura":
 		return {}
-	if not _artillery.is_empty() and event_type == "hit" and data.get("kind") == "fireball":
+	if (_turret != null or not _artillery.is_empty()) and event_type == "hit" and data.get("kind") == "fireball":
 		var source: Dictionary = _units_by_id.get(data.get("source_id"), {})
-		if source.get("boss") == Artillery.PROFILE:
+		if source.get("boss") in [Artillery.PROFILE, RuinTurret.PROFILE]:
 			data["kind"] = "boss_shell"
 	return super._emit(tick, event_type, data)
 
@@ -1110,7 +1118,7 @@ func _has_pending_team_damage(team: String) -> bool:
 func _select_enemy_id(unit: Dictionary, unit_index: int = -1) -> String:
 	if _healers != null and unit["class_id"] == Priest.ID:
 		return Priest.select_target(self, unit)
-	if unit.get("boss") in [Artillery.PROFILE, TankBoss.PROFILE, PriestBoss.PROFILE, WarriorBoss.PROFILE, WarriorBoss.CLONE, "warrior_totem"]:
+	if unit.get("boss") in [RuinTurret.PROFILE, Artillery.PROFILE, TankBoss.PROFILE, PriestBoss.PROFILE, WarriorBoss.PROFILE, WarriorBoss.CLONE, "warrior_totem"]:
 		_stage_selected_attackable = false
 		return ""
 	if unit.get("attack_target_locked", false):

@@ -201,7 +201,7 @@ static func refresh_details(view: Control) -> void:
 	UI.set_copy(refs.training_title, GameText.residence_ui("roster_page_presenter.refresh_details.refs_training_title_text_2") % int(member.level) if owned else GameText.residence_ui("roster_page_presenter.refresh_details.refs_training_title_text_3"))
 	var stats: Dictionary = data.stats
 	UI.set_copy(refs.hero_name, str(hero.name))
-	UI.set_copy(refs.hero_role, Glossary.job_name(String(data.archetype)))
+	UI.set_copy(refs.hero_role, CopyFormat.meta(hero.design_role, hero.get("duty", "")) if hero.has("design_role") else Glossary.job_name(String(data.archetype)))
 	refs.roster_browser.level_badge.visible = owned
 	refs.roster_browser.level_badge.set_level(int(member.get("level", 1)))
 	for attribute in refs.stat_values:

@@ -94,4 +94,4 @@ static func _career(uid: String, member: Dictionary, level: int) -> bool:
 		return member.get("branch_id") == "" and not member.free_respec_used
 	if member.career_revision < (2 if member.free_respec_used else 1):
 		return false
-	return member.get("branch_id") in Career.branches(member.base_class_id, Career.DATA.data) and int(member.quality) >= 2
+	return member.get("branch_id") in Career.branches(member.base_class_id, Career.DATA.data)

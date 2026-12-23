@@ -1,9 +1,8 @@
-"""Read the 25-character design, verify budgets and draw its local balance report."""
+"""Build the career reference from the same kit bindings used by the game."""
 from __future__ import annotations
 
 from itertools import accumulate
 from pathlib import Path
-import html
 import json
 import math
 import re
@@ -15,19 +14,13 @@ from matplotlib import font_manager
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs/gameplay/progression/curves"
-CLASSES = {"战": "战士", "坦": "坦克", "法": "法师", "牧": "牧师", "射": "射手"}
 COLORS = ["#9b493e", "#356ba0", "#7752a1", "#297052", "#966214"]
-SHADES = ["#3373a0", "#b2592a", "#2b7958", "#894e8b", "#544e45"]
 RATE = re.compile(r"(\d+(?:\.\d+)?)→(\d+(?:\.\d+)?)%([AH]?)")
 def config(key):
     return json.loads((ROOT / "data/progression" / (key + ".json")).read_text(encoding="utf-8"))
 
 
 BOOK = json.loads((ROOT / "data/five_class.json").read_text(encoding="utf-8"))
-CHARACTERS = json.loads((ROOT / "data/characters.json").read_text(encoding="utf-8"))
-STATS = {row["label"]: row for row in BOOK["heroes"].values()}
-NAMES = {key: CHARACTERS[row["character_id"]]["name"] for key,row in STATS.items()}
-KITS = {key: row["kit"] for key,row in STATS.items()}
 XP = BOOK["xp"]
 LEVELS = range(1,len(XP)+2)
 XP_SUM = [0,*accumulate(XP)]
@@ -38,6 +31,9 @@ PRICES = config("gear_prices")
 GEAR = config("gear_attributes")
 CAREER = config("careers")
 TREE = config("talents")
+ROUTES = {job: [job, *cfg["branches"]] for job, cfg in CAREER["classes"].items()}
+STATS = {key: BOOK["heroes"][CAREER["kits"][key]["handler"]] for keys in ROUTES.values() for key in keys}
+KITS = {key: row["kit"] for key, row in STATS.items()}
 APTITUDE = BOOK["income"]["aptitude"]
 
 
@@ -68,7 +64,10 @@ def value(key, slot, level, rank, index=0):
 
 
 def verify():
-    assert len(STATS) == len(set(NAMES.values())) == 25
+    assert set(ROUTES) == set(BOOK["roles"]) and len(ROUTES) == 5
+    assert set(STATS) == set(CAREER["kits"]) and len(STATS) == 15
+    for job, routes in ROUTES.items():
+        assert len(routes) == 3 and all(CAREER["kits"][k]["handler"] in BOOK["roles"][job]["ids"] for k in routes)
     assert len(XP) == 99 and XP_SUM[-1] == 1000000
     assert [XP_SUM[i-1] for i in (20,40,60,80,90)] == [2000,12500,50000,200000,450000]
     assert all(a < b for a,b in zip(XP,XP[1:]))
@@ -83,6 +82,8 @@ def verify():
         assert all(row["kit"].values())
         for slot in ("tech","ult"):
             matches = RATE.findall(row["kit"][slot])
+            if slot == "ult" and key in ROUTES:
+                continue
             assert matches and [[float(a),float(b)] for a,b,_ in matches] == row["rates"][slot], (key,slot)
         for lv in range(2,101):
             assert all(a <= b for a,b in zip(panel(key,lv-1),panel(key,lv)))
@@ -113,18 +114,18 @@ def save(fig,name):
 
 def draw_growth():
     fig,axes=plt.subplots(5,2,figsize=(10,12),layout="constrained")
-    for i,(prefix,role) in enumerate(CLASSES.items()):
+    for i, (job, routes) in enumerate(ROUTES.items()):
+        role = BOOK["roles"][job]["name"]
         for column,field in enumerate(["生命","攻击"]):
             ax=axes[i,column]
-            for j in range(5):
-                k=prefix+f"{j+1:02}"
-                ax.plot(LEVELS,[panel(k,l)[column] for l in LEVELS],label=NAMES[k],color=SHADES[j],lw=1.8,ls=["-","--","-.",":","-"][j],
-                        marker="o" if j==4 else None,markevery=6,ms=2.5)
+            for j, k in enumerate(routes):
+                ax.plot(LEVELS, [panel(k,l)[column] for l in LEVELS], label=STATS[k]["duty"],
+                        color=COLORS[j], lw=1.8, ls=["-","--","-."][j])
             ax.set_title(role+" · "+field)
             ax.set_xticks([1,20,40,60,80,100])
-            if column==0: ax.legend(ncol=5,fontsize=7,loc="upper left",columnspacing=.6,handlelength=1.2)
+            if column==0: ax.legend(ncol=3,fontsize=8,loc="upper left",columnspacing=.6,handlelength=1.2)
             if i==4: ax.set_xlabel("角色等级")
-    fig.suptitle("25 套技能模板的基础值　|　不计资质与装备",fontsize=17)
+    fig.suptitle("五职业与转职分支　|　不计资质与装备",fontsize=17)
     save(fig,"growth.png")
 
 
@@ -169,10 +170,10 @@ def draw_skills():
     fig,axs=plt.subplots(2,3,figsize=(11,6),layout="constrained")
     for ax, (job, row) in zip(axs.flat, BOOK["roles"].items()):
         for i, branch in enumerate(CAREER["classes"][job]["branches"]):
-            key = BOOK["heroes"][CAREER["kits"][branch]["handler"]]["label"]
+            key = branch
             for j, (slot, name, ranks) in enumerate([("tech", "战技", [3, 4, 5]), ("ult", "大招", [4, 5])]):
                 ax.plot(ranks, [value(key, slot, 100, r) for r in ranks], marker="o", ls=["-", "--"][j],
-                        label=branch.split(".")[-1].upper()+" · "+name, color=COLORS[2*i+j])
+                        label=STATS[branch]["duty"]+" · "+name, color=COLORS[2*i+j])
         ax.set(xticks=[3,4,5], xticklabels=["蓝","紫","金"], ylabel="点", title=row["name"])
         ax.legend(fontsize=8)
     axs[1,2].axis("off")
@@ -217,50 +218,80 @@ def draw_scenarios():
 
 
 def write_browser():
-    heroes = BOOK["heroes"]
     aptitude = (ROOT / "scripts/models/roster/hero_aptitude.gd").read_text(encoding="utf-8")
     caps = json.loads(re.search(r"^const CAPS := (\[.+\])", aptitude, re.M).group(1))
-    options = "".join(f'<option value="{key}">{html.escape(NAMES[row["label"]])}</option>'
-                      for key, row in heroes.items())
+    priest = (ROOT / "scripts/battle_core/pve_v2/priest.gd").read_text(encoding="utf-8")
+    heal_interval = float(re.search(r"^const INTERVAL := ([0-9.]+)", priest, re.M).group(1))
+    kits = {}
+    for job, routes in ROUTES.items():
+        for key in routes:
+            h = STATS[key]
+            skills = ("basic", "tech") if key == job else ("basic", "tech", "ult", "passive")
+            kits[key] = {k: h[k] for k in ("hp", "atk", "armor", "duty", "interval", "reach")}
+            kits[key]["kit"] = {k: h["kit"][k] for k in skills}
+            kits[key]["cues"] = {k: h["skill_cues"][k] for k in skills}
+            if "heal_bp" in CAREER["kits"][key]:
+                kits[key]["interval"] = heal_interval
+                kits[key]["cues"]["basic"] = "普通治疗"
+                kits[key]["kit"]["basic"] = f'回复攻击的 {CAREER["kits"][key]["heal_bp"]/100:g}%'
     charts = "".join(f'<details><summary>{title}</summary><img loading="lazy" src="{name}.png" alt="{title}"></details>'
-                     for name, title in [("growth","模板基础属性"), ("level-costs","经验、突破与挂机"),
+                     for name, title in [("growth","职业与转职属性"), ("level-costs","经验、突破与挂机"),
                                          ("skills","职业分支技能"), ("materials","材料消耗和产量"),
                                          ("other-costs","装备、升品与营地"), ("idle-reference","重刷与掉落")])
     payload = {
-        "heroes": {key: {k: h[k] for k in ("hp", "atk", "armor", "kit", "reach", "interval")}
-                   for key, h in heroes.items()},
-        "jobs": {hero: key for key, role in BOOK["roles"].items() for hero in role["ids"]},
+        "routes": ROUTES, "kits": kits,
+        "tickets": APTITUDE["ticket_costs"],
         "roles": {key: [role["name"], role["armor_step"]] for key, role in BOOK["roles"].items()},
-        "branches": {key: row["branches"] for key, row in CAREER["classes"].items()},
-        "kits": CAREER["kits"], "xp": XP_SUM, "breaks": BOOK["breakthrough"],
-        "points": [TREE["level_step"], TREE["per_break"], TREE["per_quality"]],
+        "xp": XP_SUM, "breaks": BOOK["breakthrough"],
+        "points": TREE,
         "caps": caps, "stones": [0, *accumulate(APTITUDE["stone_costs"])],
         "growth": {k: BOOK["growth"][k] for k in ("hp", "atk", "late_start", "late_cubic")},
         "gear": GEAR, "prices": PRICES,
     }
     page = r"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>远征旅团 · 角色养成</title>
+<title>远征旅团 · 职业与转职</title>
 <style>
-*{box-sizing:border-box}body{background:#f3f0e9;color:#193b34;font:15px/1.75 "Microsoft YaHei",sans-serif;margin:0}
-main{max-width:1000px;margin:auto;padding:20px}h1{font:700 30px SimSun,serif;margin:10px 0 18px}h2{font-size:18px;margin:0}
-section,details{background:#fffef9;border:1px solid #deded5;border-radius:12px;padding:18px 24px;margin:12px 0}
-.controls,.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:14px}
-label,span{display:block;color:#526860}select,input{font:inherit;width:100%;accent-color:#195749;color:#164236}
-select{border:1px solid #bfcfc4;background:white;border-radius:6px;padding:5px}
-b{font-size:22px;color:#195749}strong{color:#a94f31}p{margin:6px 0}svg,img{width:100%;display:block}
-summary{cursor:pointer;font-weight:bold}.header{display:flex;gap:18px;align-items:center;justify-content:space-between}.header select{width:auto}
-small{color:#63716a}#kit{margin-top:10px}#kit b{font-size:15px}#kit p{border-top:1px solid #ece9df;padding-top:6px}
-@media(max-width:600px){.controls,.stats{grid-template-columns:1fr 1fr}section,details{padding:12px}main{padding:10px}svg text{font-size:21px}}
-</style><main><h1>角色养成</h1><section class="controls">
-<label>角色<select id="hero">OPTIONS</select></label><label>品质<select id="tier"></select></label>
-<label>职业<select id="branch"></select></label><label>角色等级　<strong id="lv"></strong><input id="level" type="range" min="1" max="100" value="60"></label>
-<label>三项资质各　<strong id="amount"></strong><input id="apt" type="range" min="1" max="17" value="9"></label>
-<label>三件装备<select id="quality"><option>未穿戴</option></select></label>
-<label>强化　<strong id="rank"></strong><input id="enh" type="range" min="0" max="10" value="4"></label>
-<label>天赋点上限　<b id="talents"></b></label></section>
-<section><div class="stats" id="stats"></div><p id="costs"></p><small>按升到当前等级所需的最低突破次数计算。属性含资质和三件装备，未计天赋、套装、附魔和战斗增益。</small>
-<div id="kit"></div></section><section><div class="header"><h2>随等级变化</h2><select aria-label="曲线" id="metric"></select></div>
-<svg id="chart" viewBox="0 0 800 204" role="img" aria-label="一至一百级数值变化"></svg><p id="value"></p></section>
+*{box-sizing:border-box}body{background:#f4f1e9;color:#203931;font:15px/1.55 "Microsoft YaHei",sans-serif;margin:0}
+main{max-width:1100px;margin:auto;padding:24px}h1,h2,h3{font-family:SimSun,serif;margin:0}h1{font-size:29px}h2{font-size:21px}label{display:block}button,select,input{font:inherit;color:inherit;cursor:pointer;accent-color:#236451}
+section,details{background:#fffef9;border:1px solid #deded1;padding:20px;border-radius:12px;margin-top:14px}
+nav,header,.header,#jobs{display:flex;align-items:center;justify-content:space-between;gap:8px}header{padding:12px 0 18px}
+#jobs{background:#193e36;border-radius:10px;padding:6px;gap:4px}button{background:none;border:0;padding:11px;border-radius:7px}
+#jobs button{color:#f2eddb;flex:1;font-size:18px;font-family:SimSun,serif;font-weight:bold}
+#jobs button[aria-pressed=true]{background:#f5dfad;color:#273e35}
+#routes,.stats,.controls{display:grid;gap:12px}#routes{grid-template-columns:repeat(3,1fr);margin:12px 0 0}
+#routes button{border:1px solid #d8d8c8;background:#fffef9;text-align:left;padding:13px 18px}
+#routes button[aria-pressed=true]{border-color:#236451;background:#e2eee4;box-shadow:inset 4px 0 #236451}
+#routes button:disabled{cursor:default;background:#ebeae2;color:#747870}button:not(:disabled):hover{outline:2px solid #b8894a}
+#routes b{font-size:19px;display:block;font-family:SimSun,serif}small,summary,span,label{color:#5e7066}small{font-size:13px}
+.layout{display:grid;grid-template-columns:245px 1fr;gap:14px}.layout section{min-width:0}label+label{margin-top:9px}
+input,select{width:100%;display:block}input{margin:4px 0}select{border:1px solid #d3d8cd;background:#fffef9;border-radius:6px;padding:5px}
+label strong{float:right;color:#865526}.header select{width:auto}.stats{grid-template-columns:repeat(5,1fr);gap:6px;margin:14px 0}
+.stats span{background:#f4f3ea;padding:8px;border-radius:6px;font-size:13px}.stats b{display:block;font-size:19px;color:#173e35}
+#kit p{display:grid;grid-template-columns:86px 105px 1fr;align-items:baseline;gap:8px;border-top:1px solid #e3e4d9;padding:12px 0;margin:0}
+#tree h3{margin-top:16px;font-size:16px}#tree ul{display:grid;padding:0;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:8px;list-style:none}
+#tree li{padding:12px;background:#f6f4ec;border-radius:6px}#tree li span,#tree li small{display:block}
+#kit b{color:#25624d}#kit .locked{color:#857d6d}svg,img{display:block;width:100%}summary{font-weight:bold;cursor:pointer}
+#costs{font-size:13px;background:#f6efe0;border-radius:6px;padding:10px 12px;margin:6px 0 0}#costs strong{color:#8c502f}
+p{margin:6px 0}#value{color:#226556}#unlock{font-size:13px;color:#81522b}
+@media(max-width:760px){main,section,details{padding:12px}.layout{display:block}.controls{grid-template-columns:1fr 1fr}label+label{margin:0}#jobs button{padding:10px 0;font-size:16px}#routes{gap:5px}#routes button{padding:9px}#routes b{font-size:16px}.stats{grid-template-columns:repeat(3,1fr)}#kit p{grid-template-columns:75px 1fr;gap:2px}#kit p span:last-child{grid-column:1/-1}header small{display:none}svg text{font-size:21px}}
+</style><main>
+<header><h1>职业与转职</h1><small>远征旅团　 /　 成员养成</small></header>
+<nav id="jobs" aria-label="基础职业"></nav><div id="routes" role="group" aria-label="转职路线"></div>
+<div class="layout"><section><div class="controls">
+<label>品质<select id="tier"></select></label>
+<label>等级<strong id="lv"></strong><input id="level" type="range" min="1" max="100" value="60"></label>
+<label>生命资质<strong id="hpValue"></strong><input id="hp" type="range" min="1" value="9"></label>
+<label>攻击资质<strong id="atkValue"></strong><input id="atk" type="range" min="1" value="9"></label>
+<label>护甲资质<strong id="defValue"></strong><input id="def" type="range" min="1" value="9"></label>
+<label>装备品质 · 三件<select id="quality"><option>未穿戴</option></select></label>
+<label>强化<strong id="rank"></strong><input id="enh" type="range" min="0" max="10" value="4"></label>
+</div></section>
+<section><div class="header"><h2 id="career"></h2><span id="unlock"></span></div>
+<div class="stats" id="stats"></div><div id="kit"></div><p id="costs"></p></section></div>
+<details><summary id="talentTitle">天赋</summary><div id="tree"></div></details>
+<section><div class="header"><h2>成长曲线</h2><select aria-label="曲线" id="metric"></select></div>
+<svg id="chart" viewBox="0 0 800 204" role="img" aria-label="一至一百级数值变化"></svg><p id="value"></p>
+<small>含资质与装备基础属性，未加天赋、套装和附魔。突破按到达当前等级所需次数计算。</small></section>
 CHARTS</main><script>
 const data=PAYLOAD
 const el=id=>document.getElementById(id), fmt=n=>n.toLocaleString("zh-CN"), val=id=>+el(id).value
@@ -268,57 +299,100 @@ const labels=["生命","攻击","护甲","累计经验","累计突破金币","�
 for (const name of "白绿蓝紫金") for(const id of ["tier","quality"])el(id).add(new Option(name))
 for (const name of labels)el("metric").add(new Option(name))
 el("tier").selectedIndex=3;el("quality").selectedIndex=4
-function draw(event){
- const job=data.jobs[el("hero").value],role=data.roles[job],q=el("tier").selectedIndex,l=val("level")
- const prev=el("branch").selectedIndex
- el("branch").replaceChildren(new Option(role[0],job))
- if(q>=2)data.branches[job].forEach((key,i)=>el("branch").add(new Option(role[0]+" · "+String.fromCharCode(65+i),key)))
- el("branch").selectedIndex=prev<0||event?.target===el("hero")?(q>=2?1:0):Math.min(prev,el("branch").options.length-1)
- const chosen=el("branch").value,cls=data.kits[chosen],h=data.heroes[cls.handler],promoted=chosen!==job
- const tech=q>=1?q+1:0,ult=promoted&&q>=3?q+1:0,g=el("quality").selectedIndex-1
- el("enh").disabled=g<0;el("apt").max=data.caps[q]
- const a=val("apt"),r=g<0?0:val("enh")
- el("lv").textContent=l;el("rank").textContent=g<0?"—":"+"+r;el("amount").textContent=a+" / "+data.caps[q]
- const ready=level=>data.breaks.levels.filter(n=>level>n).length
- const [step,perBreak,perQuality]=data.points
- el("talents").textContent=Math.floor(l/step)+ready(l)*perBreak+q*perQuality
+let job=Object.keys(data.routes)[0], route=0
+function switcher(id,choices,choose){
+ for(const [key,label] of choices){
+  const b=document.createElement("button")
+  b.type="button"; b.value=key; b.textContent=label
+  b.onclick=()=>{choose(key);draw()}
+  el(id).append(b)
+ }
+}
+switcher("jobs",Object.entries(data.roles).map(([key,r])=>[key,r[0]]),key=>{job=key;route=0})
+switcher("routes",[0,1,2].map(i=>[i,""]),i=>route=i)
+function pools(level,quality,breaks,branch){
+ const cfg=data.points, cap=cfg.caps[quality]
+ return Object.entries(cfg.unlock).map(([key,start])=>{
+   if(breaks<start||(start>=2&&!branch))return 0
+   if(breaks===4)return level>=85+5*start?cap:cap-1
+   if(key==="basic")return breaks?cfg.basic_points[breaks-1][quality]:Math.min(2,Math.floor(level/10))
+   const curve=cfg.catch_up[key],i=Math.min(curve.length-1,Math.max(0,Math.floor(level/10)-2*start))
+   return curve[i]+Math.floor((cap-7)*i/(curve.length-1))
+ })
+}
+function draw(){
+ const role=data.roles[job],q=el("tier").selectedIndex,l=val("level")
+ const ready=level=>data.breaks.levels.filter(n=>level>n).length\n const breaks=ready(l)\n if(breaks<2)route=0
+ for(const b of el("jobs").children)b.setAttribute("aria-pressed",b.value===job)
+ data.routes[job].forEach((key,i)=>{
+  const b=el("routes").children[i],hint=document.createElement("small"),title=document.createElement("b")
+  b.disabled=i>0&&breaks<2;b.setAttribute("aria-pressed",route===i)
+  hint.textContent=i?(breaks<2?"突破两次可转职":"转职"):"基础职业"
+  title.textContent=data.kits[key].duty
+  b.replaceChildren(hint,title)
+ })
+ const chosen=data.routes[job][route],h=data.kits[chosen],promoted=route>0
+ const tech=+(breaks>=1),ult=+(promoted&&breaks>=3),g=el("quality").selectedIndex-1
+ el("enh").disabled=g<0
+ for(const key of ["hp","atk","def"]){
+  el(key).max=data.caps[q]
+  el(key+"Value").textContent=val(key)+" / "+data.caps[q]
+ }
+ const r=g<0?0:val("enh")
+ el("lv").textContent=l;el("rank").textContent=g<0?"—":"+"+r
+ el("career").textContent=role[0]+" · "+h.duty
+ el("unlock").textContent=breaks<1?"首次突破开启战技":breaks<2?"突破两次可转职":!promoted?"可选择转职":breaks<3?"突破三次开启大招":"已转职"
+ const budgets=pools(l,q,breaks,promoted),points=budgets.reduce((a,b)=>a+b,0)
+ el("talentTitle").textContent="各技能天赋点"
+ el("tree").textContent=budgets.map((p,i)=>["普攻","战技","被动","大招"][i]+" "+p).join("　")
  const flat=key=>g<0?0:data.gear[key].base[g]+r*data.gear[key].growth[g]
  const scale=(key,n)=>h[key]*(1+data.growth[key][0]*n+data.growth[key][1]*n*n+data.growth.late_cubic*Math.max(0,n+1-data.growth.late_start)**3)
  const interpolate=(left,right,rank)=>+left+(+right-left)*(rank-1)/4
  const formula=/(\d+(?:\.\d+)?)→(\d+(?:\.\d+)?)%([AH]?)/g
  const series=data.xp.map((xp,n)=>{
-   const stat=(base,key)=>Math.round(base*(1+a*.005)+flat(key)+1e-9)
-   const hp=stat(scale("hp",n),"armor"),atk=stat(scale("atk",n),job),armor=stat(h.armor+Math.floor(n/10)*role[1],"trinket")
+   const stat=(base,key,apt)=>Math.round(base*(1+val(apt)*.005)+flat(key)+1e-9)
+   const hp=stat(scale("hp",n),"armor","hp"),atk=stat(scale("atk",n),job,"atk"),armor=stat(h.armor+Math.floor(n/10)*role[1],"trinket","def")
    function first(key,rank){
      if(!rank)return 0
      const [,left,right,kind]=[...h.kit[key].matchAll(formula)][0]
      return Math.round(interpolate(left,right,rank)*(kind==="H"?hp:kind==="A"?atk:100)/100)
    }
-   return [hp,atk,armor,xp,data.breaks.gold.slice(0,ready(n+1)).reduce((a,b)=>a+b,0),first("tech",tech),first("ult",ult)]
+   return [hp,atk,armor,xp,data.breaks.gold.slice(0,ready(n+1)).reduce((a,b)=>a+b,0),first("tech",+(ready(n+1)>=1)),first("ult",+(promoted&&ready(n+1)>=3))]
  })
  const stats=series[l-1]
- el("stats").innerHTML=stats.slice(0,3).map((v,i)=>"<span>"+labels[i]+"　<b>"+fmt(v)+"</b></span>").join("")+"<span>攻击间隔　<b>"+h.interval+"</b> 秒</span>"
- const price=g<0?0:3*Math.ceil(data.prices.gold_max[g]*(r**4+20*r)/10200)
- el("costs").textContent="累计经验 "+fmt(stats[3])+"　突破 "+fmt(stats[4])+" 金币　升品石 "+data.stones[q]+"　强化 "+fmt(price)+" 金币"
+ el("stats").innerHTML=[...stats.slice(0,3),h.interval+" 秒",h.reach+" 格"].map((v,i)=>"<span>"+[...labels.slice(0,3),"攻击间隔","射程"][i]+"<b>"+fmt(v)+"</b></span>").join("")
+ const scaled=amount=>Math.ceil(amount*(r**4+20*r)/10200)
+ const price=g<0?0:3*scaled(data.prices.gold_max[g])
+ const materials=["weapon","armor","trinket"].map((slot,i)=>["铁锭","兽皮","星尘"][i]+" "+fmt(g<0?0:scaled(data.prices.units_max[g])*data.prices.factor[slot])).join("　")
+ const tree="分技能独立计点"
+ el("costs").innerHTML="<strong>天赋 "+points+" 点</strong>　"+tree+"　·　突破 "+ready(l)+" 次<br>累计经验 "+fmt(stats[3])+"　突破 "+fmt(stats[4])+" 金币　升品石 "+data.stones[q]+"<br>强化 "+fmt(price)+" 金币　"+materials+"<br>洗练锁定 0 / 1 / 2 项　"+data.tickets.join(" / ")+" 符"
  el("kit").replaceChildren()
- for(const [name,key,rank] of [["普攻","basic",1],["战技","tech",tech],["大招","ult",ult],["被动","passive",+promoted]]){
-  const row=document.createElement("p"),tag=document.createElement("b")
-  tag.textContent=name+(rank>1?" "+rank+" 阶":"")+"　"
-  let line=h.kit[key].replace(formula,(_,x,y,u)=>Number(interpolate(x,y,rank).toFixed(2))+"%"+u).replaceAll("%A","% 攻击").replaceAll("%H","% 生命")
-  if(!rank)line=key==="tech"?"绿色开放":key==="ult"?"紫色且已转职开放":"转职开放"
-  else if(key==="basic"&&cls.heal_bp)line="治疗量为攻击的 "+cls.heal_bp/100+"%"
-  row.append(tag,line);el("kit").append(row)
+ for(const [name,key,rank] of [["普攻","basic",1],["战技","tech",tech],["被动","passive",+promoted],["大招","ult",ult]]){
+  const row=document.createElement("p"),tag=document.createElement("span"),cue=document.createElement("b"),desc=document.createElement("span")
+  tag.textContent=name+(rank>1?" "+rank+" 阶":"")
+  cue.textContent=h.cues[key]||"随转职"
+  if(rank){
+   desc.textContent=h.kit[key].replace(formula,(_,x,y,u)=>Number(interpolate(x,y,rank).toFixed(2))+"%"+u).replaceAll("%A","% 攻击").replaceAll("%H","% 生命")
+  }else{
+   row.className="locked"
+   const previews=data.routes[job].slice(1).map(id=>data.kits[id].cues[key]).join(" / ")
+   desc.textContent=key==="tech"?"突破一次":promoted?"突破三次":previews+(key==="ult"?" · 突破三次":" · 转职后")
+  }
+  row.append(tag,cue,desc);el("kit").append(row)
  }
  const k=el("metric").selectedIndex, max=Math.max(1,...series.map(row=>row[k])),x=i=>88+i*6.9,y=v=>166-145*v/max
  const svg=[0,.5,1].map(p=>'<path d="M88 '+y(max*p)+'H774" stroke="#dedfd6"/><text x="80" y="'+(y(max*p)+5)+'" text-anchor="end">'+fmt(Math.round(p*max))+'</text>').join("")
  el("chart").innerHTML=svg+[1,20,40,60,80,100].map(i=>'<text x="'+x(i-1)+'" y="192" text-anchor="middle">'+i+'</text>').join("")+
  '<path fill="none" stroke="#126453" stroke-width="3" d="M88 '+y(series[0][k])+series.map((row,i)=>" H"+x(i)+" V"+y(row[k])).join("")+'"/><circle cx="'+x(l-1)+'" cy="'+y(stats[k])+'" r="6" fill="#ab512e"/>'
- el("value").textContent=l+" 级　"+labels[k]+" "+fmt(stats[k])+(k>4?"　按第一段成长倍率折算，未计护甲或触发条件。":"")
+ const unavailable=(k===5&&!tech)||(k===6&&!ult)
+ el("chart").style.display=unavailable?"none":""
+ el("value").textContent=unavailable?(k===5?"绿色品质开放战技":"紫色且已转职开放大招"):l+" 级　"+labels[k]+" "+fmt(stats[k])+(k>4?"　按第一段成长倍率折算，未计护甲或触发条件。":"")
 }
-document.querySelectorAll("input,select").forEach(item=>item.oninput=draw)
+el("talentTitle").parentNode.ontoggle=draw
+document.querySelectorAll(".controls input,.controls select,#metric").forEach(item=>item.oninput=draw)
 draw()
 </script></html>"""
-    (OUT/"index.html").write_text(page.replace("OPTIONS", options).replace("CHARTS", charts).replace(
+    (OUT/"index.html").write_text(page.replace("CHARTS", charts).replace(
         "PAYLOAD", json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")), encoding="utf-8", newline="\n")
 
 
@@ -332,7 +406,7 @@ def main():
     draw_equipment()
     draw_scenarios()
     write_browser()
-    print("25 heroes, 50 ranked skills, 2500 level rows; budgets", report)
+    print("5 careers, 10 branches; budgets", report)
 
 
 if __name__=="__main__":

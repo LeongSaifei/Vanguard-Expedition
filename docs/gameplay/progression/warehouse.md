@@ -17,13 +17,17 @@
 
 ## 落盘与领取
 
-five_class.progression.warehouse 缺省为五个自动分解开关全关和空批次。auto 按白、绿、蓝、紫、金排列。batches 以部位、职业、系列、品质用冒号连接作为键。批次只保存 slot、job、series、q、count，合计最多 2016 件。读取时检查键值一致、数量和类型，恢复 JSON 整数。暂存不分配 UID，领取时按 serial 递增分配，无法穿戴或培养暂存件。
+five_class.progression.warehouse 缺省为五个自动分解开关全关和空批次。auto 按白、绿、蓝、紫、金排列。batches 以部位、职业、系列、品质用冒号连接作为键。有附魔时键追加词条类型和基点值，批次另存 affix。基础字段为 slot、job、series、q、count，合计最多 2016 件。读取时检查键值一致、数量和类型，恢复 JSON 整数。暂存不分配 UID，领取时按 serial 递增分配，无法穿戴或培养暂存件。
 
 | 动作 | 参数 |
 | --- | --- |
-| auto_salvage | q、enabled，开启金色另传 confirm_gold 为 true |
+| auto_salvage | q、enabled，蓝及以上可选 mode，开启金色另传 confirm_gold 为 true |
 | claim_batch | batch_id、count，仓位不足整批拒绝 |
 | salvage_batch | batch_id、count，直接回收，不消耗 UID |
 | salvage | uids，非空且不重复 |
 
-所有动作带 expected_revision。内部收货入口 receive_loot 接收初始件数组，每件只含 slot、job、series、q。只有 online 和 offline 挂机来源先自动分解，其余来源跳过开关。试行规则为自动分解任一资源将溢出时把该件转暂存，其他件继续单独检查。普通入库满仓也转暂存。暂存无法继续容纳时以 paused 计数，结算方据此提示暂停新增装备，其他收益继续。plan.receipt 记录五档生成量 quality、已入库 stored、已暂存 held、自动分解数 salvaged、收益 auto_gain 与暂停数 paused。
+挂机掉落的附魔概率按 stage_drops.json 的 affix_percent 配置，白绿为零，蓝紫金分别为 20%、60%、100%。直接从普通附魔的完整候选池等概率抽一条，入仓和领取暂存时不再抽取。打造和赠装不参与。
+
+自动分解按品质独立设置。关闭存 false，旧档的 true 仅分解无附魔件。蓝及以上可在 enabled 为 true 时指定 mode，below_max 分解除该品质该词条满值以外的全部新掉落，all 则不保留满值。手动批量分解的保护规则保持不变。
+
+所有动作带 expected_revision。内部收货入口 receive_loot 接收初始件数组，每件包含 slot、job、series、q，可带有效 affix。只有 online 和 offline 挂机来源先自动分解，其余来源跳过开关。试行规则为自动分解任一资源将溢出时把该件转暂存，其他件继续单独检查。普通入库满仓也转暂存。暂存无法继续容纳时以 paused 计数，结算方据此提示暂停新增装备，其他收益继续。plan.receipt 记录五档生成量 quality、已入库 stored、已暂存 held、自动分解数 salvaged、收益 auto_gain 与暂停数 paused。

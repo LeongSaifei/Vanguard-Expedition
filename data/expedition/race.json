@@ -100,30 +100,22 @@
     ]
   },
   "talents": {
-    "common": {
-      "force0": 3,
-      "life0": 3,
-      "guard0": 3
-    },
-    "branch": {
-      "force0": 3,
-      "life0": 3,
-      "guard0": 3
-    },
     "choices": {
-      "original": {
-        "force1": 3
-      },
-      "swift": {
-        "force1": 1,
-        "swift": 1,
-        "sun": 1
-      },
-      "steady": {
-        "life1": 1,
-        "steady": 1,
-        "moon": 1
-      }
+      "original": [
+        "a",
+        "b",
+        "c"
+      ],
+      "swift": [
+        "b",
+        "a",
+        "c"
+      ],
+      "steady": [
+        "c",
+        "a",
+        "b"
+      ]
     }
   },
   "builds": {

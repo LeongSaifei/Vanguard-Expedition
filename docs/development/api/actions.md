@@ -38,7 +38,7 @@
 ### 域 `five_class` · `five_class_actions`
 
 - **源码**: `scripts/models/actions/five_class_actions.gd` · **说明**: 复核报价，执行职业养成、招募、装备与营地操作。
-- **注册动作（31）**: `five_certificate`, `five_drop`, `five_tavern_refresh`, `five_tavern_lock`, `five_hire`, `five_mark`, `five_dismiss`, `five_progression`, `five_gather`, `five_exchange`, `five_cancel_exchange`, `five_first`, `five_buy`, `five_direct`, `five_refresh`, `five_study`, `five_aptitude`, `five_break`, `five_path`, `five_guard`, `five_build`, `five_decor`, `five_craft`, `five_gift`, `five_upgrade`, `five_enhance`, `five_wear`, `five_remove`, `five_salvage`, `five_lock`, `five_style`
+- **注册动作（31）**: `five_scroll`, `five_certificate`, `five_drop`, `five_tavern_refresh`, `five_tavern_lock`, `five_hire`, `five_mark`, `five_dismiss`, `five_progression`, `five_gather`, `five_exchange`, `five_cancel_exchange`, `five_first`, `five_buy`, `five_direct`, `five_refresh`, `five_study`, `five_aptitude`, `five_break`, `five_guard`, `five_build`, `five_decor`, `five_craft`, `five_gift`, `five_upgrade`, `five_enhance`, `five_wear`, `five_remove`, `five_salvage`, `five_lock`, `five_style`
 
 ### 域 `forge` · `ForgeActions`
 

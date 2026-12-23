@@ -383,10 +383,6 @@ static func _build_hud(host: Control) -> void:
 	host.command_drawer_row.add_child(host.abort_button)
 	host.deploy_action_button = host.abort_button
 
-	host.gunbai_button = _battle_artifact("BattleGunbaiFan", "gunbai_fan", "calm", GameText.battle_ui("expedition_artifacts.gunbai_open"), Vector2(44, 42))
-	host.gunbai_button.whisper_above = false
-	host.gunbai_button.pressed.connect(host.toggle_command_drawer)
-	host.corner_right_row.add_child(host.gunbai_button)
 
 	# ── 战前布阵右下角：深胡桃木刀架 · 漆鞘短刀（悬停微拔泛寒光，点击拔刃掠刀弧开战）──
 	host.deploy_action_dock = Control.new()
@@ -870,6 +866,7 @@ static func _set_deploy_commands(host: Control, deploying: bool) -> void:
 			host.abort_button.reparent(host.deploy_action_dock, false)
 			host.abort_button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		if art_abort != null:
+			art_abort.action_caption = host.abort_button.text
 			art_abort.custom_minimum_size = Vector2(96, 64)
 			art_abort.configure("wakizashi_stand", "normal", GameText.battle_ui("expedition_artifacts.blade_deploy"), "", 1.0)
 			art_abort.whisper_above = true
@@ -881,6 +878,7 @@ static func _set_deploy_commands(host: Control, deploying: bool) -> void:
 			host.command_drawer_row.move_child(host.abort_button, -1)
 		host.abort_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 		if art_abort != null:
+			art_abort.action_caption = host.abort_button.text
 			art_abort.custom_minimum_size = Vector2(44, 42)
 			art_abort.configure("bronze_gong", "calm", GameText.battle_ui("expedition_provider.request_stage_4"), "", 1.0)
 			art_abort.whisper_above = false
@@ -906,7 +904,6 @@ static func _sync_playback_speed(host: Control, snapshot: Dictionary) -> void:
 		art.whisper_text = txt
 	else:
 		UI.set_ink(host.speed_button, _action_accent(host) if fast else host._hud_palette.ink)
-	host._sync_gunbai_visual()
 
 
 static func _sync_team_health(host: Control, snapshot: Dictionary) -> void:
@@ -996,8 +993,6 @@ static func _update_hud(host: Control, snapshot: Dictionary, previous: Dictionar
 		if host.pause_redeploy_button != null:
 			host.pause_redeploy_button.visible = false
 		if phase_changed:
-			host._command_drawer_pinned = false
-			host._set_command_drawer_open(false, true)
 			_clear_wave_notice(host, true)
 		if host.pause_banner != null:
 			host.pause_banner.visible = false
@@ -1081,12 +1076,10 @@ static func _update_hud(host: Control, snapshot: Dictionary, previous: Dictionar
 	if host.corner_right_dock != null:
 		host.corner_right_dock.visible = live_controls
 	host.abort_button.visible = live_controls
-	host.speed_button.visible = live_controls and not host._is_paused
+	host.speed_button.visible = live_controls and not host._is_paused and not snapshot.get("background", false)
 	host.pause_button.visible = live_controls
-	if host.gunbai_button != null:
-		host.gunbai_button.visible = live_controls
 	_sync_camera_reset_state(host)
-	host._sync_command_drawer(phase_changed)
+	host.command_drawer_row.visible = live_controls
 	if phase_changed:
 		_present_hud_face(host)
 
@@ -1254,7 +1247,7 @@ static func _apply_battle_palette(host: Control, map_data: Dictionary) -> void:
 	if host.unit_inspect_card is UnitInspectCard:
 		(host.unit_inspect_card as UnitInspectCard).set_palette(palette)
 	var acc := Color(palette.accent)
-	for ctrl in [host.map_button, host.gunbai_button, host.reset_cam_button, host.speed_button, host.pause_button, host.abort_button, host.pause_redeploy_button, host.deploy_reset_button]:
+	for ctrl in [host.map_button, host.reset_cam_button, host.speed_button, host.pause_button, host.abort_button, host.pause_redeploy_button, host.deploy_reset_button]:
 		if ctrl is ArtifactBtn:
 			(ctrl as ArtifactBtn).set_ambient(dark_ui, acc)
 	for tbtn in host.command_team_buttons:

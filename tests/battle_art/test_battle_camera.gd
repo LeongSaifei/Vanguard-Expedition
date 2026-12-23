@@ -95,7 +95,8 @@ func run() -> void:
 	check(point.distance_to(anchor)<.0001,"zoom preserves the exact world point beneath the mouse")
 	check(is_equal_approx(battle.unit_height("r")/height,next.size.x/rect.size.x),"actors scale with terrain and architecture")
 	var camera_bars:=layer.find_children("*","HBoxContainer",false,false)
-	check(camera_bars.is_empty(),"battle has no bottom camera toolbar")
+	check(camera_bars.size() == 1 and camera_bars[0] == layer._retreat_controls and not layer._retreat_controls.visible,
+		"only the hidden retreat actions exist, no permanent bottom camera toolbar")
 	check(battle._effects.board_rect==next and battle._effects.materials.water.get_shader_parameter("board_origin")==next.position,"river and all shader layers share the camera transform")
 	check(is_equal_approx(battle._effects.life.leaves.scale.x,next.size.x/10),"GPU leaves scale in world units alongside the arena")
 	check(battle._art.build_count==builds,"camera movement does not rebuild terrain or navigation data")
@@ -155,16 +156,14 @@ func run() -> void:
 	check(state==before_state,"camera and HUD never mutate a combat snapshot")
 	await frame()
 	check(layer.hud.size.y < 90 and layer.hud_status_face.visible and not layer.controls_bar.visible
-		and layer.map_button.is_visible_in_tree() and layer.gunbai_button.is_visible_in_tree()
-		and not layer.command_drawer_row.visible and not layer.team_drawer_row.visible,
-		"live combat at rest surfaces only top-left map scroll and top-right gunbai fan")
-	layer.toggle_command_drawer()
+		and layer.map_button.is_visible_in_tree() and layer.find_child("BattleGunbaiFan", true, false) == null
+		and layer.command_drawer_row.visible and not layer.team_drawer_row.visible,
+		"live combat at rest surfaces map and persistent commands")
 	await frame()
-	var corner_artifacts: Array[Button] = [layer.map_button, layer.gunbai_button, layer.reset_cam_button, layer.speed_button, layer.pause_button, layer.abort_button]
+	var corner_artifacts: Array[Button] = [layer.map_button, layer.reset_cam_button, layer.speed_button, layer.pause_button, layer.abort_button]
 	var corners_ok := corner_artifacts.all(func(control: Button) -> bool: return control.is_visible_in_tree() and control.get("artifact_kind") != null)
 	check(not layer.reset_cam_button.disabled and layer.reset_cam_button.visible and layer.command_drawer_row.visible and corners_ok,
-		"opening gunbai command fan glides out offset camera reset peg and combat instruments cleanly")
-	layer.toggle_command_drawer()
+		"persistent commands include offset camera reset peg and combat instruments cleanly")
 	await frame()
 	var advancing := state.duplicate(true)
 	advancing.stage_name = "第四关"
@@ -233,13 +232,12 @@ func run() -> void:
 	await create_timer(0.18).timeout
 	var map_strip := live_layer.map_button.get_global_rect()
 	check(live_layer.corner_left_dock.visible and live_layer.corner_right_dock.visible
-		and live_layer.map_button.is_visible_in_tree() and live_layer.gunbai_button.is_visible_in_tree()
-		and not live_layer.command_drawer_row.visible
+		and live_layer.map_button.is_visible_in_tree() and live_layer.find_child("BattleGunbaiFan", true, false) == null
+		and live_layer.command_drawer_row.visible
 		and map_strip.position.x < live_layer.hud.global_position.x
 		and live_layer.hud.get_global_rect() == stage_strip
 		and live_layer.hud_status_face.visible and not live_layer.controls_bar.visible,
 		"top center remains pure status bar while corner artifacts collapse to 2 resting edge pieces")
-	live_layer._set_command_drawer_open(true, true)
 	await frame()
 	var retreat_rect := live_layer.abort_button.get_global_rect()
 	var retreats: Array[bool] = []
@@ -249,11 +247,11 @@ func run() -> void:
 	live_layer._process(3.0)
 	check(live_layer.abort_button.text == "确认撤退" and live_layer.abort_button.get_global_rect() == retreat_rect
 		and live_layer.command_drawer_row.visible and retreats.is_empty()
-		and String(live_layer.abort_button.get("whisper_text")) == "确认撤退"
-		and bool(live_layer.abort_button.get("force_whisper")),
+		and live_layer._retreat_controls.is_visible_in_tree()
+		and live_layer._retreat_controls.get_child(0).text == "确认撤退"
+		and live_layer._retreat_controls.get_child(1).text == "取消",
 		"arming the retreat gong shows the full confirmation past the old deadline without leaving combat")
 	live_layer.disarm_retreat_if_armed()
-	live_layer._set_command_drawer_open(false, true)
 	await frame()
 	# Verify dimmed shogi squad strip wakes immediately to 100% alpha when an ally takes damage.
 	live_layer.ally_strip.modulate.a = 0.55
@@ -370,20 +368,40 @@ func run() -> void:
 	check(live_layer.abort_button.is_visible_in_tree() and live_layer.pause_redeploy_button.is_visible_in_tree(),
 		"paused combat offers both retreat and redeployment")
 	live_layer.abort_button.pressed.emit()
-	var gong := live_layer.abort_button as Layer.ArtifactBtn
-	var confirmation := gong._whisper_rect(Layer.UI.Typography.CAPTION)
-	var confirm_point := gong.get_global_transform_with_canvas() * confirmation.get_center()
-	check(confirmation.has_area() and not gong.get_global_rect().has_point(confirm_point),
-		"the drawn retreat confirmation extends outside the gong's layout rectangle")
+	await frame()
+	var accept := live_layer._retreat_controls.get_child(0) as Button
+	var confirm_point := accept.get_global_transform_with_canvas() * (accept.size / 2)
+	check(accept.is_visible_in_tree() and accept.get_global_rect().has_area()
+		and game.management_window.get_visible_rect().encloses(accept.get_global_rect())
+		and not live_layer.abort_button.get_global_rect().intersects(accept.get_global_rect()),
+		"retreat confirmation has a visible, independent hit area")
+	# Headless child windows dispatch motion to the hit control without a native
+	# hover notification. Only supply that notification if hit testing succeeded.
+	var hits: Array[bool] = []
+	var on_motion := func(event: InputEvent) -> void:
+		if event is InputEventMouseMotion: hits.append(true)
+	accept.gui_input.connect(on_motion)
+	game.management_window.notify_mouse_entered()
+	var pointer := InputEventMouseMotion.new()
+	pointer.window_id = game.management_window.get_window_id()
+	pointer.position = confirm_point
+	pointer.global_position = confirm_point
+	game.management_window.push_input(pointer, true)
+	accept.gui_input.disconnect(on_motion)
+	check(not hits.is_empty(), "pointer reaches the actual confirmation control")
+	if DisplayServer.get_name() == "headless" and not hits.is_empty() and not accept.is_hovered():
+		accept.notification(Control.NOTIFICATION_MOUSE_ENTER)
 	for down in [true, false]:
 		var confirm_click := InputEventMouseButton.new()
+		confirm_click.window_id = game.management_window.get_window_id()
 		confirm_click.position = confirm_point
 		confirm_click.global_position = confirm_point
 		confirm_click.button_index = MOUSE_BUTTON_LEFT
 		confirm_click.pressed = down
+		confirm_click.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
 		game.management_window.push_input(confirm_click, true)
 	check(retreats == [true] and not live_layer._retreat_armed,
-		"clicking the drawn confirmation while paused sends exactly one retreat for the viewed battle")
+		"clicking the confirmation button while paused sends exactly one retreat for the viewed battle")
 	# 战前布阵态交互：顶部共用菜单，拖拽落格仍触发 deployment_drop_requested。
 	var deploy_state := state.duplicate(true)
 	deploy_state.phase = "deploy"

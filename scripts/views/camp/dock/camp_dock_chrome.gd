@@ -287,11 +287,58 @@ static func ensure_topbar_ribbons(host: Control) -> void:
 	DockLayout.mount_companion_badge(host)
 
 
+static func _sky_button(button: Button, size: int) -> void:
+	UI.apply_sky_ink(button, Color("f4ead6"), size, 0.38, 0.78)
+	button.add_theme_color_override("font_focus_color", Color("fff9ec"))
+	button.add_theme_color_override("font_hover_color", Color("fff9ec"))
+	button.add_theme_color_override("font_pressed_color", Color("ffe7b5"))
+	button.add_theme_color_override("font_hover_pressed_color", Color("ffe7b5"))
+
+
+static func bind_idle(host: Control, page: Control, shell: Control) -> void:
+	var row := HBoxContainer.new()
+	row.name = "IdleTeams"
+	host.nav.expedition.get_parent().add_child(row)
+	UI.set_spacing(row, 4)
+	for team in 2:
+		var btn := Button.new()
+		row.add_child(btn)
+		btn.flat = true
+		_sky_button(btn, 13)
+		var enter := func() -> void:
+			shell._navigate("expedition", "team", true)
+			page.idle_requested.emit(team, "")
+		btn.pressed.connect(func() -> void:
+			if shell.modal.visible: return
+			if shell.management_window.visible and shell.active_page == "expedition": enter.call()
+			else: shell.facility_transition.scene(enter, shell, "expedition"))
+	page.idle_changed.connect(func(team: int, caption: String) -> void:
+		var btn: Button = row.get_child(team)
+		if btn.text != caption:
+			UI.set_copy(btn, caption)
+			_place_idle.call_deferred(host))
+	for team in 2:
+		if not page.idle_entries[team].is_empty(): page.show_idle_status(team, page.idle_entries[team])
+
+
+static func _place_idle(host: Variant) -> void:
+	if not is_instance_valid(host): return
+	var tab: Control = host.nav.expedition
+	var row := tab.get_parent().get_node_or_null("IdleTeams") as Control
+	if row == null: return
+	row.reset_size()
+	var x := tab.position.x + tab.size.x + 6.0
+	var edge := float(host._resource_strip_rect.position.x)
+	row.position = Vector2(x, 3) if edge >= x + row.size.x else Vector2(roundf((host.size.x - row.size.x) * 0.5), 33)
+
+
 static func arrange_center_tabs(host: Control) -> void:
 	if not host.nav.has("codex") or not host.nav.has("expedition"):
 		return
 	var cx := roundf(host.size.x * 0.5)
-	var rail_left: float = cx - host.TAB_WIDTH
+	var tasks := host.nav.expedition.get_parent().get_node_or_null("StarterTasks") as Button
+	var extra := 92.0 if tasks != null and tasks.visible else 0.0
+	var rail_left: float = cx - host.TAB_WIDTH - extra * 0.5
 	var top_tabs: Array[Button] = []
 	if host.nav.has("bag") and is_instance_valid(host.nav.bag):
 		top_tabs.append(host.nav.bag)
@@ -304,6 +351,11 @@ static func arrange_center_tabs(host: Control) -> void:
 		var x0 := roundf(rail_left + seg_w * float(i))
 		var is_map: bool = btn == host.nav.expedition
 		var x1 := roundf(cx + host.TAB_WIDTH) if is_map else roundf(rail_left + seg_w * float(i + 1))
+		if is_map and extra > 0:
+			tasks.position = Vector2(x0, 4)
+			tasks.size = Vector2(extra - 4, 24)
+			x0 += extra
+			x1 += extra * 0.5
 		var bw := x1 - x0
 		btn.position = Vector2(x0, 4.0)
 		btn.size = Vector2(bw, 24.0)
@@ -323,6 +375,7 @@ static func arrange_center_tabs(host: Control) -> void:
 		if is_map:
 			host._expedition_caption.position.x = pad_x + 14.0 + icon_gap
 			host._expedition_caption.arrange()
+	_place_idle(host)
 
 
 static func arrange_utility_strip(host: Control) -> void:
@@ -510,6 +563,7 @@ static func update_ground_lights(host: Control) -> void:
 
 
 static func arrange_resources(host: Control) -> void:
+	_place_idle.call_deferred(host)
 	var right_anchor: float = host._utility_strip_rect.position.x - 14.0 if host._utility_strip_rect.has_area() else (host.size.x - 14.0)
 	var min_left: float = host.size.x * 0.5 + host.TAB_WIDTH + 8.0
 	var available := maxf(96.0, minf(360.0, right_anchor - min_left))
@@ -578,11 +632,7 @@ static func style_chrome(host: Control) -> void:
 	if host.nav.has("bag"):
 		chrome_btns.append(host.nav.bag)
 	for button in chrome_btns:
-		UI.apply_sky_ink(button, Color("f4ead6"), 12, 0.38, 0.78)
-		button.add_theme_color_override("font_focus_color", Color("fff9ec"))
-		button.add_theme_color_override("font_hover_color", Color("fff9ec"))
-		button.add_theme_color_override("font_pressed_color", Color("ffe7b5"))
-		button.add_theme_color_override("font_hover_pressed_color", Color("ffe7b5"))
+		_sky_button(button, 12)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.expand_icon = true

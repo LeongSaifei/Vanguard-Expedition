@@ -1068,7 +1068,7 @@
       "id": "codex_h_6",
       "volume": "humans",
       "name": "群侠留影",
-      "desc": "收录 6 位[[term:GUILD_NAME]]武者",
+      "desc": "解锁 6 种职业形态",
       "kind": "humans_recruited",
       "goal": 6,
       "reward": {
@@ -1080,7 +1080,7 @@
       "id": "codex_h_18",
       "volume": "humans",
       "name": "英杰云集",
-      "desc": "收录 18 位[[term:GUILD_NAME]]武者",
+      "desc": "解锁 18 种职业形态",
       "kind": "humans_recruited",
       "goal": 18,
       "reward": {
@@ -1092,9 +1092,9 @@
       "id": "codex_h_36",
       "volume": "humans",
       "name": "群星荟萃",
-      "desc": "收录 36 位[[term:GUILD_NAME]]武者",
+      "desc": "解锁 30 种职业形态",
       "kind": "humans_recruited",
-      "goal": 36,
+      "goal": 30,
       "reward": {
         "gold": 1200,
         "wood": 600
@@ -1103,10 +1103,10 @@
     {
       "id": "codex_h_50",
       "volume": "humans",
-      "name": "五十英杰",
-      "desc": "收录全部 50 位[[term:GUILD_NAME]]武者",
+      "name": "百艺皆通",
+      "desc": "解锁五个职业的全部形态",
       "kind": "humans_recruited",
-      "goal": 50,
+      "goal": 35,
       "reward": {
         "gold": 2000,
         "wood": 1000,

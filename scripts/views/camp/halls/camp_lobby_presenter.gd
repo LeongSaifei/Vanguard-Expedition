@@ -208,7 +208,7 @@ static func install_growth_routes(host: Control, facility: Callable, member: Cal
 	host.swap.get_parent().add_child(host.growth_market_button)
 	UI.set_copy(host.growth_market_button, GameText.five_class("sheet.market"))
 	UI.style_seal_button(host.growth_market_button)
-	host.growth_market_button.pressed.connect(facility.bind("market"))
+	host.growth_market_button.pressed.connect(_route_lesson.bind(host, facility, "recruit", "market"))
 	host.growth_stock_button = Button.new()
 	host.growth_stock_button.name = "OpenProduction"
 	host.swap.get_parent().add_child(host.growth_stock_button)
@@ -221,7 +221,7 @@ static func install_growth_routes(host: Control, facility: Callable, member: Cal
 	host.expansion.move_child(host.growth_build_button, 0)
 	UI.set_copy(host.growth_build_button, GameText.five_class("nav.camp"))
 	UI.style_seal_button(host.growth_build_button)
-	host.growth_build_button.pressed.connect(facility.bind("camp"))
+	host.growth_build_button.pressed.connect(_route_lesson.bind(host, facility, "campfire", "camp"))
 	host.room_changed.connect(host._sync_growth_controls)
 	host._sync_growth_controls()
 
@@ -236,8 +236,26 @@ static func clear_growth_routes(host: Control) -> void:
 		if control != null: control.show()
 
 
+static func _route_lesson(host: Control, facility: Callable, feature: String, area: String) -> void:
+	var summary: Dictionary = host._full_snapshot.get("camp_hub", {}).get("guide_summary", {})
+	if summary.get("features", {}).get(feature, true):
+		facility.call(area)
+	else:
+		host.lesson_requested.emit(feature)
+
+
 static func _sync_growth_controls(host: Control) -> void:
 	if not host.growth_member_route.is_valid(): return
+	var summary: Dictionary = host._full_snapshot.get("camp_hub", {}).get("guide_summary", {})
+	var features: Dictionary = summary.get("features", {})
+	for step: Dictionary in summary.get("steps", []):
+		if step.id not in ["campfire", "recruit"]:
+			continue
+		var button: Button = host.growth_build_button if step.id == "campfire" else host.growth_market_button
+		var caption := GameText.five_class("nav.camp" if step.id == "campfire" else "sheet.market")
+		if not features.get(step.id, true):
+			caption = GameText.interface("beginner_guide.preview") % [caption, step.stage] if step.status == "locked" else GameText.interface("beginner_guide.study") % caption
+		UI.set_copy(button, caption)
 	host.growth_market_button.visible = host.active_drawer == "visitors"
 	host.growth_stock_button.visible = host.active_drawer == "store"
 	host.swap.hide()

@@ -1,16 +1,18 @@
 <!-- doc-meta: kind=spec status=active -->
 # 个人天赋
 
-[天赋配置](../../../data/progression/talents.json) 的 common 和 branch 是共享示例模板。职业与分支来自[职业目录](../../../data/progression/careers.json)。展开时用所属 ID 加点号和局部键生成稳定节点 ID，例如 mage.force0 与 mage.a.force0。新增公共节点时在 common 增加独立记录，指定 name、max_rank、requires、threshold、effect。requires 为空或同树局部键。职业目录的 common_nodes 由 CareerRules.catalog 展开填充，供转职保留合法公共投入。
+[天赋配置](../../../data/progression/talents.json) 定义技能解锁次序、各品质额度及层数限制。普攻初始可用，战技需要一破，被动需要二破并选择分支，绝技需要三破并选择分支。每个技能有独立点池。基础职业持有普攻与战技，分支持有被动与绝技。换支保留前两项投入，后两项全退。
+
+每个技能有 a、b、c 三条路线，每条六层。各层依次需要突破 0、0、1、2、3、4 次，并满足技能条件。首层自由选择，之后只需点亮本路线紧邻的上一层。每节点只投一点。节点 ID 由所属职业或分支、技能和路线层数组成，如 mage.basic.a1、mage.a.passive.c6。实际效果读取 [技能记录](../../../data/progression/rogue_skills.json) 的 nodes，其他职业暂用 noop 占位。
+
+## 点数推导
+
+白至金的单池上限依次为 7、8、10、12、14。普攻在 [[level:10]] 与 [[level:20]] 各得一点。一至三破时普攻按 basic_points 表取值。战技、被动、绝技分别从 [[level:20]]、[[level:40]]、[[level:60]] 起算，每十级按 catch_up 表取白品质额度，品质上限差额按已走过的步数占全部步数的比例向下取整后追加。延后选支会补齐当前进度。四破时各池距上限差一点，普攻、战技、被动和绝技依次在 [[level:85]]、[[level:90]]、[[level:95]]、[[level:100]] 补满。
 
 ## 编辑和持久化
 
-[规则](../../../scripts/models/roster/career/talent_rules.gd) 接收含 level、breaks、quality 的成员副本。点数为等级除以 5 向下取整，再加突破次数和品质序号各自的两倍。白品质只累计额度，绿开放公共树，蓝分化后开放专属树，紫开放核心。两树共享余额，各自累计层级。重放从空树开始，前置至少投入一点，当前节点不参与自身门槛，循环依赖无法解锁。
+[规则](../../../scripts/models/roster/career/talent_rules.gd) 的 propose 按顺序接受编辑，如 {"id":"mage.basic.a1","rank":1}，零表示撤销。reset 接受技能键、common、branch 或 all。技能内同 group 形态互斥，替换或撤销后自动退还失效后继。免费编辑按池检查预算，失败时整批拒绝。确认时按 target_uid 与 expected_revision 重新报价，成功只递增一次 career_revision。
 
-propose 依次接收成员、编辑数组和含 target_uid、expected_revision 的上下文。每项如 {"id":"mage.force0","rank":2}，指定目标投入，零表示撤销。{"reset":"common"} 清公共树，branch 清专属树，all 清两树。独立互斥组 group 和替换槽 replace_slot 任一冲突就撤下原节点。每步重算可达性，自动撤下失效后继，超支或非法操作拒绝整个批次。成功返回 preview、removed_ranks、refund_points 和 changes。确认时按 UID 读取最新成员重新报价，整批只递增一次 career_revision。免费调整不修改旧战斗快照。
-
-只持久化 talent_ranks 中非零等级。normalize 在读档副本中恢复 JSON 整数、退还已移除节点和不可达后继，发生退款才递增修订。编码错误、超过额度、品质不足或冲突拒绝写入。validate 供严格校验。转职先校验当前成员，再用职业报价清除专属投入，余额总由进度和保留投入推导。
-
-project 返回节点、投入、总额、已用、可用和 effects。示例效果按 source 记录来源，value 是已乘等级的小数比例。extra_pct 进入对应 stat 的额外百分比，basic_amp 和 skill_amp 分别影响普攻和技能。替换槽目前仅演示互斥，正式技能引用与最终数值留到 R4。
+只保存 talent_ranks 的非零投入。旧版共用树迁移时清空投入，额度随成员进度重算。normalize 在副本中退还移除节点和孤立后继，拒绝非法等级、锁定、冲突与超支。project 返回 pools、节点、投入、总额和按 source 标记的效果列表。
 
 专项回归见 [test_talents.gd](../../../tests/gameplay/test_talents.gd)。

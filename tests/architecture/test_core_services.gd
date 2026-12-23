@@ -990,6 +990,15 @@ func _test_resource_projections() -> void:
 		model.state.cleared.append(Model.Data.stage_id(floori(float(required - 1) / Model.Data.STAGES_PER_REGION),
 			(required - 1) % Model.Data.STAGES_PER_REGION + 1))
 	var cost := int(Classes.Rules.book.buildings.fire[2])
+	model.state.wood = cost
+	check(not model.project_domains(domains).snapshot.camp.action.ok, "campfire locked before stage six")
+	for stage in 6:
+		var stage_id := Model.Data.stage_id(stage / 5, stage % 5 + 1)
+		if stage_id not in model.state.cleared: model.state.cleared.append(stage_id)
+	check(model.project_domains(domains).snapshot.camp.action.ok, "stage six unlocks campfire without tracking")
+	check("campfire" not in model.state.camp_hub.guide_tasks.done, "unlock alone does not finish campfire")
+	check(model.execute("beginner_guide_visit", "campfire").ok, "learn campfire before quoting wood")
+	check(model.project_domains(domains).snapshot.camp.action.ok, "tracking preserves the camp action at unchanged resources")
 	for amount in [cost - 1, cost, cost + 1, 0]:
 		model.state.wood = amount
 		model.state.gold = amount

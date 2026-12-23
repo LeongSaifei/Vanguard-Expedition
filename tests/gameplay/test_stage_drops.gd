@@ -88,6 +88,7 @@ func _run() -> void:
 	panel.free()
 	_distribution()
 	_integration()
+	_lessons()
 	print("RESULT: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
 
@@ -100,8 +101,14 @@ func _distribution() -> void:
 	var series := {}
 	var items := []
 	var valid := true
+	var totals := [0, 0, 0, 0, 0]
+	var enchanted := [0, 0, 0, 0, 0]
 	for i: int in 30000:
 		var item := Drops.roll(100, "mage" if i < 15000 else "", rng)
+		totals[item.q] += 1
+		if item.has("affix"):
+			enchanted[item.q] += 1
+			valid = valid and Drops.Affixes.valid(item.q, item.affix)
 		slots[item.slot] = slots.get(item.slot, 0) + 1
 		series[item.series] = series.get(item.series, 0) + 1
 		if item.slot == "weapon":
@@ -114,6 +121,10 @@ func _distribution() -> void:
 		if i < 288:
 			items.append(item)
 	check(valid and jobs.size() == 5 and slots.size() == 3 and series.size() == 6, "domains")
+	for q in 5:
+		var expected := float(Drops.book.affix_percent[q]) / 100.0
+		var tolerance := 0.0 if expected in [0.0, 1.0] else 0.04
+		check(totals[q] > 0 and absf(float(enchanted[q]) / totals[q] - expected) <= tolerance, "drop affix %d" % q)
 	for n: int in slots.values():
 		check(absi(n - 10000) < 500, "slot")
 	for n: int in series.values():
@@ -136,6 +147,9 @@ func _integration() -> void:
 		live.five_victory(0, slot, 0, false)
 		if slot == 4:
 			check(s.roster.size() == 5 and live.party_cap() >= 5, "five slots and first squad")
+	check(not live.second_squad_open() and s.party_b.is_empty(), "fifth stage keeps team B locked")
+	for index in range(5, 10):
+		live.five_victory(index / live.Data.STAGES_PER_REGION, index % live.Data.STAGES_PER_REGION + 1, 0, false)
 	check(s.roster.size() == 10 and s.party_b.size() == 5 and second.can_deploy(0).ok, "boss recruits and unlock")
 	var roles := {}
 	for uid: String in s.party_b:
@@ -178,6 +192,67 @@ func _integration() -> void:
 		if spare.is_empty(): break
 	waiting.five_victory(0, 2, 0, false)
 	check(w.five_class.get("waiting_recruits", []) == ["knight"], "full roster queues reward")
+	w.camp_hub.guide_tasks.skip_all = true
+	w.cleared.append("stage_007")
 	var quote := waiting.availability("five_dismiss", spare)
 	check(quote.ok and waiting.execute("five_dismiss", quote.confirm).ok and w.roster.size() == 200
 		and w.roster.back().archetype == "knight" and w.five_class.waiting_recruits.is_empty(), "free slot delivers queued recruit")
+
+
+func _lessons() -> void:
+	var live := preload("res://scripts/models/roster/five_class_model.gd").new()
+	var store := preload("res://scripts/services/save_store.gd")
+	var s: Dictionary = live.state
+	var original := {"hp":6, "atk":6, "def":6}
+	check(s.party == ["rogue", "ranger"] and live.party_cap() == 2, "initial pair")
+	check(not live.execute("five_build", "fire").ok and not live.execute("five_hire", "1").ok, "no early shortcut")
+	for index in 10:
+		var result := live.five_victory(index / 5, index % 5 + 1, 0, false)
+		var task: String = BeginnerGuide.LESSONS[index + 1]
+		if task == "talent":
+			check(live.execute("five_study", "rogue@10").ok, "earn first basic point")
+		check(live.execute("beginner_guide_visit", task).ok, "learn " + task)
+		match index + 1:
+			1:
+				check(result.get("kit", false) and s.five_class.inventory.size() == 3, "starter set")
+				live.five_victory(0, 1, 0, false)
+				check(s.five_class.inventory.size() == 3, "no second kit")
+				check(live.execute("five_wear", "rogue@weapon@1").ok, "actual wear")
+			2, 3, 4:
+				check(live.party_cap() == index + 2 and s.party.size() == index + 1, "manual reserve")
+				check(live.toggle_party(s.roster.back().id), "join reserve")
+				check(["formation", "join_mage", "join_cleric"][index - 1] in s.camp_hub.guide_tasks.done, "join lesson")
+				if index == 2: check(live.execute("five_study", "rogue@3").ok, "study")
+				if index == 3:
+					for uid: String in s.party:
+						check(s.five_class.members[uid].aptitude == original, "fixed aptitude")
+					check(s.five_class.idle_scrolls == 1 and not live.execute("five_scroll", "0:1").ok, "no certificate")
+					check(live.execute("beginner_guide_visit", "idle_preview").ok, "preview completes guide")
+					check(not live.availability("beginner_guide_visit", "idle_preview").ok, "no duplicate preview")
+					check(s.five_class.idle_scrolls == 1, "no scroll lost")
+			5:
+				var req := {"action":"enhance", "expected_revision":s.five_class.progression.revision, "target_uid":"1"}
+				check(live.execute("five_progression", JSON.stringify(req)).ok, "enhance")
+			6: check(live.execute("five_build", "fire").ok, "campfire")
+			7: check(live.execute("five_hire", "1").ok, "recruit")
+			8:
+				check(live.execute("five_aptitude", "rogue@promotion@0@0").ok, "promote")
+				check(live.execute("five_aptitude", "rogue@keep@1@0").ok, "keep original")
+			9:
+				var req := {"action":"talents", "target_uid":"rogue", "expected_revision":s.five_class.progression.revision,
+					"edits":[{"id":"rogue.basic.a1", "rank":1}]}
+				check(live.execute("five_progression", JSON.stringify(req)).ok, "talent")
+			10: check(live.second_squad_open() and s.party_b.size() == 5, "second team")
+		if task != "team_b":
+			check(task in s.camp_hub.guide_tasks.done, "record " + task)
+		var restored := store.validate(JSON.parse_string(JSON.stringify(live.export_state())))
+		check(not restored.is_empty() and restored.camp_hub.guide_tasks == s.camp_hub.guide_tasks, "restore " + task)
+	var old := preload("res://scripts/models/roster/five_class_model.gd").new()
+	preload("res://tests/gameplay/test_lobby.gd").prepare_legacy_roster(old)
+	old.state.five_class.erase("idle_scrolls")
+	var legacy := old.state
+	for stage in 10:
+		old.five_victory(stage / 5, stage % 5 + 1, 0, false)
+		if stage == 3: check(legacy.roster.back().archetype == "ranger", "old party gets ranger")
+		if stage == 4: check(old.second_squad_open(), "old squad preserved")
+	check(legacy.roster.size() == 10 and legacy.party_b.size() == 5, "legacy squad gifts once")

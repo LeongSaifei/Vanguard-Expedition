@@ -14,6 +14,7 @@ const Chrome = preload("res://scripts/views/settings/settings_page_chrome.gd")
 const AlmanacHelper = preload("res://scripts/views/settings/settings_page_almanac.gd")
 const DESK_SHADER = preload("res://assets/ui/materials/settings_desk.gdshader")
 
+signal handbook_requested(destination: String, topic: String)
 signal developer_changed(enabled: bool)
 signal atmosphere_chosen(channel: String, amount: Variant)
 signal temperature_previewed(degrees: int)
@@ -82,6 +83,7 @@ var _last_temp := 12.0
 var _last_clock := "08:00"
 var _last_rain_norm := 0.0
 var _last_snow_norm := 0.0
+@onready var seasonal_mode := OptionButton.new()
 @onready var confirm_aptitude_reroll := CheckButton.new()
 var _display_scale := 1.0
 var _display_pinned := false
@@ -110,6 +112,12 @@ var _update_available := false
 
 
 func _ready() -> void:
+	seasonal_mode.name = "SeasonalMode"
+	for key: String in ["seasonal.compact", "seasonal.full", "seasonal.silent"]:
+		seasonal_mode.add_item(GameText.settings_ui(key))
+	seasonal_mode.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	display_content.add_child(seasonal_mode)
+	display_content.move_child(seasonal_mode, display_content.get_node("AudioGap").get_index())
 	confirm_aptitude_reroll.name = "ConfirmAptitudeReroll"
 	confirm_aptitude_reroll.set_pressed_no_signal(true)
 	confirm_aptitude_reroll.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -131,6 +139,7 @@ func _ready() -> void:
 	material = _desk_mat
 	_setup_ledger_chrome()
 	_setup_pages()
+	Chrome.mount_handbook(self, controls_content)
 	account.name = "GameAccount"
 	sections[ACCOUNT_SECTION].get_node("Content").add_child(account)
 	_connect_controls()
@@ -558,7 +567,7 @@ func _setup_pages() -> void:
 	UI.set_ink(summary_lbl, UI.INK)
 	summary_lbl.add_theme_constant_override("line_spacing", 5)
 
-	for opt in [scale_row.get_node("UiScale"), almanac.get_node("DaylightRow/Options"), season_options, weather_options, direction_options]:
+	for opt in [seasonal_mode, scale_row.get_node("UiScale"), almanac.get_node("DaylightRow/Options"), season_options, weather_options, direction_options]:
 		Chrome.style_carved_option(self, opt)
 
 	var disp_actions: Node = display_content.get_node("Actions")

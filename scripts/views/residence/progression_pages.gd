@@ -11,6 +11,10 @@ const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
 # The purse is independent of these pages. Keep the live controls only when
 # their data stayed unchanged. Legacy recipes and level offers display balances.
 static func can_reuse(panel: Variant, next: Dictionary) -> bool:
+	if panel.tab == 3 and panel.camp_area == "idle" and panel.state.has("five_class"):
+		for key: String in ["certificates", "idle_scrolls", "assignments", "inventory", "equipment", "members"]:
+			if panel.state.five_class.get(key) != next.five_class.get(key): return false
+		return panel.state.get("cleared") == next.get("cleared") and panel.state.get("guide_tasks") == next.get("guide_tasks")
 	if panel.tab != 0 or panel.section not in ["skills", "squad", "talents", "gear"]:
 		return false
 	if panel.section == "gear":
@@ -207,6 +211,7 @@ static func next_action(panel: Variant, page: Dossier, profile: Dictionary) -> v
 	var reward := ""
 	var icon := "combat/skill"
 	var ready := true
+	var skill_slot := ""
 	if not member.get("aptitude_pending", {}).is_empty():
 		reward = GameText.five_class("quality.pending")
 		caption = GameText.five_class("quality.resolve")
@@ -216,8 +221,12 @@ static func next_action(panel: Variant, page: Dossier, profile: Dictionary) -> v
 		caption = GameText.five_class("quality.action_career")
 	else:
 		var tree: Dictionary = panel.model.class_talent_tree(panel.selected)
-		var points := int(tree.get("available", 0))
+		var points := CareerTree.available_points(tree)
 		if points > 0:
+			for slot: String in CareerTree.SLOTS:
+				if CareerTree.available_points(tree, slot) > 0:
+					skill_slot = slot
+					break
 			route = "talents"
 			icon = "combat/inscription"
 			reward = GameText.five_class("quality.assign") % points
@@ -226,8 +235,7 @@ static func next_action(panel: Variant, page: Dossier, profile: Dictionary) -> v
 			var quote: Dictionary = panel._apt_quote(panel.selected, "promotion", [], int(member.get("aptitude_revision", 0)))
 			ready = quote.ok
 			var next := GameText.five_class(Dossier.TIER_KEYS[quality + 1])
-			var step_key := "quality.step.%d" % (quality + 1)
-			reward = GameText.five_class(step_key)
+			reward = GameText.career_tree("max_talent") % int(GameCatalogView.career_point_caps()[quality + 1])
 			if quote.has("stones"):
 				reward = CopyFormat.meta(reward, GameText.five_class("quality.price") % [panel.state.five_class.promotion_stones, quote.stones])
 			caption = GameText.five_class("quality.promote") % next
@@ -240,7 +248,7 @@ static func next_action(panel: Variant, page: Dossier, profile: Dictionary) -> v
 	line.add_child(UI.icon_rect(icon, 20))
 	var detail := Dossier.label(line, reward, &"section", 16, UI.INK)
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var button: Button = panel._button(line, caption, panel._go_to.bind(route))
+	var button: Button = panel._button(line, caption, _follow_growth.bind(panel, route, skill_slot))
 	button.name = "NextGrowth"
 	button.custom_minimum_size = Vector2(148, 38)
 	if ready:
@@ -250,6 +258,12 @@ static func next_action(panel: Variant, page: Dossier, profile: Dictionary) -> v
 		}, {"font_color": UI.IVORY, "font_hover_color": UI.IVORY, "font_focus_color": UI.IVORY})
 	else:
 		Dossier.style_button(button)
+
+
+static func _follow_growth(panel: Variant, route: String, slot: String) -> void:
+	if route == "talents" and not slot.is_empty():
+		panel._career_ui[panel.selected]["suggest_slot"] = slot
+	panel._go_to(route)
 
 
 static func shortfall(panel: Variant, stack: Control, key: String, code: String, reason: String, missing: int) -> void:
@@ -419,6 +433,7 @@ static func skills(panel: Variant, page: Dossier, profile: Dictionary, id: Strin
 		# Locked routes and tavern offers are browse-only. Never send a talent edit to inspect a leaf.
 		profile = profile.duplicate()
 		profile.id = route.handler
+		profile.base_handler = profile.job
 		profile.branch_passive = not route.branch.is_empty()
 		profile.ult = int(profile.branch_passive and int(profile.get("breaks", 0)) >= 3)
 		var kit: Dictionary = catalog.heroes[route.handler]
@@ -458,10 +473,9 @@ static func skills(panel: Variant, page: Dossier, profile: Dictionary, id: Strin
 	if owned and not previewing:
 		var header := page.right.find_child("SkillHeader", true, false) as Label
 		if header.visible and profile.has("base_class_id") and selected in ["tech", "ult"] and int(profile.get(selected, 0)) == 0:
-			var target := "talents" if selected == "ult" and int(profile.get("breaks", 0)) >= 3 else "level"
 			UI.set_copy(header, header.text + "  ›")
 			header.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			Dossier.clickable(header, panel._go_to.bind(target), GameText.five_class("nav.skills" if target == "talents" else "nav.level"))
+			Dossier.clickable(header, panel._go_to.bind("level"), GameText.five_class("nav.level"))
 
 
 static func with_talent(panel: Variant, uid: String, profile: Dictionary, hero: Dictionary) -> Dictionary:
@@ -479,7 +493,12 @@ static func with_talent(panel: Variant, uid: String, profile: Dictionary, hero: 
 static func _preview_talent_form(ranks: Dictionary, panel: Variant, page: Dossier, id: String) -> void:
 	if panel.selected != id or not panel.state.five_class.members.has(id): return
 	var progress: Dictionary = panel.state.five_class.members[id].merged({"talent_ranks": ranks}, true)
-	page.preview_form(panel.model.class_appearance(id, progress), panel.host.character_library)
+	var branch := str(panel._career_ui.get(id, {}).get("career_editor", {}).get("branch", ""))
+	if branch != "":
+		var visual: String = panel.catalog.form_trees[branch.get_slice(".", 0)][branch].visual
+		page.preview_form({"visual":visual, "name":GameCatalogView.character_title(visual)}, panel.host.character_library)
+	else:
+		page.preview_form(panel.model.class_appearance(id, progress), panel.host.character_library)
 
 
 static func career_editor(panel: Variant, page: Dossier, id: String, compare := false, offer: Dictionary = {}) -> CareerTree:
@@ -678,7 +697,13 @@ static func _cost(panel: Variant, row: Control, button: Button) -> void:
 		var text := CopyFormat.amount_exact(price)
 		if have < price: text = CopyFormat.amount_exact(have) + " / " + text
 		var amount := Dossier.resource(row, key, text, UI.SEAL if have < price else Dossier.PINE, 16)
-		row.move_child(amount.get_parent(), -2)
+		var resource := amount.get_parent() as Control
+		row.move_child(resource, -2)
+		if have < price:
+			resource.mouse_filter = Control.MOUSE_FILTER_STOP
+			for child: Control in resource.get_children():
+				child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			UI.ResourceHint.set_shortages(resource, {key: price - have})
 	Dossier.space(row)
 	row.move_child(button, -1)
 
@@ -787,25 +812,14 @@ static func drop_panel(panel: Variant, parent: Control) -> void:
 	var go: Button = panel._button(bar, GameText.five_class("drop.travel"), panel._travel_to_expedition)
 	go.name = "DropExpedition"
 	UI.style_seal_button(go)
-	var book := Dossier.line(parent, 15)
-	book.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var left := Dossier.paper(book, Dossier.CREAM, 17, 16)
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var records := preload("res://scripts/views/residence/certificate_panel.gd").new()
 	records.name = "IdleRecords"
-	left.add_child(records)
+	records.library = panel.host.character_library
+	records.motion = panel.host.pages.bag.motion_enabled if panel.host.pages.has("bag") else true
+	records.record_selected.connect(func(id: String) -> void: panel.idle_selection[0] = id)
+	parent.add_child(records)
 	records.focus_id = panel.idle_selection.get(0, "")
 	records.setup(panel.model, 0, panel.game.perform)
-	var right := Dossier.paper(book, Dossier.CREAM, 17, 16)
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var column := Dossier.column(right, 10)
-	var title := Dossier.line(column, 12)
-	Dossier.label(title, GameText.five_class("drop.loot"), &"heading", 20, Dossier.PINE)
-	if int(panel.state.five_class.assignments[0]) < 0:
-		Dossier.label(title, GameText.five_class("drop.inactive"), &"caption", 14, Dossier.MUTED_INK)
-	var view := preload("res://scripts/views/residence/stage_drop_panel.gd").new()
-	column.add_child(view)
-	view.setup(panel.model.class_drop_data(0), panel._use.bind(GameText.five_class("drop.updated")))
 
 
 ## Target controls only update the quote and attribute deltas. Spending has a single entry point.
@@ -895,7 +909,7 @@ static func prepare_skill_lesson(panel: Variant, slot: String, first_point: bool
 	for uid: String in panel.model.state.five_class.members:
 		if first_point:
 			var tree: Dictionary = panel.model.class_talent_tree(uid)
-			if tree.get("pools", {}).get("basic", {}).get("available", 0) > 0:
+			if CareerTree.available_points(tree, "basic") > 0:
 				panel.selected = uid
 				break
 		else:

@@ -838,33 +838,32 @@ func _test_topbar_redesign_and_popovers(dock: Control, check: Callable) -> void:
 	var ribbons = dock._topbar_ribbons
 	var expedition_row: Control = ribbons.expedition_ribbon
 	dock.set_expedition_team_status(0, {"stage_name": "第九关", "progress": 0.42})
-	dock.set_expedition_team_status(1, {"settlement": {"won": false}})
 	dock.nav.expedition.mouse_entered.emit()
-	var team_a: Dictionary = ribbons._team_rows[0]
-	var team_b: Dictionary = ribbons._team_rows[1]
+	check.call(ribbons._team_rows.size() == 1, "topbar: one expedition ribbon for the active preset")
+	var squad: Dictionary = ribbons._team_rows[0]
 	await dock.get_tree().process_frame
 	var caption_x: float = dock.global_position.x + dock._expedition_caption.right_edge()
 	check.call(expedition_row.visible and expedition_row.get_theme_stylebox("panel") is StyleBoxEmpty
 		and expedition_row.position.y == dock.RIBBON_Y
-		and absf(team_b.caption.get_global_rect().end.x - caption_x) <= 1.0,
+		and absf(squad.caption.get_global_rect().end.x - caption_x) <= 1.0,
 		"topbar: expedition unfolds the shared ribbon below the button and aligns with its caption")
-	check.call(dock.expedition_active and dock.expedition_failed and team_a.caption.text == "第九关"
-		and team_a.pie.visible and is_equal_approx(team_a.pie.fraction, 0.42)
-		and team_b.caption.text == "战败" and not team_b.pie.visible,
-		"topbar: a live stage and progress pie can coexist with the other team's defeat")
-	dock.set_expedition_team_status(1, {"stage_name": "第十七关", "progress": 0.63})
+	check.call(dock.expedition_active and not dock.expedition_failed and squad.caption.text == "第九关"
+		and squad.pie.visible and is_equal_approx(squad.pie.fraction, 0.42), "topbar: active stage and progress")
+	dock.set_expedition_team_status(0, {"settlement": {"won": false}})
+	check.call(dock.expedition_failed and squad.caption.text == "战败" and not squad.pie.visible,
+		"topbar: defeat replaces the progress pie")
+	dock.set_expedition_team_status(0, {"stage_name": "第十七关", "progress": 0.63})
 	await dock.get_tree().process_frame
-	check.call(not dock.expedition_failed and team_b.pie.visible
-		and absf(team_b.caption.get_global_rect().end.x - caption_x) <= 1.0,
+	check.call(not dock.expedition_failed and squad.pie.visible
+		and absf(squad.caption.get_global_rect().end.x - caption_x) <= 1.0,
 		"topbar: the final status text stays aligned when its progress pie appears")
 	dock._open_materials_ribbon()
 	check.call(dock._materials_popup.visible and not expedition_row.visible,
 		"topbar: opening materials folds the expedition ribbon")
 	dock.set_expedition_team_status(0, {})
-	dock.set_expedition_team_status(1, {})
 	dock.close_ribbons()
-	check.call(not dock.expedition_active and not dock.expedition_failed and team_b.caption.text == "闲置",
-		"topbar: clearing both snapshots returns both teams to idle")
+	check.call(not dock.expedition_active and not dock.expedition_failed and squad.caption.text == "闲置",
+		"topbar: clearing the active snapshot restores idle")
 
 	# 5. Narrow 800px + active festival zero-overlap contract across all 3 top-bar zones
 	dock.set_occasion_override("new_year", "")

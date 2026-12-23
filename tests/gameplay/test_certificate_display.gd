@@ -109,6 +109,9 @@ func _run() -> void:
 	await process_frame
 	var overlay: Control = page.arena_host.get_node("CertificateOverlay")
 	check(overlay.is_visible_in_tree() and overlay.size.x >= 650, "certificate scroll viewport")
+	check(overlay.find_child("StageList", true, false) != null and overlay.find_child("Formation", true, false) != null,
+		"record picker and formation shown together")
+	check(overlay.find_child("DropClock", true, false) != null, "live drop clock on the active team")
 	var watch: Button = overlay.find_child("WatchCertificates", true, false)
 	check(not watch.disabled, "certified team may display")
 	check(page.idle_entries[0].number == 1, "active stage mirrored to camp")
@@ -130,6 +133,9 @@ func _run() -> void:
 	_press(overlay, "cert.back")
 	_press(overlay, "cert.stop")
 	check(Cert.active(f, 0).seconds == 90, "stop waits for confirmation")
+	check(page.handle_back() and overlay.is_inside_tree() and not Cert.active(f, 0).is_empty(),
+		"back cancels stop without closing the list or ending idle income")
+	_press(overlay, "cert.stop")
 	_press(overlay, "cert.confirm")
 	check(watch.disabled and Cert.active(f, 0).is_empty(), "stop updates watch button")
 	check(page.idle_entries[0].number == 0, "stopped stage clears camp")

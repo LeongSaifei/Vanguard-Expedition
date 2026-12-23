@@ -4,6 +4,7 @@ const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
 
 
 const Specs = preload("res://scripts/views/codex/codex_page_specs.gd")
+const Growth = preload("res://scripts/views/residence/career/growth_path.gd")
 const Facts = preload("res://scripts/views/codex/codex_fact_table.gd")
 const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
 const Typography = preload("res://scripts/views/shared/widgets/typography.gd")
@@ -26,6 +27,7 @@ const ATTACK_DEMOS := [
 
 
 static func _refresh_detail(host: Control, preserve_stage := false) -> void:
+	host.detail_career.visible = host.active_volume == CodexContract.VOLUME_HUMANS
 	if host.active_detail_id.is_empty():
 		return
 	if host.active_volume == "neighbors":
@@ -86,7 +88,11 @@ static func _refresh_detail(host: Control, preserve_stage := false) -> void:
 	var group_title := GameCatalogView.character_group_label(group)
 	UI.set_copy(host.detail_name, (GameText.codex_ui("codex_entry_presenter.refresh_detail.host_detail_name_text") if is_boss else GameText.codex_ui("codex_entry_presenter.refresh_detail.host_detail_name_text_2")) if masked else host.library.title(id))
 	var member_id  := String(host.visual_members.get(id, ""))
-	host.detail_roster_btn.visible = (not is_monster) and not member_id.is_empty()
+	var form_key := GameCatalogView.career_key_for_visual(id) if not is_monster else ""
+	var target := _folio_target(host, form_key, member_id) if not form_key.is_empty() else member_id
+	host.detail_roster_btn.visible = not is_monster and not target.is_empty()
+	host.detail_roster_btn.set_meta("target", target)
+	_folio_skills(host, form_key)
 
 	var member: Dictionary = host.presentation.get("members", {}).get(member_id, {})
 	var has_growth: bool = member.get("hero", {}).has("design_role")
@@ -98,7 +104,13 @@ static func _refresh_detail(host: Control, preserve_stage := false) -> void:
 		UI.set_copy(host.detail_roster_btn, GameText.codex_ui("codex_page_canvas.build_right_monograph.host_detail_roster_btn_text"))
 	var facts: Array = []
 	var notes: Array = []
-	var form_key := str(host.codex_data.get("humans", {}).get(id, {}).get("form_key", ""))
+	if not form_key.is_empty():
+		var destination: Dictionary = host.presentation.get("members", {}).get(target, {})
+		var label := GameText.five_class("nav.character" if destination.get("owned", false) else "nav.acquire")
+		if target != member_id or not member.get("owned", false):
+			var job_name := GameCatalogView.character_group_title(id)
+			label = GameText.career_tree("grow_job" if destination.get("owned", false) else "recruit_job") % job_name
+		UI.set_copy(host.detail_roster_btn, label)
 	var profile_open: bool = state in (["defeated", "upcoming"] if is_monster else ["recruited", "upcoming"]) or "." in form_key
 	facts.append(["group", GameText.codex_ui("fact.family" if is_monster else "fact.job"), group_title])
 	if is_monster:
@@ -245,6 +257,10 @@ static func _refresh_detail(host: Control, preserve_stage := false) -> void:
 			var clue_line: String = String(host._concise_place(enc_meta))
 			if not clue_line.is_empty():
 				summary_items.append({"icon": "region", "value": clue_line, "whisper": GameText.codex_ui("codex_v9.whisper.clue"), "accent": Color("7a6953")})
+		if not form_key.is_empty():
+			var branch := "." in form_key
+			var label := GameText.career_tree("route_gate") % CopyFormat.level(int(GameCatalogView.career_milestones()[1])) if branch else GameText.career_tree("route_started")
+			summary_items.append({"icon":"group", "value":label, "whisper":GameText.career_tree("teach"), "accent":Growth.PINE})
 		host.detail_summary_bar.set_items(summary_items)
 	if host.rubbing_overlay != null:
 		var rub_clue: String = String(host._concise_place(enc_meta))
@@ -258,6 +274,45 @@ static func _refresh_detail(host: Control, preserve_stage := false) -> void:
 	_refresh_colophon_for_entry(host, is_monster, enc_meta)
 	if not keep_stage and host.detail_scroll != null:
 		host.detail_scroll.scroll_vertical = 0
+
+
+## A form is a preview, never a second recruit. Resolve a real owner before offering a jump.
+static func _folio_target(host: Control, key: String, exact: String) -> String:
+	var members: Dictionary = host.presentation.get("members", {})
+	var base := key.get_slice(".", 0)
+	var result := ""
+	var best := -1
+	for uid: String in members:
+		var entry: Dictionary = members[uid]
+		if not entry.get("owned", false): continue
+		var profile: Dictionary = entry.get("member", {}).get("five", {})
+		if profile.get("base_class_id", "") != base: continue
+		var branch := str(profile.get("branch_id", ""))
+		var match_key := branch if not branch.is_empty() else base
+		var score := (1000 if match_key == key else 0) + int(profile.get("level", 1))
+		if score > best:
+			best = score
+			result = uid
+	if result != "": return result
+	if members.get(base, {}).get("hero", {}).has("design_role"): return base
+	return exact if "." not in key else ""
+
+
+static func _folio_skills(host: Control, key: String) -> void:
+	var body: VBoxContainer = host.detail_career
+	body.visible = not key.is_empty()
+	if key.is_empty() or body.get_meta("form", "") == key: return
+	body.set_meta("form", key)
+	for old in body.get_children():
+		body.remove_child(old)
+		old.queue_free()
+	var base := key.get_slice(".", 0)
+	var route: Dictionary = host.career_forms.get(base, {}).get(key, {})
+	if route.is_empty(): return
+	var branch := key != base
+	var profile := {"base_handler":base, "id":route.handler, "tech":1, "branch_passive":branch}
+	for slot: String in (["passive", "ult"] if branch else ["basic", "tech"]):
+		Facts.add_ability(body, slot, Growth.ICONS[slot], Growth.skill_title(profile, slot), Growth.skill_effect(profile, slot))
 
 
 static func _refresh_neighbor_detail(host: Control, id: String, preserve_stage := false) -> void:

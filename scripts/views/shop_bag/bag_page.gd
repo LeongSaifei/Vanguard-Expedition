@@ -262,9 +262,9 @@ func _build_ui() -> void:
 	empty_spacer.custom_minimum_size = Vector2(0, 68)
 	empty_box.add_child(empty_spacer)
 	empty_lbl = Label.new()
+	empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UI.set_copy(empty_lbl, CopyCatalog.BAG["empty_generic"])
 	empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	empty_lbl.add_theme_constant_override("line_spacing", 4)
 	Typography.apply(empty_lbl, &"body")
 	UI.set_ink(empty_lbl, Color("ccbca2"))

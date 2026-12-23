@@ -1,6 +1,11 @@
 extends PanelContainer
 ## The board tracks objectives. Only the action router can award resources.
 const Guide = preload("res://scripts/contracts/guide/beginner_guide.gd")
+const Sheet = preload("res://scripts/views/residence/five_class_character_sheet.gd")
+const Habitat = preload("res://scripts/views/codex/codex_habitat.gd")
+const Actor = preload("res://scripts/views/shared/characters/pixel_actor.gd")
+var library: RefCounted
+var motion := true
 const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
 signal tracked(id: String)
 signal closed
@@ -19,9 +24,9 @@ const TweenSlots = preload("res://scripts/views/shared/rendering/tween_slots.gd"
 
 func _ready() -> void:
 	name = "GuideTaskBoard"
-	UI.set_panel_style(self, UI.floating_slip(10, 10, 8))
+	UI.set_panel_style(self, Sheet.surface(UI.PAPER_BASE, 22, 16, false) if standalone else UI.floating_slip(10, 10, 8))
 	add_child(_body)
-	UI.set_spacing(_body, 4)
+	UI.set_spacing(_body, 10 if standalone else 4)
 	hide()
 
 
@@ -37,11 +42,12 @@ func _row(parent: Control) -> HBoxContainer:
 	return row
 
 
-func _label(parent: Control, caption: String, ink: Color) -> Label:
+func _label(parent: Control, caption: String, ink: Color, wrap := false) -> Label:
 	var label := Label.new()
 	label.theme_type_variation = &"CaptionLabel"
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UI.set_ink(label, ink)
+	if wrap: label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UI.set_copy(label, caption)
 	parent.add_child(label)
 	return label
@@ -102,14 +108,21 @@ func _build() -> void:
 		node.queue_free()
 	var header := _row(_body)
 	var progress := [int(_data.completed) + int(_data.map_seen), int(_data.total) + 1]
-	_label(header, GameText.interface("beginner_guide.tasks") % progress, UI.SEAL)
 	if standalone:
-		_button(header, GameText.interface("beginner_guide.close"), closed.emit)
+		Sheet.crest(header)
+		Sheet.label(header, GameText.interface("beginner_guide.tasks") % progress, &"heading", 23, UI.INK)
+		Sheet.space(header)
+		for i in progress[1]:
+			var segment := Sheet.paper(header, Sheet.LEAF if i < progress[0] else Color("#d8c9ab"), 0, 0)
+			segment.custom_minimum_size = Vector2(24, 6)
+			segment.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		if confirming:
 			var confirm := _row(_body)
-			_label(confirm, GameText.interface("beginner_guide.confirm_all"), UI.SEAL).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_label(confirm, GameText.interface("beginner_guide.confirm_all"), UI.SEAL, true)
 			_button(confirm, GameText.interface("beginner_guide.cancel"), _toggle_confirm)
 			_button(confirm, GameText.interface("beginner_guide.accept"), skip_requested.emit, true)
+	else:
+		_label(header, GameText.interface("beginner_guide.tasks") % progress, UI.SEAL)
 	var bonus: bool = _data.all_done and not _data.reward_claimed
 	var count: int = _data.ready.size()
 	if bonus: count += 1
@@ -196,19 +209,16 @@ func _pick(id: String) -> void:
 
 
 func _journal_page(bonus: bool, count: int) -> void:
-	var columns := _row(_body)
+	var columns := Sheet.line(_body, 20)
 	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size.x = 300
+	scroll.custom_minimum_size.x = 350
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	columns.add_child(scroll)
-	var list := VBoxContainer.new()
+	var list := Sheet.column(scroll, 4)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
-	var detail := VBoxContainer.new()
+	var detail := Sheet.column(columns, 12)
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UI.set_spacing(detail, 14)
-	columns.add_child(detail)
 	var entries := [{"id":"map", "status":"claimed" if _data.map_seen else ("pending" if _data.paused else "learning"), "stage":0}]
 	for i: int in Guide.ORDER:
 		var item: Dictionary = _data.steps[i].duplicate()
@@ -234,25 +244,52 @@ func _journal_page(bonus: bool, count: int) -> void:
 			"ready": state = _text("receive")
 			"claimed": state = GameText.interface("beginner_guide.complete") if id == "map" else _text("received")
 			"locked": state = GameText.interface("beginner_guide.after_map") if id == "expedition" else (_text("level") if id == "talent" else _text("lock") % item.stage)
-		var link := _button(list, title + "    " + state, _pick.bind(id), id == _picked)
+		var active := id == _picked
+		var link := Sheet.tab(list, "", active, _pick.bind(id))
 		link.name = "Task_" + id
-		if id != _picked: continue
-		_label(detail, title, UI.SEAL)
+		link.accessibility_name = title + " " + state
+		link.custom_minimum_size.y = 37
+		var row := Sheet.line(link, 8)
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = 10
+		row.offset_right = -12
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		var mark := "upgrade" if item.status == "ready" else ("lock" if item.status == "locked" else "inscription")
+		var art := UI.icon_rect(mark, 16)
+		art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(art)
+		var ink := Sheet.MUTED_INK if item.status == "locked" else Sheet.PINE
+		Sheet.label(row, title, &"body", 16, UI.IVORY if active else ink)
+		Sheet.space(row)
+		Sheet.label(row, state, &"caption", 13, Sheet.BRASS if active else (UI.SEAL if item.status == "ready" else ink))
+		for child: Control in link.find_children("*", "Control", true, false):
+			child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if not active: continue
+		_reveal(scroll, link)
+		_scene(detail, id)
+		var body := Sheet.column(Sheet.paper(detail, Sheet.CREAM, 20, 16), 10)
+		var heading := Sheet.line(body, 10)
+		Sheet.label(heading, title, &"heading", 23, Sheet.PINE)
+		Sheet.space(heading)
+		Sheet.label(heading, state, &"body", 16, UI.SEAL if item.status == "ready" else Sheet.LEAF)
 		if id != "bonus":
-			var hint := _label(detail, GameText.interface("beginner_guide.intro_hint") if id == "map" else GameText.interface(key + ".hint"), UI.INK)
-			hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			var hint := GameText.interface("beginner_guide.intro_hint") if id == "map" else GameText.interface(key + ".hint")
+			Sheet.label(body, hint, &"body", 17, UI.INK, true)
+		var actions := Sheet.line(body, 12)
 		if id != "map":
 			var reward: Array = [Guide.REWARD_GOLD, Guide.REWARD_WOOD] if id == "bonus" else Guide.TASK_REWARDS[id]
-			_label(detail, _text("prize") % reward, UI.SEAL)
-		var actions := _row(detail)
+			Sheet.resource(actions, "gold", "+%d" % reward[0], Sheet.LEAF, 19)
+			Sheet.resource(actions, "wood", "+%d" % reward[1], Sheet.LEAF, 19)
+		Sheet.space(actions)
 		if item.status == "ready":
 			_button(actions, _text("receive"), collect.emit.bind("" if id == "bonus" else id), true).name = "Claim_" + id
 		elif item.status in ["pending", "learning"]:
 			if item.status == "pending":
 				_button(actions, GameText.interface("beginner_guide.track"), tracked.emit.bind("resume" if id == "map" else id)).name = "Track_" + id
-			else: _label(actions, state, UI.SEAL)
 			_button(actions, GameText.interface("beginner_guide.go"), selected.emit.bind(id), true).name = "Start_" + id
-		else: _label(actions, state, UI.INK)
+		for button: Button in actions.find_children("*", "Button", false, false):
+			UI.Typography.apply(button, &"body", 17)
+			button.custom_minimum_size = Vector2(136, 42)
 	if not _data.paused and _data.current_index < 0 and _data.next_stage > 0:
 		_button(detail, GameText.interface("beginner_guide.next") % _data.next_stage, selected.emit.bind("map"))
 	var footer := _row(_body)
@@ -260,3 +297,50 @@ func _journal_page(bonus: bool, count: int) -> void:
 	if not _data.dismissed and not _data.all_done:
 		_button(footer, GameText.interface("beginner_guide.resume" if _data.paused else "beginner_guide.pause"), tracked.emit.bind("resume" if _data.paused else "pause"))
 		_button(footer, GameText.interface("beginner_guide.skip_all"), _toggle_confirm).name = "SkipAll"
+
+
+func _reveal(scroll: ScrollContainer, link: Button) -> void:
+	if not is_inside_tree(): return
+	await get_tree().process_frame
+	if is_instance_valid(scroll) and scroll.is_inside_tree() and is_instance_valid(link):
+		scroll.ensure_control_visible(link)
+
+
+func _scene(parent: Control, id: String) -> void:
+	var stage := Control.new()
+	stage.clip_contents = true
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage.custom_minimum_size.y = 180
+	parent.add_child(stage)
+	var scene := Habitat.new()
+	stage.add_child(scene)
+	var jobs := ["rogue", "ranger"]
+	match id:
+		"join_mage": jobs = ["mage"]
+		"join_cleric": jobs = ["cleric"]
+		"formation": jobs = ["knight"]
+		"equip", "enhance", "level", "promote", "talent": jobs = ["rogue"]
+		"recruit", "team_b", "bonus": jobs = ["knight", "mage", "cleric"]
+	var lead: String = jobs[0]
+	var visual: String = GameCatalogView.career_routes(lead)[lead].visual
+	scene.configure(GameCatalogView.character_group_id(visual), true, false, false, "collected", absi(id.hash()) % 8)
+	scene.set_motion_enabled(motion)
+	stage.resized.connect(func() -> void:
+		var aspect := float(Habitat.STAGE_W) / Habitat.STAGE_H
+		var width := maxf(stage.size.x, stage.size.y * aspect)
+		scene.size = Vector2(width, width / aspect)
+		scene.position = ((stage.size - scene.size) * 0.5).round())
+	if library == null: return
+	var party := Sheet.line(stage, 0)
+	party.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	party.alignment = BoxContainer.ALIGNMENT_CENTER
+	for job: String in jobs:
+		var actor := Actor.new()
+		actor.custom_minimum_size.x = 175
+		actor.max_display_size = Vector2(166, 194)
+		actor.ground_ratio = 0.80
+		actor.preserve_relative_size = false
+		actor.scale_step = 0.5
+		party.add_child(actor)
+		actor.set_visual(library, GameCatalogView.career_routes(job)[job].visual, Actor.VisualMode.IDLE)
+		actor.set_motion_enabled(motion)

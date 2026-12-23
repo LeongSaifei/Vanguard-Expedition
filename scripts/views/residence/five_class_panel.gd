@@ -200,10 +200,8 @@ func _gear_link(target: String, part: String, item: String) -> void:
 func _back() -> bool:
 	if not sheet.visible: return false
 	if camp_area == "idle" and tab == 3:
-		var drops := content.find_child("StageDrops", true, false)
-		if drops != null and not str(drops.get("pending")).is_empty():
-			drops.cancel_review()
-			return true
+		var records := content.find_child("IdleRecords", true, false)
+		if records != null and records.back_step(): return true
 	if tab == 1 or (tab == 0 and section == "gear"):
 		var workshop := content.find_child("GearWorkshop", true, false)
 		if workshop != null and workshop.back_step(): return true
@@ -468,9 +466,8 @@ func _model_dirty(force := false) -> void:
 	_sync_decor()
 	if not model.state.has("five_class") or pending or not sheet.visible: return
 	if not force and not _structural_refresh and tab == 3 and camp_area == "idle":
-		for id: String in ["IdleRecords", "StageDrops"]:
-			var review := content.find_child(id, true, false)
-			if review != null and not str(review.get("pending")).is_empty(): return
+		var records := content.find_child("IdleRecords", true, false)
+		if records != null and records.reviewing(): return
 	if not force and content.find_child("GearConfirm", true, false) != null:
 		return
 	pending = true
@@ -483,8 +480,8 @@ func _flush_pending() -> void:
 
 func _text(parent: Control, value: String) -> Label:
 	var node := Label.new()
-	UI.set_copy(node,_plain_rates(value))
 	node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UI.set_copy(node,_plain_rates(value))
 	parent.add_child(node)
 	if parent is HFlowContainer:
 		node.custom_minimum_size.x=clampf(UI.Typography.text_width(node.get_theme_font("font"),node.text,node.get_theme_font_size("font_size"))+14,50,440)
@@ -508,8 +505,9 @@ func _row(parent: Control = content) -> HFlowContainer:
 func _short_action(parent: Control, title: String, action: String, id: String) -> Button:
 	var button := _act(parent, title, action, id)
 	button.accessibility_name = button.text
-	UI.set_copy(button, title)
+	if not button.disabled and button.text != title: button.accessibility_description = button.text
 	button.autowrap_mode = TextServer.AUTOWRAP_OFF
+	UI.set_copy(button, title)
 	button.custom_minimum_size.x = 0
 	if not button.disabled: UI.style_seal_button(button)
 	return button
@@ -546,6 +544,7 @@ func _act(parent: Control,title: String,action: String,id: String) -> Button:
 	b.set_meta("growth_target", id)
 	b.set_meta("growth_offer", result)
 	b.disabled=not result.ok
+	if b.disabled: b.accessibility_description = str(result.get("reason", ""))
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if caption.length() > 28 else TextServer.AUTOWRAP_OFF
 	if caption.length() > 28: b.custom_minimum_size.x = 200
 	if result.ok and action in ["five_break","five_direct"]: UI.style_seal_button(b)
@@ -721,6 +720,13 @@ func _render(background := false) -> void:
 func _drop_route() -> void:
 	_candidate_career.clear()
 	var editor: Dictionary = _career_ui.get(selected, {}).get("career_editor", {})
+	if not str(editor.get("branch", "")).is_empty():
+		editor.branch = ""
+		editor.tree = editor.get("origin_slot", "basic")
+		editor.inspect = ""
+		editor.request = {}
+		editor.plan = {}
+		editor.erase("notice")
 	if editor.has("route"):
 		for key: String in ["route", "slot", "notice"]: editor.erase(key)
 		if editor.get("request", {}).get("action") == "career":
@@ -744,6 +750,9 @@ func _reset_detail() -> void:
 
 func _go_to(value: String) -> void:
 	if value == section: return
+	if section == "skills" and value == "level" and not section_trail.is_empty() and section_trail.back() == "level":
+		_back()
+		return
 	section_trail.append(section)
 	_section(value, true, value == "quality")
 
@@ -816,12 +825,13 @@ func _character(id: String, owned: bool) -> void:
 	match section:
 		"level":
 			UI.set_spacing(page.right, 8)
-			Pages.career_editor(self, page, id, true)
 			Pages.show_stats(self, page, id, profile)
 			if BeginnerGuide.allowed(model.state,"level"): _growth(page, id, profile)
+			Dossier.Growth.milestones(page.right, int(profile.breaks), int(profile.level), bool(profile.get("branch_passive", false)))
+			Pages.career_editor(self, page, id, true)
 			Pages.next_action(self, page, profile)
 		"quality":
-			page.quality_path(int(profile.get("quality", 0)))
+			page.quality_path(int(profile.get("quality", 0)), catalog.aptitude_caps)
 			page.aptitude(profile)
 			_aptitude_controls(page, id)
 		"skills": Pages.skills(self, page, profile, id, template_key, owned)

@@ -1223,7 +1223,7 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 		await tree.process_frame
 	var party_a_ok := false
 	for btn: Button in panel.content.find_children("*", "Button", true, false):
-		if String(btn.get_meta("growth_action", "")) == "party" and String(btn.get_meta("growth_target", "")).begins_with(uid_a + "@"):
+		if String(btn.get_meta("growth_action", "")) == "party" and String(btn.get_meta("growth_target", "")) == uid_a:
 			party_a_ok = true
 			break
 	check.call(party_a_ok, "he03: squad action targets first individual uid")
@@ -1424,8 +1424,12 @@ func check_class_growth(check: Callable) -> void:
 		d.breaks = 1 if level == 30 else 4
 		model.sync_profiles()
 		page.build(root, "rogue", member.five, model.class_catalog(), model, library, true)
-		var bars := root.find_children("*", "ProgressBar", true, false)
-		check.call(bars.size() == 1 and bars[0].max_value == (int(model.class_catalog().xp[level - 1]) if level == 30 else 1), "growth: XP bar " + str(level))
+		var captions := PackedStringArray()
+		for label: Label in root.find_children("*", "Label", true, false):
+			captions.append(label.text)
+		var level_text := preload("res://scripts/contracts/copy_format.gd").level(level) + " / %d" % int(member.five.level_cap)
+		check.call(level_text in captions and GameText.five_class("study.handbooks") % int(model.state.five_class.handbooks) in captions,
+			"growth: level cap and shared handbooks at level %d" % level)
 		root.free()
 
 
@@ -2306,7 +2310,7 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	f.members[uid_b].enhance = {"weapon":0,"armor":0,"trinket":0} # Must NOT be used by UI!
 	classes.sync_profiles()
 
-	# 1) Snapshot contract: gear_refunds[uid] from v14 standard prices, no legacy salvage key, independent copy
+	# 1) Snapshot contract: gear_refunds[uid] from current standard prices, no legacy salvage key, independent copy
 	var snap := classes.class_snapshot()
 	check.call(not snap.has("salvage") and snap.has("gear_refunds"),
 		"he03-gear: class_snapshot replaces legacy salvage with gear_refunds")
@@ -2314,10 +2318,10 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	var r_gift: Dictionary = snap.gear_refunds[w_gift]
 	var r_spare: Dictionary = snap.gear_refunds[w_spare]
 	r_worn.gold = -1
-	check.call(classes.class_snapshot().gear_refunds[w_worn] == {"gold":34,"material":11,"purple":0,"gold_mat":0}
-		and r_gift == {"gold":27,"material":6,"purple":0,"gold_mat":0}
-		and r_spare == {"gold":189,"material":27,"purple":0,"gold_mat":0},
-		"he03-gear: independent v14 quotes for white +1, white gift and green +4")
+	check.call(classes.class_snapshot().gear_refunds[w_worn] == {"gold":20,"material":9,"purple":0,"gold_mat":0}
+		and r_gift == {"gold":14,"material":3,"purple":0,"gold_mat":0}
+		and r_spare == {"gold":162,"material":22,"purple":0,"gold_mat":0},
+		"he03-gear: independent standard quotes for white +1, white gift and green +4")
 	const Sheet = preload("res://scripts/views/residence/five_class_character_sheet.gd")
 	var gift_text := Sheet.refund_text("iron", r_gift)
 	var spare_text := Sheet.refund_text("iron", r_spare)
@@ -2443,7 +2447,7 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	f.inventory[w_spare].enhance = 5
 	spare_salvage.pressed.emit()
 	await tree.process_frame
-	check.call(controller.captured.is_empty() and panel.status.text.contains("已变化") and panel.status.text.contains("342") and panel._confirm_salvage_refund.material == 44,
+	check.call(controller.captured.is_empty() and panel.status.text.contains("已变化") and panel.status.text.contains("315") and panel._confirm_salvage_refund.material == 38,
 		"he03-gear: changed refund quote blocks salvage and refreshes confirmation with live amount")
 	spare_salvage = _bag_control(panel, w_spare) as Button
 	spare_salvage.pressed.emit()

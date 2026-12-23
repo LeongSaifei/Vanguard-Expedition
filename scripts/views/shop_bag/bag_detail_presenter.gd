@@ -40,8 +40,8 @@ static func rebuild_detail(host: Control) -> void:
 		host.flip_slip.has_back_content = false
 		host.flip_slip.reset_to_front()
 		var l := Label.new()
-		UI.set_copy(l, GameText.shop_bag_ui("bag_page.rebuild_detail.l_text"))
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		UI.set_copy(l, GameText.shop_bag_ui("bag_page.rebuild_detail.l_text"))
 		l.add_theme_constant_override("line_spacing", 4)
 		Typography.apply(l, &"body", 12)
 		UI.set_ink(l, UI.MUTED)
@@ -88,8 +88,8 @@ static func rebuild_detail(host: Control) -> void:
 		rich_desc.set_description(desc)
 	else:
 		var desc_l := Label.new()
-		UI.set_copy(desc_l, desc)
 		desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		UI.set_copy(desc_l, desc)
 		desc_l.add_theme_constant_override("line_spacing", 5)
 		Typography.apply(desc_l, &"body", 12)
 		UI.set_ink(desc_l, UI.INK)
@@ -102,8 +102,8 @@ static func rebuild_detail(host: Control) -> void:
 			host.washi_body.add_child(ResourceText.description_label(front_status, Color("7a4c1d")))
 		else:
 			var sl := Label.new()
-			UI.set_copy(sl, front_status)
 			sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			UI.set_copy(sl, front_status)
 			sl.add_theme_constant_override("line_spacing", 4)
 			Typography.apply(sl, &"caption", 11)
 			UI.set_ink(sl, Color("7a4c1d"))
@@ -335,8 +335,8 @@ static func build_item_controls(host: Control, slot: Dictionary) -> void:
 	elif use_kind == "prepare_feast":
 		var hint := Label.new()
 		hint.theme_type_variation = &"WashiCaptionMuted"
-		UI.set_copy(hint, GameText.interface("expedition_supplies.bag_supply_hint"))
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		UI.set_copy(hint, GameText.interface("expedition_supplies.bag_supply_hint"))
 		Typography.apply(hint, &"caption", 12)
 		host.washi_body.add_child(hint)
 		host._set_context_pass(GameText.shop_bag_ui("bag_page.desk.pass_shop_sell"), func():
@@ -350,8 +350,8 @@ static func build_item_controls(host: Control, slot: Dictionary) -> void:
 	elif use_kind == "order_shop_stock":
 		var hint := Label.new()
 		hint.theme_type_variation = &"WashiCaptionMuted"
-		UI.set_copy(hint, GameText.interface("expedition_supplies.bag_order_hint"))
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		UI.set_copy(hint, GameText.interface("expedition_supplies.bag_order_hint"))
 		Typography.apply(hint, &"caption", 12)
 		host.washi_body.add_child(hint)
 		host._set_context_pass(GameText.shop_bag_ui("bag_page.desk.pass_shop_sell"), func():
@@ -368,8 +368,8 @@ static func build_item_controls(host: Control, slot: Dictionary) -> void:
 		if not src_str.is_empty():
 			var src_lbl := Label.new()
 			src_lbl.theme_type_variation = &"WashiCaptionMuted"
-			UI.set_copy(src_lbl, CopyFormat.meta(GameText.shop_bag_ui("bag_page.append_provenance_rows_8"), src_str))
 			src_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			UI.set_copy(src_lbl, CopyFormat.meta(GameText.shop_bag_ui("bag_page.append_provenance_rows_8"), src_str))
 			Typography.apply(src_lbl, &"caption", 12)
 			host.washi_body.add_child(src_lbl)
 		host._set_seal(GameText.shop_bag_ui("bag_page.desk.pass_shop_sell"), true, func():

@@ -127,8 +127,8 @@ static func append_curio_set_back_blocks(target: VBoxContainer, sets: Array[Dict
 			flow.add_child(make_curio_tag(String(m.name), bg, fg, 5.0 if (disp or owned) else 2.0))
 		col.add_child(flow)
 		var eff := Label.new()
-		UI.set_copy(eff, CopyFormat.meta(effect_prefix, String(entry.text)))
 		eff.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		UI.set_copy(eff, CopyFormat.meta(effect_prefix, String(entry.text)))
 		eff.add_theme_constant_override("line_spacing", 4)
 		Typography.apply(eff, &"caption", 11)
 		UI.set_ink(eff, Color("7a4c1d") if active else UI.MUTED)
@@ -154,9 +154,9 @@ static func append_osuzu_margin_note(target: VBoxContainer, label_txt: String, n
 	accent.color = Color("b6543d", 0.72)
 	row.add_child(accent)
 	var vl := Label.new()
+	vl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UI.set_copy(vl, CopyFormat.quote(note))
 	vl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vl.add_theme_constant_override("line_spacing", 4)
 	Typography.apply(vl, &"caption", 11)
 	UI.set_ink(vl, Color("5f3c24"))
@@ -267,8 +267,8 @@ static func build_neighbor_slips(target_box: VBoxContainer, unlocked: Array[Dict
 	if is_propose:
 		if not spouse_id.is_empty():
 			var ml := Label.new()
-			UI.set_copy(ml, GameText.shop_bag_ui("bag_page.propose.already_married_fmt") % spouse_name)
 			ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			UI.set_copy(ml, GameText.shop_bag_ui("bag_page.propose.already_married_fmt") % spouse_name)
 			ml.add_theme_constant_override("line_spacing", 4)
 			Typography.apply(ml, &"caption", 11)
 			UI.set_ink(ml, Color("7a4c1d"))
@@ -290,8 +290,8 @@ static func build_neighbor_slips(target_box: VBoxContainer, unlocked: Array[Dict
 		candidates.append_array(pending_list)
 		if ready_list.is_empty():
 			var nl := Label.new()
-			UI.set_copy(nl, GameText.shop_bag_ui("bag_page.propose.none_ready"))
 			nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			UI.set_copy(nl, GameText.shop_bag_ui("bag_page.propose.none_ready"))
 			nl.add_theme_constant_override("line_spacing", 4)
 			Typography.apply(nl, &"caption", 11)
 			UI.set_ink(nl, UI.MUTED)
@@ -401,9 +401,9 @@ static func add_ledger_kv(target_box: VBoxContainer, k: String, v: String) -> vo
 		hb.add_child(ResourceText.description_label(v, UI.INK))
 	else:
 		var vl := Label.new()
+		vl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		UI.set_copy(vl, v)
 		vl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		vl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vl.add_theme_constant_override("line_spacing", 4)
 		vl.theme_type_variation = &"WashiInkBodyLabel"
 		hb.add_child(vl)

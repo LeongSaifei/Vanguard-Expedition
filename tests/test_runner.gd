@@ -138,7 +138,7 @@ func _run() -> void:
 		_test_expedition_payout()
 		_test_expedition_abort()
 		_test_expedition_auto_continue()
-		_test_expedition_two_teams()
+		_test_expedition_squad_presets()
 		_test_expedition_deployment()
 		ExpeditionSuppliesTests.new().run(check)
 	if _want_suite(selected, "expedition") or selected.has("drops"):
@@ -239,8 +239,8 @@ func _test_glossary_and_copy() -> void:
 		"glossary: NPC venue and camp hall share their corresponding page name")
 	check(Glossary.resource_name("dust") == "星尘" and Glossary.resource_name("ash") == "灵灰" and Glossary.resource_name("amber") == "琥珀",
 		"glossary: canonical Japanese-style 2-char material names are active")
-	check(Glossary.team_name(0) == "甲队" and Glossary.team_name(1) == "乙队",
-		"glossary: parallel expedition teams use 甲队 / 乙队")
+	check(Data.EXPEDITION_TEAMS == 1 and Glossary.team_name(0) == "主队",
+		"glossary: only the active squad deploys")
 	check(Glossary.bond_title(0) == "初见" and Glossary.bond_title(5) == "挚友" and CampNpcs.BOND_TITLES == Glossary.BOND_TITLES,
 		"glossary: CampNpcs.BOND_TITLES binds directly to Glossary.BOND_TITLES")
 	check(ResourceText.NAMES == Glossary.RESOURCES,
@@ -269,7 +269,7 @@ func _test_glossary_and_copy() -> void:
 		"copy_format: exact and compact number formatting")
 	check(CopyFormat.resource_bundle({"amber": 2, "gold": 100, "dust": 3}) == "金币 100 星尘 3 琥珀 2",
 		"copy_format: resource_bundle sorts strictly by Glossary.RESOURCE_ORDER")
-	check(CopyFormat.member_status(8, 0) == "Lv 8 甲队" and CopyFormat.member_status(8, -1) == "Lv 8",
+	check(CopyFormat.member_status(8, 0) == "Lv 8 主队" and CopyFormat.member_status(8, -1) == "Lv 8",
 		"copy_format: member_status formats team suffix cleanly")
 	check(CopyFormat.join_meta(["", "锻造坊", "", "熔炉"]) == "锻造坊 熔炉",
 		"copy_format: join_meta skips empty items cleanly")
@@ -594,7 +594,9 @@ func _test_party() -> void:
 	check(not model.toggle_party("rogue") and model.state.party.size() == 4, "party limit enforced")
 	model.state.camp = 12
 	check(model.toggle_party("rogue") and model.state.party.size() == 5, "camp 12 unlocks the fifth deployment slot")
-	check(SaveStore.validate(model.export_state()).get("party",[]).size() == 5, "a five-member party survives save validation")
+	check(SaveStore.validate(model.export_state()).is_empty(), "five active members need campaign progress")
+	for stage in 15: model.state.cleared.append(Expedition.stage_id_at(stage))
+	check(SaveStore.validate(model.export_state()).get("party",[]) == model.state.party, "stage 15 preserves all five deployed members")
 	var five_battle := Expedition.new()
 	var five_errors := five_battle.begin(0,model.state.party,model.state.roster,1)
 	var red_units: Array = five_battle.snapshot().get("units",[]).filter(func(unit): return unit.get("team","") == "red")
@@ -2716,7 +2718,7 @@ func _test_expedition_auto_continue() -> void:
 ##   2) 同一关只归一队（否则两队同帧结算，首通判给先结算的那队，后那队立刻变"重复档"，
 ##      玩家看到的就是"我先打的凭什么打折"）；
 ##   3) 二队不打折 —— 奖励只看关卡与首通，结算里根本没有"哪一队"这个入参。
-func _test_expedition_two_teams() -> void:
+func _test_expedition_squad_presets() -> void:
 	var model := Model.new()
 	model.state.camp = 12
 	# 先把身份掷一遍，并且要求"槽位号 != 职业"：默认身份是恒等映射（knight 就是骑士），
@@ -2737,25 +2739,19 @@ func _test_expedition_two_teams() -> void:
 	model.state.roster.append({"id": "mage", "archetype": "mage", "level": 1, "gear": 0,
 		"broken": false, "awakened": false, "spec": ""})
 	model.state.party = ["knight", "ranger"]
-	# 二队故意少一个人：两队人数不一样，"每队读自己那份"才验得出来 ——
-	# 两队都两人时，即使 provider 全去读一队的 party，断言也照样绿。
-	model.state.party_b = ["cleric"]
-	# 先给第 1 关记一次首通：第 2 关的"前一关必须通关"这道门不该挡在这组断言前面。
+	const Presets = preload("res://scripts/models/roster/squad_presets.gd")
+	model.state.squad_presets[1] = Presets.capture(["cleric"], {})
 	model.state.cleared = [Expedition.stage_id_at(0)]
 	var a = Provider.new(model, 0)
-	var b = Provider.new(model, 1)
-	a.peers = [a, b]
-	b.peers = [a, b]
 	a._seed = 11
-	b._seed = 11
-	check(a.roster_line().size() == 2 and b.roster_line().size() == 1,
-		"teams: each provider reads its own party instead of the shared one")
+	check(a.roster_line().size() == 2 and model.party_of(1).is_empty(),
+		"squad: a preset is not a second deployed party")
 	# 队伍里存的是**槽位号**，职业要按本局映射取；拿 id 当职业会显示成 "knight 打 knight"。
 	var line: Dictionary = a.roster_line()[1]
 	check(not expected_job.is_empty() and String(line.get("job", "")) == expected_job
 		and expected_job != ranger_job,
 		"teams: the battle roster line shows the archetype's job resolved through this run's slot map")
-	check(str(a.preparation().team).contains("甲队") and str(b.preparation().team).contains("乙队"),
+	check(str(a.preparation().team).contains("主队"),
 		"teams: the preparation summary names which team it belongs to")
 
 	a.request_stage(Expedition.stage_id_at(0))
@@ -2766,42 +2762,30 @@ func _test_expedition_two_teams() -> void:
 	a.request_start()
 	check(a.run.active(), "teams: the first team starts normally")
 	var opening: Dictionary = a_pushes[-1] if not a_pushes.is_empty() else {}
-	check(String(opening.get("team_label", "")) == "甲队"
+	check(String(opening.get("team_label", "")) == "主队"
 		and Array(opening.get("roster_line", [])).size() == 2,
 		"teams: the battle snapshot carries its team label and the exact roster line")
-	# 同一关：二队可以把它选中（地图上还画着），但打不开，而且 reason 要说清是谁在打。
-	b.request_stage(Expedition.stage_id_at(0))
-	check(not bool(b.preparation().valid) and String(b.preparation().reason).contains("正在此关作战"),
-		"teams: a stage held by another team refuses to start and says who holds it")
-	b.request_start()
-	check(not b.run.active(), "teams: the second team never joins the same stage")
-	check(a.occupied_by(0) == -1 and b.occupied_by(0) == 0,
-		"teams: occupation is answered by the peers, never by the provider itself")
-	# 换一关就能同时跑。
-	b.request_stage(Expedition.stage_id_at(1))
-	b.request_start()
-	check(a.run.active() and b.run.active() and a.stage_index == 0 and b.stage_index == 1,
-		"teams: two teams run two different stages at the same time")
-	# 倒计时互不干扰：一队结算只给自己上钟。
+	check(not Presets.switch_to(model, 1, true).is_empty() and model.state.party == ["knight", "ranger"],
+		"squad: a live battle protects the deployed roster")
 	a._settle({"result": "victory", "elapsed": 9.0, "wave": 2, "waves": 3})
-	check(a._repeat_clock > 0.0 and b._repeat_clock == 0.0,
-		"teams: settling one team never starts the other team's countdown")
+	check(a._repeat_clock > 0.0, "squad: the active battle owns the settlement countdown")
 	a.abort_run()
-	b.abort_run()
-	a.peers.clear()
-	b.peers.clear()
+	check(Presets.switch_to(model, 1, true).is_empty() and a.roster_line().size() == 1 and model.state.party == ["cleric"],
+		"squad: switching after battle restores the stored one-person formation")
+	check(Presets.switch_to(model, 0, true).is_empty() and model.state.party == ["knight", "ranger"],
+		"squad: switching back restores both members in order")
 
-	# 一张表两支队伍，人不一样但关卡一样：结算数字必须逐位相等。
+	# 同关同用时，切换预设不改变结算。
 	var pay_a := Model.new()
 	var pay_b := Model.new()
 	for paying in [pay_a, pay_b]:
 		paying.state.camp = 12
 		paying.state.cleared = [Expedition.stage_id_at(0)]
 	pay_a.state.party = ["knight", "ranger"]
-	pay_b.state.party = []
-	pay_b.state.party_b = ["knight", "ranger"]
+	pay_b.state.party = ["knight", "ranger"]
+	Presets.switch_to(pay_b, 1, true)
 	var pa = Provider.new(pay_a, 0)
-	var pb = Provider.new(pay_b, 1)
+	var pb = Provider.new(pay_b, 0)
 	pa.stage_index = 0
 	pb.stage_index = 0
 	var got_a: Array = []
@@ -2815,7 +2799,7 @@ func _test_expedition_two_teams() -> void:
 	check(not paid_a.is_empty() and not paid_b.is_empty()
 		and int(paid_a.gold) == int(paid_b.gold) and int(paid_a.wood) == int(paid_b.wood)
 		and int(paid_a.metals) == int(paid_b.metals),
-		"teams: the second team is paid exactly what the first team is paid")
+		"teams: switching preset slots leaves payouts unchanged")
 
 	# 空队：文案要说"无可用队伍"，不能显示成"出战 0 人"。
 	var empty_model := Model.new()
@@ -2899,21 +2883,20 @@ func _test_expedition_deployment() -> void:
 	provider.cancel_deployment()
 	check(not provider._deploying and not model.expedition_party_locked(0),
 		"deploy: cancel_deployment returns to map cleanly")
-	# 二队部署：只操作已编入乙队的成员
-	model.state.camp = 12
-	model.state.party_b = ["cleric"]
-	var prov_b = Provider.new(model, 1)
-	prov_b.request_stage(Expedition.stage_id_at(0))
-	prov_b.request_deploy()
-	check(prov_b._deploying and prov_b._deploy_cells.has("cleric"),
-		"deploy: team two enters deployment with its assigned members")
-	var b_recall := prov_b.recall_deployed_hero("cleric")
-	check(bool(b_recall.ok) and model.party_of(1) == ["cleric"] and prov_b._deploy_cells.is_empty(),
-		"deploy: team two can stage its member off-board while keeping team two membership")
-	var b_redeploy := prov_b.deploy_bench_hero("cleric", Vector2i(1, 3))
-	check(bool(b_redeploy.ok) and prov_b._deploy_cells.get("cleric") == Vector2i(1, 3),
-		"deploy: dragging staged team-two hero back onto battlefield restores placement")
-	prov_b.cancel_deployment()
+	const Presets = preload("res://scripts/models/roster/squad_presets.gd")
+	model.state.squad_presets[1] = Presets.capture(["cleric"], {})
+	check(Presets.switch_to(model, 1, true).is_empty(), "deploy: switch to another preset")
+	provider.request_stage(Expedition.stage_id_at(0))
+	provider.request_deploy()
+	check(provider._deploying and provider._deploy_cells.has("cleric"),
+		"deploy: only the selected preset enters deployment")
+	var recall := provider.recall_deployed_hero("cleric")
+	check(bool(recall.ok) and model.party_of(0) == ["cleric"] and provider._deploy_cells.is_empty(),
+		"deploy: staging the preset member off-board keeps membership")
+	var redeploy := provider.deploy_bench_hero("cleric", Vector2i(1, 3))
+	check(bool(redeploy.ok) and provider._deploy_cells.get("cleric") == Vector2i(1, 3),
+		"deploy: dragging a staged preset member back restores placement")
+	provider.cancel_deployment()
 
 	# 3) SaveStore v11 -> v12 迁移与 formations 校验往返。
 	var v11 := Data.starting_state()
@@ -3460,9 +3443,12 @@ func _test_class_camp_progression() -> void:
 	var development: Dictionary = model.state.five_class.members.rogue
 	var buildings: Dictionary = model.state.five_class.buildings
 	var prices := [360, 920, 1480, 2040, 2600, 3160, 3720, 4280, 4840, 5400, 5960, 6520, 7080, 7640, 8200, 8760, 9320, 9880, 10440, 11000, 11560, 12120, 12680, 13240, 13800, 14360, 14920, 15480, 16040]
-	var seats: Array = [3,4,4]
-	for i in 26: seats.append(5)
-	check(prices.size() == 29 and seats.size() == 29, "camp curve covers 30 levels")
+	check(prices.size() == 29, "camp curve covers 30 levels")
+	var squad := ClassModel.new()
+	for stage in range(31):
+		if stage > 0: squad.state.cleared.append(Expedition.stage_id_at(stage - 1))
+		var expected := 2 + int(stage >= 3) + int(stage >= 8) + int(stage >= 15) + int(stage >= 30)
+		check(squad.party_cap() == expected, "deployment capacity after stage %d" % stage)
 	check(ClassModel.Rules.book.buildings.fire.size() == 31 and ClassModel.Rules.building_max("fire") == 30, "camp cap restored to 30")
 	for facility: String in ["tavern","forge","training"]:
 		check(ClassModel.Rules.building_max(facility) == 10, "workshop cap is 10")
@@ -3492,7 +3478,8 @@ func _test_class_camp_progression() -> void:
 			var stage_id := Data.stage_id(floori(float(required_stage - 1) / Data.STAGES_PER_REGION), (required_stage - 1) % Data.STAGES_PER_REGION + 1)
 			if stage_id not in model.state.cleared: model.state.cleared.append(stage_id)
 		check(model.availability("five_build","fire").wood == prices[i], "fire upgrade price")
-		check(model.execute("five_build","fire").ok and model.party_cap() == seats[i], "party capacity")
+		var prior_cap := model.party_cap()
+		check(model.execute("five_build","fire").ok and model.party_cap() == prior_cap, "campfire does not unlock party slots")
 		for facility: String in ["training","tavern","forge"]:
 			while model.availability("five_build",facility).ok:
 				check(model.execute("five_build",facility).ok, "facility upgrade")
@@ -3681,7 +3668,7 @@ func _test_class_camp_progression() -> void:
 		"camp migration: old three maps to five without reissuing first-clear wood")
 	if not restored.is_empty():
 		model.restore_state(restored)
-		check(model.party_cap() == 5 and int(model.state.five_class.buildings.forge) == 3
+		check(model.party_cap() == 2 and int(model.state.five_class.buildings.forge) == 3
 			and int(model.member_by_id("rogue").level) == 30 and not model.state.five_class.members.rogue.has("enhance")
 			and int(model.state.gold) == int(previous.gold) + 21300
 			and int(model.state.materials.iron) == int(previous.materials.get("iron", 0)) + 2016

@@ -439,12 +439,45 @@ func _build_info(hero: Dictionary) -> String:
 		CopyFormat.meta(hero.passive, Sheet.skill_value(hero.passive_text))])
 
 
+func _show_build(hero: Dictionary) -> void:
+	UI.set_copy(_detail, _t("build") % [hero.name, hero.branch, hero.duty, hero.ultimate, hero.passive])
+
+
+func _restore_detail() -> void:
+	if not is_instance_valid(_detail) or not _detail.is_inside_tree(): return
+	if _phase == "ban":
+		if _picked.is_empty(): UI.set_copy(_detail, _t("ban_help"))
+		else: _show_build(_cat.heroes[_picked])
+	elif _source >= 0:
+		var item: Dictionary = _data.preview.equipment[_source][_slot]
+		UI.set_copy(_detail, _gear_info(item) + "\n" + _t("swap_next") % _t(_slot))
+	else:
+		UI.set_copy(_detail, _t("resume" if _room.has("mine") else "swap_help"))
+
+
+func _card_label(id: String) -> String:
+	var hero: Dictionary = _cat.heroes[id]
+	var signature: String = hero.get("signature", "")
+	if not signature.is_empty(): return signature
+	var copies: Array = []
+	for other: String in _cat.jobs[hero.job]:
+		var entry: Dictionary = _cat.heroes[other]
+		if entry.visual == hero.visual and str(entry.get("signature", "")).is_empty():
+			copies.append(other)
+	if copies.size() < 2: return hero.duty
+	return _t("same_build") % [copies.find(id) + 1, copies.size()]
+
+
+func _ban_title(id: String) -> String:
+	return CopyFormat.meta(_cat.heroes[id].name, _card_label(id))
+
+
 func _ban() -> void:
 	var turn: bool = int(_room.seat) == _room.bans.size()
 	var row := _row(_body)
 	_label(row, _t("your_ban" if turn else "their_ban"), 19, RED).size_flags_horizontal = SIZE_EXPAND_FILL
 	if not _room.bans.is_empty():
-		_label(row, _t("banned") % _cat.heroes[_room.bans[0]].name, 16, RED)
+		_label(row, _t("banned") % _ban_title(_room.bans[0]), 16, RED)
 	_button(row, _t("leave"), _emit.bind("confirm_leave"), false, "Leave")
 	var columns := _row(_body, 8)
 	columns.size_flags_vertical = SIZE_EXPAND_FILL
@@ -457,8 +490,10 @@ func _ban() -> void:
 			var btn := _button(column, "", _pick.bind(id), false, "Ban_" + id)
 			btn.size_flags_vertical = SIZE_EXPAND_FILL
 			btn.custom_minimum_size.y = 62
-			btn.accessibility_name = CopyFormat.meta(hero.name, hero.duty)
+			btn.accessibility_name = _ban_title(id)
 			btn.accessibility_description = _build_info(hero)
+			btn.mouse_entered.connect(_show_build.bind(hero))
+			btn.mouse_exited.connect(_restore_detail)
 			btn.disabled = id in _room.bans
 			var tile := _row(btn, 4)
 			tile.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -470,7 +505,8 @@ func _ban() -> void:
 			text.mouse_filter = MOUSE_FILTER_IGNORE
 			text.size_flags_horizontal = SIZE_EXPAND_FILL
 			_label(text, hero.name, 16).clip_text = true
-			_label(text, _t("excluded") if btn.disabled else hero.duty, 13, RED if btn.disabled else MUTED).clip_text = true
+			_label(text, _t("excluded") if btn.disabled else _card_label(id), 13, RED if btn.disabled else MUTED).clip_text = true
+			for child: Control in tile.find_children("*", "Control", true, false): child.mouse_filter = MOUSE_FILTER_IGNORE
 			if btn.disabled:
 				tile.modulate.a = 0.48
 			_buttons[id] = btn
@@ -488,13 +524,20 @@ func _pick(id: String) -> void:
 		return
 	if not _picked.is_empty():
 		UI.style_cedar_slip_button(_buttons[_picked], 10, 5)
+		_tint_ban(_buttons[_picked], false)
 	_picked = id
 	UI.style_war_order_button(_buttons[id], "vermilion", 10, 5)
+	_tint_ban(_buttons[id], true)
 	var hero: Dictionary = _cat.heroes[id]
-	UI.set_copy(_detail, _t("build") % [hero.name, hero.branch, hero.duty, hero.ultimate, hero.passive])
+	_show_build(hero)
 	if _commit != null:
 		_commit.disabled = false
-		UI.set_copy(_commit, _t("ban_target") % hero.name)
+		UI.set_copy(_commit, _t("ban_target") % _ban_title(id))
+
+
+func _tint_ban(button: Button, picked: bool) -> void:
+	for label: Label in button.find_children("*", "Label", true, false):
+		UI.set_ink(label, UI.IVORY if picked else (INK if label.get_index() == 0 else MUTED))
 
 
 func _confirm_ban() -> void:
@@ -550,8 +593,11 @@ func _planning() -> void:
 		text.alignment = BoxContainer.ALIGNMENT_CENTER
 		text.size_flags_horizontal = SIZE_EXPAND_FILL
 		_label(text, hero.name, 15).clip_text = true
-		_label(text, CopyFormat.meta(hero.role, hero.duty), 13, MUTED).clip_text = true
+		var talent: String = hero.get("signature", "")
+		_label(text, CopyFormat.meta(hero.role, hero.duty if talent.is_empty() else talent), 13, MUTED).clip_text = true
 		unit.accessibility_description = _build_info(hero)
+		unit.mouse_entered.connect(_show_build.bind(hero))
+		unit.mouse_exited.connect(_restore_detail)
 		unit.mouse_filter = MOUSE_FILTER_STOP
 		for child: Control in unit.find_children("*", "Control", true, false): child.mouse_filter = MOUSE_FILTER_IGNORE
 		for key: String in SLOTS:
@@ -559,6 +605,8 @@ func _planning() -> void:
 			btn.custom_minimum_size = Vector2(96, 41)
 			btn.size_flags_horizontal = SIZE_EXPAND_FILL
 			btn.size_flags_vertical = SIZE_SHRINK_CENTER
+			btn.mouse_entered.connect(_preview_gear.bind(btn))
+			btn.mouse_exited.connect(_restore_detail)
 			_buttons[key + str(i)] = btn
 	_detail = _label(right, _t("swap_help"), 15, MUTED, true)
 	_detail.custom_minimum_size.y = 66
@@ -576,6 +624,10 @@ func _planning() -> void:
 func _move(hero: String, cell: Vector2i) -> void:
 	if not _room.has("mine"):
 		_emit("move", {"hero": hero, "x": cell.x, "y": cell.y})
+
+
+func _preview_gear(button: Button) -> void:
+	if _source < 0: UI.set_copy(_detail, button.accessibility_description)
 
 
 func _gear_info(item: Dictionary) -> String:

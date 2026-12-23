@@ -71,6 +71,11 @@ func _run() -> void:
 	_refresh("career")
 	_click("CancelDraft")
 	_refresh()
+	_check(editor.find_child("Add0", true, false) == null, "no spending on unimplemented mage talents")
+	_check(editor.find_child("Branch0", true, false) != null and editor.find_child("Branch1", true, false) != null, "branch comparison while talents are pending")
+	hero.merge(Rules.initial({}, "rogue", "rogue"), true)
+	ui.clear()
+	_refresh()
 	_click("Branch0")
 	await process_frame
 	await process_frame
@@ -83,15 +88,23 @@ func _run() -> void:
 	ui.lesson_slot = "tech"
 	_refresh()
 	_check(ui.career_editor.tree == "tech", "guide slot")
+	var end := editor.find_child("Node15", true, false) as Button
+	_check(end != null and end.accessibility_description.contains(str(Talents.project(hero).nodes["rogue.tech.b6"].name)), "locked last node has a player hint")
+	if end != null:
+		end.mouse_entered.emit()
+		_check(editor.find_child("NodeDescription", true, false).text == str(Talents.project(hero).nodes["rogue.tech.a6"].description), "fixed detail previews locked node")
+		end.mouse_exited.emit()
 	_check(not editor.find_child("Add0", true, false), "locked tech")
+	hero.merge(Rules.initial({}, "mage", "mage"), true)
 	hero.level = 10
 	hero.quality = 0
+	ui.clear()
 	ui.lesson_slot = "basic"
 	_refresh()
-	_check(editor.find_child("Add0", true, false).disabled, "placeholder with available points")
+	_check(editor.find_child("Add0", true, false) == null, "no spending on placeholders with available points")
 	hero.talent_ranks = {"mage.basic.a1": 1}
 	_refresh()
-	_click("Reduce0")
+	_click("ResetTree")
 	_check(ui.career_editor.plan.refund_points == 1, "legacy placeholder refund")
 	_click("CancelDraft")
 	ui = {}
@@ -129,6 +142,7 @@ func _run() -> void:
 	_check(pools.basic.spent == 1 and pools.passive.spent == 1 and pools.tech.spent == 0, "independent pools")
 	_check(editor.find_child("Add12", true, false).disabled, "depth five locked")
 	_check(hero.talent_ranks.is_empty() and sent.is_empty(), "no mutation")
+	_check(editor.find_child("TalentPaths", true, false) != null and editor.find_child("PointBalance", true, false) != null, "talent paths and current skill budget")
 	_click("ResetTree")
 	pools = ui.career_editor.plan.preview.pools
 	_check(pools.basic.spent == 1 and pools.passive.spent == 0, "single tree reset")

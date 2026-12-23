@@ -6,6 +6,7 @@ const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
 
 
 const Typography = preload("res://scripts/views/shared/widgets/typography.gd")
+const Growth = preload("res://scripts/views/residence/career/growth_path.gd")
 const Library = preload("res://scripts/views/shared/characters/character_library.gd")
 const CodexCard = preload("res://scripts/views/codex/codex_card.gd")
 const CodexIcons = preload("res://scripts/views/codex/codex_icons.gd")
@@ -139,8 +140,9 @@ static func _rebuild_cards(host: Control) -> void:
 	var human: bool = host.active_volume == CodexContract.VOLUME_HUMANS
 	host.gallery_scroll.visible = not human
 	if host.career_directory != null:
-		host.career_directory.get_parent().remove_child(host.career_directory)
-		host.career_directory.queue_free()
+		var folio: Control = host.career_directory.get_parent()
+		folio.get_parent().remove_child(folio)
+		folio.queue_free()
 		host.career_directory = null
 	if human:
 		_bind_grid(host, host.gallery_grid, [])
@@ -152,7 +154,19 @@ static func _rebuild_cards(host: Control) -> void:
 		tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		tree.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		host.career_directory = tree
-		host.gallery_scroll.get_parent().add_child(tree)
+		var folio := VBoxContainer.new()
+		folio.name = "CareerFolio"
+		host.gallery_scroll.get_parent().add_child(folio)
+		folio.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		UI.set_spacing(folio, 11)
+		folio.add_child(tree)
+		var comparisons := HBoxContainer.new()
+		comparisons.name = "BranchSkills"
+		folio.add_child(comparisons)
+		UI.set_spacing(comparisons, 0)
+		folio.add_child(HSeparator.new())
+		_caption(folio, GameText.career_tree("track_title"), Growth.PINE, 16)
+		Growth.milestones(folio)
 		tree.resized.connect(_layout_career.bind(tree))
 		tree.draw.connect(_draw_career.bind(host, tree))
 		return
@@ -161,7 +175,7 @@ static func _rebuild_cards(host: Control) -> void:
 	host._update_grid_columns()
 
 
-## The five roots stay under the pointer. Only rebind the two branches and four leaves.
+## Keep the five roots fixed. Reuse cards when switching professions.
 static func _show_career(host: Control) -> void:
 	var tree: Control = host.career_directory
 	if tree == null: return
@@ -176,8 +190,6 @@ static func _show_career(host: Control) -> void:
 		nodes.append(host.career_forms[job][job])
 	for branch: String in forms[base].children:
 		nodes.append(forms[branch])
-	for branch: String in forms[base].children:
-		for leaf: String in forms[branch].children: nodes.append(forms[leaf])
 	for form in nodes: signature.append(bool(records.get(form.visual, {}).get("recruited", false)))
 	if tree.get_meta("forms", []) == signature: return
 	tree.set_meta("forms", signature)
@@ -185,7 +197,7 @@ static func _show_career(host: Control) -> void:
 	var root_count: int = host.career_forms.size()
 	for i in nodes.size():
 		var form := nodes[i]
-		var col := 0 if i < root_count else (1 if i < root_count + 2 else 2)
+		var col := 0 if i < root_count else 1
 		var card: CodexCard
 		if tree.get_child_count() > i:
 			card = tree.get_child(i)
@@ -197,13 +209,19 @@ static func _show_career(host: Control) -> void:
 			card.set_motion_enabled(host.motion_enabled)
 			card.pressed.connect(host._on_plate_pressed.bind(card))
 			card.set_meta("column", col)
-			card.set_meta("row", i if col == 0 else (i - root_count if col == 1 else i - root_count - 2))
+			card.set_meta("row", i if col == 0 else i - root_count)
 			tree.add_child(card)
 		var title := GameCatalogView.character_group_label(form.key) if col == 0 else GameCatalogView.character_title(form.visual)
-		card.configure_form(host.library, form, title, signature[i + 1], form.key == key, false, i + 1)
+		var focus: bool = form.key == key or form.key == base
+		if card.entry_id == form.visual and card.get_meta("locked", false) == (not signature[i + 1]):
+			card.set_selected(focus)
+		else:
+			card.configure_form(host.library, form, title, signature[i + 1], focus, false, i + 1)
 		card.set_meta("whisper", card.accessibility_description)
 
 		host.cards[form.visual] = card
+	tree.set_meta("roots", root_count)
+	_compare_branches(tree, forms, base, key)
 	_layout_career(tree)
 
 
@@ -214,36 +232,71 @@ static func _form_hint(host: Control, card: CodexCard) -> void:
 
 static func _layout_career(tree: Control) -> void:
 	if tree.size.x < 1 or tree.size.y < 1: return
-	var columns := 2 if tree.get_child_count() == 7 else 3
-	var width := floorf(tree.size.x * (0.38 if columns == 2 else 0.27))
-	var gap := (tree.size.x - columns * width) / (columns - 1.0)
+	var roots := int(tree.get_meta("roots", 5))
+	var gap := 8.0
+	var unit := floorf((tree.size.x - (roots - 1) * gap) / roots)
+	var top := minf(unit * 1.48, floorf(tree.size.y * 0.36))
+	var offset := top + 40
+	var width := floorf(tree.size.x * 0.419)
+	var height := minf(tree.size.y - offset - 4, width * 1.04)
 	for card: CodexCard in tree.get_children():
-		var col := int(card.get_meta("column"))
-		var step: float = (tree.size.y - 8) / [5.0, 2.0, 4.0][col]
-		var height := floorf(minf(width * (1.24 if col == 1 else 1.1), step - 5))
-		var center := (float(card.get_meta("row")) + 0.5) * step + 4
-		card.position = Vector2(roundf(col * (width + gap)), roundf(center - height * 0.5))
-		card.size = Vector2(width, height)
+		var i := int(card.get_meta("row"))
+		if card.get_meta("column") == 0:
+			card.position = Vector2(roundf(i * (tree.size.x - unit) / (roots - 1)), 3)
+			card.size = Vector2(unit, top)
+		else:
+			card.position = Vector2(roundf(tree.size.x * (0.25 + 0.5 * i) - width * 0.5), offset)
+			card.size = Vector2(width, height)
 	tree.queue_redraw()
 
 
 static func _draw_career(host: Control, tree: Control) -> void:
 	if host.career_directory != tree or host.active_volume != CodexContract.VOLUME_HUMANS: return
 	var key := GameCatalogView.career_key_for_visual(host.active_detail_id)
-	var forms: Dictionary = host.career_forms.get(key.get_slice(".", 0), {})
-	if forms.is_empty() or not host.cards.has(host.active_detail_id): return
+	var base := key.get_slice(".", 0)
+	var forms: Dictionary = host.career_forms.get(base, {})
+	if forms.is_empty() or not host.cards.has(forms[base].visual): return
+	var parent: Control = host.cards[forms[base].visual]
+	var start := (parent.position + parent.size * Vector2(0.5, 1)).round()
 	for highlight: bool in [false, true]:
-		for form: Dictionary in forms.values():
-			var parent: Control = host.cards[form.visual]
-			for child: String in form.children:
-				if highlight != (key == child or key.begins_with(child + ".")): continue
-				var node: Control = host.cards[forms[child].visual]
-				var start := parent.position + parent.size * Vector2(1, 0.5)
-				var end := node.position + node.size * Vector2(0, 0.5)
-				var mid := roundf((start.x + end.x) * 0.5)
-				var ink := Color("ad6e22") if highlight else Color("a6977a")
-				tree.draw_polyline(PackedVector2Array([start, Vector2(mid, start.y), Vector2(mid, end.y), end]), ink, 3 if highlight else 1.6, true)
-				tree.draw_circle(Vector2(mid, start.y), 3.2, ink, true, -1, true)
+		for child: String in forms[base].children:
+			if highlight != (key == child) or not host.cards.has(forms[child].visual): continue
+			var node: Control = host.cards[forms[child].visual]
+			var end := (node.position + node.size * Vector2(0.5, 0)).round()
+			var mid := roundf((start.y + end.y) * 0.5)
+			var ink := Color("ac6e22") if highlight else Color("988363")
+			tree.draw_polyline(PackedVector2Array([start, Vector2(start.x, mid), Vector2(end.x, mid), end]), ink, 2.6 if highlight else 1.7, true)
+			tree.draw_circle(Vector2(start.x, mid), 3.8, ink, true, -1, true)
+
+
+static func _compare_branches(tree: Control, forms: Dictionary, base: String, key: String) -> void:
+	var row := tree.get_parent().get_node("BranchSkills") as HBoxContainer
+	for child in row.get_children():
+		row.remove_child(child)
+		child.queue_free()
+	for id: String in forms[base].children:
+		var kit := GameCatalogView.career_skill_names(forms[id].handler)
+		var side := VBoxContainer.new()
+		row.add_child(side)
+		side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UI.set_spacing(side, 4)
+		for slot: String in ["passive", "ult"]:
+			var line := HBoxContainer.new()
+			side.add_child(line)
+			line.alignment = BoxContainer.ALIGNMENT_CENTER
+			UI.set_spacing(line, 6)
+			line.add_child(UI.icon_rect(Growth.ICONS[slot], 16))
+			_caption(line, GameText.career_tree(slot), Growth.DIM, 13)
+			_caption(line, kit[slot], UI.SEAL if key == id else Growth.PINE, 15)
+
+
+static func _caption(parent: Control, title: String, ink: Color, px: int) -> void:
+	var text := Label.new()
+	parent.add_child(text)
+	Typography.apply(text, &"section", px)
+	UI.set_ink(text, ink)
+	UI.set_copy(text, title)
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
 static func _bind_grid(host: Control, grid: GridContainer, ids: Array) -> void:

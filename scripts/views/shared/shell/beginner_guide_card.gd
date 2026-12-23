@@ -68,6 +68,7 @@ func setup(controller: RefCounted, view: Control, app_services: AppServices = nu
 	_host.pages["tasks"] = _journal
 	_host._services().pages.register("tasks", _journal)
 	_list.theme = THEME
+	_list.library = _host.character_library
 	_list.standalone = true
 	_journal.add_child(_list)
 	_list.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -159,6 +160,7 @@ func _position_hint() -> void:
 
 func _show_tasks() -> void:
 	if _host.modal.visible or not _summary.get("visible", false): return
+	_list.motion = _host.pages.bag.motion_enabled if _host.pages.has("bag") else true
 	_list.reset_board()
 	_list.confirming = false
 	_list.expanded = true
@@ -380,6 +382,10 @@ func refresh() -> void:
 	_schedule()
 
 
+func _task_progress() -> Array:
+	return [int(_summary.completed) + int(_summary.map_seen), int(_summary.total) + 1]
+
+
 func _present() -> void:
 	_queued = false
 	_board.hide()
@@ -467,7 +473,7 @@ func _present() -> void:
 	_pill_btn.visible = _collapsed
 	_spot = Rect2()
 	_destination = ""
-	var progress := [_summary.completed, _summary.total]
+	var progress := _task_progress()
 	if _collapsed:
 		var key := "beginner_guide.pill_ready" if _summary.all_done else "beginner_guide.pill_progress"
 		UI.set_copy(_pill_btn, GameText.interface(key) % progress)
@@ -635,10 +641,10 @@ func _field(key: String) -> Control:
 
 func _present_lesson() -> bool:
 	if _summary.all_done and _lesson != "workshop":
-		_show_milestone([_summary.completed, _summary.total])
+		_show_milestone(_task_progress())
 		return true
 	UI.set_copy(_title_lbl, GameText.interface("beginner_guide.gather_title") if _lesson == "gather" else _step_title(_lesson))
-	UI.set_copy(_progress_lbl, GameText.interface("beginner_guide.progress") % [_summary.completed, _summary.total])
+	UI.set_copy(_progress_lbl, GameText.interface("beginner_guide.progress") % _task_progress())
 	match _lesson:
 		"roster": return _guide_roster()
 		"camp", "gather": return _guide_camp()
@@ -1015,7 +1021,7 @@ func _present_task(on_map: bool, deploying: bool) -> void:
 	_dismiss_btn.visible = step.status in ["pending", "learning"]
 	_primary_btn.show()
 	UI.set_copy(_dismiss_btn, GameText.interface("beginner_guide.skip"))
-	UI.set_copy(_progress_lbl, GameText.interface("beginner_guide.progress") % [_summary.completed, _summary.total])
+	UI.set_copy(_progress_lbl, GameText.interface("beginner_guide.progress") % _task_progress())
 	var prefix := "beginner_guide.step." + str(step.id)
 	UI.set_copy(_title_lbl, GameText.interface(prefix + ".title"))
 	var hint := GameText.interface(prefix + ".hint")
@@ -1111,8 +1117,16 @@ func _task_target(id: String) -> Control:
 	if not _growth.sheet.visible: return null
 	match id:
 		"level": return _action_button("five_study")
-		"talent": return _field("Add0")
-		"promote": return _field("AptitudePromoteButton")
+		"talent":
+			var confirm := _field("ConfirmTalents")
+			if confirm != null: return confirm
+			for add: Button in _growth.content.find_children("Add*", "Button", true, false):
+				if not add.disabled and add.is_visible_in_tree(): return add
+			return _field("Skill_basic")
+		"promote":
+			for key: String in ["AptitudeKeepButton", "AptitudeConfirmYes", "AptitudePromoteButton"]:
+				var control := _field(key)
+				if control != null and control.is_visible_in_tree(): return control
 		"equip", "enhance":
 			var legacy := _action_button("five_wear" if id == "equip" else "five_enhance")
 			if legacy != null:

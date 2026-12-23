@@ -18,7 +18,12 @@ const INK := Color("#37483e")
 const MUTED := Color("#685944")
 const RUST := Color("#923e27")
 
-const Skills = preload("res://scripts/battle_core/skill_description.gd")
+const Growth = preload("res://scripts/views/residence/career/growth_path.gd")
+const NODE_ICONS := {
+	"power":"weapon", "pierce":"armor", "execute":"skill", "echo":"speed", "sweep":"combat/range",
+	"crowd":"party", "bleed":"health", "expose":"armor", "drain":"health", "guard":"armor",
+	"slow":"speed", "haste":"speed", "desperate":"weapon", "flurry":"inscription", "nova":"inscription"
+}
 const SLOTS := ["basic", "tech", "passive", "ult"]
 
 var _uid: String
@@ -35,9 +40,17 @@ func setup(uid: String, data: Dictionary, quote: Callable) -> void:
 	_career = data.career
 	_quote = quote
 	var ui: Dictionary = data.ui
-	if ui.get("career_editor", {}).get("uid") != uid or ui.career_editor.revision != data.revision:
-		ui["career_editor"] = {"uid": uid, "revision": data.revision, "tree": "basic", "inspect": "", "branch": "", "request": {}, "plan": {}}
+	var previous: Dictionary = ui.get("career_editor", {})
+	if previous.get("uid") != uid or previous.revision != data.revision:
+		var keep: bool = previous.get("uid") == uid and previous.get("branch", "") == ""
+		var slot := str(previous.get("tree", "basic")) if keep else "basic"
+		var inspect := str(previous.get("inspect", "")) if keep else ""
+		ui["career_editor"] = {"uid": uid, "revision": data.revision, "tree": slot, "inspect": inspect, "branch": "", "request": {}, "plan": {}}
 	_draft = ui.career_editor
+	if ui.has("suggest_slot") and _draft.request.is_empty():
+		_draft.tree = ui.suggest_slot
+		_draft.inspect = ""
+	ui.erase("suggest_slot")
 	if ui.has("lesson_slot"):
 		if _draft.branch != "":
 			_draft.branch = ""
@@ -46,7 +59,7 @@ func setup(uid: String, data: Dictionary, quote: Callable) -> void:
 		_draft.tree = ui.lesson_slot
 		_draft.inspect = ""
 		ui.erase("lesson_slot")
-	UI.set_spacing(self, 4)
+	UI.set_spacing(self, 8)
 	_render()
 
 
@@ -70,52 +83,128 @@ func _render() -> void:
 	var pool: Dictionary = talent.pools[slot]
 	var branch: String = _draft.branch if _draft.branch != "" else _career.branch_id
 	var future: Dictionary = _data.previews[branch]
+	var previewing: bool = not _draft.branch.is_empty()
+	var read_only: bool = previewing or not pool.unlocked
 	var tabs := _row(self)
 	for key: String in SLOTS:
 		var p: Dictionary = talent.pools[key]
-		var status := _t("points") % [p.available, p.total] if p.unlocked else _t("locked_tab")
-		var tab := _button(tabs, "Skill_" + key, _t(key) + "  " + status, _select.bind(key))
-		tab.size_flags_horizontal = SIZE_EXPAND_FILL
-		tab.toggle_mode = true
-		tab.set_pressed_no_signal(slot == key)
+		var caption := _t(key)
+		if not p.unlocked:
+			caption = CopyFormat.meta(caption, _t("locked_tab"))
+		elif p.available > 0 and not previewing and _has_nodes(talent, key):
+			caption = CopyFormat.meta(caption, _t("node_points") % p.available)
+		var tab := Sheet.tab(tabs, caption, key == slot, _select.bind(key))
+		tab.name = "Skill_" + key
+		tab.accessibility_description = _t("point_usage") % [p.spent, p.available] if p.unlocked else _t("open_" + key)
+		Sheet.tab_icon(tab, Growth.ICONS[key], 16, key == slot)
 	if branch.is_empty() and slot in ["passive", "ult"]:
-		_label(self, CopyFormat.meta(_t("open_" + slot), _t("draft") if mode == "talents" else _t("select")))
-		if mode == "talents":
-			_draft_actions(_row(self), talent)
+		_branch_comparison(slot, mode)
+		if mode == "talents": _draft_actions(_row(self), talent)
 		return
-	var previewing: bool = not _draft.branch.is_empty()
-	var read_only: bool = previewing or not pool.unlocked
 	var source: Dictionary = future if read_only else _data
-	var root_name: String = source.kit[slot]
-	var title := _t("preview") % root_name if read_only else root_name
-	var info := [title, _t("open_" + slot) if read_only else _t("auto"), _t("cap") % future.talents.pools[slot].total]
-	if slot == "ult":
-		info.append(GameText.five_class("skill.energy"))
-	if slot == "basic" and pool.total == 0:
-		info.append(_t("first"))
-	_label(self, CopyFormat.join_meta(info), INK, 16).name = "SkillHeader"
-	var profile: Dictionary = source.profile.duplicate(true)
-	if mode == "talents" and not read_only:
-		profile["talent_effects"] = talent.effects
-	var description := Skills.describe(profile, slot)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size.y = 60 if description.contains("\n") else 42
-	add_child(scroll)
-	_label(scroll, description, MUTED).name = "SkillDescription"
+	var profile: Dictionary = source.profile
+	var title := Growth.skill_title(profile, slot)
+	if title.is_empty(): title = str(source.kit.get(slot, _t(slot)))
+	var state := _t("open_" + slot) if read_only else _t("learned")
+	title = CopyFormat.meta(title, state)
+	if slot == "ult": title = CopyFormat.meta(title, GameText.five_class("skill.energy"))
+	var sheet := Sheet.paper(self, Sheet.CREAM, 12, 7)
+	var lines := Sheet.column(sheet, 4)
+	var head := _row(lines)
+	var skill_title := Sheet.label(head, title, &"heading", 18, Sheet.PINE)
+	skill_title.name = "SkillHeader"
+	Sheet.space(head)
+	var usable := _has_nodes(source.talents, slot)
+	if not usable:
+		Sheet.label(head, _t("no_talents"), &"caption", 14, MUTED)
+	elif not read_only and pool.total == 0:
+		Sheet.label(head, _t("first"), &"caption", 14, RUST)
+	elif not read_only:
+		Sheet.label(head, _t("point_usage") % [pool.spent, pool.available], &"section", 15, INK).name = "PointBalance"
+	if usable:
+		var limit := _t("point_cap") % future.talents.pools[slot].total
+		UI.set_spacing(head, 12)
+		var cap := Sheet.label(head, limit, &"caption", 13, MUTED)
+		cap.accessibility_description = _t("pool_hint") % _t(slot)
+	_label(lines, Growth.skill_effect(profile, slot), MUTED, 15).name = "SkillDescription"
+	if usable:
+		_tree(future.talents if read_only else talent, read_only)
+	else:
+		_branch_comparison(slot, mode)
 	var actions := _row(self)
-	if not read_only:
-		_button(actions, "ResetTree", _t("reset"), _edit.bind({"reset": slot}), pool.spent == 0)
+	if not read_only and (usable or pool.spent > 0):
+		var reset := _button(actions, "ResetTree", _t("reset"), _edit.bind({"reset": slot}), pool.spent == 0)
+		reset.accessibility_description = _t("node_reset")
 	if mode == "talents":
 		_draft_actions(actions, talent)
-	elif not read_only:
-		_label(actions, _t("tip"), MUTED, 13)
-	_tree(future.talents if previewing or not pool.unlocked else talent, read_only)
+	elif usable and not read_only:
+		Sheet.space(actions)
+		Sheet.label(actions, _t("tip"), &"caption", 13, MUTED)
+
+
+func _has_nodes(talent: Dictionary, slot: String) -> bool:
+	for node: Dictionary in talent.nodes.values():
+		if node.slot == slot and node.effect.kind != "noop": return true
+	return false
+
+
+func _branch_comparison(slot: String, mode: String) -> void:
+	var heading := _t("open_" + slot) if slot in ["passive", "ult"] else _t("one_of_two")
+	var heading_row := _row(self)
+	Sheet.label(heading_row, heading, &"section", 16, Sheet.PINE).name = "BranchHeading"
+	Sheet.space(heading_row)
+	Sheet.label(heading_row, _t("teach"), &"caption", 14, MUTED)
+	var cards := _row(self)
+	UI.set_spacing(cards, 14)
+	cards.size_flags_vertical = SIZE_EXPAND_FILL
+	size_flags_vertical = SIZE_EXPAND_FILL
+	for i in _career.branches.size():
+		var id: String = _career.branches[i]
+		var profile: Dictionary = _data.previews[id].profile
+		var active: bool = id == _career.branch_id
+		var selected: bool = id == _draft.branch
+		var tile := Sheet.paper(cards, Sheet.SAGE if active or selected else Sheet.CREAM, 11, 10)
+		tile.size_flags_horizontal = SIZE_EXPAND_FILL
+		var body := Sheet.column(tile, 8)
+		var form: Dictionary = _data.routes[id]
+		var portrait := FormCard.new()
+		body.add_child(portrait)
+		portrait.name = "Branch%d" % i
+		portrait.configure_form(_data.get("library"), form, _branch_name(id), active, selected, active, i + 1)
+		portrait.custom_minimum_size.y = 112
+		portrait.size_flags_vertical = SIZE_EXPAND_FILL
+		portrait.disabled = mode == "talents" or active or selected
+		if not portrait.disabled:
+			portrait.pressed.connect(_browse.bind(id))
+			portrait.accessibility_description = _t("preview") % _branch_name(id)
+		for ability: String in ["passive", "ult"]:
+			var title := _row(body)
+			title.add_child(UI.icon_rect(Growth.ICONS[ability], 16))
+			Sheet.label(title, _t(ability), &"caption", 14, MUTED)
+			Sheet.label(title, Growth.skill_title(profile, ability), &"section", 15, INK)
+			if ability == "ult":
+				Sheet.space(title)
+				Sheet.label(title, GameText.five_class("skill.energy"), &"caption", 13, MUTED)
+			var effect := _label(body, Growth.skill_effect(profile, ability), MUTED, 14)
+			effect.name = "SkillDescription"
+			effect.custom_minimum_size.y = 42
+			effect.mouse_filter = MOUSE_FILTER_IGNORE
+
+
+static func available_points(talent: Dictionary, slot := "") -> int:
+	var total := 0
+	var seen := {}
+	for node: Dictionary in talent.get("nodes", {}).values():
+		if node.effect.kind == "noop" or seen.has(node.slot) or (slot != "" and node.slot != slot): continue
+		seen[node.slot] = true
+		total += int(talent.pools[node.slot].available)
+	return total
 
 
 func _browse(id: String) -> void:
+	if _draft.branch == "": _draft.origin_slot = _draft.tree
 	_draft.branch = id
-	_draft.tree = "passive"
+	_draft.tree = "ult" if _draft.tree == "ult" else "passive"
 	_draft.inspect = ""
 	_draft.request = {}
 	_draft.plan = {}
@@ -128,30 +217,35 @@ func _browse(id: String) -> void:
 
 func _branches(mode: String) -> void:
 	var row := _row(self)
+	UI.set_spacing(row, 8)
 	var current: String = _career.branch_id
 	var target: String = _draft.branch
-	var title := _t("base") if current.is_empty() else _branch_name(current)
-	_label(row, CopyFormat.meta(Glossary.job_name(_career.base_class_id), title), INK, 15)
-	for i in _career.branches.size():
-		var id: String = _career.branches[i]
-		if id != current:
-			_button(row, "Branch%d" % i, _t("choose") % _branch_name(id), _browse.bind(id), mode == "talents" or target == id)
-	if not _career.can_specialize:
-		_label(self, _t("locked_branch"), MUTED)
-	elif current.is_empty():
-		_label(self, _t("reselect" if _career.needs_reselection else "free"), MUTED)
-	elif not _career.free_respec_used:
-		_label(self, _t("again"), MUTED)
+	var title := Glossary.job_name(_career.base_class_id) if current.is_empty() else _branch_name(current)
+	var note := _t("locked_branch") if not _career.can_specialize else _t("free")
+	if not current.is_empty(): note = _t("again") if not _career.free_respec_used else _t("one_of_two")
+	Sheet.label(row, title, &"heading", 17, Sheet.PINE)
+	if target.is_empty():
+		_label(row, note, MUTED, 14)
+		if not _has_nodes(_data.talents, _draft.tree): return
+		for i in _career.branches.size():
+			var id: String = _career.branches[i]
+			if id != current:
+				var button := _button(row, "Branch%d" % i, _t("preview") % _branch_name(id), _browse.bind(id), mode == "talents")
+				Sheet.ink_tab(button, false)
+		return
+	var info := _t("preview") % _branch_name(target)
+	var pools: Dictionary = _data.talents.pools
+	var refund := int(_draft.plan.get("refund_points", pools.passive.spent + pools.ult.spent))
+	if refund > 0: info = CopyFormat.meta(info, _t("retain") % refund)
+	_label(row, info, INK, 14)
+	_button(row, "CancelDraft", _t("back"), _clear)
+	var confirm := _button(row, "ConfirmBranch", _t("specialize" if current.is_empty() else "switch"), _confirm, mode != "career")
+	if not confirm.disabled: UI.style_seal_button(confirm)
+	if current.is_empty() or not _career.free_respec_used:
+		_label(self, note, MUTED, 14)
 	else:
 		var cost := CopyFormat.resource_bundle(_data.respec_cost, CopyFormat.META_SPACE, false, false, "", true)
 		add_child(ResourceText.description_label(CopyFormat.meta(_t("paid"), cost), MUTED, 14))
-	if not target.is_empty():
-		var check := _row(self)
-		var pools: Dictionary = _data.talents.pools
-		var refund := int(_draft.plan.get("refund_points", pools.passive.spent + pools.ult.spent))
-		_label(check, CopyFormat.meta(_branch_name(target), _t("retain") % refund))
-		_button(check, "CancelDraft", _t("back"), _clear)
-		_button(check, "ConfirmBranch", _t("specialize" if current.is_empty() else "switch"), _confirm, mode != "career")
 
 
 func _branch_name(id: String) -> String:
@@ -160,16 +254,23 @@ func _branch_name(id: String) -> String:
 
 
 func _draft_actions(actions: Control, talent: Dictionary) -> void:
-	_button(actions, "CancelDraft", _t("cancel"), _clear)
-	_button(actions, "ConfirmTalents", _t("confirm"), _confirm)
-	var parts := [_t("pending"), _t("refund") % _draft.plan.refund_points]
+	var changes := []
 	for id: String in talent.nodes:
 		var before := int(_data.talents.ranks.get(id, 0))
 		var after := int(talent.ranks.get(id, 0))
 		if before != after:
 			var node: Dictionary = talent.nodes[id]
-			parts.append("%s %s %d → %d" % [_t(node.slot), node.lane.to_upper() + str(node.depth) + node.name, before, after])
-	_label(self, CopyFormat.join_meta(parts), RUST)
+			changes.append("%s　%s %s" % [_t(node.slot), "+" if after else "−", node.name])
+	Sheet.space(actions)
+	var status := _t("node_change") % changes.size()
+	if _draft.plan.refund_points > 0:
+		status = CopyFormat.meta(status, _t("preview_cost") % _draft.plan.refund_points)
+	var summary := Sheet.label(actions, status, &"section", 14, RUST)
+	summary.accessibility_description = "\n".join(changes)
+	_button(actions, "CancelDraft", _t("cancel"), _clear)
+	var confirm := _button(actions, "ConfirmTalents", _t("confirm"), _confirm)
+	confirm.accessibility_description = summary.accessibility_description
+	UI.style_seal_button(confirm)
 
 
 func _tree(talent: Dictionary, read_only: bool) -> void:
@@ -177,50 +278,117 @@ func _tree(talent: Dictionary, read_only: bool) -> void:
 	for node: Dictionary in talent.nodes.values():
 		if node.slot == _draft.tree:
 			nodes.append(node)
-	if nodes.is_empty():
-		return
+	if nodes.is_empty(): return
 	nodes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a.depth < b.depth if a.depth != b.depth else a.lane < b.lane)
-	var grid := GridContainer.new()
-	grid.columns = 3
-	add_child(grid)
-	UI.set_spacing(grid, 7, 3)
 	var selected: Dictionary = talent.nodes.get(_draft.inspect, nodes[0])
+	if selected.slot != _draft.tree: selected = nodes[0]
+	var grid := GridContainer.new()
+	grid.name = "TalentPaths"
+	grid.columns = 4
+	add_child(grid)
+	UI.set_spacing(grid, 13, 10)
+	grid.size_flags_vertical = SIZE_EXPAND_FILL
+	size_flags_vertical = SIZE_EXPAND_FILL
+	var tiles := {}
+	var gates: Array = []
+	var detail := Sheet.paper(self, Color("#faf1de"), 12, 6)
+	var info := Sheet.column(detail, 3)
+	var title := _row(info)
+	var heading := Sheet.label(title, "", &"heading", 17, Sheet.PINE)
+	var condition := _label(title, "", MUTED, 14)
+	var effect := _label(info, "", INK, 15)
+	effect.name = "NodeDescription"
+	var show_detail := func(node: Dictionary) -> void:
+		UI.set_copy(heading, node.name)
+		UI.set_copy(condition, _node_state(node, talent, read_only))
+		UI.set_ink(condition, RUST if node.has("group") else MUTED)
+		UI.set_copy(effect, node.description)
+	show_detail.call(selected)
 	for i in nodes.size():
 		var node: Dictionary = nodes[i]
-		var active: bool = talent.ranks.has(node.id) and not read_only
 		var gated: bool = int(_data.breaks) < node.breaks
+		if i % 3 == 0:
+			var caption := _t("tree_step") % node.breaks if node.breaks else _t("tree_open")
+			var gate := Sheet.label(grid, caption if node.breaks not in gates else "", &"caption", 13, MUTED if gated else Sheet.LEAF)
+			gate.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			gate.custom_minimum_size.x = 38
+			gates.append(node.breaks)
+		var active: bool = talent.ranks.has(node.id)
 		var needs: bool = node.requires != "" and not talent.ranks.has(node.requires)
-		var paper := PanelContainer.new()
-		paper.size_flags_horizontal = SIZE_EXPAND_FILL
-		grid.add_child(paper)
-		var color := Color("#dfe8d9") if active else Color("#f5eddc")
-		UI.set_panel_style(paper, UI.make_box(color, Color.TRANSPARENT, 3, 0, 3, 1))
-		var row := _row(paper)
-		var code: String = node.lane.to_upper() + str(node.depth)
-		var cue := "%s  %s" % [code, node.name]
-		if gated:
-			cue += "  " + _t("stage") % node.breaks
-		var inspect := _button(row, "Node%d" % i, cue, _inspect.bind(node.id))
+		var locked: bool = gated or needs or read_only or node.effect.kind == "noop"
+		var available: bool = not locked and talent.pools[node.slot].available > 0
+		var tile := PanelContainer.new()
+		tile.size_flags_horizontal = SIZE_EXPAND_FILL
+		tile.size_flags_vertical = SIZE_EXPAND_FILL
+		tile.custom_minimum_size.y = 34
+		grid.add_child(tile)
+		tiles[node.id] = tile
+		var fill := Sheet.PINE if active else (Color("#e7dfcf") if locked else Sheet.CREAM)
+		if selected.id == node.id:
+			fill = Color("#37705e") if active else Color("#f5dfaf")
+		UI.set_panel_style(tile, Sheet.surface(fill, 3, 2, not locked))
+		var row := _row(tile)
+		UI.set_spacing(row, 1)
+		var inspect := _button(row, "Node%d" % i, node.name, _inspect.bind(node.id))
+		inspect.custom_minimum_size = Vector2(0, 28)
 		inspect.size_flags_horizontal = SIZE_EXPAND_FILL
-		inspect.toggle_mode = true
-		inspect.set_pressed_no_signal(selected.id == node.id)
+		var ink := UI.IVORY if active else (MUTED if locked else Sheet.PINE)
+		var clear := Sheet.surface(Color.TRANSPARENT, 2, 0, false)
+		Sheet.apply_style(inspect, {"normal":clear, "pressed":clear, "hover":Sheet.surface(Color(0.91,0.69,0.35,0.19), 2, 0, false)},
+			{"font_color":ink, "font_hover_color":Sheet.BRASS if active else RUST, "font_pressed_color":ink})
+		var symbol: String = NODE_ICONS.get(node.effect.kind, "skill")
+		if gated: symbol = "lock"
+		Sheet.tab_icon(inspect, symbol, 16, active)
+		inspect.accessibility_description = _node_info(node, talent, read_only)
+		inspect.mouse_entered.connect(show_detail.bind(node))
+		inspect.mouse_exited.connect(show_detail.bind(selected))
 		if not read_only:
-			var unavailable: bool = node.effect.kind == "noop" or gated or needs or talent.pools[node.slot].available == 0
-			_button(row, ("Reduce%d" if active else "Add%d") % i, "−" if active else "+",
-				_edit.bind({"id": node.id, "rank": 0 if active else 1}), not active and unavailable)
-	var details := [_t("rank") % [selected.lane.to_upper(), selected.depth], selected.name]
-	if selected.effect.kind == "noop":
-		details.append(_t("placeholder"))
+			var op := _button(row, ("Reduce%d" if active else "Add%d") % i, "−" if active else "+",
+				_edit.bind({"id":node.id, "rank":0 if active else 1}), not active and not available)
+			op.custom_minimum_size = Vector2(30, 28)
+			op.mouse_entered.connect(show_detail.bind(node))
+			op.mouse_exited.connect(show_detail.bind(selected))
+			op.accessibility_description = _t("node_reset") if active else (_t("node_cost") if available else inspect.accessibility_description)
+			op.accessibility_name = CopyFormat.meta(node.name, op.accessibility_description)
+			if not active and not available: UI.set_copy(op, "")
+	grid.draw.connect(_draw_tree.bind(grid, nodes, tiles, talent.ranks))
+	grid.sort_children.connect(grid.queue_redraw)
+
+
+func _node_info(node: Dictionary, talent: Dictionary, read_only: bool) -> String:
+	var context := _node_state(node, talent, read_only)
+	return CopyFormat.meta(node.name, context) + "\n" + str(node.description)
+
+
+func _node_state(node: Dictionary, talent: Dictionary, read_only: bool) -> String:
+	var notes := []
+	if node.effect.kind == "noop": return _t("talent_wait")
+	if talent.ranks.has(node.id):
+		notes.append(_t("node_done" if _data.talents.ranks.has(node.id) else "node_pending"))
 	else:
-		details.append(selected.description)
-	if selected.requires != "":
-		details.append(_t("need") % (selected.lane.to_upper() + str(selected.depth - 1)))
-	if selected.breaks > 0:
-		details.append(_t("gate") % selected.breaks)
-	if selected.has("group"):
-		details.append(_t("group"))
-	_label(self, CopyFormat.join_meta(details), INK, 14).name = "NodeDescription"
+		if int(_data.breaks) < node.breaks: notes.append(_t("gate") % node.breaks)
+		if node.requires != "" and not talent.ranks.has(node.requires):
+			notes.append(_t("node_req") % talent.nodes[node.requires].name)
+		if notes.is_empty() and not read_only:
+			notes.append(_t("node_cost" if talent.pools[node.slot].available > 0 else "node_empty"))
+	if node.has("group"):
+		for other: Dictionary in talent.nodes.values():
+			if other.slot == node.slot and other.id != node.id and other.get("group") == node.group:
+				notes.append(_t("node_replaced" if talent.ranks.has(other.id) else "node_swap") % other.name)
+	return CopyFormat.join_meta(notes)
+
+
+static func _draw_tree(grid: Control, nodes: Array, tiles: Dictionary, ranks: Dictionary) -> void:
+	for node: Dictionary in nodes:
+		if not tiles.has(node.requires): continue
+		var before: Control = tiles[node.requires]
+		var after: Control = tiles[node.id]
+		var start := (before.position + before.size * Vector2(0.5, 1)).round()
+		var end := (after.position + after.size * Vector2(0.5, 0)).round()
+		var ink := Sheet.LEAF if ranks.has(node.id) else (Color("#b78239") if ranks.has(node.requires) else Color("#af9c7c"))
+		grid.draw_line(start, end, ink, 2.0, true)
+		grid.draw_circle((start + end) * 0.5, 2.7, ink, true, -1, true)
 
 
 func _inspect(id: String) -> void:
@@ -264,13 +432,19 @@ func _preview(request: Dictionary) -> void:
 
 
 func _clear() -> void:
+	var route: bool = _draft.has("route")
+	_draft.erase("route")
+	_draft.erase("slot")
 	if _draft.branch != "":
-		_draft.tree = "basic"
+		_draft.tree = _draft.get("origin_slot", "basic")
 		_draft.branch = ""
 		_draft.inspect = ""
 	_draft.request = {}
 	_draft.plan = {}
 	_draft.erase("notice")
+	if route and _data.get("mode") == "career":
+		preview_changed.emit()
+		return
 	_render()
 
 
@@ -363,6 +537,7 @@ func _choose_route(key: String) -> void:
 	_draft.erase("notice")
 	_draft.erase("slot")
 	_draft.route = key
+	_draft.slot = "passive" if key != _career.base_class_id else "basic"
 	var node: Dictionary = _data.routes[key]
 	if not _data.get("offer", false) and _career.can_specialize and key == node.branch and key != _career.branch_id:
 		_preview({"action": "career", "target_uid": _uid, "choice_id": key})
@@ -373,6 +548,7 @@ func _choose_route(key: String) -> void:
 
 
 func _route_actions(mode: String, preview: Dictionary) -> void:
+	if _data.get("offer", false) and preview.is_empty(): return
 	var bar := _row(self)
 	bar.name = "RouteActions"
 	bar.custom_minimum_size.y = 36
@@ -415,7 +591,7 @@ func _route_actions(mode: String, preview: Dictionary) -> void:
 	if offer: return
 	var action: Button
 	if not _career.can_specialize:
-		action = _button(bar, "UnlockRoute", _t("to_quality"), func() -> void: navigate.emit("quality"))
+		action = _button(bar, "UnlockRoute", _t("route_open"), func() -> void: navigate.emit("level"))
 	elif mode == "career":
 		action = _button(bar, "ConfirmBranch", _t("confirm_choice") % _branch_name(branch), _confirm)
 	elif leaf and branch != current:
@@ -478,10 +654,15 @@ func _form_cards(mode: String) -> void:
 	var preview := preview_route()
 	var focus := str(preview.get("key", current))
 	var overview: bool = _data.get("overview", false)
+	if not overview:
+		var heading := _row(self)
+		Sheet.label(heading, _t("route_preview" if not preview.is_empty() else "one_of_two"), &"heading", 18, Sheet.PINE)
+		Sheet.space(heading)
+		Sheet.label(heading, _t("teach"), &"caption", 14, MUTED)
 	var diagram := Control.new()
 	diagram.name = "FormTree"
 	add_child(diagram)
-	diagram.custom_minimum_size = Vector2(460, 290 if overview else 318)
+	diagram.custom_minimum_size = Vector2(460, 224 if overview else 292)
 	diagram.size_flags_vertical = SIZE_EXPAND_FILL
 	size_flags_vertical = SIZE_EXPAND_FILL
 	diagram.mouse_filter = MOUSE_FILTER_IGNORE
@@ -502,6 +683,9 @@ func _form_cards(mode: String) -> void:
 		tile.configure_form(_data.get("library"), form, title, known, key == focus, active, nodes.size() + 1)
 		if form.has("effect"):
 			tile.accessibility_description = CopyFormat.meta(tile.accessibility_description, technique(base, form.effect))
+		if column == 1:
+			var cues := GameCatalogView.career_skill_names(form.handler)
+			tile.accessibility_description = CopyFormat.join_meta([title, _t("passive") + " " + cues.passive, _t("ult") + " " + cues.ult])
 		tile.disabled = not overview and (key == focus or mode == "talents")
 		tile.pressed.connect(_choose_route.bind(key))
 		nodes[key] = tile

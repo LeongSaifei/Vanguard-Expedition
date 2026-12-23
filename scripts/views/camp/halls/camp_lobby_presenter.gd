@@ -145,10 +145,10 @@ static func _lobby_card(host: Control, presentation: Dictionary, entry: Dictiona
 	var tiers: Dictionary = entry.get("talent_tiers", {})
 	var talent := Label.new()
 	talent.name = "Talents"
+	talent.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UI.set_copy(talent, GameText.camp_ui("camp_lobby_presenter.lobby_card.talent_text") % [
 		String(tiers.get("hp", "")), String(tiers.get("atk", "")), String(tiers.get("spd", ""))])
 	talent.theme_type_variation = "CaptionLabel"
-	talent.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	talent.add_theme_constant_override("line_spacing", 4)
 	UI.set_ink(talent, Color("665746"))
 	var highlights: Array[String] = []

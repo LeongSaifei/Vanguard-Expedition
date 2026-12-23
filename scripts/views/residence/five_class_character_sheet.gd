@@ -2,6 +2,7 @@ extends RefCounted
 ## Builds the two-column character dossier from a read-only character profile.
 const UI = preload("res://scripts/views/shared/widgets/ui_theme.gd")
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
+const Growth = preload("res://scripts/views/residence/career/growth_path.gd")
 const DOJO = preload("res://assets/residence/interior/room_floor1.png")
 const FORGE_ART = preload("res://assets/forge/interior/smithy_base.png")
 const CUSHION = preload("res://assets/residence/interior/zabuton_owned.png")
@@ -14,7 +15,7 @@ const MUTED_INK := Color("#655c4b")
 const LEAF := Color("#36684e")
 const TAB_ICONS := {"level":"upgrade", "quality":"amber", "skills":"skill", "talents":"doctrine", "gear":"armor", "squad":"party", "acquire":"recruit"}
 const STAT_ICONS := {"hp":"health", "atk":"weapon", "def":"armor", "interval":"speed", "range":"combat/range"}
-const AREA_LABELS := {"level":"nav.level", "quality":"nav.quality", "skills":"nav.skills", "talents":"sheet.talents", "gear":"panel.setup.5", "squad":"nav.squad", "acquire":"nav.acquire"}
+const AREA_LABELS := {"level":"nav.level", "quality":"nav.quality", "skills":"nav.career", "talents":"sheet.talents", "gear":"panel.setup.5", "squad":"nav.squad", "acquire":"nav.acquire"}
 const STAT_LABELS := {"hp":"sheet.hp", "atk":"sheet.atk", "def":"sheet.def", "interval":"sheet.interval", "range":"sheet.range"}
 const SKILL_LABELS := {"basic":"panel.skills.1", "tech":"panel.skills.2", "ult":"panel.skills.3", "passive":"panel.skills.4"}
 const APTITUDE_KEYS := ["hp", "atk", "def"]
@@ -77,7 +78,9 @@ static func space(parent: Control) -> void:
 static func resource(parent: Control, key: String, amount: String, ink := UI.INK, px := 17, dark := false) -> Label:
 	var group := line(parent, 6)
 	group.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	group.add_child(UI.icon_rect(UI.resource_symbol(key), 24 if px >= 19 else 20, &"dark" if dark else &"light", false))
+	var icon := UI.icon_rect(UI.resource_symbol(key), 24 if px >= 19 else 20, &"dark" if dark else &"light", false)
+	group.add_child(icon)
+	UI.ResourceHint.identify(icon, key)
 	return label(group, amount, &"section", px, ink)
 
 
@@ -275,6 +278,7 @@ func build(parent: Control, id: String, profile: Dictionary, catalog: Dictionary
 	if not member_tag.is_empty():
 		label(line, member_tag, &"caption", 14, BRASS).name = "MemberIndexTag"
 	var level := CopyFormat.level(profile.level)
+	if owned and profile.has("level_cap"): level += " / %d" % int(profile.level_cap)
 	var head := label(line, level if owned else GameText.five_class("preview.recruited") % level, &"heading", 20, UI.IVORY)
 	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -415,6 +419,7 @@ func aptitude(profile: Dictionary) -> void:
 		var chip := paper(top, TIER_BACKS[tier], 6, 1)
 		var tier_lbl := label(chip, GameText.five_class(TIER_KEYS[tier]), &"caption", 12, TIER_INKS[tier])
 		tier_lbl.name = "AptitudeTier_" + key
+		chip.accessibility_description = GameText.career_tree("stats_rate") % [GameText.five_class(APTITUDE_LABELS[key]), GameText.five_class(STAT_LABELS[key])]
 		var bottom := HBoxContainer.new()
 		lines.add_child(bottom)
 		UI.set_spacing(bottom, 8)
@@ -699,10 +704,13 @@ func sections(current: String, owned: bool, callback: Callable) -> HBoxContainer
 	var areas := ["level", "quality", "talents", "gear", "squad"] if owned else ["acquire", "skills"]
 	for area: String in areas:
 		var key: String = "nav.preview" if area == "skills" and not owned else AREA_LABELS[area]
-		var button := tab(tabs, GameText.five_class(key), area == current, callback.bind(area))
+		var here := area == current
+		var button := tab(tabs, GameText.five_class(key), here, callback.bind(area))
+		if owned and current == "skills" and area == "level":
+			apply_style(button, {"normal": surface(SAGE, 6, 3, false)}, {"font_color": PINE})
 		button.name = "Section_" + area
 		button.custom_minimum_size.y = 44
-		if area != current:
+		if not here and not (owned and current == "skills" and area == "level"):
 			apply_style(button, {"normal": surface(Color.TRANSPARENT, 6, 3, false)})
 		tab_icon(button, TAB_ICONS[area], 16, area == current)
 	return tabs
@@ -719,17 +727,18 @@ static func tab(parent: Control, title: String, active: bool, callback: Callable
 	return button
 
 
-func quality_path(quality: int) -> void:
+func quality_path(quality: int, caps: Array) -> void:
+	var points := GameCatalogView.career_point_caps()
 	var steps := HBoxContainer.new()
 	steps.name = "QualityPath"
 	right.add_child(steps)
 	UI.set_spacing(steps, 8)
 	for tier in 5:
 		var current := tier == quality
-		var tile := paper(steps, TIER_BACKS[tier], 6, 14)
+		var tile := paper(steps, TIER_BACKS[tier], 4, 8)
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if current:
-			UI.set_panel_style(tile, surface(TIER_INKS[tier], 6, 14))
+			UI.set_panel_style(tile, surface(TIER_INKS[tier], 4, 8))
 			_waves(tile, Color(1, 0.95, 0.82, 0.22), 85, 13)
 		var column := VBoxContainer.new()
 		tile.add_child(column)
@@ -740,8 +749,14 @@ func quality_path(quality: int) -> void:
 		if current:
 			tile.name = "QualityBadge"
 			step.name = "QualityValue"
-		var key := "quality.step.%d" % tier
-		label(column, GameText.five_class(key), &"caption", 13, UI.IVORY if current else UI.INK).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var ink := UI.IVORY if current else UI.INK
+		var apt := label(column, GameText.career_tree("roll_label") % int(caps[tier]), &"caption", 13, ink)
+		apt.name = "QualityAptitude%d" % tier
+		apt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var limit := label(column, GameText.career_tree("points_label") % int(points[tier]), &"caption", 13, ink)
+		limit.name = "QualityTalents%d" % tier
+		limit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tile.accessibility_description = GameText.career_tree("max_talent") % int(points[tier])
 
 
 static func branch_skills(options: Array, slot: String, rank: int, details := false) -> String:
@@ -763,11 +778,11 @@ func skills(hero: Dictionary, profile: Dictionary, selected: String, callback: C
 	grid.name = "SkillStrip"
 	UI.set_spacing(grid, 6)
 	right.add_child(grid)
-	for key: String in SKILL_LABELS:
+	for key: String in ["basic", "tech", "passive", "ult"]:
 		var branch_slot := choosing and key in ["passive", "ult"]
 		var cue := String(hero.skill_cues[key])
 		if branch_slot:
-			cue = _skill_gate(key)
+			cue = GameText.career_tree("need_branch" if key == "passive" else "need_ult")
 		var category := GameText.five_class(SKILL_LABELS[key])
 		var active := key == selected
 		var button := choice(grid, "", active, callback.bind(key))
@@ -778,7 +793,8 @@ func skills(hero: Dictionary, profile: Dictionary, selected: String, callback: C
 			var shown_rank := int(profile.get(key, 0)) if key in ["tech", "ult"] else 0
 			if modern and shown_rank == 0:
 				shown_rank = 4 if key == "ult" else 2 if key == "tech" else 0
-			button.accessibility_description = skill_value(str(hero.kit[key]), shown_rank)
+			var effect := Growth.skill_effect(profile, key) if modern else ""
+			button.accessibility_description = effect if not effect.is_empty() else skill_value(str(hero.kit[key]), shown_rank)
 		button.name = "Skill_" + key
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.custom_minimum_size.y = 58
@@ -828,7 +844,8 @@ func skills(hero: Dictionary, profile: Dictionary, selected: String, callback: C
 	if choosing and selected in ["ult", "passive"]:
 		current = branch_skills(options, selected, preview_rank)
 	else:
-		current = skill_value(hero.kit[selected], rank)
+		current = Growth.skill_effect(profile, selected) if modern else ""
+		if current.is_empty(): current = skill_value(hero.kit[selected], rank)
 	label(lines, current, &"body", 17, UI.INK, true).name = "SkillDescription"
 
 

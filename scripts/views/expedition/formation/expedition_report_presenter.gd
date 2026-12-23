@@ -285,10 +285,16 @@ static func _build_settlement(host: Control) -> void:
 	host.settle_loot_name.visible = false
 	loot_column.add_child(host.settle_loot_name)
 
-	host.settle_bonus_lbl = preload("res://scripts/views/shared/widgets/resource_text.gd").description_label("", Color("ebd095"))
+	host.settle_bonus_lbl = preload("res://scripts/views/shared/widgets/resource_text.gd").description_label("", Color("ebd095"), 14)
 	host.settle_bonus_lbl.hide()
 	host.settle_bonus_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	loot_column.add_child(host.settle_bonus_lbl)
+	var extras := HFlowContainer.new()
+	extras.name = "RewardTags"
+	extras.alignment = FlowContainer.ALIGNMENT_CENTER
+	UI.set_spacing(extras, 6, 5)
+	loot_column.add_child(extras)
+	extras.hide()
 
 
 	# 底部分割细线
@@ -385,7 +391,7 @@ static func _build_settlement(host: Control) -> void:
 
 
 static func _target_scroll_paper_width(host: Control) -> float:
-	return minf(496.0, maxf(360.0, host.size.x - 96.0))
+	return minf(650.0, maxf(360.0, host.size.x - 96.0))
 
 
 static func _arrange_settlement(host: Control) -> void:
@@ -602,7 +608,8 @@ static func _check_ending_visibility(host: Control) -> void:
 
 
 static func _focus_settlement(host: Control) -> void:
-	if host.settle_map_button.disabled or not host.settle_panel.is_visible_in_tree() or not host.get_window().visible:
+	if host.settle_map_button.focus_mode == Control.FOCUS_NONE or host.settle_map_button.disabled: return
+	if not host.settle_panel.is_visible_in_tree() or not host.get_window().visible:
 		return
 	var focus  := host.get_viewport().gui_get_focus_owner()
 	if focus == null or host.is_ancestor_of(focus):
@@ -630,6 +637,27 @@ static func progression_reward_tags(data: Dictionary) -> Array[String]:
 	if stones > 0:
 		tags.append(GameText.five_class("reward.promotion_stones") % stones)
 	return tags
+
+
+static func _present_tags(host: Control, tags: Array[String]) -> void:
+	var line: RichTextLabel = host.settle_bonus_lbl
+	if line == null: return
+	var extras: HFlowContainer = line.get_parent().get_node("RewardTags")
+	line.visible = tags.size() == 1
+	extras.visible = tags.size() > 1
+	if extras.has_meta("rewards") and extras.get_meta("rewards") == tags: return
+	extras.set_meta("rewards", tags.duplicate())
+	for node in extras.get_children():
+		extras.remove_child(node)
+		node.queue_free()
+	line.set_description(tags[0] if line.visible else "")
+	if not extras.visible: return
+	for item: String in tags:
+		var cell := PanelContainer.new()
+		UI.set_panel_style(cell, UI.flat_box({"bg_color":Color("#503a26"), "content_margin_left":7,
+			"content_margin_right":7, "content_margin_top":3, "content_margin_bottom":3}))
+		extras.add_child(cell)
+		cell.add_child(_paper_label(host, item, 14, Color("ffdf9a")))
 
 
 static func _show_settlement(host: Control, data: Dictionary) -> void:
@@ -684,9 +712,7 @@ static func _show_settlement(host: Control, data: Dictionary) -> void:
 			b_tags.append(GameText.battle_ui("expedition_report_presenter.show_settlement_2"))
 		if int(data.get("drop_count", 0)) > 0:
 			b_tags.append(GameText.battle_ui("expedition_report_presenter.show_settlement_6") % int(data.drop_count))
-		if host.settle_bonus_lbl != null:
-			host.settle_bonus_lbl.visible = not b_tags.is_empty()
-			host.settle_bonus_lbl.set_description(CopyFormat.join_meta(b_tags))
+		_present_tags(host, b_tags)
 		if first:
 			UI.set_copy(host.settle_note, GameText.battle_ui("expedition_report_presenter.show_settlement.host_settle_note_text") if int(data.get("metals_overflow", 0)) > 0 else GameText.battle_ui("expedition_report_presenter.show_settlement.host_settle_note_text_2"))
 		elif not prog_tags.is_empty():
@@ -919,8 +945,8 @@ static func _populate_settlement_stats(host: Control, unit_stats: Array, won: bo
 
 static func _label(host: Control, text: String, font_size: int) -> Label:
 	var label  := Label.new()
-	UI.set_copy(label, text)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UI.set_copy(label, text)
 	label.add_theme_font_size_override("font_size", font_size)
 	return label
 

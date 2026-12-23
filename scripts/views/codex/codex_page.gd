@@ -183,6 +183,7 @@ var detail_margin_slip: MarginSlip
 var rubbing_overlay: Control
 var stage_ripple_layer: Control
 var detail_roster_btn: Button
+var detail_career: VBoxContainer
 var detail_visit_btn: Button
 var detail_divorce_btn: Button
 var _divorce_armed_id := ""

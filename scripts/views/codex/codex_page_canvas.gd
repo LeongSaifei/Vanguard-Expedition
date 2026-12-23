@@ -560,6 +560,7 @@ static func _build_right_monograph(host: Control) -> void:
 	# 右页：直接印于和纸页上的博物单页考据（零侧栏白盒子，零关闭叉，常驻对开）
 	host.detail_drawer = VBoxContainer.new()
 	host.detail_drawer.name = "DetailDrawer"
+	host.detail_drawer.minimum_size_changed.connect(_fit_monograph.bind(host), CONNECT_DEFERRED)
 	host.detail_drawer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	UI.set_spacing(host.detail_drawer, 8)
 	host.detail_drawer.gui_input.connect(host._on_right_page_wheel)
@@ -765,12 +766,12 @@ static func _build_right_monograph(host: Control) -> void:
 	host.detail_roster_btn = Button.new()
 	host.detail_roster_btn.name = "InspectInRoster"
 	host.detail_roster_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	CodexIcons.configure_wooden_stamp_button(
-		host.detail_roster_btn, "roster",
-		GameText.codex_ui("codex_page_canvas.build_right_monograph.host_detail_roster_btn_text"),
-		host._show_whisper, host._hide_whisper)
+	var action: Button = host.detail_roster_btn
+	action.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	UI.style_war_order_button_custom(action, ["24483f", "396652", "173d32", "e6cb8e", "f5dfa8"], "e4d9c2", "9c8b70", UI.FAINT, 12, 6)
+	Typography.apply(action, &"section", 15)
 	host.detail_roster_btn.pressed.connect(func():
-		var member_id  := String(host.visual_members.get(host.active_detail_id, ""))
+		var member_id := str(host.detail_roster_btn.get_meta("target", ""))
 		if not member_id.is_empty():
 			host.sound_requested.emit("wood")
 			host.roster_inspect_requested.emit(member_id))
@@ -848,6 +849,11 @@ static func _build_right_monograph(host: Control) -> void:
 	host.detail_monster_notes.hide()
 	description.add_child(host.detail_monster_notes)
 
+	host.detail_career = VBoxContainer.new()
+	host.detail_career.name = "CareerSkills"
+	UI.set_spacing(host.detail_career, 8)
+	description.add_child(host.detail_career)
+	host.detail_career.hide()
 	host.detail_story = Label.new()
 	host.detail_story.name = "StoryText"
 	Facts.style_story(host.detail_story)
@@ -916,6 +922,13 @@ static func _draw_stage_mount_corners(host: Control) -> void:
 		if s.x > 40.0 and s.y > 40.0:
 			# 悬停画幅时极轻盈的顶沿受光微晕，无多余文字、自然暗示可点击演武/右键转身
 			host.stage_mount_overlay.draw_rect(Rect2(14.0, 0.0, s.x - 28.0, 1.5), Color(1.0, 0.97, 0.88, 0.42))
+
+
+static func _fit_monograph(host: Control) -> void:
+	var page: Control = host.right_page_host
+	var body: Control = host.detail_drawer
+	if page.size.x > 0 and body.size.x > page.size.x and body.get_combined_minimum_size().x <= page.size.x:
+		body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 static func _layout_book(host: Control, animated := false) -> void:

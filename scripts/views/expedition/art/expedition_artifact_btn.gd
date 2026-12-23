@@ -311,7 +311,7 @@ func _draw() -> void:
 	var art_cy := roundf(size.y * 0.5)
 	if not action_caption.is_empty():
 		art_cy -= 8.0
-	if artifact_kind == "map_scroll_corner":
+	if artifact_kind == "map_scroll_corner" and action_caption.is_empty():
 		cx = roundf(tex_sz.x * 0.5)
 		var strip := Rect2(3, art_cy - 15, size.x - 5, 30)
 		draw_rect(Rect2(strip.position + Vector2(0, 2), strip.size), Color("20150e", 0.32))

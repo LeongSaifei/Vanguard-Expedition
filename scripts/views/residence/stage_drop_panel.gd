@@ -74,6 +74,10 @@ func setup(snapshot: Dictionary, send: Callable) -> void:
 	UI.set_spacing(review, 7, 5)
 	review.hide()
 	Dossier.label(self, _t("hint"), &"caption", 14, Dossier.MUTED_INK, true)
+	add_stones(snapshot, send)
+
+
+func add_stones(snapshot: Dictionary, send: Callable) -> void:
 	Dossier.label(self, _t("gems"), &"section", 17, UI.INK)
 	var stones := GridContainer.new()
 	stones.columns = 2

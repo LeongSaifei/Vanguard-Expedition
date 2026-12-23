@@ -46,6 +46,43 @@ func set_facts(facts: Array, notes: Array = []) -> void:
 	add_child(bottom_rule)
 
 
+static func add_ability(body: Control, slot: String, icon: String, title: String, description: String) -> void:
+	var row := HBoxContainer.new()
+	body.add_child(row)
+	row.name = "Ability_" + slot
+	UI.set_spacing(row, 9)
+	var mark := PanelContainer.new()
+	row.add_child(mark)
+	mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	mark.custom_minimum_size.x = 70
+	UI.set_panel_style(mark, UI.make_box(Color("#24483f"), Color.TRANSPARENT, 4, 0, 6, 4))
+	var stack := VBoxContainer.new()
+	mark.add_child(stack)
+	UI.set_spacing(stack, 2)
+	var line := HBoxContainer.new()
+	line.alignment = BoxContainer.ALIGNMENT_CENTER
+	stack.add_child(line)
+	line.add_child(UI.icon_rect(icon, 14, &"dark"))
+	_folio_text(line, GameText.career_tree(slot), Color("#f5d194"), 12)
+	_folio_text(stack, title, UI.IVORY, 14)
+	_folio_text(row, description, UI.INK, 14, true)
+
+
+static func _folio_text(parent: Control, caption: String, ink: Color, px: int, wrap := false) -> void:
+	var label := Label.new()
+	parent.add_child(label)
+	Typography.apply(label, &"body", px)
+	UI.set_ink(label, ink)
+	# Inline values are measured when the copy is assigned. Allow wrapping first.
+	if wrap:
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	else:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UI.set_copy(label, caption)
+
+
 static func monster_label(code: String) -> String:
 	match code:
 		"melee": return GameText.codex_ui("fact.melee")

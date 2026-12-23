@@ -323,6 +323,8 @@ func _test_ui_and_links(tree: SceneTree, check: Callable) -> void:
 		root_card.pressed.emit()
 		for choice: String in career_config.classes[job].branches:
 			check.call(page.cards.has(career_config.forms[choice]), "codex has the branch " + choice)
+		check.call(page.detail_career.has_node("Ability_basic") and page.detail_career.has_node("Ability_tech"),
+			"codex: base card shows the profession's basic attack and technique")
 		var areas: Array[Rect2] = []
 		for tile: Button in page.career_directory.get_children():
 			var rect := tile.get_global_rect()
@@ -333,6 +335,12 @@ func _test_ui_and_links(tree: SceneTree, check: Callable) -> void:
 	var hidden_form: String = career_config.forms["ranger.b"]
 	var locked_card: Button = page.cards[hidden_form]
 	locked_card.pressed.emit()
+	await tree.process_frame
+	await tree.process_frame
+	check.call(page.stage_frame.size.x <= page.right_page_host.size.x + 1,
+		"codex: long abilities stay inside the right page, clear of the bookmarks")
+	check.call(page.detail_career.has_node("Ability_passive") and page.detail_career.has_node("Ability_ult"),
+		"codex: specialization shows its passive and ultimate even before recruitment")
 	check.call(locked_card.get_meta("locked") and locked_card.get("actor").modulate.a < 0.6
 		and page.active_detail_id == hidden_form and page.detail_story.visible, "grey cards still open their full preview")
 	page.open_entry("humans", "Humans/Assassin/Shinobi")

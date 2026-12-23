@@ -711,6 +711,7 @@ func _forge() -> void:
 			var request := {"action":"learn", "choice_id":ui.series, "tier":tier}
 			var quote: Dictionary = query.call(request)
 			var free: bool = quote.ok and _money(quote).is_empty()
+			if not free: _quote_cost(row, quote)
 			var learn := _action(row, request, _t("confirm_free" if free else "learn"))
 			learn.disabled = not quote.ok
 			learn.accessibility_description = F.meta(_t("plans"), _bundle(_money(quote)))
@@ -1054,7 +1055,7 @@ func _pattern(slot: String, index: int) -> String:
 
 
 # Keep the exact trigger text on hover. Read the multiplier from the same catalog text.
-func _effect(parent: Control, panel: Variant, styles: Array, index: int, preview_q: int, recipe := false, rank := 0) -> void:
+func _effect(parent: Control, panel: Variant, styles: Array, index: int, preview_q: int, recipe := false, rank := 0) -> Control:
 	var source: String = styles[index]
 	var detail: String = panel._plain_rates(source)
 	var caption := detail
@@ -1083,6 +1084,7 @@ func _effect(parent: Control, panel: Variant, styles: Array, index: int, preview
 	if not value.is_empty():
 		var scale := _caption(row, value, 17, Dossier.LEAF)
 		scale.mouse_filter = MOUSE_FILTER_IGNORE
+	return row
 
 
 func _basic_change(panel: Variant, key: String, value: Variant) -> void:
@@ -1162,6 +1164,12 @@ func _slot_rail(panel: Variant, rail: Control, profile: Dictionary) -> void:
 			edge.offset_right = 3
 
 
+static func _preview_recipe(row: Control, preview: Label, detail: String) -> void:
+	for child: Control in row.get_children():
+		child.visible = not detail.is_empty() if child == preview else detail.is_empty()
+	UI.set_copy(preview, detail)
+
+
 func _basic_recipes(panel: Variant, parent: Control, base: String, styles: Array, item: Dictionary) -> void:
 	var key: String = "pattern_" + ui.slot
 	var index := clampi(int(ui.get(key, item.get("style", 0))), 0, styles.size() - 1)
@@ -1177,7 +1185,13 @@ func _basic_recipes(panel: Variant, parent: Control, base: String, styles: Array
 		option.custom_minimum_size.y = 40
 		option.accessibility_description = panel._plain_rates(styles[i])
 		UI.Typography.apply(option, &"section", 17)
-	_effect(parent, panel, styles, index, 0, true)
+	var effect := _effect(parent, panel, styles, index, 0, true)
+	var preview := _caption(effect, "", 15, Dossier.PINE, true)
+	preview.hide()
+	for button: Button in choices.get_children():
+		if button.disabled: continue
+		button.mouse_entered.connect(_preview_recipe.bind(effect, preview, button.accessibility_description))
+		button.mouse_exited.connect(_preview_recipe.bind(effect, preview, ""))
 	var rewards: Array[int] = []
 	for n in [5, 15, 25, 35, 45]:
 		if panel.model.milestone_ready(n) and Dossier.gear_gift_quality(n, panel.model) >= 0:

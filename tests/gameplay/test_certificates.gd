@@ -1,5 +1,5 @@
 extends SceneTree
-## Certificate identity, conflicts, replacement and stale references.
+## Only a strictly faster victory can replace an immutable stage record.
 const C = preload("res://scripts/models/expedition/certificates.gd")
 const E = preload("res://scripts/models/expedition/expedition.gd")
 const Provider = preload("res://scripts/models/expedition/expedition_provider.gd")
@@ -22,34 +22,35 @@ func _initialize() -> void:
 	var b := C.freeze(f, 0, {"b": cells[1]})
 	var id: String = a.stage_id
 	f.members.a.items.weapon = "F"
-	check(C.record(f, 0, a, 90).ok and C.active(f, 0).equipment == ["A"], "opening frozen")
-	C.record(f, 0, a, 120)
-	check(C.active(f, 0).seconds == 90, "slow repeat ignored")
-	check(C.record(f, 1, b, 100).ok, "parallel records")
-	f.members.b.items.weapon = "A"
-	C.record(f, 1, C.freeze(f, 0, {"b": cells[1]}), 99)
-	var conflict := C.switch(f, 1, id, b.cells, true)
-	check(not conflict.ok and conflict.uid == "A" and C.active(f, 1).equipment == ["B"], "atomic conflict")
-	C.record(f, 0, C.freeze(f, 0, {"a": cells[0]}), 105)
-	check(C.switch(f, 0, id, a.cells, true).ok and C.snapshot(f, 0).best[id].seconds == 90, "slower replacement")
-	check(C.switch(f, 1, id, b.cells, true).ok, "released gear")
-	check(C.valid(JSON.parse_string(JSON.stringify(f))), "save roundtrip")
+	check(C.record(f, 0, a, 60).ok and C.active(f, 0).equipment == ["A"], "opening frozen")
+	C.record(f, 0, b, 45)
+	var best := C.active(f, 0).duplicate(true)
+	C.record(f, 0, a, 55)
+	C.record(f, 0, a, 45)
+	check(C.active(f, 0) == best and best.seconds == 45 and best.cells == b.cells, "first fastest persists")
+	check(not C.record(f, 1, a, 30).ok and not C.switch(f, 0, id, a.cells, true).ok, "legacy commands rejected")
+	var next := C.freeze(f, 1, {"a": E.deployable_cells(E.map_of(1)).all[0]})
+	C.record(f, 0, next, 42)
+	check(C.active(f, 0) == best and C.snapshot(f, 0).best[next.stage_id].seconds == 42, "independent stages")
+	f.inventory.erase("B")
+	f.members.erase("b")
+	check(C.valid(JSON.parse_string(JSON.stringify(f))) and C.occupied(f, "cells").is_empty(), "historical roundtrip")
 	C.stop(f, 0)
-	f.inventory.erase("F")
-	check(C.valid(f) and not C.switch(f, 0, id, a.cells).ok, "stale history")
-	check(not C.switch(f, 0, id, {"a": cells[1]}, true).ok, "wrong deployment")
-	f.members.a.items.weapon = ""
-	C.record(f, 0, C.freeze(f, 0, {"b": cells[0]}), 80)
-	check(not C.switch(f, 0, id, {"b": cells[0]}, true).ok, "member conflict")
+	check(C.switch(f, 0, id, b.cells).ok, "historical deployment")
+	var old := f.duplicate(true)
+	old.certificates["1"] = old.certificates["0"].duplicate(true)
+	old.certificates["1"].pending[id] = a.duplicate(true)
+	old.certificates["1"].pending[id].merge({"seconds": 35, "at": 1})
+	check(C.migrate(old) and C.active(old, 0).seconds == 35 and C.valid(old), "faster legacy pending")
 	for invalid: float in [1e-300, 1e20, INF, NAN]:
 		var bad := f.duplicate(true)
-		bad.certificates["1"].selected[id].seconds = invalid
+		bad.certificates["0"].selected[id].seconds = invalid
 		check(not C.valid(bad), "invalid time")
 	var forged := f.duplicate(true)
-	forged.certificates["1"].selected[id].equipment = ["A", "A"]
+	forged.certificates["0"].selected[id].equipment = ["A", "A"]
 	check(not C.valid(forged), "duplicate equipment")
 	forged = f.duplicate(true)
-	forged.certificates["1"].best[id].cells.a = b.cells.b
+	forged.certificates["0"].best[id].cells.a = b.cells.b
 	check(not C.valid(forged), "duplicate cells")
 	_provider()
 	print("RESULT: %d checks, %d failures" % [checks,failures])
@@ -72,8 +73,9 @@ func _provider() -> void:
 	provider.abort_run()
 	var challenge_party: Array = model.state.party
 	model.state.party = []
-	check(provider.show_background(), "display independent of temporary challenge lineup")
-	model.state.party = challenge_party
+	check(not provider.show_background() and not provider.run.active(), "empty active squad cannot simulate")
+	model.state.party = [challenge_party.back()]
+	check(provider.show_background(), "simulate with current squad")
 	provider.set_paused(true)
 	var checkpoint := provider.checkpoint()
 	check(provider.paused and checkpoint.get("background", false), "pause preserves display checkpoint")
@@ -87,7 +89,9 @@ func _provider() -> void:
 	check(C.active(f, 0) == before, "stopping display preserves income")
 	const Commands = preload("res://scripts/models/actions/certificate_command.gd")
 	var stop := Commands.request(0, "stop", before)
-	check(not model.execute("five_certificate", stop).ok and C.active(f, 0) == before, "read only before stage four")
+	check(model.execute("five_certificate", stop).ok and C.active(f, 0).is_empty(), "stop after first victory")
+	check(model.execute("five_certificate", Commands.request(0, "start", before)).ok and C.active(f, 0) == before, "resume before stage four")
+	check(not model.execute("five_scroll", "0:1").ok, "early management does not unlock scrolls")
 	for stage in range(2, 5):
 		model.five_victory(0, stage, 0, false)
 	var release := model.execute("five_certificate", stop)

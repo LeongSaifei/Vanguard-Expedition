@@ -9,6 +9,7 @@ extends "res://scripts/contracts/expedition_module.gd"
 ##
 ## 这一层不写任何战斗规则，也不改数值公式。
 
+const IdleCommand = preload("res://scripts/models/actions/certificate_command.gd")
 const Certificates = preload("res://scripts/models/expedition/certificates.gd")
 const RegionProgression = preload("res://scripts/models/expedition/region_progression.gd")
 const Expedition = preload("res://scripts/models/expedition/expedition.gd")
@@ -574,6 +575,9 @@ func sync_deployment_party() -> void:
 
 ## 进入战前排兵布阵阶段：允许空队进关并开放纯备战席直拖增减与换位（开战时再锁队）。
 func request_deploy() -> void:
+	_prepare_deployment({})
+
+func _prepare_deployment(inherited: Dictionary) -> void:
 	var gate := can_deploy(stage_index)
 	if not bool(gate.ok):
 		_emit_preparation()
@@ -583,7 +587,7 @@ func request_deploy() -> void:
 	paused = false
 	_clear_countdown()
 	_combat_roster = roster_line()
-	_deploy_cells = _saved_placements_for_stage()
+	_deploy_cells = inherited if not inherited.is_empty() else _saved_placements_for_stage()
 	_emit_deploy_snapshot()
 	_emit_map()
 	_emit_preparation()
@@ -763,7 +767,7 @@ func show_background() -> bool:
 	if not _formation_gate(cells, true).ok:
 		stage_index = previous
 		return false
-	if _idle_run != null and _idle_cert == cert and _idle_run.active():
+	if _idle_run != null and _idle_cert == cert and _idle_run.active() and _idle_party == model.state.party:
 		run.close()
 		run = _idle_run
 		_idle_run = null
@@ -772,6 +776,7 @@ func show_background() -> bool:
 		close_idle()
 		_start_with_placements(cells, true)
 	_idle_cert = cert
+	_idle_party = model.state.party.duplicate()
 	return run.active()
 
 
@@ -782,7 +787,6 @@ func request_start() -> void:
 		return
 	var placements := _saved_placements_for_stage()
 	_start_with_placements(placements)
-
 
 
 func _team_combat_modifiers(party: Array) -> Dictionary:
@@ -805,6 +809,7 @@ var _idle_visual_key := ""
 var _idle_run: Expedition
 var _idle_cert := {}
 var _idle_clock := 0.0
+var _idle_party: Array = []
 var _idle_seed := 1
 var _run_seed := 1
 
@@ -817,52 +822,13 @@ func close_idle() -> void:
 
 
 func _idle_cells(cert: Dictionary) -> Dictionary:
-	var cells := {}
-	for uid: String in cert.cells:
-		var xy: Array = cert.cells[uid]
-		cells[uid] = Vector2i(int(xy[0]), int(xy[1]))
-	return cells
+	var map_data := Expedition.map_of(int(cert.index))
+	var saved := PartyRosterRules.formation_for_map(model.state, str(map_data.id))
+	return Expedition.resolve_placements(map_data, model.state.party, model.state.roster, model.state.slots, saved)
 
 
 func _tick_idle(delta: float) -> void:
-	if _background or not model.state.has("five_class"): return
-	var cert := Certificates.active(model.state.five_class, team)
-	if cert.is_empty():
-		if _idle_run != null: close_idle()
-		return
-	if _idle_run != null and _idle_cert != cert: close_idle()
-	_idle_clock += delta
-	if _idle_clock < PUSH_INTERVAL: return
-	var step := _idle_clock
-	_idle_clock = 0.0
-	if _idle_run == null:
-		if team == 1 and not model.second_squad_open(): return
-		var index := int(cert.index)
-		var cells := _idle_cells(cert)
-		if not _formation_gate(cells, true, index).ok:
-			_idle_clock = -1.0
-			return
-		var party := cells.keys()
-		_idle_seed = _idle_seed + 1
-		_idle_cert = cert
-		_idle_run = Expedition.new()
-		var errors := _idle_run.begin(index, party, model.state.roster, _idle_seed, cells,
-			model.state.get("slots", {}), _team_combat_modifiers(party), {}, _fixed_for_stage(index), "", true)
-		if not errors.is_empty():
-			close_idle()
-			_idle_clock = -1.0
-		elif idle_visuals.has_connections():
-			var key := str(cert.stage_id) + str(party)
-			if key != _idle_visual_key:
-				_idle_visual_key = key
-				idle_visuals.emit(team, _idle_run.snapshot())
-		return
-	_idle_run.tick(step)
-	if not _idle_run.active() or not _idle_run.runtime_error.is_empty():
-		close_idle()
-		return
-	_idle_run.drain_revives()
-	_idle_run.drain_codex_events()
+	preload("res://scripts/models/expedition/idle_playback.gd").tick(self, delta)
 
 
 func _start_with_placements(placements: Dictionary, background := false, attached := false) -> void:
@@ -1191,6 +1157,27 @@ func _clear_countdown() -> void:
 func settle_map() -> void:
 	return_to_map()
 
+func refresh_idle_report() -> void:
+	if IdleCommand.refresh_report(model, team, _last_snap.get("settlement", {})):
+		battle_changed.emit(_last_snap)
+
+func settle_join() -> void:
+	var report: Dictionary = _last_snap.get("settlement", {})
+	var uid := str(report.get("arrival_uid", ""))
+	if uid.is_empty() or run.active() or _deploying or uid in _party_ids():
+		return
+	if _party_ids().size() >= model.party_cap() or not model.execute("party", uid).ok:
+		return
+	report.erase("arrival_uid")
+	settle_next()
+
+func settle_idle() -> void:
+	if IdleCommand.switch_from_report(model, team, _last_snap.get("settlement", {})):
+		_repeat_clock = 0.0
+		_settle_advance = false
+		model.set_expedition_party_locked(team, false)
+	battle_changed.emit(_last_snap)
+
 
 ## 重玩当前关。已经通关的关卡照样能打（就是"刷关"），奖励按重复挑战的折扣结算。
 func settle_retry() -> void:
@@ -1213,10 +1200,17 @@ func settle_next() -> void:
 	if stage_index < 0 or not _stage_gate(next).ok:
 		return_to_map()
 		return
+	var inherited := _carry_formation(next)
 	_stop()
 	Supplies.bind_stage(model.state, team, Expedition.stage_id_at(next))
 	stage_index = next
-	request_deploy()
+	_prepare_deployment(inherited)
+
+
+func _carry_formation(next: int) -> Dictionary:
+	var cells := Certificates.opening_cells(_opening)
+	if cells.is_empty(): return {}
+	return Expedition.resolve_placements(Expedition.map_of(next), _party_ids(), model.state.roster, model.state.get("slots", {}), cells)
 
 
 func reset_session() -> void:
@@ -1251,12 +1245,7 @@ func _settle(snap: Dictionary) -> void:
 	var first: bool = won and not _background and not model.expedition_cleared(stage_id)
 	var certification := {}
 	if certified and won and not _background and not _opening.is_empty():
-		certification = Certificates.record(model.state.five_class, team, _opening, seconds)
-		if team == 1 and certification.get("ok", false):
-			BeginnerGuide.record(model.state, "team_b")
-		certification["enabled"] = Certificates.active(model.state.five_class, team).get("stage_id") == stage_id
-		if Certificates.active(model.state.five_class, team).get("stage_id") == stage_id:
-			model.dispatch(team, stage_index)
+		certification = IdleCommand.record_victory(model, team, _opening, seconds, first)
 	var payout: Dictionary = _payout(first) if won and (first or not certified) else {"gold": 0, "wood": 0, "metals": 0}
 	# 同归于尽也算赢（对面清空了），但要把代价带到结算文案里。
 	var mutual := won and bool(snap.get("mutual", false))
@@ -1279,6 +1268,8 @@ func _settle(snap: Dictionary) -> void:
 		if first or not certified:
 			feast_used = Feast.settle(model, team, stage_id)
 		has_next = bool(_stage_gate(next_index).ok)
+		if first and has_next and not _opening.is_empty():
+			PartyRosterRules.set_formation_for_map(model, _current_map_id(next_index), _carry_formation(next_index))
 		if int(model.state.unlocked) > unlocked_before and int(model.state.unlocked) < Data.REGIONS.size():
 			unlock_notice = GameText.battle_ui("expedition_provider.settle.unlock_notice") % String(Data.REGIONS[int(model.state.unlocked)].name)
 		elif int(model.followers()) > followers_before:
@@ -1358,6 +1349,7 @@ func _settle(snap: Dictionary) -> void:
 		"materials": payout.get("materials", {}), "items": payout.get("items", {}),
 		"first_clear": first, "auto": repeat_delay > 0.0,
 		"stage_bonus": payout.get("stage_bonus", {}), "kit": payout.get("kit", false),
+		"arrival_uid": payout.recruits[0] if not payout.get("recruits", []).is_empty() and _party_ids().size() < model.party_cap() else "",
 		"arrival": model.class_label(payout.recruits[0]) if not payout.get("recruits", []).is_empty() else "",
 		"squad": payout.get("squad", false),
 		"unlock_notice": unlock_notice, "unit_stats": unit_stats,
@@ -1452,7 +1444,11 @@ func _team_text() -> String:
 		names.append("%s(%s)" % [String(hero.name), String(hero.job)])
 	if names.is_empty():
 		return GameText.battle_ui("expedition_provider.team_text") % _team_label()
-	return GameText.battle_ui("expedition_provider.team_text_2") % [_team_label(), names.size(), " / ".join(names)]
+	var caption := GameText.battle_ui("expedition_provider.team_text_2") % [_team_label(), names.size(), " / ".join(names)]
+	var free := int(model.party_cap()) - names.size()
+	if free > 0 and model.state.has("five_class"):
+		caption += GameText.five_class("drop.vacancy") % free
+	return caption
 
 
 func _team_label() -> String:

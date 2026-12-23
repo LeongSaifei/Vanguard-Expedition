@@ -7,6 +7,7 @@ const DropSettlement = preload("res://scripts/models/expedition/drop_settlement.
 const StageDrops = preload("res://scripts/models/expedition/stage_drops.gd")
 const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
 const StockForExchange = preload("res://scripts/models/camp/camp_resources.gd")
+const SquadStudy = preload("res://scripts/models/roster/squad_study.gd")
 const Operations = preload("res://scripts/models/actions/five_class_actions.gd")
 const EquipmentRules = preload("res://scripts/models/roster/equipment_rules.gd")
 var use_camp_clock := false
@@ -16,6 +17,7 @@ var _builtin_revision: int
 func _init(registry: ActionRegistry = null) -> void:
 	super(registry)
 	action_registry.register_actions(Operations.ACTIONS, Operations.offer, Operations.perform, &"roster")
+	action_registry.register_actions(SquadStudy.ACTIONS, SquadStudy.offer, SquadStudy.perform, &"roster")
 	_builtin_registry_id = action_registry.get_instance_id()
 	_builtin_revision = action_registry.registration_revision()
 	state = initial_state()
@@ -62,7 +64,7 @@ func sync_profiles() -> void:
 	for m in state.roster:
 		if not m.has("talent"): talent_of(m.id)
 		m.five = Rules.profile(m, state.five_class)
-		if m.id in state.party or m.id in state.party_b:
+		if m.id in state.party:
 			state.five_class.training.erase(m.id)
 
 func roster_cap() -> int:
@@ -76,14 +78,12 @@ func _notify_party_changed(team := 0) -> void:
 
 
 func second_squad_open() -> bool:
-	return Rules.second_open(state)
+	return false
 
 
 func party_cap() -> int:
-	if not state.has("five_class"): return super()
-	var early := 5 if Rules.cleared_stage(state, 4) else 4 if Rules.cleared_stage(state, 3) else 3
-	if state.camp_hub.has("guide_tasks"): return early if Rules.cleared_stage(state, 2) else 2
-	return maxi(early, int(Rules.book.camp_progression.party_slots[int(state.camp) - 1]))
+	return Rules.party_limit(state) if state.has("five_class") else super()
+
 
 func camp_cap() -> int:
 	return Rules.fire_cap(state) if state.has("five_class") else super()
@@ -192,7 +192,7 @@ func _settlement(region: int, stage: int, first: bool, clock: Dictionary, team: 
 	return {
 		"stage_bonus": StageDrops.first_clear(region * Data.STAGES_PER_REGION + stage) if first else {},
 		"gold": int(Rules.book.income["clear"][band]) if first else 0, "wood": 0 if first or total >= 72 else (2 + int(state.camp)) * (2 if total < 24 else 1), "metals": Data.DUEL_METALS if first and stage == Data.DUEL_STAGE else 0,
-		"xp": 0 if first else _repeat_xp(wins + 1) - _repeat_xp(wins),
+		"xp": 0,
 		"handbooks": Rules.first_clear_xp(region, stage) if first else 0,
 		"aptitude_tickets": int(aptitude.aptitude_tickets),
 		"promotion_stones": int(aptitude.promotion_stones),
@@ -201,6 +201,7 @@ func _settlement(region: int, stage: int, first: bool, clock: Dictionary, team: 
 
 ## A manual repeat may claim the daily account reward, never a second stream of idle drops.
 func claim_daily_challenge(team: int) -> Dictionary:
+	if team != 0: return {}
 	var f: Dictionary = state.five_class
 	_advance_day(f.clock, _utc_day())
 	var bonus := _aptitude_reward(0, 1, false, int(f.clock.wins[0]) + int(f.clock.wins[1]))
@@ -212,6 +213,7 @@ func claim_daily_challenge(team: int) -> Dictionary:
 
 
 func five_victory(region: int, stage: int, team: int, mutual: bool) -> Dictionary:
+	if team != 0: return {}
 	var first := not expedition_cleared(Data.stage_id(region, stage))
 	var clock: Dictionary = state.five_class.clock
 	_advance_day(clock, _utc_day())
@@ -223,7 +225,7 @@ func five_victory(region: int, stage: int, team: int, mutual: bool) -> Dictionar
 		var number := region * Data.STAGES_PER_REGION + stage
 		payout.stage_bonus = StageDrops.grant(state, payout.stage_bonus)
 		payout.recruits = DropSettlement.arrivals(state, number)
-		payout.squad = number == (StageDrops.book.squad_stage if state.camp_hub.has("guide_tasks") else 5)
+		payout.squad = number == 30 and not state.get("squad_reward_claimed", false)
 		if number == 1:
 			BeginnerGuide.record(state, "expedition")
 			var kit := []
@@ -236,8 +238,6 @@ func five_victory(region: int, stage: int, team: int, mutual: bool) -> Dictionar
 		payout.aptitude_tickets = _credit_capped_counter(state.five_class, "aptitude_tickets", int(payout.aptitude_tickets))
 	if int(payout.get("promotion_stones", 0)) > 0:
 		payout.promotion_stones = _credit_capped_counter(state.five_class, "promotion_stones", int(payout.promotion_stones))
-	if int(payout.xp) > 0:
-		grant_team_xp(team, int(payout.xp))
 	sync_profiles()
 	recent_loot = five_reward_text(payout)
 	notify_message(recent_loot)
@@ -296,7 +296,7 @@ static func handbook_rates(_unlocked_region: int, training_level: int, assignmen
 	var cfg: Dictionary = Rules.book.income.handbooks
 	var factor := 1.0 + float(cfg.training_bonus_pct) * maxi(0, training_level) / 100.0
 	var teams: Array[float] = [0.0, 0.0]
-	for team in 2:
+	for team in Data.EXPEDITION_TEAMS:
 		if team >= party_sizes.size() or int(party_sizes[team]) <= 0:
 			continue
 		if team >= assignments.size() or int(assignments[team]) < 0:
@@ -308,7 +308,7 @@ static func handbook_rates(_unlocked_region: int, training_level: int, assignmen
 	return {"teams": teams, "total": teams[0] + teams[1], "training_factor": factor}
 
 func handbook_hourly_income(training_level := -1) -> Dictionary:
-	var teams := [Income.rates(self, 0, training_level).handbooks, Income.rates(self, 1, training_level).handbooks]
+	var teams := [Income.rates(self, 0, training_level).handbooks, 0.0]
 	return {"teams": teams, "total": teams[0] + teams[1]}
 
 static func _personal_hourly_rate(band: int) -> int:
@@ -342,6 +342,7 @@ func consume_team_oil(team: int) -> Dictionary:
 	return super(team)
 
 func dispatch(team: int, index: int) -> void:
+	if team != 0: return
 	if int(state.five_class.assignments[team]) != index:
 		state.five_class.drops.seconds[team] = 0.0
 		state.five_class.assignments[team] = index
@@ -578,7 +579,7 @@ func class_workshop_data(uid: String) -> Dictionary:
 func class_certificates(team: int) -> Dictionary:
 	var f: Dictionary = state.five_class
 	var book := Income.Certificates.snapshot(f, team)
-	book.peer = Income.Certificates.active(f, 1 - team).duplicate(true)
+	book.peer = {}
 	for field in ["selected", "pending"]:
 		for record: Dictionary in book[field].values():
 			var action := "replace" if field == "pending" else "stop" if book.active == record.stage_id else "start"
@@ -590,7 +591,7 @@ func class_certificates(team: int) -> Dictionary:
 func idle_status(team: int, stage_id := "") -> Dictionary:
 	var f: Dictionary = state.five_class
 	var cert := Income.Certificates.active(f, team)
-	var unlocked := team == 0 or second_squad_open()
+	var unlocked := team == 0
 	var running := not cert.is_empty() and Income.eligible(state, team, cert.stage_id)
 	var records: Dictionary = f.get("certificates", {}).get(str(team), {}).get("selected", {})
 	return {"unlocked": unlocked, "number": int(cert.index) + 1 if running else 0,
@@ -629,6 +630,8 @@ func class_snapshot() -> Dictionary:
 			gear_refunds[uid] = refund.duplicate()
 	return {"tavern": Tavern.snapshot(self), "core_enabled":preload("res://scripts/models/expedition/core_switch.gd").enabled(), "payments":payments, "gear_refunds":gear_refunds,
 		"gold":state.gold,"wood":state.wood,"metals":state.metals,"materials":state.materials.duplicate(),"unlocked":state.unlocked,"band":Rules.band(state.unlocked),"roster":rows,
+		"squad_gift_available":Rules.cleared_stage(state, 30) and not state.get("squad_reward_claimed", false),
+		"squad_index":state.squad_index,"party_next_stage":Rules.next_squad_stage(state),
 		"party":state.party.duplicate(),"party_b":state.party_b.duplicate(),"cleared":state.cleared.duplicate(),
 		"guide_tasks":state.camp_hub.get("guide_tasks", {}).duplicate(true),
 		"production_perks":CampNpcs.production_perks(state),"rates":class_hourly_income(),"party_cap":party_cap(),

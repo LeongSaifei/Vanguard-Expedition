@@ -29,6 +29,12 @@ func _init(combat: RefCounted, terrain: RefCounted, race_ability: String = "") -
 	_terrain = terrain
 
 
+## A frontliner can enable windup, but cannot extend primary targeting or lines.
+## Explicit secondary effects (splash, jumps and hooks) use their own radii.
+func _targets(actor: Dictionary) -> Array:
+	return _combat.near(actor, false, maxf(1.55, actor.range + 0.65))
+
+
 func step(units: Array, tick: int, hits: Array) -> void:
 	for actor: Dictionary in units:
 		if not actor.has("ability") or actor.hp <= 0:
@@ -40,7 +46,7 @@ func step(units: Array, tick: int, hits: Array) -> void:
 		var windup := BOSS_WINDUP if actor.is_boss else NORMAL_WINDUP
 		var blocked: bool = _combat.constrained(actor) or _combat.get_tag(actor, "silence", false)
 		if not actor.has("skill_start"):
-			if blocked or _combat.near(actor, false, maxf(1.55, actor.range + 0.65)).is_empty():
+			if blocked or _targets(actor).is_empty():
 				continue
 			actor.skill_start = tick
 			actor.skill_due = tick + windup
@@ -52,7 +58,7 @@ func step(units: Array, tick: int, hits: Array) -> void:
 		actor.erase("skill_start")
 		if blocked:
 			continue
-		var foes: Array = _combat.near(actor, false)
+		var foes: Array = _targets(actor)
 		if not foes.is_empty():
 			actor.skill_casts = int(actor.get("skill_casts", 0)) + 1
 			_cast(actor, foes)
@@ -311,7 +317,7 @@ func _cast(u: Dictionary, foes: Array) -> void:
 			else:
 				cc.tag(aim, "slow", 2, 0.2)
 		"hydra":
-			var heads: Array = cc.near(group, true) if signature else foes
+			var heads: Array = cc.near(group, true).filter(func(x: Dictionary) -> bool: return x in foes) if signature else foes
 			if late and not signature and _race_ability != "legacy" and foes.size() > 3:
 				heads = [near, far, strong if strong.id != near.id and strong.id != far.id else foes[1]]
 			for x in heads.slice(0, 3):

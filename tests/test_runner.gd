@@ -3970,8 +3970,8 @@ func _test_progression_wood() -> void:
 		earned += int(reward.xp)
 		check(reward.materials.iron == (6 if win < 24 else 3) and reward.wood == (6 if win < 24 else 3), "repeat yield tiers")
 	check(model.five_reward(2,1,false,day,1).wood == 0, "both teams share repeat wood cap")
-	check(earned == 163 and clock.wins == [72,0], "team repeat XP follows daily curve")
-	check(model.five_reward(2,1,false,day,1).materials.is_empty() and model.five_reward(2,1,false,day,1).xp == 4, "shared materials, independent XP")
+	check(earned == 0 and clock.wins == [72,0], "repeat wins grant no personal XP")
+	check(model.five_reward(2,1,false,day,1).materials.is_empty() and model.five_reward(2,1,false,day,1).xp == 0, "shared materials, no repeat XP")
 	check(model.five_reward(2,1,false,day+1).materials.iron == 6 and clock.wins[0] == 72, "daily refresh preview")
 	for i in 8: model.five_victory(2,1,0,false)
 	check(model.state.materials.iron == 318, "fractional drops accumulate")
@@ -3988,8 +3988,9 @@ func _test_progression_wood() -> void:
 	var f: Dictionary = model.state.five_class
 	var opening := Cert.freeze(f, 10, {model.party_of(0)[0]: cell})
 	check(Cert.record(f, 0, opening, 90).ok, "certified after ten hours")
+	check(Cert.switch(f, 0, opening.stage_id, opening.cells).ok, "activate stage eleven for idle income")
 	var late := model._produce(3600, float(ts+32400))
-	check(late.gold == 720 and late.xp == 54 and late.handbooks == 3000, "certified income without ten-hour slowdown")
+	check(late.gold == 720 and late.xp == 0 and late.handbooks == 3000 + 2 * 54, "certified income without ten-hour slowdown")
 	var previous := ClassModel.new().export_state()
 	previous.camp_hub.erase("guide_tasks")
 	for old_member: Dictionary in previous.five_class.members.values(): old_member.enhance = {"weapon":0,"armor":0,"trinket":0}

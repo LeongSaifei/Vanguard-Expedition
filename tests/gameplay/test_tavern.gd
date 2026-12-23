@@ -29,11 +29,13 @@ func _initialize() -> void:
 	var s: Dictionary = model.state
 	var f: Dictionary = s.five_class
 	s.gold = 200000
-	_render(model, "tavern.first_team")
+	_render(model, 0)
 	var unlocked := Model.new()
-	for slot in range(10):
+	for slot in range(30):
 		unlocked.five_victory(slot / 5, slot % 5 + 1, 0, false)
-	_render(unlocked, "tavern.second_team")
+	_render(unlocked, 5)
+	check(unlocked.execute("five_squad_gift", "mage").ok, "choose a companion")
+	_render(unlocked, 0)
 	var first := Tavern.snapshot(model)
 	check(first.offers.size()==5,"five offers")
 	check(model.execute("five_tavern_lock","1").ok and model.execute("five_tavern_lock","2").ok,"two locks")
@@ -101,15 +103,17 @@ func _initialize() -> void:
 	var purple := model.execute("five_hire","2")
 	check(purple.ok and f.members[purple.member_id].quality==3 and f.members[purple.member_id].branch_id=="","purple deferred specialization")
 	check(not Save.validate(model.export_state()).is_empty(),"purple member save")
+	s.squad_presets[1] = {"party": [purple.member_id], "formations": {"map": {purple.member_id: [1, 1]}}}
 	var remove := model.availability("five_dismiss",purple.member_id)
 	check(model.execute("five_dismiss",remove.confirm).ok,"single high quality dismissal")
+	check(s.squad_presets[1].is_empty(), "dismissal removes stale preset references")
 	s.party.erase("rogue")
 	check(not model.availability("five_dismiss","rogue").ok,"last non-cleric")
 	print("RESULT: %d checks, %d failures" % [checks,failures])
 	quit(int(failures>0))
 
 
-func _render(model: RefCounted, guide_key: String) -> void:
+func _render(model: RefCounted, gift_count: int) -> void:
 	var panel := Sheet.new()
 	var host := Host.new()
 	panel.host = host
@@ -119,7 +123,11 @@ func _render(model: RefCounted, guide_key: String) -> void:
 	panel._rebuild_roster_cache()
 	TavernPanel.render(panel,panel.content)
 	var guide := panel.content.find_child("TavernTeamGuide", true, false) as Label
-	check(guide != null and guide.text == GameText.five_class(guide_key), "team guide follows squad unlock")
+	check(guide != null and guide.text == GameText.five_class("tavern.first_team"), "single squad guide")
+	var gifts := panel.content.find_children("SquadGift_*", "Button", true, false)
+	check(gifts.size() == gift_count, "stage 30 selector offered only until claimed")
+	for button: Button in gifts:
+		check(not button.disabled and button.get_meta("growth_action") == "five_squad_gift" and button.name == "SquadGift_" + button.get_meta("growth_target"), "selectable role payload")
 	check(panel.content.find_children("TavernPortrait_*","TextureRect",true,false).size()==5,"five portraits")
 	check(panel.content.find_children("Dismiss_*","Button",true,false).size()==model.state.roster.size(),"empty search lists everyone")
 	check(panel.content.find_child("DismissBatch",true,false) != null,"batch dismissal available")

@@ -16,9 +16,10 @@ const STEP_SPECS: Array[Dictionary] = [
 ]
 
 
-const LESSONS := ["expedition", "equip", "formation", "level", "scroll", "enhance", "campfire", "recruit", "promote", "talent", "team_b", "join_mage", "join_cleric"]
+const LESSONS := ["expedition", "equip", "formation", "level", "scroll", "enhance", "campfire", "recruit", "promote", "talent", "join_mage", "join_cleric"]
+const JOIN_STAGES := {"formation": 3, "join_mage": 8, "join_cleric": 15}
 const JOIN := {"formation": "knight", "join_mage": "mage", "join_cleric": "cleric"}
-const ORDER := [0, 1, 2, 11, 3, 12, 4, 5, 6, 7, 8, 9, 10]
+const ORDER := [0, 2, 4, 10, 11, 1, 3, 5, 6, 7, 8, 9]
 
 
 # Each pair is a one-time gold and wood award, independent of first-clear supplies.
@@ -26,15 +27,15 @@ const TASK_REWARDS := {
 	"expedition": [40, 20], "equip": [40, 20], "formation": [60, 20],
 	"level": [60, 30], "scroll": [80, 30], "enhance": [80, 40],
 	"campfire": [100, 40], "recruit": [100, 50], "promote": [120, 50],
-	"talent": [120, 60], "team_b": [150, 80], "join_mage": [30, 10], "join_cleric": [30, 10],
+	"talent": [120, 60], "join_mage": [30, 10], "join_cleric": [30, 10],
 }
 
-const FACILITY_STAGES := {"roster": 1, "achievements": 3, "idle": 4, "forge": 5, "camp": 5, "shop": 5, "pvp": 5}
+const FACILITY_STAGES := {"roster": 1, "achievements": 3, "idle": 1, "forge": 5, "camp": 5, "shop": 5, "pvp": 5}
 
 
 static func locked_until(state: Dictionary, key: String) -> int:
 	var stage := int(FACILITY_STAGES.get(key, 0))
-	if not state.get("camp_hub", {}).has("guide_tasks") or _reached(state, stage):
+	if not state.get("camp_hub", {}).has("guide_tasks") or "stage_%03d" % stage in state.get("cleared", []) or stage == 0:
 		return 0
 	return stage
 
@@ -67,8 +68,7 @@ static func valid_tasks(value: Variant) -> bool:
 
 
 static func _reached(state: Dictionary, index: int) -> bool:
-	if index == 11: index = 3
-	if index == 12: index = 4
+	if index >= 0 and index < LESSONS.size(): index = JOIN_STAGES.get(LESSONS[index], index)
 	if index == LESSONS.find("talent"):
 		var tasks: Dictionary = state.get("camp_hub", {}).get("guide_tasks", {})
 		if "talent" in tasks.get("done", []) or "talent" in tasks.get("claimed", []): return true
@@ -161,7 +161,7 @@ static func _lessons(state: Dictionary, hub: Dictionary) -> Dictionary:
 		var reached := _reached(state, index)
 		var done := reached and _finished(state, id)
 		var page := "roster"
-		if id in JOIN or id in ["expedition", "scroll", "team_b"]:
+		if id in JOIN or id in ["expedition", "scroll"]:
 			page = "expedition"
 		elif id in ["recruit", "campfire"]:
 			page = "camp"
@@ -175,7 +175,7 @@ static func _lessons(state: Dictionary, hub: Dictionary) -> Dictionary:
 			if current == -1 or tasks.learning == id:
 				current = index
 		features[id] = allowed(state, id)
-		steps.append({"id": id, "page": page, "stage": {11:3, 12:4}.get(index, index), "status": status, "done": done,
+		steps.append({"id": id, "page": page, "stage": JOIN_STAGES.get(id, index), "status": status, "done": done,
 			"requires": prerequisite(state, id) if reached and not done else ""})
 	var claimed := bool(hub.get("guide_reward_claimed", false))
 	var paused: bool = tasks.skip_all or tasks.get("paused", false)
@@ -185,13 +185,19 @@ static func _lessons(state: Dictionary, hub: Dictionary) -> Dictionary:
 			if steps[i].status == "pending":
 				current = i
 				break
+	# Keep manual growth available in the journal without starting a lesson.
+	var early: bool = "stage_005" not in state.get("cleared", [])
+	if early and current >= 0 and steps[current].id in ["equip", "level", "talent"] and steps[current].status != "learning":
+		current = -1
 	if not paused and seen and current >= 0: steps[current].status = "learning"
 	var next_stage := 0
 	for i: int in ORDER:
 		var step: Dictionary = steps[i]
 		if step.status == "locked" and step.id != "talent":
-			next_stage = step.stage
-			break
+			if step.stage > 1 and "stage_%03d" % (step.stage - 1) not in state.get("cleared", []):
+				continue
+			if next_stage == 0 or step.stage < next_stage:
+				next_stage = step.stage
 	return {
 		"map_seen": seen, "paused": paused, "next_stage": next_stage,
 		"ready": ready, "features": features, "visible": not (claimed and completed == steps.size() and ready.is_empty()), "dismissed": tasks.skip_all, "reward_claimed": claimed,

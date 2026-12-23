@@ -21,23 +21,18 @@ static func _bounded(number: Variant, high: float) -> bool:
 
 
 static func valid(state: Dictionary, records: Variant) -> bool:
-	if not records is Array or records.size() > 2:
+	if not records is Array or records.size() > 1:
 		return false
-	var occupied := {}
 	for row: Variant in records:
 		if not state.has("five_class") or not row is Dictionary:
 			return false
-		if not Format.whole(row.get("team"), 0, 1) or not Format.whole(row.get("stage"), 0, Expedition.total_stages() - 1):
+		if not Format.whole(row.get("team"), 0, 0) or not Format.whole(row.get("stage"), 0, Expedition.total_stages() - 1):
 			return false
 		var index := int(row.stage)
-		var team := int(row.team)
-		if occupied.has(team) or not row.get("background", false) is bool:
+		if not row.get("background", false) is bool:
 			return false
 		if row.has("opening") and (not row.opening is Dictionary or (not row.opening.is_empty() and not preload("res://scripts/models/expedition/certificates.gd").valid_opening(row.opening, index))):
 			return false
-		if not row.get("background", false) and index in occupied.values():
-			return false
-		occupied[team] = -1 if row.get("background", false) else index
 		if row.get("id") != Expedition.stage_id_at(index) or not Format.whole(row.get("seed"), 1, 2147483646):
 			return false
 		if not Format.whole(row.get("speed"), 1, 2) or not _bounded(row.get("delay"), Provider.REPEAT_DELAY):
@@ -59,7 +54,7 @@ static func valid(state: Dictionary, records: Variant) -> bool:
 static func restore(model: RefCounted, teams: Array, records: Array) -> bool:
 	if records.is_empty():
 		return true
-	if not Core.enabled() or teams.size() != 2 or not valid(model.state, records):
+	if not Core.enabled() or teams.size() != 1 or not valid(model.state, records):
 		return false
 	for row: Dictionary in records:
 		var provider: Provider = teams[int(row.team)]

@@ -264,10 +264,13 @@ func _race_cast(setup: Dictionary, stage: int) -> bool:
 	var sim := Sim.new()
 	if not sim.start_wave(setup, wave).is_empty():
 		return false
-	var pos := [Vector2(3.5, 3.5), Vector2(4.5, 1.5), Vector2(4.5, 0.5), Vector2(5.5, 1.5), Vector2(1.5, 6.5)]
+	# Keep all candidates within even the shortest cast radius (1.55).
+	# p0 and p4 remain isolated, p1 is closest in the group and p4 is farthest.
+	var origin := Vector2(4.5, 3.5)
+	var pos := [Vector2(-0.8, 0), Vector2(0.98, 0), Vector2(1.17, -0.75), Vector2(1.17, 0.75), Vector2(-0.45, 1.46)]
 	for i in pos.size():
 		var hero: Dictionary = sim._units_by_id["p%d" % i]
-		hero.position = pos[i]
+		hero.position = origin + pos[i]
 		hero.fixed = i == 3
 		hero.damage = 200 if i == 2 else 100
 		hero.hp = hero.max_hp * (0.25 if i == 3 else 1.0)
@@ -281,7 +284,7 @@ func _race_cast(setup: Dictionary, stage: int) -> bool:
 			stalker = unit
 	if actor.is_empty():
 		return false
-	actor.position = Vector2(4.5, 3.5)
+	actor.position = origin
 	actor.hp = actor.max_hp * (0.5 if stage == 15 else 1.0)
 	var hits := []
 	sim._monster_skills.step([actor], roundi(actor.first * 60), hits)
@@ -532,33 +535,30 @@ func _monster_targeting() -> void:
 func _progression() -> void:
 	var model := Model.new()
 	var state := Setup.Five.fresh()
-	# Pre-guide saves keep camp-based party capacity.
-	state.camp_hub.erase("guide_tasks")
-	var left := ["rogue", "cleric", "knight", "ranger", "mage"]
-	var right := ["s7", "s8", "s9", "s10", "s11"]
+	var left := ["rogue", "knight", "cleric", "ranger", "mage", "s7"]
 	state.roster.clear()
-	for id in left + right:
+	for id in left:
 		state.roster.append(Setup.Five.member(id, 1))
 		state.five_class.members[id] = Setup.Five.development(1)
 	model.state = state
 	model.sync_profiles()
 	var first := Provider.new(model, 0)
-	var second := Provider.new(model, 1)
 	first.stage_index = 0
-	second.stage_index = 0
 	var prior := {}
 	for fire in range(1, 11):
 		state.camp = fire
 		state.five_class.buildings.fire = fire
-		var cap: int = [3,3,4,4,5,5,5,5,5,5][fire - 1]
+		var cleared: int = [0, 2, 3, 7, 8, 14, 15, 29, 30, 31][fire - 1]
+		while state.cleared.size() < cleared:
+			state.cleared.append(Expedition.stage_id_at(state.cleared.size()))
+		var cap: int = [2,2,3,3,4,4,5,5,6,6][fire - 1]
 		var levels := 100
-		check(model.party_cap() == cap, "fire %d seats" % fire)
+		check(model.party_cap() == cap, "seats after %d stages" % cleared)
 		for breaks in 5:
 			check(Setup.Five.level_cap(fire, breaks) == mini(levels, 20 + 20 * breaks), "fire and breakthrough limits")
 		state.party = left.slice(0, cap)
-		state.party_b = right.slice(0, cap)
 		var cells := first._saved_placements_for_stage()
-		check(first._formation_gate(cells).ok and second._formation_gate(second._saved_placements_for_stage()).ok, "independent team caps")
+		check(first._formation_gate(cells).ok and state.party_b.is_empty(), "single squad formation")
 		for id in prior:
 			check(cells[id] == prior[id], "upgrading fire preserves deployment")
 		if fire == 1:
@@ -569,20 +569,17 @@ func _progression() -> void:
 		prior = cells
 	state.party = ["rogue"]
 	check(first.can_start(0).ok and first._formation_gate(first._saved_placements_for_stage()).ok, "one hero is sufficient")
-	state.party_b = ["rogue"]
-	check(not first.can_start(0).ok and not second.can_start(0).ok, "overlapping parties rejected")
-	first.request_start()
-	check(not first.run.active(), "cross-team duplicate cannot start")
-	state.party_b = []
 	state.party = ["rogue", "rogue"]
 	check(not first.can_start(0).ok, "same hero cannot fill two seats")
+	state.cleared.clear()
 	state.party = left.duplicate()
 	state.camp = 1
 	state.five_class.buildings.fire = 1
 	model.restore_state(model.export_state())
-	check(model.state.party == left, "restore keeps an over-cap five-class formation")
+	check(model.state.party == left.slice(0, 2), "restore limits the formation to unlocked seats")
+	model.state.party = left.duplicate()
 	var gate := first.can_start(0)
-	check(not gate.ok and gate.reason.contains("5") and gate.reason.contains("3"), "size and cap shown")
+	check(not gate.ok and gate.reason.contains("6") and gate.reason.contains("2"), "size and cap shown")
 	first.request_start()
 	check(not first.run.active() and model.state.party == left, "over-cap start never trims party")
 	model.state.party = ["rogue","cleric"]
@@ -649,23 +646,20 @@ func _save_compatibility() -> void:
 			OS.unset_environment(key)
 
 	var model := Model.new()
-	model.state.party = ["rogue"]
-	model.state.party_b = ["ranger"]
+	model.state.party = ["rogue", "ranger"]
 	model.state.camp_hub.guide_tasks.skip_all = true
 	model.five_victory(0, 1, 0, true)
-	model.five_victory(0, 1, 1, false)
 	var f: Dictionary = model.state.five_class
 	f.repeats = 5
 	f.uses = [1, 2]
 	for index in range(1, 10): model.five_victory(Expedition.region_of(index), Expedition.stage_of(index), 0, false)
-	for team in 2:
-		var certs = preload("res://scripts/models/expedition/certificates.gd")
-		var cell: Vector2i = Expedition.deployable_cells(Expedition.map_of(team)).all[0]
-		certs.record(f, team, certs.freeze(f, team, {model.party_of(team)[0]:cell}), 90.0)
-		model.dispatch(team, team)
+	var certs = preload("res://scripts/models/expedition/certificates.gd")
+	var cells := Expedition.smart_default_placements(Expedition.map_of(0), model.state.party, model.state.roster, model.state.slots)
+	check(certs.record(f, 0, certs.freeze(f, 0, cells), 90.0).ok, "certify squad")
+	model.dispatch(0, 0)
 	var saved := model.export_state()
 	var store := Store.new("user://campaign-roundtrip-%d.json" % Time.get_ticks_usec())
-	check(store.write(saved) == OK, "persist split teams and completed stage")
+	check(store.write(saved) == OK, "persist single squad and completed stage")
 	var loaded := Store.new(store.path).read()
 	check(not loaded.is_empty(), "read campaign from disk")
 	if loaded.is_empty():
@@ -673,22 +667,24 @@ func _save_compatibility() -> void:
 	var restored := Model.new()
 	restored.restore_state(loaded)
 	var state: Dictionary = restored.state
-	check(state.party == saved.party and state.party_b == saved.party_b, "two parties survive disk roundtrip")
+	check(state.party == saved.party and state.party_b.is_empty(), "single squad survives disk roundtrip")
 	check(state.cleared == saved.cleared and state.gold == saved.gold and state.wins == saved.wins, "loading never replays clear")
 	check(state.five_class.uses == [1, 2] and state.five_class.clock.wins.map(func(n): return int(n)) == f.clock.wins, "oil and daily quota survive")
 	var idle_start := int(state.last_seen)
 	var before_xp := {}
 	for id in ["rogue", "ranger"]:
 		before_xp[id] = Setup.Five.total_xp(restored.member_by_id(id).level) + state.five_class.members[id].xp
-	check(state.five_class.assignments == [0, 1], "both assignments persist until offline settlement")
-	restored.apply_offline(idle_start + 900)
+	check(state.five_class.assignments == [0, -1], "one assignment persists until offline settlement")
+	var payout := restored.apply_offline(idle_start + 900)
+	check(payout.xp == 0 and payout.handbooks == 150 + 4 * 3, "quarter-hour shared handbooks")
 	for id in before_xp:
 		var current := Setup.Five.total_xp(restored.member_by_id(id).level) + int(state.five_class.members[id].xp)
-		check(current == before_xp[id] + 3 and is_equal_approx(state.five_class.clock.xp[0 if id == "rogue" else 1], 0.0), "900 seconds at 12 XP/hour per certified team " + id)
-	check(state.five_class.assignments == [0, 1], "offline preserves both certified runs")
+		check(current == before_xp[id] and is_equal_approx(state.five_class.clock.xp[0], 0.0), "idle leaves personal XP unchanged " + id)
+	check(state.five_class.assignments == [0, -1], "offline preserves single certified run")
 	check(state.cleared == saved.cleared and state.wins == saved.wins, "offline cannot award first clear")
 	var after: Dictionary = state.five_class.members.duplicate(true)
-	restored.apply_offline(idle_start + 900)
+	var replay := restored.apply_offline(idle_start + 900)
+	check(replay.handbooks == 0, "no repeated offline handbooks")
 	check(state.five_class.members == after, "no repeated offline XP")
 	var gold := int(state.gold)
 	var reward := restored.five_victory(0, 1, 0, false)
@@ -871,25 +867,23 @@ func _aptitude_trial_income() -> void:
 	check(total_tickets == 84 and total_stones == 21, "100 first clears yield 84 tickets and 21 stones")
 	check(int(f.aptitude_tickets) == 84 and int(f.promotion_stones) == 31, "first clear aptitude credited to shared pool")
 	check(int(f.clock.wins[0]) == 0 and int(f.clock.wins[1]) == 0, "first clears do not consume daily repeat quota")
-	# 2. Same-day two-team race: both preview 12/1; team 0 claims first; team 1 gets 0 on live settle.
+	# 2. Same-day two-stage claim: both preview 12/1, second settlement gets 0.
 	var team0 := Provider.new(model, 0)
-	var team1 := Provider.new(model, 1)
 	team0.stage_index = 0
-	team1.stage_index = 1
 	team0.auto_repeat = false
-	team1.auto_repeat = false
 	var prev0 := model.five_reward(0, 1, false, -1, 0)
-	var prev1 := model.five_reward(0, 2, false, -1, 1)
+	var prev1 := model.five_reward(0, 2, false, -1, 0)
 	check(int(prev0.aptitude_tickets) == 12 and int(prev0.promotion_stones) == 1, "team 0 daily repeat preview before claim")
-	check(int(prev1.aptitude_tickets) == 12 and int(prev1.promotion_stones) == 1, "team 1 daily repeat preview before claim")
+	check(int(prev1.aptitude_tickets) == 12 and int(prev1.promotion_stones) == 1, "second stage daily repeat preview before claim")
 	var snap_win := {"result": "victory", "mutual": false, "wave": 0, "waves": 1, "elapsed": 10.0}
 	team0._settle(snap_win.duplicate())
 	var r0: Dictionary = team0._last_snap.settlement
 	check(int(r0.aptitude_tickets) == 12 and int(r0.promotion_stones) == 1, "team 0 wins daily first repeat")
 	check(int(f.aptitude_tickets) == 96 and int(f.promotion_stones) == 32, "shared pool updated after team 0 daily repeat")
-	team1._settle(snap_win.duplicate())
-	var r1: Dictionary = team1._last_snap.settlement
-	check(int(r1.aptitude_tickets) == 0 and int(r1.promotion_stones) == 0, "team 1 live settle sees team 0 already claimed")
+	team0.stage_index = 1
+	team0._settle(snap_win.duplicate())
+	var r1: Dictionary = team0._last_snap.settlement
+	check(int(r1.aptitude_tickets) == 0 and int(r1.promotion_stones) == 0, "second stage sees daily reward already claimed")
 	check(not ReportPresenter.progression_reward_tags(r1).any(func(t: String) -> bool: return t.contains(ticket_fmt.replace("%d", "")) or t.contains(stone_fmt.replace("%d", ""))), "zero aptitude rewards omitted from report")
 	# 3. Pure offline time never awards aptitude resources.
 	var t_before := int(f.aptitude_tickets)
@@ -910,15 +904,15 @@ func _aptitude_trial_income() -> void:
 		restored.restore_state(loaded)
 		var rf: Dictionary = restored.state.five_class
 		check(int(rf.aptitude_tickets) == 96 and int(rf.promotion_stones) == 32, "aptitude balances survive reload")
-		var same_day_repeat := restored.five_victory(0, 1, 1, false)
+		var same_day_repeat := restored.five_victory(0, 1, 0, false)
 		check(int(same_day_repeat.aptitude_tickets) == 0 and int(same_day_repeat.promotion_stones) == 0, "same day after reload stays 0")
 		# 5. Next UTC day resets quota: 7 consecutive days yield 84 tickets (21 two-lock rerolls) and 7 stones.
 		var seven_t := 0
 		var seven_s := 0
 		for d in range(1, 8):
 			restored.state.game_seconds += 86400.0
-			var first_rep := restored.five_victory(0, 1, d % 2, d == 1)
-			var second_rep := restored.five_victory(0, 2, (d + 1) % 2, false)
+			var first_rep := restored.five_victory(0, 1, 0, d == 1)
+			var second_rep := restored.five_victory(0, 2, 0, false)
 			check(int(first_rep.aptitude_tickets) == 12 and int(first_rep.promotion_stones) == 1, "day %d first repeat grants 12/1" % d)
 			check(int(second_rep.aptitude_tickets) == 0 and int(second_rep.promotion_stones) == 0, "day %d second repeat grants 0/0" % d)
 			seven_t += int(first_rep.aptitude_tickets)
@@ -1003,7 +997,7 @@ func _journey() -> void:
 	var store := Storage.new(path)
 	var model := Model.new()
 	var first := Provider.new(model)
-	var teams := [first, Provider.new(model, 1)]
+	var teams := [first]
 	for p: Provider in teams:
 		p.peers = teams
 	check(Journey.capture(teams).is_empty(), "idle teams have no encounter to resume")
@@ -1091,6 +1085,7 @@ func _legacy_progression() -> void:
 	old.wood = 719
 	old.roster[0].level = 24
 	old.roster[0].gear = 6
+	old.version = 19
 	old.party_b = [old.roster[2].id]
 	old.formations = {"field": {old.party[0]: [1, 2]}}
 	old.forge.inscriptions = [{"uid": 1, "kind": "ironwall", "tier": 1, "owner": old.party_b[0]}]
@@ -1118,14 +1113,16 @@ func _legacy_progression() -> void:
 	check(EquipmentLedger.level(migrated_weapon) == 4 and EquipmentLedger.refund(migrated_weapon) == {"gold": 0, "material": 0},
 		"pre-five personal gear 6 becomes +4 with no new cash value")
 	check(legacy_comp == {"gold": 4500, "material": 540}, "Q34: frozen v12 weapon slot+4 compensation")
-	check(s.formations.field[s.party[0]] == [1, 2] and s.forge.inscriptions[0].owner == s.party_b[0], "preserve assignments")
+	check(s.formations.field[s.party[0]] == [1, 2] and s.party_b.is_empty() and s.squad_presets[1].party == [s.forge.inscriptions[0].owner], "preserve assignments")
 	for i in s.roster.size():
 		check(s.slots[s.roster[i].id].visual == original.slots[original.roster[i].id].visual, "retain recruited portrait")
 	var files := DirAccess.get_files_at("user://")
 	var backup := ""
 	for file: String in files:
 		if file.begins_with(path.get_file() + Storage.PROGRESSION_PREFIX): backup = "user://" + file
-	check(not backup.is_empty() and Storage.new(backup).read() == original, "recoverable pre-progression save")
+	# JSON loads coordinates as floats, while v19 migration captures integer cells.
+	var normalized: Dictionary = JSON.parse_string(JSON.stringify(original))
+	check(not backup.is_empty() and JSON.parse_string(JSON.stringify(Storage.new(backup).read())) == normalized, "recoverable pre-progression save")
 	check(storage.latest_reset_backup().is_empty(), "migration does not replace reset history")
 	check(storage.write(model.export_state()) == OK, "save migrated model")
 	game.load_progress()
@@ -1179,8 +1176,8 @@ func _trial_income() -> void:
 		and f.handbooks == reference.state.five_class.handbooks,
 		"trial matches 3600 normal steps, including diminished returns, XP and selected material")
 	check(f.clock.wins == [72, 2] and f.festival_until == 0, "expire effects without resetting same-day wins")
-	check(model.member_by_id("rogue").level == 20 and f.members.rogue.breaks == 0 and f.members.rogue.xp > 0,
-		"trial banks experience without buying breakthroughs")
+	check(model.member_by_id("rogue").level == 20 and f.members.rogue.breaks == 0 and f.members.rogue.xp == 0,
+		"trial leaves personal XP and breakthroughs unchanged")
 	model.state.game_seconds = Setup.Data.STARTING_DAY_SECONDS + 86399.0
 	Trial.advance_extra(model, 0.05, 60, [])
 	model.tick(0.05)

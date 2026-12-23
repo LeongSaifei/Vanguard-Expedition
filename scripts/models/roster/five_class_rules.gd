@@ -326,8 +326,11 @@ static func upgrade_legacy(value: Dictionary) -> Dictionary:
 	s.camp = clampi(int(s.camp), 1, building_max("fire"))
 	for field: String in Data.PARTY_KEYS:
 		for i: int in s[field].size(): s[field][i] = ids[s[field][i]]
-		while s.camp < building_max("fire") and s[field].size() > book.camp_progression.party_slots[s.camp - 1]:
-			s.camp += 1
+	for preset: Dictionary in s.get("squad_presets", []):
+		if preset.is_empty(): continue
+		for i in preset.party.size(): preset.party[i] = ids[preset.party[i]]
+		for map_id in preset.formations:
+			preset.formations[map_id] = _rekey(preset.formations[map_id], ids)
 	f.buildings.fire = s.camp
 	f.first_used = s.roster.size() > 2
 	for m: Dictionary in s.roster:
@@ -348,9 +351,20 @@ static func upgrade_legacy(value: Dictionary) -> Dictionary:
 	return s
 
 
-static func second_open(s: Dictionary) -> bool:
-	var stage := int(preload("res://data/progression/stage_drops.json").data.squad_stage)
-	return cleared_stage(s, stage if s.get("camp_hub", {}).has("guide_tasks") else 5)
+const SQUAD_STAGES := [3, 8, 15, 30]
+
+
+static func party_limit(s: Dictionary) -> int:
+	var limit := 2
+	for threshold: int in SQUAD_STAGES:
+		if not cleared_stage(s, threshold): break
+		limit += 1
+	return limit
+
+
+static func next_squad_stage(s: Dictionary) -> int:
+	var offset := party_limit(s) - 2
+	return SQUAD_STAGES[offset] if offset < SQUAD_STAGES.size() else 0
 
 
 static func cleared_stage(s: Dictionary, number: int) -> bool:

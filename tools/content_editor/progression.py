@@ -143,7 +143,7 @@ def validate(data, stages, characters):
                 and row["down"] <= row["up"], "突破兑换套利")
     for key, jobs in drops["recruits"].items():
         require(1 <= int(key) <= stages and set(jobs) <= classes.keys(), f"招募 {key}")
-    for stage in [*drops["first"], drops["workshop_stage"], drops["squad_stage"]]:
+    for stage in [*drops["first"], drops["workshop_stage"]]:
         require(1 <= int(stage) <= stages, f"关卡 {stage}")
     sources = set()
     for rows, extra in [(drops["first"].values(), {"wood", "idle_scrolls"}), (drops["specialties"], {"break_tier"})]:

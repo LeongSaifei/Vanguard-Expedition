@@ -50,6 +50,14 @@ var _celebration_occ := ""
 
 var hq_pack := {}
 var hq_rect := Rect2() # Local to this overlay
+var facades_ready := true:
+	set(value):
+		if facades_ready == value: return
+		facades_ready = value
+		_update_teru_hit_rect()
+		_update_wind_chime_rect()
+		queue_redraw()
+
 var facility_layouts: Dictionary = {} # key -> {"rect": Rect2, "ground_y": float, "eave_y": float}
 var streetlamp_anchors: Array[Vector2] = [] # Fire-box centers in overlay local space
 var streetlamp_lit := PackedFloat32Array() # West-to-East dusk stagger per lamp
@@ -112,6 +120,7 @@ func set_facility_layouts(layouts: Dictionary) -> void:
 
 
 func _teru_anchor() -> Vector2:
+	if not facades_ready: return Vector2(-1, -1)
 	var camp_l: Dictionary = facility_layouts.get("camp", {})
 	var cr: Rect2 = camp_l.get("rect", Rect2())
 	if cr.size.x > 16.0:
@@ -132,7 +141,7 @@ func _update_teru_hit_rect() -> void:
 
 
 func _update_wind_chime_rect() -> void:
-	if not decor_enabled or not active_occasion().is_empty() or term_decor != "wind_chime":
+	if not facades_ready or not decor_enabled or not active_occasion().is_empty() or term_decor != "wind_chime":
 		wind_chime_rect = Rect2()
 		return
 	var has_hq := not hq_pack.is_empty() and hq_rect.size.x > 12.0
@@ -293,7 +302,7 @@ func _draw() -> void:
 	var t := elapsed if motion_enabled else 0.0
 
 	# 1. HQ dynamic architectural details (swaying noren, lanterns & fluttering banners)
-	if not hq_pack.is_empty() and hq_rect.size.x > 10.0:
+	if facades_ready and not hq_pack.is_empty() and hq_rect.size.x > 10.0:
 		var canvas_sz := Vector2(hq_pack.get("canvas_size", Vector2i(160, 140)))
 		var sc := hq_rect.size.x / maxf(canvas_sz.x, 1.0)
 		var tier := int(hq_pack.get("tier", 0))
@@ -365,7 +374,7 @@ func _draw() -> void:
 
 	# 2. Soft warm night-air halos around building doorway plaques & roadside streetlamps
 	if plaque_lamp > 0.04 and night_air > 0.02:
-		for i in plaque_anchors.size():
+		for i in (plaque_anchors.size() if facades_ready else 0):
 			var flick := 0.94 + 0.06 * sin(t * 3.1 + float(i) * 1.9)
 			_draw_soft_halo(plaque_anchors[i], 13.0, Color(1.0, 0.77, 0.35), plaque_lamp * night_air * flick * 0.62)
 
@@ -426,7 +435,7 @@ func _draw() -> void:
 			draw_rect(Rect2(pos, Vector2(1.5, 1.5)), Color(0.95, 1.0, 0.68, glow_a * 0.92))
 
 	# 3b. Subtle hoarfrost micro-crystal glints along facility eaves & sunlit golden rain threads in sunshower
-	if frost > 0.25 and not facility_layouts.is_empty():
+	if facades_ready and frost > 0.25 and not facility_layouts.is_empty():
 		var f_vis := smoothstep(0.25, 0.85, frost)
 		var fi := 0
 		for fk in facility_layouts.keys():
@@ -575,6 +584,7 @@ func _draw_garland(y_top: float, x0: float, x1: float, colors: Array[Color], glo
 
 func _draw_occasion_decor(t: float, night_air: float, plaque_lamp: float) -> void:
 	wind_chime_rect = Rect2()
+	if not facades_ready: return
 	var occ := active_occasion()
 	var has_hq := not hq_pack.is_empty() and hq_rect.size.x > 12.0
 	var ground_y := hq_rect.end.y - 3.0 if has_hq else size.y * 0.84

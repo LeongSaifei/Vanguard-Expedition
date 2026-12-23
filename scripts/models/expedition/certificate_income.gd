@@ -13,8 +13,8 @@ static func preview(model: RefCounted, stage: int, seconds: float, training := -
 	var level := int(model.state.five_class.buildings.training) if training < 0 else training
 	var base := {
 		"gold": roundi(int(Rules.book.income.gold[band]) * (1.0 + perks.resident / 100.0)),
-		"handbooks": model.handbook_rates(0, level, [index], [1]).total,
-		"xp": model._personal_hourly_rate(band),
+		"handbooks": model.handbook_rates(0, level, [index], [1]).total + model._personal_hourly_rate(band) * Rules.party_limit(model.state),
+		"xp": 0,
 	}
 	return hourly(base, seconds, float(Rules.book.income.victory_seconds))
 
@@ -30,7 +30,7 @@ static func hourly(base: Dictionary, seconds: float, victory_seconds: float) -> 
 
 
 static func eligible(state: Dictionary, team: int, stage_id: String) -> bool:
-	return stage_id in state.cleared and (team == 0 or (team == 1 and Rules.second_open(state)))
+	return team == 0 and stage_id in state.cleared
 
 
 static func rates(model: RefCounted, team: int, training := -1) -> Dictionary:
@@ -61,21 +61,18 @@ static func credit(model: RefCounted, elapsed: float, only_team := -1) -> Dictio
 	var batch := int(Rules.book.income.payout.gold)
 	if only_team < 0 and model.state.cleared.is_empty():
 		totals.gold = batch * _units(f.team_gold, 0, elapsed * gold_rate(model) / (3600.0 * batch))
-	for team in 2:
+	for team in Rules.Data.EXPEDITION_TEAMS:
 		if only_team >= 0 and team != only_team: continue
 		var rate := rates(model, team)
-		if rate.xp <= 0:
+		if rate.handbooks <= 0 and rate.gold <= 0:
 			continue
-		var xp := _units(f.clock.xp, team, elapsed * rate.xp / 3600.0)
 		var books := _units(f.team_books, team, elapsed * rate.handbooks / 3600.0)
 		totals.gold += batch * _units(f.team_gold, team, elapsed * rate.gold / (3600.0 * batch))
-		totals.xp += xp
-		totals.handbooks += Rules.credit_handbooks(f, books)
-		var overflow: int = model._grant_team_natural_xp(team, xp, Certificates.active(f, team).cells.keys())
-		totals.handbooks += overflow
-		totals["xp_team_" + str(team)] = xp
-		totals["converted"] = int(totals.get("converted", 0)) + overflow
-	if totals.xp > 0:
-		model.sync_profiles()
+		var credited := Rules.credit_handbooks(f, books)
+		totals.handbooks += credited
+		var used := preload("res://scripts/models/roster/squad_study.gd").auto_spend(model, credited)
+		totals.auto_spent = used
+		totals["xp_team_" + str(team)] = 0
+		totals.converted = 0
 	totals.gold = mini(totals.gold, Rules.BALANCE_CAP - int(model.state.gold))
 	return totals

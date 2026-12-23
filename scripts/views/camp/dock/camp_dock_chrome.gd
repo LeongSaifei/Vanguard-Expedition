@@ -300,7 +300,7 @@ static func bind_idle(host: Control, page: Control, shell: Control) -> void:
 	row.name = "IdleTeams"
 	host.nav.expedition.get_parent().add_child(row)
 	UI.set_spacing(row, 4)
-	for team in 2:
+	for team in page.idle_entries.size():
 		var btn := Button.new()
 		row.add_child(btn)
 		btn.flat = true
@@ -317,7 +317,7 @@ static func bind_idle(host: Control, page: Control, shell: Control) -> void:
 		if btn.text != caption:
 			UI.set_copy(btn, caption)
 			_place_idle.call_deferred(host))
-	for team in 2:
+	for team in page.idle_entries.size():
 		if not page.idle_entries[team].is_empty(): page.show_idle_status(team, page.idle_entries[team])
 
 

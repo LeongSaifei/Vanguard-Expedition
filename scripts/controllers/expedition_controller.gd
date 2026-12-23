@@ -11,7 +11,6 @@ var _practice: Training
 var _generation := 0
 var _practice_elapsed := 0.0
 var _connections: Array[Dictionary] = []
-var _shared_map_inputs := {}
 var providers: Array = []
 var page: VBoxContainer
 var status: Control
@@ -113,7 +112,7 @@ func bind_providers(list: Array) -> void:
 	unbind_provider()
 	if list.is_empty():
 		return
-	providers = list.duplicate()
+	providers = [list[0]]
 	for i in providers.size():
 		var provider: Module = providers[i]
 		if provider == null:
@@ -177,7 +176,6 @@ func _refresh_each() -> void:
 		var provider: Module = providers[i]
 		if provider == null:
 			continue
-		_shared_map_inputs[i] = provider.shared_map_inputs().duplicate(true)
 		_on_availability(provider.is_available(), i)
 		if provider.is_available():
 			var data: Dictionary = provider.preparation()
@@ -204,26 +202,6 @@ func _on_availability(available: bool, team_index: int) -> void:
 func _on_map(texture: Texture2D, locations: Array, selected_id: String, team_index: int) -> void:
 	page.set_map(texture, locations, selected_id, team_index)
 	_sync_idle(team_index)
-	var inputs := provider_at(team_index).shared_map_inputs()
-	var refresh_maps: bool = inputs.is_empty() or inputs != _shared_map_inputs.get(team_index)
-	if refresh_maps:
-		_shared_map_inputs[team_index] = inputs.duplicate(true)
-	_sync_peer_maps(team_index, refresh_maps)
-
-
-func _sync_peer_maps(source: int, refresh_maps: bool) -> void:
-	for i in providers.size():
-		if i == source:
-			continue
-		var peer: Module = provider_at(i)
-		if peer == null:
-			continue
-		if refresh_maps:
-			_shared_map_inputs[i] = peer.shared_map_inputs().duplicate(true)
-			var data: Dictionary = peer.map_presentation()
-			page.set_map(data.get("texture"), data.get("locations", []), str(data.get("selected_id", "")), i)
-		var prep := peer.preparation()
-		page.set_preparation(str(prep.stage), str(prep.team), bool(prep.valid), str(prep.reason), i, prep.get("supplies", {}))
 
 
 func _watching_board(index: int) -> bool:
@@ -274,7 +252,6 @@ func _open_idle(team: int, focus: String) -> void:
 	if context.is_empty():
 		return
 	context.focus = focus
-	context.teams = providers.size()
 	page.open_certificates(context, _change_certificate.bind(provider), _toggle_display.bind(provider, context.team))
 
 
@@ -285,6 +262,8 @@ func _change_certificate(action: String, raw: String, provider: Module) -> Dicti
 		_sync_idle(view.team)
 		if view.showing and action == "five_certificate":
 			provider.abort_run()
+		elif action == "five_certificate" and provider.has_method("refresh_idle_report"):
+			provider.refresh_idle_report()
 		page.refresh_certificate_display(provider.certificate_view())
 	return result
 
@@ -408,14 +387,12 @@ func _on_settle_action(action: String) -> void:
 	if provider == null:
 		return
 	match action:
+		"join":
+			if provider.has_method("settle_join"):
+				provider.settle_join()
 		"idle":
-			var index := int(page.viewing_team)
-			var stage := str(page.team_snaps.get(index, {}).get("settlement", {}).get("stage_id", ""))
-			if index < 0 or stage.is_empty(): return
-			provider.settle_map()
-			page.open_map()
-			page._set_selected_team(index, true)
-			_open_idle(index, stage)
+			if provider.has_method("settle_idle"):
+				provider.settle_idle()
 		"team":
 			# 去整备 = 离开结算面板。不先把倒计时掐掉，几秒后会在居所页后台又开一场，
 			# 玩家回来发现"战报没了、体力一样的队伍打赢了一关"。
@@ -472,7 +449,6 @@ func unbind_provider() -> void:
 	for provider: Module in providers:
 		if provider != null and provider.has_method("set_board_observer"):
 			provider.set_board_observer(Callable())
-	_shared_map_inputs.clear()
 	for connection in _connections:
 		var source: Signal = connection.source
 		if not source.is_null() and source.is_connected(connection.callback):

@@ -71,7 +71,7 @@ var _book_search: LineEdit
 var _book_squad_btns := {}
 var _book_job_btns := {}
 var _book_grid: GridContainer
-var _book_squad := "all" # "all" | "active" | "team0" | "team1" | "free"
+var _book_squad := "all" # "all" | "active" | "free"
 var _book_job := ""
 var _book_query := ""
 
@@ -658,7 +658,7 @@ func _build_roster_book_overlay() -> void:
 	fbar.add_theme_constant_override("separation", 6)
 	root_col.add_child(fbar)
 
-	for sp in [["all", GameText.forge_ui("forge_anvil.filter_all"), 48], ["active", GameText.forge_ui("forge_anvil.filter_active"), 48], ["team0", Glossary.team_name(0), 62], ["team1", Glossary.team_name(1), 62], ["free", GameText.forge_ui("forge_anvil.filter_unequipped"), 48]]:
+	for sp in [["all", GameText.forge_ui("forge_anvil.filter_all"), 48], ["active", GameText.forge_ui("forge_anvil.filter_active"), 48], ["free", GameText.forge_ui("forge_anvil.filter_unequipped"), 48]]:
 		var sk: String = sp[0]
 		var slbl: String = String(sp[1])
 		var sb := Button.new()
@@ -756,12 +756,6 @@ func _filtered_targets(squad_mode: String, job_filter: String, query: String) ->
 		match squad_mode:
 			"active":
 				if team_i < 0 and not is_own:
-					continue
-			"team0":
-				if team_i != 0:
-					continue
-			"team1":
-				if team_i != 1:
 					continue
 			"free":
 				if has_ins and not is_own:

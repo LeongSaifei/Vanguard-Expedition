@@ -30,8 +30,8 @@ func _t(key: String) -> String:
 	return GameText.five_class(entry)
 
 
-func _team(index: int) -> String:
-	return GameText.five_class("drop.team0") if index == 0 else GameText.five_class("drop.team1")
+func _team(_index: int) -> String:
+	return GameText.five_class("drop.team0")
 
 
 func _label(text: String) -> void:
@@ -66,7 +66,7 @@ func _render() -> void:
 	if not manage: _label(GameText.battle_ui("idle.manage"))
 	if manage: _button(bar, _t("back" if settings else "settings"), _toggle_settings)
 	if not feedback.is_empty(): _label(feedback)
-	if settings:
+	if manage and settings:
 		_settings()
 		return
 	if state.number > 0:
@@ -107,9 +107,7 @@ func _render() -> void:
 		add_child(section)
 		_label(_t("stage") % [int(chosen.index) + 1, book.best[id].seconds])
 		_drops(model.idle_preview(team, id))
-		_record(chosen, book, "selected", {})
-		if book.pending.has(id):
-			_record(book.pending[id], book, "pending", chosen)
+		_record(chosen, book)
 
 
 func _scrolls() -> void:
@@ -247,18 +245,13 @@ func _hero(uid: String) -> String:
 	return Format.meta(model.class_label(uid), Format.level(model.member_by_id(uid).level))
 
 
-func _gear(uid: String) -> String:
-	var item: Dictionary = model.state.five_class.inventory.get(uid, {})
-	return GameText.gear_workshop(item.slot) if not item.is_empty() else GameText.battle_ui("idle.gear") % 1
-
-
-func _record(cert: Dictionary, book: Dictionary, field: String, previous: Dictionary) -> void:
+func _record(cert: Dictionary, book: Dictionary) -> void:
 	var id: String = cert.stage_id
-	var current: bool = field == "selected" and book.active == id
+	var current: bool = book.active == id
 	var income: Dictionary = cert.income
-	var status := "current" if current else field
+	var status := "current" if current else "selected"
 	_label(_t("rate") % [_t(status), cert.seconds, income.multiplier, _t("cap") if income.capped else ""])
-	_label(_t("income") % [income.base.gold, income.bonus.gold, income.base.handbooks, income.bonus.handbooks, income.base.xp, income.bonus.xp])
+	_label(_t("income") % [income.base.gold, income.bonus.gold, income.base.handbooks, income.bonus.handbooks])
 	if not current and not book.active.is_empty():
 		var base: Dictionary = book.selected[book.active].income
 		var delta: Dictionary = model.idle_preview(team, cert.stage_id).materials.duplicate()
@@ -267,24 +260,12 @@ func _record(cert: Dictionary, book: Dictionary, field: String, previous: Dictio
 		var differences := PackedStringArray()
 		for key: String in delta:
 			differences.append("%s %s" % [GameText.stage_drop(key), Format.signed_int(delta[key] * 6)])
-		_label(GameText.battle_ui("idle.delta") % [income.gold-base.gold, income.handbooks-base.handbooks, income.xp-base.xp, Format.join_meta(differences)])
+		_label(GameText.battle_ui("idle.delta") % [income.gold-base.gold, income.handbooks-base.handbooks, Format.join_meta(differences)])
 	var units := PackedStringArray()
 	for uid: String in cert.cells:
 		units.append(GameText.battle_ui("idle.place") % [_hero(uid),int(cert.cells[uid][1])+1,int(cert.cells[uid][0])+1])
 	_label(GameText.battle_ui("idle.members") % [Format.join_meta(units), cert.equipment.size()])
-	if not manage: return
-	if not previous.is_empty():
-		_label(_t("change") % [_diff(previous,cert), _diff(cert,previous)])
-	var conflict: Dictionary = book.conflicts[field].get(id,{})
-	if not conflict.is_empty():
-		var who := _hero(conflict.uid) if conflict.field == "cells" else _gear(conflict.uid)
-		if conflict.reason == "missing":
-			_label(_t("missing") + " " + who)
-		else:
-			var peer: Dictionary = book.peer
-			_label(_t("busy") % [_team(1-team), int(peer.index)+1, who])
-		return
-	var op := "stop" if current else "replace" if field == "pending" else "start"
+	var op := "stop" if current else "start"
 	var raw: String = cert.command
 	var row := HFlowContainer.new()
 	add_child(row)
@@ -298,19 +279,6 @@ func _record(cert: Dictionary, book: Dictionary, field: String, previous: Dictio
 		_button(row,_t("cancel"),_ask.bind(""))
 	else:
 		_button(row,_t(op),_ask.bind(raw))
-
-
-func _items(items: Array) -> String:
-	return _t("empty") if items.is_empty() else ", ".join(items)
-
-
-func _diff(a: Dictionary,b: Dictionary) -> String:
-	var items := []
-	for uid: String in a.cells:
-		if not b.cells.has(uid): items.append(_hero(uid))
-	for uid: String in a.equipment:
-		if uid not in b.equipment: items.append(_gear(uid))
-	return _items(items)
 
 
 func _ask(raw: String) -> void:

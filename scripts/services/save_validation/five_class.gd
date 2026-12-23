@@ -101,7 +101,12 @@ static func validate_slice(source: Dictionary, result: Dictionary) -> bool:
 		if not Rules.migrate_checked(result): return false
 	_integer_fields(result.five_class)
 	if not _normalize_tavern(result.five_class): return false
-	if not preload("res://scripts/models/expedition/certificates.gd").valid(result.five_class): return false
+	const Cert = preload("res://scripts/models/expedition/certificates.gd")
+	if source.version < 20:
+		if not Cert.migrate(result.five_class): return false
+		var active := Cert.active(result.five_class, 0)
+		result.five_class.assignments = [int(active.get("index", -1)), -1]
+	elif not Cert.valid(result.five_class): return false
 	# Selected contains every pending and best stage, including inactive history.
 	for team: String in result.five_class.get("certificates", {}):
 		for stage_id: String in result.five_class.certificates[team].selected:

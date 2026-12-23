@@ -317,10 +317,9 @@ func _details(reward: Dictionary) -> PackedStringArray:
 	var gains := PackedStringArray()
 	if reward.has("handbooks"):
 		gains.append(GameText.battle_ui("idle.progress") % [reward.handbooks, reward.get("converted", 0)])
-	for team in 2:
-		var xp := int(reward.get("xp_team_" + str(team), 0))
-		if xp > 0:
-			gains.append(GameText.battle_ui("idle.xp") % [GameText.five_class("drop.team0") if team == 0 else GameText.five_class("drop.team1"), xp])
+	var xp := int(reward.get("xp_team_0", 0))
+	if xp > 0:
+		gains.append(GameText.battle_ui("idle.xp") % [GameText.five_class("drop.team0"), xp])
 	if not gains.is_empty(): lines.append(CopyFormat.join_meta(gains))
 	var drops: Dictionary = reward.get("drops", {})
 	if drops.is_empty(): return lines

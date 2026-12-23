@@ -15,7 +15,6 @@ var section := "level"
 var skill := "tech"
 var camp_area := "build"
 var origin := "roster"
-var drop_team := 0
 var tavern_confirm := ""
 var from_market := false
 var opener: Control
@@ -577,10 +576,14 @@ func _character(id: String, owned: bool) -> void:
 	var profile: Dictionary = model.class_recruit_profile(id) if owned else model.class_candidate_profile(id)
 	var template_key := _template_id(id, profile)
 	page.build(content, id, profile, catalog, model, host.character_library, owned, section == "gear", _member_tag(id) if owned else "")
-	page.sections(section, owned, _section)
+	var tabs := page.sections(section, owned, _section)
+	if owned:
+		for area: String in ["gear", "squad", "talents"]:
+			var gate: String = {"gear":"equip", "squad":"formation", "talents":"talent"}[area]
+			tabs.get_node("Section_" + area).visible = BeginnerGuide.allowed(model.state, gate)
 	if owned:
 		_choose(page.picker_row, state.roster.keys(), id, _select)
-	var feature: String = {"gear":"equip", "squad":"formation"}.get(section, "")
+	var feature: String = {"gear":"equip", "squad":"formation", "talents":"talent"}.get(section, "")
 	if not BeginnerGuide.allowed(model.state, feature):
 		_text(page.right, GameText.five_class("guide.locked"))
 		return
@@ -675,6 +678,7 @@ func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
 			var after_level := _break_after_level(level, int(profile.xp), mini(personal_cap + 20, camp_cap), break_offer)
 			var after_text := GameText.five_class("study.break_after") % CopyFormat.level(after_level) if after_level > level else GameText.five_class("study.break_keep") % int(profile.xp)
 			Dossier.label(info, after_text, &"caption", 13, UI.GREEN, true).name = "BreakAfterLevel"
+	preload("res://scripts/views/residence/squad_study_panel.gd").render(self, page.right, id)
 	_study_panel(page.right, id, profile, level, max_level, personal_cap, camp_cap, profile_cap, maxed, camp_gated, needs_break)
 	var bar := page.actions()
 	if maxed:
@@ -708,7 +712,6 @@ func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
 
 func _experience_team(id: String) -> int:
 	if id in state.party: return 0
-	if id in state.party_b: return 1
 	return -1
 
 
@@ -850,10 +853,17 @@ func _view_team(team: int) -> void:
 
 func _squad(parent: Control, id: String) -> void:
 	var row := _row(parent)
-	for i in 2:
-		var team: Array = state.party if i == 0 else state.party_b
-		var action := GameText.five_class("panel.member.5" if id in team else "panel.member.6")
-		_act(row, action + Glossary.team_name(i), "party", id + "@" + str(i))
+	var action := GameText.five_class("panel.member.5" if id in state.party else "panel.member.6")
+	_act(row, action + Glossary.team_name(0), "party", id)
+	_text(row, "%d/%d" % [state.party.size(), state.party_cap])
+	var next := int(state.get("party_next_stage", 0))
+	if next > 0:
+		_text(parent, GameText.battle_ui("squad.next_stage") % next)
+	var presets := _row(parent)
+	for i in 3:
+		var button := _act(presets, GameText.battle_ui("squad.preset") % (i + 1), "squad_switch", str(i))
+		if i == int(state.get("squad_index", 0)):
+			button.disabled = true
 
 
 func _talents(parent: Control, id: String, profile: Dictionary, editable: bool) -> void:
@@ -1178,7 +1188,7 @@ func _camp() -> void:
 				_act(exchange,title,"five_exchange",key+"@"+str(f.gather))
 		return
 	if camp_area == "build":
-		var effects:={"fire":GameText.five_class("camp.party_slots") % int(state.party_cap),"tavern":GameText.five_class("panel.camp.3"),"forge":GameText.five_class("panel.camp.4"),"training":GameText.five_class("panel.camp.5")}
+		var effects:={"fire":GameText.five_class("panel.camp.2"),"tavern":GameText.five_class("panel.camp.3"),"forge":GameText.five_class("panel.camp.4"),"training":GameText.five_class("panel.camp.5")}
 		var grid := GridContainer.new()
 		grid.columns = 2
 		content.add_child(grid)

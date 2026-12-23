@@ -38,10 +38,6 @@ script = ExtResource("registered_icon")
 size_px = 16
 icon_id = "expedition/team_a"
 
-[sub_resource type="AtlasTexture" id="icon_team_b"]
-script = ExtResource("registered_icon")
-size_px = 16
-icon_id = "expedition/team_b"
 
 [sub_resource type="AtlasTexture" id="icon_charm_expedition"]
 script = ExtResource("registered_icon")
@@ -336,37 +332,7 @@ mouse_filter = 2
 script = ExtResource("progress_pie")
 metadata/floating_ref = "team_a_pie"
 
-[node name="TeamB" type="HBoxContainer" parent="Root/ContentMargin/Body/Status/Header"]
-visible = false
-layout_mode = 2
-mouse_filter = 0
-mouse_default_cursor_shape = 2
-theme_override_constants/separation = 5
 
-[node name="Flag" type="TextureRect" parent="Root/ContentMargin/Body/Status/Header/TeamB"]
-texture_filter = 1
-custom_minimum_size = Vector2(16, 16)
-layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 2
-texture = SubResource("icon_team_b")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="Caption" type="Label" parent="Root/ContentMargin/Body/Status/Header/TeamB"]
-layout_mode = 2
-mouse_filter = 2
-theme_type_variation = &"HeadingLabel"
-theme_override_font_sizes/font_size = 15
-vertical_alignment = 1
-metadata/floating_ref = "team_b_caption"
-
-[node name="BattleProgress" type="Control" parent="Root/ContentMargin/Body/Status/Header/TeamB"]
-visible = false
-layout_mode = 2
-mouse_filter = 2
-script = ExtResource("progress_pie")
-metadata/floating_ref = "team_b_pie"
 
 [node name="Reminders" type="Label" parent="Root/ContentMargin/Body/Status"]
 layout_mode = 2

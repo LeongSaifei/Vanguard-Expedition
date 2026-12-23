@@ -76,7 +76,7 @@ static func build(stage_index: int, party: Array, roster: Array, random_seed: in
 		for y in int(map_data.height):
 			rows.append(".".repeat(int(map_data.width)))
 		map_data.terrain = rows
-	if party.is_empty() or party.size() != placements.size():
+	if party.is_empty() or party.size() > Data.PARTY_LIMIT or party.size() != placements.size():
 		return _invalid()
 	var players := []
 	var seen := {}

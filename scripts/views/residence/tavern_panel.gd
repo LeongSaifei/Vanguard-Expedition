@@ -7,8 +7,13 @@ const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
 
 static func render(panel: CanvasLayer, parent: Control) -> void:
 	var t: Dictionary = panel.state.tavern
-	var guide_key := "tavern.second_team" if panel.model.second_squad_open() else "tavern.first_team"
-	panel._text(parent, GameText.five_class(guide_key)).name = "TavernTeamGuide"
+	panel._text(parent, GameText.five_class("tavern.first_team")).name = "TavernTeamGuide"
+	if panel.state.get("squad_gift_available", false):
+		panel._text(parent, GameText.five_class("tavern.squad_gift"))
+		var rewards: Control = panel._row(parent)
+		for job: String in ["knight", "rogue", "mage", "ranger", "cleric"]:
+			var button: Button = panel._act(rewards, panel.catalog.roles[job].name, "five_squad_gift", job)
+			button.name = "SquadGift_" + job
 	var queued: int = panel.state.five_class.get("waiting_recruits", []).size()
 	if queued > 0: panel._text(parent, GameText.five_class("tavern.waiting") % queued)
 	var top: Control = panel._row(parent)

@@ -84,6 +84,12 @@ static func _career(uid: String, member: Dictionary, level: int) -> bool:
 		return false
 	if not member.get("branch_id") is String or not member.get("talent_ranks") is Dictionary:
 		return false
+	# JSON numbers arrive as floats. Normalize the representation before comparing
+	# talent dictionaries so a reload alone never advances the career revision.
+	for id in member.talent_ranks:
+		var rank: Variant = member.talent_ranks[id]
+		if Format.whole(rank, 0, 2000000000):
+			member.talent_ranks[id] = int(rank)
 	member.level = level
 	var valid := Talents.normalize(member)
 	member.erase("level")

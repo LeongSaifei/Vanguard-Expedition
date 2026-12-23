@@ -43,9 +43,8 @@ var watch_transition: Callable
 var depart_transition: Callable
 signal idle_requested(team_index: int, stage: String)
 signal idle_changed(team_index: int, caption: String)
-var second_team_blocked := Callable()
 var idle_available := true
-var idle_entries := [{}, {}]
+var idle_entries := [{}]
 signal training_requested(command: String, args: Dictionary)
 var training_panel: TrainingPanel
 var training_button: Button
@@ -54,7 +53,7 @@ signal party_member_requested(id: String)
 signal party_remove_requested(id: String)
 signal party_slot_requested(id: String, slot: int)
 signal party_assign_requested(hero_id: String, target_team: int, target_slot: int)
-signal party_swap_teams_requested
+signal squad_switch_requested(index: int)
 signal start_requested
 signal expand_requested
 signal stage_location_requested(id: String)
@@ -237,8 +236,7 @@ func _ready() -> void:
 	dual_roster.z_index = MAP_OVERLAY_Z + 3
 	dual_roster.assign_requested.connect(func(hid: String, dst_team: int, dst_slot: int):
 		party_assign_requested.emit(hid, dst_team, dst_slot))
-	dual_roster.swap_teams_requested.connect(func():
-		party_swap_teams_requested.emit())
+	dual_roster.squad_switch_requested.connect(squad_switch_requested.emit)
 	dual_roster.team_focus_requested.connect(func(t: int):
 		_set_selected_team(t, true))
 	dual_roster.sound_requested.connect(func(kind: String, vol: float):
@@ -299,10 +297,11 @@ func _ready() -> void:
 
 
 func show_idle_status(team: int, info: Dictionary) -> void:
+	if team != 0: return
 	idle_entries[team] = info
 	var title := Glossary.team_name(team)
 	var caption := GameText.five_class("cert.idle") % title if info.unlocked else GameText.five_class("cert.team_locked")
-	if info.number > 0: caption = GameText.five_class("cert.running") % [title, info.number]
+	if info.number > 0: caption = GameText.five_class("cert.running") % info.number
 	idle_changed.emit(team, caption)
 	if team == selected_team: _sync_idle_entry()
 
@@ -363,17 +362,6 @@ func open_certificates(context: Dictionary, send: Callable, toggle: Callable) ->
 	panel.bind_watch(display, overlay, toggle, Callable() if context.showing else watch_transition)
 	panel.focus_id = context.get("focus", "")
 	panel.setup(context.model, context.team, send)
-	for team in int(context.get("teams", 1)):
-		var tab := Button.new()
-		controls.add_child(tab)
-		UI.set_copy(tab, Glossary.team_name(team))
-		if team == context.team:
-			UI.style_seal_button(tab, 14, 6)
-			tab.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			tab.focus_mode = Control.FOCUS_NONE
-			continue
-		tab.pressed.connect(func() -> void:
-			idle_requested.emit(team, ""))
 	close.grab_focus()
 
 
@@ -566,7 +554,7 @@ func _position_team_tabs() -> void:
 		team_tabs.offset_top = HudSpecs.TOP_STRIP_INSET
 		team_tabs.offset_bottom = HudSpecs.TOP_STRIP_BOTTOM
 
-## 地图右下浮托显示甲、乙队旗和战斗关名，与战令木札共用整行高度。
+## 地图右下浮托显示队旗和战斗关名，与战令木札共用整行高度。
 func _build_team_picker() -> void:
 	FormationPresenter._build_team_picker(self)
 
@@ -659,6 +647,7 @@ func open_map() -> void:
 		_refresh_buttons()
 
 func view_team_from_camp(index: int) -> void:
+	if index != 0: return
 	if training_panel != null:
 		training_requested.emit("exit", {})
 	if team_snaps.has(index):
@@ -668,8 +657,8 @@ func view_team_from_camp(index: int) -> void:
 		_set_selected_team(index, true)
 
 func _set_selected_team(index: int, announce: bool) -> void:
-	var next_team := clampi(index, 0, GameCatalogView.EXPEDITION_TEAMS - 1)
-	if next_team == 1 and second_team_blocked.is_valid() and second_team_blocked.call(): return
+	if index != 0: return
+	var next_team := index
 	if next_team != selected_team:
 		if _departing:
 			_cancel_departure()
@@ -734,8 +723,8 @@ func _arrange() -> void:
 	map_view.custom_minimum_size.y = 160
 
 func set_map(texture: Texture2D,locations: Array,selected_id:="",team_index:=0) -> void:
+	if team_index != 0: return
 	team_maps[team_index] = {"texture": texture, "locations": locations, "selected_id": selected_id}
-	# 不是当前选中的队伍就先存着：底下切回来的时候直接渲染，不用再问一次 provider。
 	if team_index != selected_team: return
 	_render_map()
 
@@ -1122,6 +1111,7 @@ func is_team_fighting(team_index: int) -> bool:
 
 
 func set_battle(snapshot: Dictionary, team_index := 0) -> void:
+	if team_index != 0: return
 	if battle_layer==null:return
 	# 空的快照 = 这一队回地图了（撤退 / 结算后返回），标签跟着消失。
 	var previously_fighting := is_team_fighting(team_index)
@@ -1193,6 +1183,7 @@ func _refresh_maintenance_layout() -> void:
 	arena_host.custom_minimum_size.y=56 if unavailable else 96
 	_arrange()
 func set_provider_available(value: bool, _team_index := 0) -> void:
+	if _team_index != 0: return
 	provider_available=value
 	if not value:
 		close_formation()
@@ -1208,8 +1199,8 @@ func set_provider_available(value: bool, _team_index := 0) -> void:
 	map_view.set_available(value);_refresh_chapter_bar();_refresh_tabs();_refresh_maintenance_layout();_refresh_buttons()
 
 func set_preparation(stage_text: String,team_text: String,valid: bool,reason: String,team_index:=0,supplies: Dictionary={}) -> void:
+	if team_index != 0: return
 	team_prep[team_index]={"stage":stage_text,"team":team_text,"valid":valid,"reason":reason,"supplies":supplies.duplicate(true)}
-	# 摘要只显示选中的那一队；另一队的更新先存着，切过去时立刻是对的。
 	if team_index != selected_team: return
 	_refresh_team_supply_button()
 	_render_preparation()

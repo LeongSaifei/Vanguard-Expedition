@@ -23,7 +23,7 @@ static func advance(model: RefCounted, elapsed: float, source: String) -> Dictio
 	var before: Array = d.seconds.duplicate()
 	var items := []
 	var rewards := {}
-	for team in 2:
+	for team in Rules.Data.EXPEDITION_TEAMS:
 		var cert := Certificates.active(f, team)
 		if cert.is_empty() or not Income.eligible(model.state, team, cert.stage_id):
 			continue
@@ -61,10 +61,6 @@ static func arrivals(s: Dictionary, number: int) -> Array[String]:
 	var result: Array[String] = []
 	var guided: bool = s.camp_hub.has("guide_tasks")
 	var gifts: Array = Drops.book.recruits.get(str(number), [])
-	if not guided:
-		if number == 4: gifts = ["ranger"]
-		if number == 5: gifts = Drops.book.recruits[str(int(Drops.book.squad_stage))]
-		if number == Drops.book.squad_stage: gifts = []
 	for job: String in gifts:
 		var uid := Rules.add_individual(s, job)
 		if uid.is_empty():
@@ -74,7 +70,14 @@ static func arrivals(s: Dictionary, number: int) -> Array[String]:
 		if guided:
 			var points := 6 if number <= 4 else 4
 			s.five_class.members[uid].aptitude = {"hp":points, "atk":points, "def":points}
+		grant_level(s, uid, number)
 		result.append(uid)
-	if number == (Drops.book.squad_stage if guided else 5) and s.party_b.is_empty():
-		s.party_b.assign(result)
 	return result
+
+
+static func grant_level(s: Dictionary, uid: String, stage: int) -> void:
+	var target := mini(20, Rules.level_cap(int(s.camp), 0))
+	for hero: Dictionary in s.roster:
+		if hero.id == uid:
+			hero.level = mini(target, stage)
+			return

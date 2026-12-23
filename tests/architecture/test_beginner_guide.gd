@@ -27,7 +27,25 @@ func _check(cond: bool, label: String) -> void:
 		push_error("FAIL: " + label)
 
 
+func _immediate_join() -> void:
+	var model := ClassModel.new()
+	var provider := Provider.new(model)
+	for number in range(1, 16):
+		var payout := model.five_victory((number - 1) / 5, (number - 1) % 5 + 1, 0, false)
+		if number not in [3, 8, 15]: continue
+		var uid: String = payout.recruits[0]
+		provider.stage_index = number - 1
+		provider._last_snap = {"settlement":{"arrival_uid":uid}}
+		_check(uid not in model.state.party and provider._team_text().contains(GameText.five_class("drop.vacancy") % 1), "reserve reminder")
+		provider.settle_join()
+		provider.settle_join()
+		_check(model.state.party.count(uid) == 1 and provider.stage_index == number and provider._deploying, "join once before next deployment")
+		provider.return_to_map()
+	provider.run.close()
+
+
 func _run() -> void:
+	_immediate_join()
 	_test_class_progression()
 	_test_fresh_progression_and_reward()
 	_test_veteran_auto_hide()
@@ -98,18 +116,18 @@ func _test_first_login() -> void:
 	for key in ["roster", "camp", "achievements", "forge", "pvp"]:
 		view.nav[key].pressed.emit()
 		_check(view.active_page == "expedition", "locked dock keeps map visible: " + key)
-	_check(view.nav.forge.unlock_stage == 5 and view.nav.roster.unlock_stage == 1, "facility badges show unlock stages")
+	_check(not view.camp_dock.building_fx.facades_ready and not view.camp_dock.building_fx.teru_hit_rect.has_area(), "no floating festival decor or roof hit targets")
+	_check(not view.nav.forge.visible and view.nav.forge.unlock_stage == 5 and view.nav.roster.unlock_stage == 1, "facility badges show unlock stages")
 	_check(view.nav.forge.building_materials[0].get_shader_parameter("facility_locked") == true, "forge has grey locked highlight")
 	_check(view.refs.toast.get_parent() is CanvasLayer and view.refs.toast.get_parent().layer > guide.layer, "notice above tutorial")
 	view.camp_dock.expedition_team_requested.emit(1)
-	page.team_cards[1].button_pressed = true
-	page.team_cards[1].pressed.emit()
+	_check(page.team_cards.size() == 1, "no secondary team entry")
 	await _settle_ui()
-	_check(page.selected_team == 0 and page.team_cards[0].button_pressed, "both blue flags keep first team selected")
+	_check(page.selected_team == 0 and page.team_cards[0].button_pressed, "obsolete team request keeps first team selected")
 	_check_target(guide, marker, "locked team entry keeps the first lesson actionable")
 	var idle_row: Control = view.nav.expedition.get_parent().get_node("IdleTeams")
 	page.certificates_requested.emit()
-	_check(not idle_row.visible and not page.preparation_row.get_node("CertificateEntry").visible and not page.arena_host.has_node("CertificateOverlay"), "no idle overlay before stage four")
+	_check(not idle_row.visible and not page.preparation_row.get_node("CertificateEntry").visible and not page.arena_host.has_node("CertificateOverlay"), "no idle overlay before first win")
 	_check(BeginnerGuide.locked_until({}, "forge") == 0, "legacy facilities stay open")
 	guide._set_collapsed(true)
 	game._on_fresh_login(true)
@@ -171,17 +189,37 @@ func _test_management(guide: GuideCard, game: Controller, growth: CanvasLayer) -
 	var model: ClassModel = game.model
 	game._switch_session(model.initial_state(), "")
 	model.five_victory(0, 1, 0, false)
+	await _settle_ui()
+	_check(guide._page.idle_available and view.nav.expedition.get_parent().get_node("IdleTeams").visible, "first clear shows idle management and dock status")
+	_check(not BeginnerGuide.allowed(model.state, "scroll"), "first clear does not unlock advanced settings")
 	view._navigate("expedition")
 	guide._set_collapsed(false)
 	await _settle_ui()
 	guide._show_tasks()
 	await _settle_ui()
 	_check(guide._list.find_child("Claim_expedition", true, false) != null and guide._list.find_child("Task_equip", true, false) != null, "journal permits natural claim and next objective")
+	var journal = guide._list
+	var last: Dictionary = guide._summary.duplicate(true)
+	last.completed = last.total - 1
+	last.current_index = -1
+	last.current_step = {}
+	last.next_stage = 0
+	last.ready.clear()
+	for step: Dictionary in last.steps:
+		step.done = step.id != "join_cleric"
+		step.status = "claimed" if step.done else "locked"
+	journal.reset_board()
+	journal.present(last, Rect2())
+	_check(journal.find_children("Task_*", "Button", true, false).size() == last.total + 1, "all counted tasks remain visible")
+	var remaining: Button = journal.find_child("Task_join_cleric", true, false)
+	_check(remaining != null and remaining.text.contains("15") and journal._picked == "join_cleric", "12/13 selects last task and shows stage 15")
+	_check(journal.find_child("Start_join_cleric", true, false) == null, "locked task cannot be started")
+	guide._show_tasks()
 	guide._list._pick("equip")
 	_check(guide._list.find_child("Start_equip", true, false) != null, "detail contains action")
 	view._navigate("expedition", "map")
 	await _settle_ui()
-	_check(guide._summary.completed == 1 and guide._board.visible and guide._board.find_child("Start_equip", true, false) != null, "first clear offers equipment")
+	_check(guide._summary.completed == 1 and guide._board.visible and guide._summary.current_index == -1 and guide._board.find_child("Start_equip", true, false) == null, "first clear leaves manual equipment optional")
 	guide._board.find_child("Expand", true, false).pressed.emit()
 	await _settle_ui()
 	guide._board.find_child("Claim_expedition", true, false).pressed.emit()
@@ -212,6 +250,9 @@ func _test_management(guide: GuideCard, game: Controller, growth: CanvasLayer) -
 	growth.close()
 	_check(not view.facility_transition.locked(view, "roster") and view.facility_transition.locked(view, "camp"), "first win enables residence only")
 	model.five_victory(0, 2, 0, false)
+	_check(BeginnerGuide.evaluate_state(model.state).next_stage == 3 and view.nav.achievements.visible, "stage two previews expansion")
+	_check(not BeginnerGuide.allowed(model.state, "formation"), "no third member before stage three")
+	model.five_victory(0, 3, 0, false)
 	var provider := Provider.new(model, 0)
 	var expedition := ExpeditionController.new(guide._page, view.floating_status)
 	expedition.bind_providers([provider])
@@ -230,23 +271,22 @@ func _test_management(guide: GuideCard, game: Controller, growth: CanvasLayer) -
 	await _settle_ui()
 	_check(guide._confirm == "all" and not model.state.camp_hub.guide_tasks.skip_all, "global skip waits for confirmation")
 	await _follow(guide, guide._primary_btn)
-	_check(guide._board.visible and not guide._summary.all_done and not BeginnerGuide.allowed(model.state, "level"), "skipped lessons retain reward without opening future stages")
+	_check(guide._board.visible and not guide._summary.all_done and not BeginnerGuide.allowed(model.state, "scroll"), "skipped lessons retain reward without opening future stages")
 	_check(view.facility_transition.locked(view, "forge"), "skip does not unlock forge")
 	guide._board.find_child("ClaimAll", true, false).pressed.emit()
 	await _settle_ui()
-	_check(guide._summary.ready.is_empty() and guide._summary.completed == 3, "batch does not change completed count")
+	_check(guide._summary.ready.is_empty() and guide._summary.completed == 4, "batch does not change completed count")
 	var resumed := SaveStore.validate(JSON.parse_string(JSON.stringify(model.export_state())))
 	_check(not resumed.is_empty() and BeginnerGuide.evaluate_state(resumed).ready.is_empty(), "paid list survives save")
 	var legacy := model.export_state().duplicate(true)
 	legacy.camp_hub.guide_tasks.erase("claimed")
 	legacy.camp_hub.guide_reward_claimed = true
 	var older := SaveStore.validate(JSON.parse_string(JSON.stringify(legacy)))
-	_check(not older.is_empty() and BeginnerGuide.evaluate_state(older).ready.size() == 3 and BeginnerGuide.evaluate_state(older).reward_claimed, "old handout flag is independent of new awards")
-	model.five_victory(0, 3, 0, false)
-	_check(not view.facility_transition.locked(view, "achievements") and not guide._page.idle_available, "third win opens achievements")
+	_check(not older.is_empty() and BeginnerGuide.evaluate_state(older).ready.size() == 4 and BeginnerGuide.evaluate_state(older).reward_claimed, "old handout flag is independent of new awards")
+	_check(not view.facility_transition.locked(view, "achievements") and guide._page.idle_available, "third win keeps idle available")
 	model.five_victory(0, 4, 0, false)
 	await _settle_ui()
-	_check(guide._page.idle_available and view.facility_transition.locked(view, "camp"), "fourth win opens idle")
+	_check(view.nav.forge.visible and guide._page.idle_available and view.facility_transition.locked(view, "camp"), "fourth win keeps idle open")
 	guide._page.certificates_requested.emit()
 	await _settle_ui()
 	var overlay: Control = guide._page.arena_host.get_node_or_null("CertificateOverlay")
@@ -260,6 +300,7 @@ func _test_management(guide: GuideCard, game: Controller, growth: CanvasLayer) -
 	_check(not guide._page.idle_available, "a new session resets idle access")
 	for number in range(1, 6): model.five_victory(0, number, 0, false)
 	_check(not view.facility_transition.locked(view, "forge") and not view.facility_transition.locked(view, "pvp"), "fifth win opens remaining facilities")
+	_check(view.camp_dock.building_fx.facades_ready, "restore building decor")
 	_check(view.nav.forge.unlock_stage == 0 and view.nav.forge.building_materials[0].get_shader_parameter("facility_locked") == false, "fifth win clears badge and restores normal highlight")
 	_check(model.execute("five_wear", "rogue@weapon@1").ok, "wear starter weapon for enhancement")
 	guide._start_task("enhance")
@@ -389,11 +430,11 @@ func _test_class_progression() -> void:
 	_check(BeginnerGuide.allowed(state, "equip") and not BeginnerGuide.allowed(state, "scroll"), "skip preserves threshold")
 	_check(not model.execute("beginner_guide_claim", "").ok and not model.execute("beginner_guide_claim", "scroll").ok, "skip cannot pay future tasks or grand prize")
 	var balance := int(state.gold)
-	_check(model.execute("beginner_guide_claim", "all").ok and state.gold == balance + 230, "batch pays five available rewards including mage")
+	_check(model.execute("beginner_guide_claim", "all").ok and state.gold == balance + 200, "batch pays four available rewards before mage")
 	_check(not model.execute("beginner_guide_claim", "level").ok, "batch and individual claims cannot overlap")
 	state.roster[0].level = 10
 	_check(BeginnerGuide.allowed(state, "talent"), "white level ten opens talent lesson")
-	for n in range(4, 11): state.cleared.append("stage_%03d" % n)
+	for n in range(4, 16): state.cleared.append("stage_%03d" % n)
 	_check(model.execute("beginner_guide_claim", "").ok and not model.execute("beginner_guide_claim", "").ok, "grand prize once")
 	_check(BeginnerGuide.evaluate_state(state).visible, "board stays until outstanding claims paid")
 	_check(model.execute("beginner_guide_claim", "all").ok and not BeginnerGuide.evaluate_state(state).visible, "final batch retires board")

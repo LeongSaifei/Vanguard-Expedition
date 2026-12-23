@@ -150,7 +150,7 @@ static func _reply(code: String) -> Dictionary:
 static func resolve(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 	var parts := raw.split(":")
 	var d: Dictionary = model.state.five_class.drops
-	if parts.size() == 3 and parts[0] == "preference" and parts[1] in ["0", "1"]:
+	if parts.size() == 3 and parts[0] == "preference" and parts[1] == "0":
 		var team := parts[1].to_int()
 		if parts[2] != "" and not Rules.book.roles.has(parts[2]):
 			return _reply("invalid")

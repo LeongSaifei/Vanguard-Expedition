@@ -242,7 +242,7 @@ var anchor_button: Button
 var slots: GridContainer
 var header_row := HBoxContainer.new()
 var header_hint := Label.new()
-var cost_label := Label.new()
+var unlock_label := Label.new()
 var felt_tray := PanelContainer.new()
 var grid := GridContainer.new()
 var portrait_size := Vector2(62, 74)
@@ -281,11 +281,11 @@ func _ready() -> void:
 	header_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_row.add_child(header_hint)
 
-	UI.set_copy(cost_label, "")
-	UI.Typography.apply(cost_label, &"caption", 11)
-	UI.set_ink(cost_label, Color("73593a"))
-	cost_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header_row.add_child(cost_label)
+	UI.set_copy(unlock_label, "")
+	UI.Typography.apply(unlock_label, &"caption", 11)
+	UI.set_ink(unlock_label, Color("73593a"))
+	unlock_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header_row.add_child(unlock_label)
 
 	# Transparent single-layer container (no nested box-inside-a-box pit!).
 	UI.set_panel_style(felt_tray, StyleBoxEmpty.new())
@@ -306,11 +306,11 @@ func _draw_chest_ornaments() -> void:
 	draw_rect(Rect2(4.0, 0.0, s.x - 8.0, 1.0), Color(1.0, 0.99, 0.94, 0.78))
 	draw_rect(Rect2(4.0, s.y - 2.0, s.x - 8.0, 2.0), Color(0.24, 0.18, 0.11, 0.14))
 
-func set_budget(cost: int, budget: int) -> void:
-	cost_label.visible = budget > 0
-	if budget > 0:
-		UI.set_copy(cost_label, GameText.battle_ui("expedition_formation.set_budget.cost_label_text") % [cost, budget])
-		UI.set_ink(cost_label, Color("b83c2a") if cost > budget else Color("73593a"))
+func set_next_stage(stage: int) -> void:
+	unlock_label.visible = stage > 0
+	if stage > 0:
+		UI.set_copy(unlock_label, GameText.battle_ui("squad.next_stage") % stage)
+
 
 func present(owned: Array, deployed: Array) -> void:
 	_deployed_ids = deployed.duplicate()

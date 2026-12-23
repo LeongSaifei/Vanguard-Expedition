@@ -60,6 +60,17 @@ func _run() -> void:
 	editor.size.x = 620
 	editor.confirmed.connect(func(request: Dictionary) -> void: sent.append(request))
 	hero.merge(Rules.initial({}, "mage", "mage"))
+	hero.level = 10
+	_refresh()
+	_check(editor.find_child("Add0", true, false).disabled, "placeholder with available points")
+	hero.talent_ranks = {"mage.basic.a1": 1}
+	_refresh()
+	_click("Reduce0")
+	_check(ui.career_editor.plan.refund_points == 1, "legacy placeholder refund")
+	_click("CancelDraft")
+	ui = {}
+	hero.level = 1
+	hero.merge(Rules.initial({}, "rogue", "rogue"), true)
 	_refresh()
 	_click("Branch0")
 	await process_frame
@@ -88,7 +99,7 @@ func _run() -> void:
 	_refresh()
 	_click("Branch0")
 	_click("ConfirmBranch")
-	_check(sent.size() == 1 and sent[0].choice_id == "mage.a", "branch confirmation")
+	_check(sent.size() == 1 and sent[0].choice_id == "rogue.a", "branch confirmation")
 	if not sent.is_empty():
 		hero.merge(_quote(sent.pop_back()).plan.changes, true)
 	_refresh()

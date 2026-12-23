@@ -237,6 +237,9 @@ class SquadPlinth extends Control:
 	var peak_dmg := 1.0
 	var peak_taken := 1.0
 	var fallen := -1
+	var detail_hint := ""
+	var wave_details := ""
+	var _breakdown: PanelContainer
 	var is_mvp := false
 	var is_tank := false
 	var _roll_tween: Tween
@@ -253,6 +256,18 @@ class SquadPlinth extends Control:
 		peak_dmg = maxf(1.0, max_dmg)
 		peak_taken = maxf(1.0, max_taken)
 		fallen = int(entry.get("fallen_wave", -1))
+		var lines := PackedStringArray()
+		var waves: Dictionary = entry.get("by_wave", {})
+		for wave in waves:
+			var row: Dictionary = waves[wave]
+			lines.append(GameText.battle_ui("expedition_report_canvas.wave") % [wave, roundi(row.dealt), roundi(row.taken), roundi(row.healed)])
+			for killer in row.killers:
+				lines.append(GameText.battle_ui("expedition_report_canvas.fall") if killer == "" else GameText.battle_ui("expedition_report_canvas.killer") % killer)
+		if not lines.is_empty():
+			wave_details = "\n".join(lines)
+			detail_hint = GameText.battle_ui("expedition_report_canvas.more")
+			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			mouse_filter = Control.MOUSE_FILTER_PASS
 		detailed = entry.has("healing") or entry.has("kills") or entry.has("deaths")
 		healing = roundi(float(entry.get("healing", 0.0)))
 		kills = int(entry.get("kills", 0))
@@ -260,7 +275,7 @@ class SquadPlinth extends Control:
 		is_mvp = mvp
 		is_tank = tank and not mvp
 		_motion_on = motion_enabled
-		custom_minimum_size = Vector2(128, 168)
+		custom_minimum_size = Vector2(128, 181 if not detail_hint.is_empty() else 168)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 		var visual := str(entry.get("visual", ""))
@@ -347,6 +362,39 @@ class SquadPlinth extends Control:
 						actor.play_action(actor.library.default_action(actor.visual_id)))
 				return
 
+	func _gui_input(event: InputEvent) -> void:
+		if wave_details.is_empty() or (_breakdown != null and _breakdown.visible):
+			return
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			_show_breakdown()
+			accept_event()
+
+	func _show_breakdown() -> void:
+		if _breakdown != null:
+			_breakdown.show()
+			return
+		_breakdown = PanelContainer.new()
+		UI.set_panel_style(_breakdown, UI.ornament("f5ecd8", "b6a17c", 4))
+		add_child(_breakdown)
+		_breakdown.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var stack := VBoxContainer.new()
+		_breakdown.add_child(stack)
+		var back := Button.new()
+		UI.style_tablet_button(back, 4, 2)
+		UI.set_copy(back, GameText.battle_ui("expedition_report_canvas.back"))
+		back.pressed.connect(_breakdown.hide)
+		stack.add_child(back)
+		var scroll := ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		stack.add_child(scroll)
+		var lines := Label.new()
+		lines.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UI.set_copy(lines, wave_details)
+		UI.set_ink(lines, UI.INK)
+		scroll.add_child(lines)
+
 	func _center_actor() -> void:
 		if actor != null:
 			actor.position = Vector2(roundf((size.x - actor.size.x) * 0.5), 12.0 + roundf(_hop_y))
@@ -416,6 +464,8 @@ class SquadPlinth extends Control:
 		_bar(cx + offset, base_y + 38, width, taken / peak_taken, Color("587482"))
 		var restored := GameText.battle_ui("expedition_report_canvas.draw.healing") % healing
 		_stat(restored, cx, base_y + 53, Color("37654e") if healing > 0 else UI.MUTED, size.x)
+		if not detail_hint.is_empty():
+			_stat(detail_hint, cx, base_y + 80, UI.MUTED, size.x)
 		var counts := [GameText.battle_ui("expedition_report_canvas.draw.kills") % kills,
 			GameText.battle_ui("expedition_report_canvas.draw.deaths") % deaths]
 		if fallen > 0:

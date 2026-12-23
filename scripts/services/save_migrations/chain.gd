@@ -21,4 +21,13 @@ static func upgrade(raw: Dictionary) -> Dictionary:
 		migrated.version = 18
 	if int(migrated.version) == 18:
 		migrated.version = 19
+	# Keep version 19 until roster, formations and legacy books have been validated.
+	if migrated.get("camp_hub") is Dictionary:
+		var tasks: Variant = migrated.camp_hub.get("guide_tasks")
+		if tasks is Dictionary:
+			for field in ["done", "claimed"]:
+				if tasks.get(field) is Array:
+					tasks[field].erase("team_b")
+			if tasks.get("learning") == "team_b":
+				tasks.learning = ""
 	return migrated

@@ -73,24 +73,22 @@ static func validate_slice(source: Dictionary, result: Dictionary) -> bool:
 		if not talent.is_empty():
 			member_row["talent"] = talent
 		result.roster.append(member_row)
-	# 两支队伍：一队沿用 `party`（必须非空），二队 `party_b` 可以为空。
-	# **人员不许跨队重复** —— 这是"同一成员不能同时在两队"的存档执法点，
-	# 模型里的 can_join() 是第二道；两道都挡，是因为改存档比点按钮容易得多。
-	var claimed := {}
-	for team in Data.EXPEDITION_TEAMS:
-		var key := String(Data.PARTY_KEYS[team])
-		var raw_team: Variant = source.get(key, [] if team > 0 else null)
+	for key in ["party", "party_b"]:
+		var raw_team: Variant = source.get(key, [] if key == "party_b" else null)
 		if not raw_team is Array or raw_team.size() > Data.PARTY_LIMIT:
 			return false
-		if team == 0 and raw_team.is_empty():
+		if key == "party_b" and source.version >= 20 and not raw_team.is_empty():
 			return false
-		var team_ids: Array = []
+		var team_ids := []
 		for id in raw_team:
-			if not id is String or not ids.has(id) or claimed.has(id):
+			if not id is String or not ids.has(id) or id in team_ids:
 				return false
-			claimed[id] = true
 			team_ids.append(id)
 		result[key] = team_ids
+	if result.party.is_empty():
+		if result.party_b.is_empty(): return false
+		result.party = result.party_b
+		result.party_b = []
 	result.talent_free_at = 0
 	# 天赋每日免费的计时（v4）：旧档没有就按"没享受过免费"处理。
 	if source.has("talent_free_at"):

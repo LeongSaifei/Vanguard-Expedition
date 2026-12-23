@@ -116,7 +116,7 @@
 | `scripts/views/codex/` | 图鉴与功绩阁 | **24** 份脚本 | — |
 | `scripts/views/expedition/` | 远征地图、双队整备、战场与双人竞速 | **6** 份脚本 | **6** 份 |
 | `scripts/views/forge/` | 锻造坊与近景工位 | **10** 份脚本 | **2** 份 |
-| `scripts/views/residence/` | 居所大厅与角色名册 | **14** 份脚本 | **3** 份 |
+| `scripts/views/residence/` | 居所大厅与角色名册 | **15** 份脚本 | **3** 份 |
 | `scripts/views/settings/` | settings | **5** 份脚本 | — |
 | `scripts/views/shared/` | 界面组合根、设置、窗口、主题与音频 | **0** 份脚本 | **9** 份 |
 | `scripts/views/shop_bag/` | 行囊案几与商铺特写 | **11** 份脚本 | **3** 份 |

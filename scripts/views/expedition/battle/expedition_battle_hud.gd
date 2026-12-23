@@ -287,7 +287,7 @@ static func _build_hud(host: Control) -> void:
 	host.team_drawer_row.visible = false
 	host.corner_left_row.add_child(host.team_drawer_row)
 
-	for index in range(2):
+	for index in GameCatalogView.EXPEDITION_TEAMS:
 		var team_button := _battle_artifact("BattleTeamFlag%d" % index, "mini_team_flag", "%d|idle" % index, Glossary.team_name(index), Vector2(38, 42))
 		team_button.whisper_above = false
 		team_button.icon = UIIcons.team_banner(index, BATTLE_CONTROL_ICON_SIZE)
@@ -351,6 +351,11 @@ static func _build_hud(host: Control) -> void:
 		host.sound_requested.emit("hourglass_flip", -16.0)
 		host.speed_requested.emit(1.0 if host._current_speed >= 1.5 else 2.0))
 	host.command_drawer_row.add_child(host.speed_button)
+	var badge := _hud_label(host, "1×", 15, Color.WHITE)
+	badge.name = "SpeedBadge"
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.speed_button.add_child(badge)
+	badge.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 
 	host.pause_redeploy_button = _battle_artifact("BattlePauseRedeploy", "shogi_redeploy", "normal", GameText.battle_ui("expedition_report_presenter.build_settlement.host_settle_redeploy_button"), Vector2(42, 42))
 	host.pause_redeploy_button.whisper_above = false
@@ -527,14 +532,6 @@ static func _build_hud(host: Control) -> void:
 		host.sound_requested.emit("wood", -15.5)
 		host.deployment_reset_requested.emit())
 	bench_shell.add_child(host.deploy_reset_button)
-	host.deploy_budget_label = host._paper_label("", 11, Color("ecdab6"))
-	host.deploy_budget_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	host.deploy_budget_label.size_flags_vertical = Control.SIZE_SHRINK_END
-	host.deploy_budget_label.custom_minimum_size = Vector2(0, 22)
-	host.deploy_budget_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	host.deploy_budget_label.mouse_filter = Control.MOUSE_FILTER_PASS
-	host.deploy_budget_label.visible = false
-	bench_shell.add_child(host.deploy_budget_label)
 	host.deploy_bench_row = HBoxContainer.new()
 	host.deploy_bench_row.name = "DeployBenchRow"
 	UI.set_spacing(host.deploy_bench_row, 8)
@@ -797,11 +794,6 @@ static func _sync_deploy_bench(host: Control, snapshot: Dictionary) -> void:
 	if host.deploy_bench_row == null:
 		return
 	var bench: Array = snapshot.get("bench_members", [])
-	var cost  := int(snapshot.get("party_cost", 0))
-	var budget  := int(snapshot.get("party_budget", 0))
-	if host.deploy_budget_label != null:
-		host.deploy_budget_label.visible = budget > 0
-		UI.set_copy(host.deploy_budget_label, "%d/%d" % [cost, budget])
 	var sig  := JSON.stringify([bench, host._motion_enabled])
 	if sig == host._bench_sig:
 		return
@@ -880,6 +872,9 @@ static func _sync_playback_speed(host: Control, snapshot: Dictionary) -> void:
 	var fast: bool = host._current_speed >= 1.5
 	var txt := "2×" if fast else "1×"
 	UI.set_copy(host.speed_button, txt)
+	var badge: Label = host.speed_button.get_node("SpeedBadge")
+	UI.set_copy(badge, txt)
+	UI.set_ink(badge, Color("ffda77") if fast else Color.WHITE)
 	if host.speed_button is ArtifactBtn:
 		var art := host.speed_button as ArtifactBtn
 		art.set_variant("2x" if fast else "1x")
@@ -888,7 +883,7 @@ static func _sync_playback_speed(host: Control, snapshot: Dictionary) -> void:
 		UI.set_ink(host.speed_button, _action_accent(host) if fast else host._hud_palette.ink)
 
 
-static func _sync_team_health(host: Control, snapshot: Dictionary) -> void:
+static func _sync_team_health(host: Control, snapshot: Dictionary, previous: Dictionary = {}) -> void:
 	var ally_hp  := 0.0
 	var enemy_hp  := 0.0
 	var has_boss  := false
@@ -912,6 +907,15 @@ static func _sync_team_health(host: Control, snapshot: Dictionary) -> void:
 
 	if host.tug_of_war_bar is TugOfWarBar:
 		var bar  := host.tug_of_war_bar as TugOfWarBar
+		# Dead units leave the snapshot before the report. Keep an empty boss bar for this wave.
+		if not has_boss and bar.boss_mode and not previous.is_empty():
+			var same_wave := true
+			for key in ["encounter_id", "stage_id", "team", "wave"]:
+				if previous.get(key) != snapshot.get(key): same_wave = false
+			if same_wave:
+				bar.set_momentum(ally_hp, enemy_hp, true)
+				bar.set_boss_health(true, 0.0, 1.0)
+				return
 		bar.set_momentum(ally_hp, enemy_hp, is_duel)
 		bar.set_boss_health(has_boss and boss_max_hp > 0.0, boss_hp, boss_max_hp)
 
@@ -919,7 +923,7 @@ static func _sync_team_health(host: Control, snapshot: Dictionary) -> void:
 static func _update_hud(host: Control, snapshot: Dictionary, previous: Dictionary) -> void:
 	if _stable_combat_layout(host, snapshot, previous):
 		if not _same_health(snapshot.units, previous.units):
-			_sync_team_health(host, snapshot)
+			_sync_team_health(host, snapshot, previous)
 			_sync_ally_strip(host, snapshot.units, true)
 			if not snapshot.units.is_empty():
 				host._saw_combat = host.is_visible_in_tree() and host.get_window().visible
@@ -993,7 +997,7 @@ static func _update_hud(host: Control, snapshot: Dictionary, previous: Dictionar
 	host.tug_of_war_bar.visible = true
 	host.wave_label.visible = true
 
-	_sync_team_health(host, snapshot)
+	_sync_team_health(host, snapshot, previous)
 
 	var wave_elapsed  := float(snapshot.get("wave_elapsed", 0.0))
 	var wave_seconds  := float(snapshot.get("wave_seconds", 0.0))

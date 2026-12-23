@@ -398,7 +398,7 @@ static func _refresh_team_icons(host: Control) -> void:
 				art_btn.action_caption = team_name
 			var row: Dictionary = teams[i] if i < teams.size() and teams[i] is Dictionary else {}
 			var ids: Array = row.get("ids", [])
-			var cap := mini(5, int(row.get("cap", 0)))
+			var cap := mini(6, int(row.get("cap", 0)))
 			var pip_col := Color("f08262") if i == 0 else Color("72bce8")
 			art_btn.set_pips(ids.size(), cap, pip_col if active or fighting else pip_col.lerp(Color("a69884"), 0.45))
 
@@ -490,16 +490,8 @@ static func present_party(host: Control, projection: Dictionary) -> void:
 		roster.action_caption = caption
 		roster.accessibility_name = caption
 		roster.queue_redraw()
-	var cost  := int(row.get("cost", projection.get("party_cost", 0)))
-	var budget  := int(row.get("budget", projection.get("party_budget", 0)))
-	var locked  := bool(row.get("locked", false))
-	var other_busy  := {}
-	for t in teams.size():
-		if t == host.selected_team:
-			continue
-		var label  := str(teams[t].get("label", Glossary.team_name(t)))
-		for mid in teams[t].get("ids", []):
-			other_busy[str(mid)] = label
+	var next_stage := int(projection.get("party_next_stage", 0))
+	var locked := bool(row.get("locked", false))
 	var owned: Array = []
 	for id in projection.get("members", {}):
 		var data: Dictionary = projection.members[id]
@@ -507,7 +499,7 @@ static func present_party(host: Control, projection: Dictionary) -> void:
 		var hero: Dictionary = data.hero
 		owned.append({"id": id, "name": hero.name, "job": hero.job,
 			"visual": str(hero.get("visual_id", "")), "level": int(data.member.get("level", 1)),
-			"busy": str(other_busy.get(str(id), ""))})
+			"busy": ""})
 	var entries: Array = []
 	for id in deployed:
 		var data: Dictionary = projection.get("members", {}).get(id, {})
@@ -516,7 +508,7 @@ static func present_party(host: Control, projection: Dictionary) -> void:
 		var hero: Dictionary = data.hero
 		entries.append({"id": id, "name": hero.name, "job": hero.job,
 			"visual": str(hero.get("visual_id", "")), "level": int(data.member.get("level", 1))})
-	var signature  := JSON.stringify([owned, entries, limit, cost, budget, host.selected_team, locked])
+	var signature  := JSON.stringify([owned, entries, limit, next_stage, host.selected_team, locked])
 	if signature == host._party_signature: return
 	host._party_signature = signature
 	if host._departing and host.party_entries != entries: host._cancel_departure()
@@ -524,7 +516,7 @@ static func present_party(host: Control, projection: Dictionary) -> void:
 	if locked:
 		host.close_formation()
 	host.formation.present(owned, deployed)
-	host.formation.set_budget(cost, budget)
+	host.formation.set_next_stage(next_stage)
 	while host.party_cards.size() > limit:
 		host.party_cards.pop_back().free()
 	while host.party_cards.size() < limit:

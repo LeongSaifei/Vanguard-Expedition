@@ -1,5 +1,5 @@
 extends SceneTree
-## Independent teams, fixed offline drops and monotonic settlement across reloads.
+## Single active squad, fixed offline drops and monotonic settlement across reloads.
 const Model = preload("res://scripts/models/roster/five_class_model.gd")
 const Income = preload("res://scripts/models/expedition/certificate_income.gd")
 const Cert = Income.Certificates
@@ -16,19 +16,19 @@ func check(ok: bool, note: String) -> void:
 
 func _check_progress() -> void:
 	const Schema = preload("res://scripts/services/save_schema.gd")
-	for team in 2:
-		var model := Model.new()
-		model.five_victory(0, 1, 0, false)
-		var f: Dictionary = model.state.five_class
-		var index := 88 if team == 0 else 0
-		var cell: Vector2i = Cert.Expedition.deployable_cells(Cert.Expedition.map_of(index)).all[0]
-		var opening := Cert.freeze(f, index, {model.party_of(0)[0]: cell})
-		check(Cert.record(f, team, opening, 90).ok, "valid certificate shape")
-		check(Schema.validate(model.export_state()).is_empty(), "reject uncleared stage or locked squad")
-		var payout := model.apply_offline(int(model.state.last_seen) + 3600)
-		check(payout.gold == 0 and payout.handbooks == 0 and payout.xp == 0 and payout.drops.is_empty(), "no income without progression")
-		Cert.stop(f, team)
-		check(Schema.validate(model.export_state()).is_empty(), "inactive history respects progression")
+	var team := 0
+	var model := Model.new()
+	model.five_victory(0, 1, 0, false)
+	var f: Dictionary = model.state.five_class
+	var index := 88
+	var cell: Vector2i = Cert.Expedition.deployable_cells(Cert.Expedition.map_of(index)).all[0]
+	var opening := Cert.freeze(f, index, {model.party_of(0)[0]: cell})
+	check(Cert.record(f, team, opening, 90).ok, "valid certificate shape")
+	check(Schema.validate(model.export_state()).is_empty(), "reject uncleared stage or locked squad")
+	var payout := model.apply_offline(int(model.state.last_seen) + 3600)
+	check(payout.gold == 0 and payout.handbooks == 0 and payout.xp == 0 and payout.drops.is_empty(), "no income without progression")
+	Cert.stop(f, team)
+	check(Schema.validate(model.export_state()).is_empty(), "inactive history respects progression")
 
 
 func _check_scroll(model: RefCounted) -> void:
@@ -45,11 +45,10 @@ func _check_scroll(model: RefCounted) -> void:
 	check(not model.execute("five_scroll", "0:500").ok and full == s, "reject before rolls when storage cannot hold the batch")
 	f.idle_scrolls = 2
 	var result: Dictionary = model.execute("five_scroll", "0:2")
-	check(result.ok and f.idle_scrolls == 0 and s.gold == before.gold + 1440 and f.handbooks == before.five_class.handbooks + 1200, "two hours for A only")
+	check(result.ok and f.idle_scrolls == 0 and s.gold == before.gold + 1440 and f.handbooks == before.five_class.handbooks + 2 * (600 + 4 * 12), "two hours of income")
 	check(result.get("receipt", {}).get("stored") == 24, "twelve rolls per hour")
 	check(f.drops.seconds == before.five_class.drops.seconds and s.game_seconds == before.game_seconds and s.last_seen == before.last_seen and s.wood == before.wood, "scroll never advances camp")
-	for uid: String in Cert.active(f, 1).cells:
-		check(f.members[uid] == before.five_class.members[uid], "B unaffected")
+	check(not model.execute("five_scroll", "1:1").ok, "inactive slot rejected")
 
 
 func _initialize() -> void:
@@ -65,28 +64,17 @@ func _initialize() -> void:
 	for stage in range(1, 11):
 		model.five_victory((stage - 1) / 5, (stage - 1) % 5 + 1, 0, false)
 	check(model._credit_production(3600).gold == 0, "no income from global clear")
-	for team in 2:
-		var cell: Vector2i = Cert.Expedition.deployable_cells(Cert.Expedition.map_of(0)).all[0]
-		var opening := Cert.freeze(f, 0, {model.party_of(team)[0]: cell})
-		check(Cert.record(f, team, opening, 90).ok, "record")
-	var veteran := s.duplicate(true)
-	veteran.camp_hub.erase("guide_tasks")
-	veteran.cleared = veteran.cleared.slice(0, 5)
-	var active := Cert.active(f, 1)
-	check(Income.eligible(veteran, 1, active.stage_id), "old stage-five team keeps income")
-	veteran.camp_hub.guide_tasks = preload("res://scripts/contracts/guide/beginner_guide.gd").fresh()
-	check(not Income.eligible(veteran, 1, active.stage_id), "fresh team waits for stage ten")
+	var cell: Vector2i = Cert.Expedition.deployable_cells(Cert.Expedition.map_of(0)).all[0]
+	var opening := Cert.freeze(f, 0, {model.party_of(0)[0]: cell})
+	check(Cert.record(f, 0, opening, 90).ok, "record")
+	check(not Cert.record(f, 1, opening, 45).ok and Cert.active(f, 1).is_empty(), "second producer rejected")
 	var saved_teams := JSON.parse_string(JSON.stringify(model.export_state())) as Dictionary
-	check(not preload("res://scripts/services/save_schema.gd").validate(saved_teams).is_empty(), "both unlocked teams survive reload")
+	check(not preload("res://scripts/services/save_schema.gd").validate(saved_teams).is_empty(), "single certificate survives reload")
 	var isolated := Model.new()
 	isolated.restore_state(s.duplicate(true))
 	_check_scroll(isolated)
-	var both := model._credit_production(3600)
-	check(both.gold == 1440 and both.handbooks == 1200 and both.xp == 24, "full income per team")
-	Cert.stop(f, 1)
 	var single := model._credit_production(3600)
-	check(single.gold == 720 and single.handbooks == 600 and single.xp == 12, "pause only one team")
-	check(single.wood == both.wood, "camp once")
+	check(single.gold == 720 and single.handbooks == 600 + 4 * 12 and single.xp == 0, "single income")
 	var before := s.duplicate(true)
 	var end := int(s.last_seen) + 200 * 3600
 	var offline := model.apply_offline(end)

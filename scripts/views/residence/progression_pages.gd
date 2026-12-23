@@ -13,9 +13,11 @@ static func can_reuse(panel: Variant, next: Dictionary) -> bool:
 	var prev: Dictionary = panel.state
 	if not prev.has("five_class") or not next.roster.has(panel.selected):
 		return false
-	for key: String in ["roster", "party", "party_b", "party_cap", "core_enabled", "unlocked", "cleared", "guide_tasks"]:
+	for key: String in ["roster", "party", "squad_index", "party_next_stage", "party_cap", "core_enabled", "unlocked", "cleared", "guide_tasks"]:
 		if prev.get(key) != next.get(key):
 			return false
+	if panel.section == "gear" and (prev.get("gold") != next.get("gold") or prev.get("materials") != next.get("materials")):
+		return false
 	var old: Dictionary = prev.five_class
 	var fresh: Dictionary = next.five_class
 	for key: String in ["members", "inventory", "equipment", "progression", "buildings", "certificates", "assignments"]:
@@ -87,6 +89,17 @@ static func gear(panel: Variant, parent: Control) -> void:
 		panel._switch_workshop.bind("legacy" if modern else "modern"))
 	switch.name = "SwitchWorkshop"
 	switch.visible = panel.state.get("guide_tasks", {}).get("learning", "") != "equip"
+	if panel.state.get("guide_tasks", {}).get("learning", "") not in ["equip", "enhance"]:
+		var row := HFlowContainer.new()
+		parent.add_child(row)
+		for mode: String in ["equip", "enhance"]:
+			if not BeginnerGuide.allowed(panel.model.state, mode):
+				continue
+			var quote: Dictionary = panel.model.availability("five_team_gear", mode)
+			var title := GameText.five_class("group.equip") if mode == "equip" else GameText.five_class("group.enhance")
+			if quote.has("count"):
+				title += GameText.five_class("group.count") % quote.count
+			panel._act(row, title, "five_team_gear", quote.get("token", mode))
 	if modern:
 		if not panel._gear_ui.has(panel.selected):
 			panel._gear_ui[panel.selected] = {}
@@ -139,20 +152,12 @@ static func drop_panel(panel: Variant, parent: Control) -> void:
 	panel._text(parent, GameText.five_class("drop.instructions"))
 	var bar: Control = panel._row(parent)
 	panel._button(bar, GameText.five_class("drop.travel"), panel._travel_to_expedition).name = "DropExpedition"
-	for team in 2:
-		var button: Button = panel._button(bar, GameText.five_class("drop.team0") if team == 0 else GameText.five_class("drop.team1"), choose_team.bind(panel, team))
-		button.disabled = team == panel.drop_team
-	if int(panel.state.five_class.assignments[panel.drop_team]) < 0:
+	if int(panel.state.five_class.assignments[0]) < 0:
 		panel._text(parent, GameText.five_class("drop.inactive"))
 	var view := preload("res://scripts/views/residence/stage_drop_panel.gd").new()
 	parent.add_child(view)
-	view.setup(panel.model.class_drop_data(panel.drop_team), panel._use.bind(GameText.five_class("drop.updated")))
+	view.setup(panel.model.class_drop_data(0), panel._use.bind(GameText.five_class("drop.updated")))
 	var records := preload("res://scripts/views/residence/certificate_panel.gd").new()
 	records.name = "IdleRecords"
 	parent.add_child(records)
-	records.setup(panel.model, panel.drop_team, panel.game.perform)
-
-
-static func choose_team(panel: Variant, team: int) -> void:
-	panel.drop_team = team
-	panel._render()
+	records.setup(panel.model, 0, panel.game.perform)

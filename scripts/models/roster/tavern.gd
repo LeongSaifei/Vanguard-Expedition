@@ -1,6 +1,5 @@
 extends RefCounted
 ## Persistent offers, elapsed refresh credit and atomic roster transactions.
-const Certificates = preload("res://scripts/models/expedition/certificates.gd")
 const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
 const Apt = preload("res://scripts/models/roster/hero_aptitude.gd")
 const Warehouse = preload("res://scripts/models/workshop/warehouse/gear_warehouse.gd")
@@ -119,7 +118,6 @@ static func _dismiss(model: RefCounted, raw: String, apply: bool, r: Dictionary)
 	var batch := target == "batch" or target.begins_with("batch:")
 	var selected := target.trim_prefix("batch:").split(",")
 	var ids: Array[String] = []
-	var reserved := Certificates.occupied(f, "cells")
 	var survivor := false
 	var refund := {"gold":0,"stones":{},"books":0,"gear":0}
 	var worn: Array = []
@@ -127,9 +125,9 @@ static func _dismiss(model: RefCounted, raw: String, apply: bool, r: Dictionary)
 		var uid: String = m.id
 		var d: Dictionary = f.members[uid]
 		var gear: Array = d.items.values().filter(func(v: String) -> bool: return v != "")
-		var protected_member: bool = uid in s.party or uid in s.party_b or uid in f.training \
+		var protected_member: bool = uid in s.party or uid in f.training \
 			or d.get("favorite",false) or d.get("locked",false) or not d.aptitude_pending.is_empty() \
-			or uid in reserved or model.member_expedition_locked(uid) or uid in f.get("occupied_members",{})
+			or model.member_expedition_locked(uid) or uid in f.get("occupied_members",{})
 		var invested: bool = m.level > 1 or d.xp > 0 or d.breaks > 0 or d.handbooks_spent > 0 \
 			or d.promotion_spent > 0 or d.aptitude_revision > 0 or d.get("career_revision",0) > 0 \
 			or not gear.is_empty() or d.quality >= 2 or not d.get("talent_ranks",{}).is_empty()
@@ -156,8 +154,16 @@ static func _dismiss(model: RefCounted, raw: String, apply: bool, r: Dictionary)
 	r.ids = ids
 	if not apply: return r
 	if raw != r.confirm: return _fail("tavern.stale")
+	if s.get("auto_study", "") in ids:
+		s.auto_study = ""
+		s.study_credit = 0
 	for uid: String in ids:
 		f.members.erase(uid)
+		for index in s.get("squad_presets", []).size():
+			var preset: Dictionary = s.squad_presets[index]
+			if uid in preset.get("party", []):
+				preset.party.erase(uid)
+				s.squad_presets[index] = preload("res://scripts/models/roster/squad_presets.gd").capture(preset.party, preset.formations)
 		s.talents.erase(uid)
 		for formation: Dictionary in s.formations.values(): formation.erase(uid)
 		for item: Dictionary in s.get("forge",{}).get("inscriptions",[]):

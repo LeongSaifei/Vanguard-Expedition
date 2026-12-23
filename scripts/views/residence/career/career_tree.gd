@@ -193,7 +193,7 @@ func _tree(talent: Dictionary, read_only: bool) -> void:
 		inspect.toggle_mode = true
 		inspect.set_pressed_no_signal(selected.id == node.id)
 		if not read_only:
-			var unavailable: bool = gated or needs or talent.pools[node.slot].available == 0
+			var unavailable: bool = node.effect.kind == "noop" or gated or needs or talent.pools[node.slot].available == 0
 			_button(row, ("Reduce%d" if active else "Add%d") % i, "−" if active else "+",
 				_edit.bind({"id": node.id, "rank": 0 if active else 1}), not active and unavailable)
 	var details := [_t("rank") % [selected.lane.to_upper(), selected.depth], selected.name]

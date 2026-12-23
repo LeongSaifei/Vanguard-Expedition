@@ -32,13 +32,18 @@ func _wallet(model: Model) -> Array:
 	return [s.gold, s.five_class.handbooks, s.five_class.drops, s.five_class.certificates, Income.rates(model, 0)].duplicate(true)
 
 
+func _tick_realtime(p: Provider, frames: int) -> void:
+	# Feeding 50 ms every 2 ms measures worker starvation instead of playback speed.
+	for i in frames:
+		OS.delay_msec(50)
+		p.tick(0.05)
+
+
 func _watch(p: Provider, expected: String) -> void:
 	var wallet := _wallet(p.model)
 	var before := float(p.run.snapshot().elapsed)
 	p.set_playback_speed(2.0)
-	for i in 10:
-		p.tick(0.05)
-		OS.delay_usec(2000)
+	_tick_realtime(p, 10)
 	var elapsed := float(p.run.snapshot().elapsed) - before
 	check(absf(elapsed - 0.5) < 0.08 and latest.get("playback_speed") == 1.0, "1x elapsed %f" % elapsed)
 	for i in 5000:
@@ -61,17 +66,13 @@ func _initialize() -> void:
 	p.battle_changed.connect(func(frame: Dictionary): latest = frame)
 	p.set_playback_speed(2.0)
 	_select(model, 0)
-	for i in 12:
-		p.tick(0.05)
-		OS.delay_usec(2000)
+	_tick_realtime(p, 12)
 	check(p.show_background(), "attach to real simulation")
 	check(float(p.run.snapshot().elapsed) > 0.0 and float(p.run.snapshot().elapsed) <= 0.61, "hidden simulation ticks at 1x")
 	_watch(p, "victory")
 	_select(model, 4)
 	model.state.party.pop_back()
-	for i in 10:
-		p.tick(0.05)
-		OS.delay_usec(2000)
+	_tick_realtime(p, 10)
 	check(p.show_background() and p.stage_index == 4, "active map changed")
 	check(p.run._party == model.state.party and p.run._party.size() == 1, "current party replaces historical lineup")
 	_watch(p, "defeat")

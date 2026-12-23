@@ -6,7 +6,9 @@ const ACTION := "five_team_gear"
 func _initialize() -> void:
 	var m := Model.new()
 	var s := m.state
-	s.camp_hub.erase("guide_tasks")
+	for stage in range(1, 9):
+		s.cleared.append("stage_%03d" % stage)
+	var done: Array = s.camp_hub.guide_tasks.done
 	var f: Dictionary = s.five_class
 	var first: String = s.party[0]
 	var second: String = s.party[1]
@@ -16,8 +18,10 @@ func _initialize() -> void:
 	var blocked := Model.Rules.new_item(f, "trinket", 0, 2, "")
 	f.inventory[blocked].locked = true
 	var preview := m.availability(ACTION, "equip")
+	assert("equip" not in done)
 	assert(preview.ok and f.members[second].items.armor == "")
 	assert(Model.Operations.perform(m, ACTION, preview.token).ok)
+	assert("equip" in done)
 	assert(f.members[first].items.armor == keep and f.members[second].items.armor == extra)
 	assert(Model.Rules.owner(f, blocked).is_empty())
 	assert(not Model.Operations.perform(m, ACTION, preview.token).ok)
@@ -25,9 +29,10 @@ func _initialize() -> void:
 	s.materials.hide = 100000
 	var price := m.availability(ACTION, "enhance")
 	assert(not price.ok and not Model.Operations.perform(m, ACTION, price.token).ok)
-	assert(f.inventory[keep].enhance == 0)
+	assert(f.inventory[keep].enhance == 0 and "enhance" not in done)
 	s.gold = price.cost
 	assert(Model.Operations.perform(m, ACTION, price.token).ok)
+	assert("enhance" in done)
 	assert(s.gold == 0 and s.materials.hide == 100000 - price.materials.hide)
 	assert(f.inventory[keep].enhance == 1 and f.inventory[extra].enhance == 1)
 	print("TEAM_GEAR_PASS")

@@ -86,6 +86,7 @@ static func resolve(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 			f.inventory[edit[2]].enhance += 1
 	ledger.revision += 1
 	f.progression = ledger
+	BeginnerGuide.record(s, op)
 	model.sync_profiles()
 	model.notify_changed()
 	return result

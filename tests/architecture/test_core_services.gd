@@ -1459,7 +1459,8 @@ func _test_historical_save_fixtures() -> void:
 			check(restored.version == SaveStore.CURRENT_VERSION and restored.gold == 1234 + version
 				and restored.wood == 76 and restored.metals == 2 and restored.materials.iron == 12
 				and restored.roster[0].level == 5 and restored.roster[0].gear == 2
-				and restored.slots.size() == 12 and restored.party_b.size() == int(version >= 11)
+				and restored.slots.size() == 12 and restored.party_b.is_empty()
+				and restored.squad_presets[1].get("party", []) == (["cleric"] if version >= 11 else [])
 				and restored.forge.doctrines.tempering == int(version >= 12)
 				and int(restored.inventory.items.get("makie_inro", 0)) == (2 if version >= 14 else 0)
 				and restored.inventory.locked_items.has("makie_inro") == (version >= 15)

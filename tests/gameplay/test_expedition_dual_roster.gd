@@ -1,5 +1,5 @@
 extends SceneTree
-## 回归测试：远征页极简拖拽「和纸双营点将卷」（无卡片按钮/无完成键/自动保存）、图上字下底栏与极简竖排和纸药油浮笺。
+## Expedition squad presets, drag-and-drop, individual identity and battle lifecycle.
 const ExpeditionPage = preload("res://scenes/ui/components/expedition_preparation.tscn")
 const FloatingStatus = preload("res://scenes/ui/windows/floating_status.tscn")
 const Model = preload("res://scripts/models/game_model.gd")
@@ -77,12 +77,13 @@ func _run() -> void:
 	saved.party_b = ["cleric"]
 	model.restore_state(saved)
 	check(model.party_of(0) == ["knight", "ranger"] and model.party_of(1).is_empty(),
-		"restore: trimming Team A at capacity keeps its discarded member in reserve")
+		"restore: trimming squad at capacity keeps its discarded member in reserve")
 	saved.party = ["unknown"]
 	saved.party_b = ["knight", "cleric"]
 	model.restore_state(saved)
-	check(model.party_of(0) == ["knight"] and model.party_of(1) == ["cleric"] and not model.has_method("begin_battle"),
-		"restore: an empty Team A takes the first roster member before Team B is restored")
+	check(model.party_of(0) == ["knight"] and model.party_of(1).is_empty() and not model.has_method("begin_battle"),
+		"restore: invalid squad falls back to the first member without activating legacy reserves")
+
 	model.state.camp = 12
 	model.state.unlocked = 3
 	model.state.gold = 99999
@@ -91,44 +92,39 @@ func _run() -> void:
 	for sid in ["ranger", "cleric", "mage", "rogue", "warden"]:
 		model.recruit(sid)
 	model.state.party = ["knight", "ranger", "cleric"]
-	model.state.party_b = ["mage"]
+	var full_roster: Array = model.state.roster
+
 	# 给仓库备上两瓶药油用于校验油笺浮层
 	model.execute("forge_brew_oil", "whetstone")
 	model.state.forge.oils["ironwax"] = 2
 
-	# 1. 模型层原子跨营直调 / 原位互换 / 整队互换 / 约束校验
-	var r1 := model.execute("party_assign", "rogue@1@-1")
-	check(bool(r1.ok) and model.party_of(1) == ["mage", "rogue"], "model: assign reserve hero directly into Team B")
-
-	var r2 := model.execute("party_assign", "cleric@1@-1")
-	check(bool(r2.ok) and model.party_of(0) == ["knight", "ranger"] and model.party_of(1) == ["mage", "rogue", "cleric"], "model: atomic cross-team transfer from Team A to Team B in one step")
-
-	var r3 := model.execute("party_assign", "knight@1@0")
-	check(bool(r3.ok) and model.party_of(0) == ["mage", "ranger"] and model.party_of(1) == ["knight", "rogue", "cleric"], "model: atomic cross-team swap exchanges occupants in one step")
-
-	var r_swap := model.execute("party_swap_teams", "")
-	check(bool(r_swap.ok) and model.party_of(0) == ["knight", "rogue", "cleric"] and model.party_of(1) == ["mage", "ranger"], "model: party_swap_teams swaps Team A and Team B rosters atomically")
-
-	model.execute("party_assign", "mage@-1@-1")
-	model.execute("party_assign", "ranger@-1@-1")
-	check(model.party_of(1).is_empty(), "model: Team B can be emptied back to reserve")
-	var r_swap_empty := model.execute("party_swap_teams", "")
-	check(not bool(r_swap_empty.ok) and String(r_swap_empty.reason).contains("暂无成员"), "model: party_swap_teams rejects when Team B is empty")
-
-	model.execute("party_assign", "rogue@-1@-1")
-	model.execute("party_assign", "cleric@-1@-1")
-	var r_last := model.execute("party_assign", "knight@-1@-1")
-	check(not bool(r_last.ok) and String(r_last.reason).contains("至少保留 1 名"), "model: Team A cannot remove its last remaining member")
-
+	check(not model.execute("party_assign", "rogue@1@-1").ok and model.party_of(1).is_empty(),
+		"model: invalid team assignment cannot create a second squad")
+	check(model.execute("squad_switch", "1").ok and model.party_of(0) == ["knight", "ranger", "cleric"],
+		"model: unused preset copies the active squad")
+	check(model.execute("party_assign", "mage@0@0").ok and model.party_of(0) == ["mage", "ranger", "cleric"],
+		"model: reserve replacement edits only the selected preset")
+	check(model.execute("squad_switch", "2").ok and model.execute("party_assign", "rogue@0@-1").ok,
+		"model: third preset accepts an additional member")
+	for index in 3:
+		var expected := [["knight", "ranger", "cleric"], ["mage", "ranger", "cleric"], ["mage", "ranger", "cleric", "rogue"]]
+		check(model.execute("squad_switch", str(index)).ok and model.state.squad_index == index
+			and model.party_of(0) == expected[index], "model: preset %d restores its own members" % index)
+	check(not model.execute("squad_switch", "3").ok and model.state.squad_index == 2, "model: rejects a fourth preset")
+	for id in ["rogue", "cleric", "ranger"]:
+		check(model.execute("party_assign", id + "@-1@-1").ok, "model: return " + id + " to reserve")
+	check(not model.execute("party_assign", "mage@-1@-1").ok and model.party_of(0) == ["mage"],
+		"model: squad retains its final member")
 	model.set_expedition_party_locked(0, true)
-	check(not bool(model.execute("party_assign", "ranger@0@-1").ok), "model: locked Team A rejects additions")
-	check(bool(model.execute("party_assign", "ranger@1@-1").ok), "model: idle Team B remains editable while Team A is locked")
-	check(not bool(model.execute("party_swap_teams", "").ok), "model: party_swap_teams rejects when Team A is locked")
+	check(not model.execute("party_assign", "ranger@0@-1").ok, "model: locked squad rejects additions")
+	check(not model.execute("squad_switch", "0").ok and model.state.squad_index == 2, "model: lock blocks preset changes")
 	model.set_expedition_party_locked(0, false)
+	check(model.execute("squad_switch", "0").ok, "model: unlocked squad can switch again")
 
-	# 2. UI 层集成：图上字下托盘 + 零按钮拖拽双营点将卷 + 极简竖排药油浮笺
-	model.state.party = ["knight", "ranger", "cleric"]
-	model.state.party_b = ["mage", "rogue"]
+	# Keep a single reserve for the quick-assignment and empty-state checks.
+	model.state.roster = model.state.roster.filter(func(m: Dictionary) -> bool: return m.id in ["knight", "ranger", "cleric", "warden"])
+
+
 	var page = ExpeditionPage.instantiate()
 	page.theme = load("res://assets/ui/game_theme.tres")
 	page.size = Vector2(1120, 700)
@@ -136,13 +132,13 @@ func _run() -> void:
 	var status = FloatingStatus.instantiate()
 	root.add_child(status)
 	var prov_a := Provider.new(model, 0)
-	var prov_b := Provider.new(model, 1)
-	var controller := Controller.new(page, status)
-	controller.bind_providers([prov_a, prov_b])
 
-	var peer_locations: Array = page.team_maps[1].locations
+	var controller := Controller.new(page, status)
+	controller.bind_providers([prov_a])
+
+
 	prov_a.request_stage(Expedition.stage_id_at(1))
-	check(is_same(page.team_maps[1].locations, peer_locations), "idle browsing keeps the peer's published route")
+	check(page.team_maps.size() == 1 and not prov_a.run.active(), "idle browsing publishes one route without combat")
 	var duel := Expedition.map_location(4, false)
 	var monster: Dictionary = duel.enemy_entries[0]
 	check(monster.boss and duel.reward.first_clear, "cached duel row keeps boss first and first-clear rewards")
@@ -156,8 +152,9 @@ func _run() -> void:
 	page.party_assign_requested.connect(func(hid: String, dst_team: int, dst_slot: int):
 		model.execute("party_assign", "%s@%d@%d" % [hid, dst_team, dst_slot])
 		page.present_party(model.snapshot()))
-	page.party_swap_teams_requested.connect(func():
-		model.execute("party_swap_teams", "")
+	page.squad_switch_requested.connect(func(index: int):
+		model.execute("squad_switch", str(index))
+
 		page.present_party(model.snapshot()))
 	page.forge_oil_requested.connect(func(oid: String, team_idx: int):
 		model.execute("forge_apply_oil", "%s@%d" % [oid, team_idx])
@@ -166,13 +163,13 @@ func _run() -> void:
 	await _frames(4)
 	await _check_training_route(page)
 
-	# 独立拟物案台器物校验（双队风动军旗座 · 雕刻虎符 · 釉彩陶瓷药瓶 · 木柄朱泥方印，无机械底盒与冗余文字）
+	# 独立拟物案台器物校验（单队风动军旗座 · 雕刻虎符 · 釉彩陶瓷药瓶 · 木柄朱泥方印，无机械底盒与冗余文字）
 	check(page.team_picker_pill.get_theme_stylebox("panel") is StyleBoxEmpty, "ui: team picker pill dismantles rectangular toolbar chrome into transparent artifact tray")
 	check(page._roster_pill_icon != null and page._roster_pill_icon.texture != null and page._roster_pill_label.text == "编队", "ui: tiger tally artifact preserves roster semantic caption and icon metadata")
 	check(page._oil_pill_icon != null and page._oil_pill_icon.texture != null and page._oil_pill_label.text == "药油", "ui: ceramic oil flask preserves oil semantic caption and icon metadata")
 	check(is_equal_approx(page.roster_pill_button.custom_minimum_size.y, 62.0) and is_equal_approx(page.oil_button.custom_minimum_size.y, 62.0) and is_equal_approx(page.start_button.custom_minimum_size.y, 62.0), "ui: independent war-table artifacts align cleanly at 62px tabletop height")
 
-	var pill_buttons: Array[Button] = [page.team_cards[0], page.team_cards[1], page.roster_pill_button, page.oil_button]
+	var pill_buttons: Array[Button] = [page.team_cards[0], page.roster_pill_button, page.oil_button]
 	for i in pill_buttons.size():
 		check(is_equal_approx(pill_buttons[i].size.y, 62.0) and pill_buttons[i].get("artifact_kind") != null, "ui: map control %d renders as sculpted non-rectangular pixel artifact" % i)
 	check(String(page.start_button.get("artifact_kind")) == "war_hanko_seal" and not String(page.start_button.get("seal_glyph")).is_empty(), "ui: departure action renders as carved biome-colored war hanko seal")
@@ -180,27 +177,28 @@ func _run() -> void:
 	# 极简拖拽点将卷校验（无完成键、卡片零按钮）
 	page.roster_pill_button.pressed.emit()
 	await _frames(3)
-	check(page.dual_roster.visible, "ui: clicking '编队' opens drag-first dual-team scroll")
+	check(page.dual_roster.visible, "ui: clicking '编队' opens drag-first single-squad scroll")
 	check(page.dual_roster.find_child("DualRosterCloseButton", true, false) == null,
 		"ui: header omits the close button")
 	var banners: Array[Button] = page.dual_roster.camp_banners
-	check(banners[0].text.is_empty() and banners[1].text.is_empty()
-		and banners[0].icon != null and banners[1].icon != null,
-		"ui: idle teams show flags without status text")
+	var presets: Array = page.dual_roster.preset_buttons
+	check(banners.size() == 1 and banners[0].text.is_empty() and banners[0].icon != null,
+		"ui: single idle flag without status text")
+	check(presets.size() == 3 and presets[0].button_pressed, "ui: three presets with first selected")
 	var first_slot: Control = page.dual_roster.camp_slots_rows[0].get_child(0)
 	page.set_battle({"stage_name": "第九关"}, 0)
-	page.set_battle({"finished": true, "settlement": {"won": false}}, 1)
-	check(banners[0].text == "第九关" and banners[1].text == "战败"
-		and first_slot == page.dual_roster.camp_slots_rows[0].get_child(0),
-		"ui: the open roster updates both status captions without rebuilding the tiles")
+	check(banners[0].text == "第九关" and first_slot == page.dual_roster.camp_slots_rows[0].get_child(0),
+		"ui: stage caption updates without rebuilding tiles")
+	page.set_battle({"finished": true, "settlement": {"won": false}}, 0)
+	check(banners[0].text == "战败", "ui: defeat caption replaces stage")
 	page.set_battle({}, 0)
-	page.set_battle({}, 1)
-	check(banners[0].text.is_empty() and banners[1].text.is_empty(),
-		"ui: returning to idle clears both status captions")
+	check(banners[0].text.is_empty(),
+
+		"ui: returning to idle clears the status caption")
 	var readouts: Array = page.dual_roster.camp_meta_labels[0]
-	check(readouts.size() == 3 and readouts[1].position.x > readouts[0].position.x + readouts[0].size.x
-		and readouts[2].position.x > readouts[1].position.x + readouts[1].size.x,
-		"ui: headcount, cost and combat power have separate spacing")
+	check(readouts.size() == 3 and not readouts[1].visible
+		and readouts[2].position.x > readouts[0].position.x + readouts[0].size.x,
+		"ui: without a next stage the hidden hint leaves headcount and power separated")
 	var res_tile = page.dual_roster.reserve_row.get_child(0)
 	# 双击备战角色快速入当前队
 	res_tile.quick_assign_active.emit("warden")
@@ -213,11 +211,13 @@ func _run() -> void:
 		and empty_reserve.size.y >= 114.0,
 		"ui: an empty reserve centers the caption within the full card area")
 
+	model.state.roster = full_roster
+	page.present_party(model.snapshot())
 	# 拖拽原位互换（拖 mage 到 knight 所在槽位）
 	var camp0_first = page.dual_roster.camp_slots_rows[0].get_child(0)
 	camp0_first.dropped_on_tile.emit("mage", 0, 0)
 	await _frames(2)
-	check(model.party_of(0)[0] == "mage" and model.party_of(1).has("knight"), "ui: dropping hero onto another camp's tile swaps them atomically")
+	check(model.party_of(0)[0] == "mage" and not model.party_of(0).has("knight"), "ui: reserve drop replaces the occupant")
 
 	var roster = page.dual_roster
 	var card: Control = roster.camp_slots_rows[0].get_child(0)
@@ -253,7 +253,7 @@ func _run() -> void:
 
 	page._apply_region_ui_theme(2, true)
 	var dark_ink: Color = page._active_ui_theme().ink
-	check(page._active_ui_theme().dark and page._team_captions[0].get_theme_color("font_color") == dark_ink and page._team_captions[1].get_theme_color("font_color") == dark_ink,
+	check(page._active_ui_theme().dark and page._team_captions[0].get_theme_color("font_color") == dark_ink,
 		"ui: idle team captions follow the map palette even without a new battle snapshot")
 	page._apply_region_ui_theme(0, true)
 
@@ -265,19 +265,14 @@ func _run() -> void:
 	await _frames(2)
 	check(page.war_letter.visible, "ui: selecting a landmark smoothly unfolds WarLetter again")
 
-	# 选中空乙队点出征自动打开点将卷
-	model.state.party_b = []
-	prov_b.request_stage(Expedition.stage_id_at(0))
-	page.present_party(model.snapshot())
-	page._set_selected_team(1, true)
-	await _frames(2)
-	page.start_button.pressed.emit()
-	await _frames(2)
-	check(page.dual_roster.visible and page.dual_roster.feedback_label.visible, "ui: pressing start on empty Team B opens dual roster with guidance")
-
-	# 回归校验：「第X关」战报卡连续切换多关/多章后右缘始终钉死在距右沿 18px，绝不向左漂移
+	page.roster_pill_button.pressed.emit()
+	for index in [1, 2, 0]:
+		presets[index].pressed.emit()
+		await _frames(2)
+		check(model.state.squad_index == index and presets[index].button_pressed and not prov_a.run.active(),
+			"ui: select preset %d without starting battle" % index)
 	page.close_dual_roster()
-	page._set_selected_team(0, true)
+
 	model.state.unlocked = 9
 	var pinned_ok := true
 	for st_idx in [0, 2, 4, 12, 17, 37, 42, 49, 1]:
@@ -288,18 +283,18 @@ func _run() -> void:
 			pinned_ok = false
 	check(pinned_ok, "ui: WarLetter stage card stays pinned 18px from right edge across repeated stage switches (no leftward drift)")
 
-	# The timed restart and peer reservation below apply to a replay only.
+	# The timed restart and countdown below apply to a replay only.
 	if not model.expedition_cleared(Expedition.stage_id_at(0)):
 		model.state.cleared.append(Expedition.stage_id_at(0))
-	prov_b.peers = [prov_a]
+
 	prov_a.request_stage(Expedition.stage_id_at(0))
-	prov_b.request_stage(Expedition.stage_id_at(0))
+
 	check(prov_a.team_phase() == Provider.TeamPhase.IDLE and prov_a.can_select_stage(1).ok and prov_a.can_start(0).ok and not prov_a.occupies_stage(0).ok, "idle team can browse or start without reserving a stage")
 	check(not prov_a.can_select_stage(-1).ok and not prov_a.can_start(0, true).ok, "invalid stage and confirmation outside deployment are rejected")
-	check(prov_b.can_deploy(0).ok and not prov_b.can_start(0).ok, "empty team can enter deployment but cannot start combat")
+
 	prov_a.request_deploy()
 	check(prov_a.team_phase() == Provider.TeamPhase.DEPLOYMENT and not prov_a.can_start(0).ok and prov_a.can_start(0, true).ok, "deployment requires formation confirmation to start combat")
-	check(prov_b.can_select_stage(0).ok and prov_b.can_deploy(0).reason == prov_a.occupies_stage(0).reason and not prov_a.occupies_stage(1).ok, "peer may inspect the reserved stage and sees its deployment reason")
+	check(prov_a.occupies_stage(0).ok and not prov_a.occupies_stage(1).ok, "deployment reserves only its own stage")
 	prov_a.confirm_deployment()
 	check(prov_a.team_phase() == Provider.TeamPhase.BATTLE and not prov_a.can_select_stage(1).ok and prov_a.occupies_stage(0).ok, "battle holds its stage and blocks stage changes")
 	page._on_tab_viewed(-1)
@@ -311,15 +306,15 @@ func _run() -> void:
 	page.start_button.pressed.emit()
 	check(page.viewing_team == 0 and prov_a.stage_index == 0 and prov_a.run.active(), "returning never changes the running stage")
 	page._on_tab_viewed(-1)
-	page._set_selected_team(1, true)
-	var first: Dictionary = prov_b.map_presentation().locations[0]
+
+	var first: Dictionary = prov_a.map_presentation().locations[0]
 	page.map_view.locked_preview_requested.emit(first)
 	check(page.start_button.text == "回到战场" and not page.start_button.disabled and page.start_button.icon == UIIcons.team_banner(0, 22), "occupied preview offers the fighting team's battle")
 	var marker = page.map_view.marker_for(first.id)
-	check(marker != null and marker.battle_team == 0 and not page.team_tabs.visible, "occupied landmark identifies Team A without a map header")
+	check(marker != null and marker.battle_team == 0 and not page.team_tabs.visible, "occupied landmark identifies squad without a map header")
 	var team_a_caption: Label = page._team_captions[0]
-	var team_b_caption: Label = page._team_captions[1]
-	check(team_a_caption.text == first.label and team_b_caption.text == "闲置", "each team flag shows its live stage or idle state")
+	check(team_a_caption.text == first.label and page.team_cards.size() == 1, "one flag shows the active stage")
+
 	check(marker.ink_material.get_shader_parameter("outlined") == true, "occupied preview outlines the selected landmark")
 	var other_marker = page.map_view.marker_for(Expedition.stage_id_at(1))
 	var motion := InputEventMouseMotion.new()
@@ -332,16 +327,16 @@ func _run() -> void:
 	page.team_cards[0].pressed.emit()
 	check(page.viewing_team == 0, "bottom team banner opens its active battlefield")
 	page._on_tab_viewed(-1)
-	page._set_selected_team(1, true)
+
 	page.map_view.locked_preview_requested.emit(first)
 	for step in 12000:
 		if prov_a.team_phase() != Provider.TeamPhase.BATTLE:
 			break
 		prov_a.tick(1.0 / 30.0)
-	check(prov_a.team_phase() == Provider.TeamPhase.COUNTDOWN and prov_b.can_deploy(0).reason == prov_a.occupies_stage(0).reason, "real settlement transitions to countdown and updates the peer's reason")
+	check(prov_a.team_phase() == Provider.TeamPhase.COUNTDOWN and prov_a.occupies_stage(0).ok, "settlement retains the stage during countdown")
 	check(page.start_button.text == "查看战报" and not page.start_button.disabled and marker.battle_team == -1, "open preview offers the report and the combat flag clears")
 	page.start_button.pressed.emit()
-	check(page.viewing_team == 0 and prov_a.team_phase() == Provider.TeamPhase.COUNTDOWN and not prov_b.run.active(), "report action opens the occupying team without deploying the other team")
+	check(page.viewing_team == 0 and prov_a.team_phase() == Provider.TeamPhase.COUNTDOWN and not prov_a.run.active(), "report opens without restarting combat")
 	page._on_tab_viewed(-1)
 	check(team_a_caption.text == first.label, "automatic victory countdown retains the stage caption")
 	var prep := prov_a.preparation()
@@ -351,9 +346,9 @@ func _run() -> void:
 	prov_a.request_deploy()
 	prov_a.request_start()
 	check(prov_a.stage_index == 0 and not prov_a._deploying and not prov_a.run.active(), "countdown rejects stage changes, deployment and start")
-	check(not prov_b.preparation().valid and prov_b.occupied_by(0) == 0, "countdown reserves the stage against the other team")
+
 	prov_a.return_to_map()
-	check(prov_a.preparation().valid and prov_b.preparation().valid and prov_b.occupied_by(0) < 0, "returning to the map releases both teams")
+	check(prov_a.preparation().valid and not prov_a.occupies_stage(0).ok, "returning to map releases the stage")
 	var gold_before_controls := int(model.state.gold)
 	prov_a.request_start()
 	page.focus_team(0)
@@ -370,14 +365,14 @@ func _run() -> void:
 		and not model.expedition_party_locked(0) and int(model.state.gold) == gold_before_controls,
 		"confirming retreat from pause returns to the map and unlocks the team without battle rewards")
 	await _check_deployment_bench(model, page, prov_a)
-	await _check_batch_b_regressions(model, page, prov_a, prov_b, controller)
+	await _check_batch_b_regressions(model, page, prov_a, controller)
 	await _check_individual_identity_chain(page.dual_roster)
-	page.battle_layer.set_snapshot({"phase": "deploy", "team": 1, "stage_name": Expedition.stage_name_at(0)})
-	check(page.battle_layer.team_flag.texture == UIIcons.team_banner(1, 24),
-		"ui: Team B deployment shows the Team B flag before combat")
-	prov_b.peers.clear()
+	page.battle_layer.set_snapshot({"phase": "deploy", "team": 0, "stage_name": Expedition.stage_name_at(0)})
+	check(page.battle_layer.team_flag.texture == UIIcons.team_banner(0, 24),
+		"ui: deployment shows the squad flag before combat")
+
 	prov_a.map_changed.connect(_on_map_observer)
-	controller.bind_providers([prov_a, prov_b])
+	controller.bind_providers([prov_a])
 	controller.unbind_provider()
 	controller.unbind_provider()
 	var before := observed_maps
@@ -390,11 +385,11 @@ func _run() -> void:
 func _check_deployment_bench(model: Model, page: Control, provider: Provider) -> void:
 	model.state.camp = 1
 	model.state.party = ["knight", "mage"]
-	model.state.party_b = ["ranger"]
+
 	for id in ["knight", "ranger", "cleric", "mage"]:
 		model.member_by_id(id).talent = {}
 	model.member_by_id("rogue").talent = {"hp": 2.0}
-	model.set_expedition_party_locked(1, true)
+
 	provider.request_deploy()
 	page.focus_team(0)
 	await _frames(3)
@@ -403,7 +398,7 @@ func _check_deployment_bench(model: Model, page: Control, provider: Provider) ->
 		bench_by_id[card.hero_id] = card
 	check(bench_by_id.size() == 2 and bench_by_id.has("knight") and bench_by_id.has("mage")
 		and not bench_by_id.has("ranger") and not bench_by_id.has("cleric") and not bench_by_id.has("rogue"),
-		"ui: deployment bench lists ONLY current-team members, excluding Team B and unassigned heroes")
+		"ui: deployment bench lists only active squad members, excluding reserve heroes")
 	check(bool(bench_by_id.knight.is_deployed) and bool(bench_by_id.mage.is_deployed),
 		"ui: active current-team members show as deployed on the walnut bench")
 	check(not provider.deploy_bench_hero("cleric", provider._deploy_cells.mage).ok and model.party_of(0) == ["knight", "mage"],
@@ -420,11 +415,10 @@ func _check_deployment_bench(model: Model, page: Control, provider: Provider) ->
 	check(provider.quick_deploy_bench_hero("mage").ok and provider._deploy_cells.has("mage"),
 		"model: quick redeploy returns the staged current-team member onto the battlefield")
 	provider.cancel_deployment()
-	model.set_expedition_party_locked(1, false)
 	model.state.camp = 12
 
 
-func _check_batch_b_regressions(model: Model, page: Control, prov_a: Provider, prov_b: Provider, controller: Controller) -> void:
+func _check_batch_b_regressions(model: Model, page: Control, prov_a: Provider, controller: Controller) -> void:
 	var layer: Control = page.battle_layer
 	var bv: Control = layer.battle_view
 
@@ -434,7 +428,7 @@ func _check_batch_b_regressions(model: Model, page: Control, prov_a: Provider, p
 
 	# #36: Clicking a deployed bench card emits locate_requested and pins unit without crashing on host._latest
 	model.state.party = ["knight", "mage"]
-	model.state.party_b = ["ranger"]
+
 	prov_a.request_stage(Expedition.stage_id_at(0))
 	prov_a.request_deploy()
 	page.focus_team(0)
@@ -568,13 +562,12 @@ func _check_batch_b_regressions(model: Model, page: Control, prov_a: Provider, p
 	check(hud_sounds.has("battle_start"), "#82: deploy->combat transition still emits battle_start sound")
 	layer.sound_requested.disconnect(sound_cb)
 
-	# #83: switching between settled victory and settled defeat teams updates TriumphBackdrop active state
+	# #83: switching between victory and defeat reports updates TriumphBackdrop active state
 	var win_snap: Dictionary = base_hud_snap.duplicate(true)
 	win_snap["finished"] = true
 	win_snap["team"] = 0
 	win_snap["settlement"] = {"won": true, "mutual": false, "first_clear": false, "wave": 1, "waves": 1, "seconds": 10, "stage": "风林 第一关", "unit_stats": []}
 	var lose_snap: Dictionary = win_snap.duplicate(true)
-	lose_snap["team"] = 1
 	lose_snap["settlement"] = {"won": false, "mutual": false, "first_clear": false, "defeat_reason": "wipe", "wave": 1, "waves": 1, "seconds": 10, "stage": "风林 第二关", "unit_stats": []}
 	layer._reset_ending()
 	layer._saw_combat = false
@@ -586,34 +579,34 @@ func _check_batch_b_regressions(model: Model, page: Control, prov_a: Provider, p
 	layer.set_snapshot(lose_snap)
 	await _frames(2)
 	check(layer.settle_panel.visible and not bool(layer.settle_sparks.active),
-		"#83: switching to settled defeat team disables TriumphBackdrop sparks")
+		"#83: switching to the defeat report disables TriumphBackdrop sparks")
 	layer.set_snapshot(win_snap)
 	await _frames(2)
 	check(bool(layer.settle_sparks.active),
-		"#83: switching back to settled victory team re-enables TriumphBackdrop sparks")
+		"#83: switching back to the victory report re-enables TriumphBackdrop sparks")
 	prov_a.abort_run()
 	await _frames(2)
 
-	# #66: Team B recalling all deployed heroes emits party_count=0, disables abort_button, and confirm_deployment returns error + feedback
-	prov_b.request_stage(Expedition.stage_id_at(1))
-	prov_b.request_deploy()
-	page.focus_team(1)
+	model.state.party = ["ranger"]
+	prov_a.request_stage(Expedition.stage_id_at(1))
+	prov_a.request_deploy()
+	page.focus_team(0)
 	await _frames(3)
 	var b_captured: Array[Dictionary] = []
 	var b_cap := func(s: Dictionary) -> void:
 		b_captured.append(s)
-	prov_b.battle_changed.connect(b_cap)
-	prov_b.recall_deployed_hero("ranger")
+	prov_a.battle_changed.connect(b_cap)
+	prov_a.recall_deployed_hero("ranger")
 	await _frames(2)
-	prov_b.battle_changed.disconnect(b_cap)
+	prov_a.battle_changed.disconnect(b_cap)
 	var b_snap: Dictionary = b_captured[-1] if not b_captured.is_empty() else {}
 	check(int(b_snap.get("party_count", -1)) == 0 and layer.abort_button.disabled,
-		"#66: recalling all Team B heroes emits party_count=0 and disables start blade")
+		"#66: recalling all squad heroes emits party_count=0 and disables start blade")
 	controller._on_deployment_confirm()
 	await _frames(2)
-	check(prov_b._deploying and layer.deploy_feedback_pill.visible and not layer.deploy_feedback_label.text.is_empty(),
+	check(prov_a._deploying and layer.deploy_feedback_pill.visible and not layer.deploy_feedback_label.text.is_empty(),
 		"#66: confirm_deployment failure returns validation reason and shows deployment feedback")
-	prov_b.cancel_deployment()
+	prov_a.cancel_deployment()
 	await _frames(2)
 
 	# #49 (map inertia) & #84 (wheel factor == 0.0)
@@ -655,7 +648,7 @@ func _check_batch_b_regressions(model: Model, page: Control, prov_a: Provider, p
 
 	# #85: Main._on_gameplay_action refreshes expedition preparation on shop/caravan/party actions
 	var shell := MainShell.new()
-	shell.expedition_providers = [prov_a, prov_b]
+	shell.expedition_providers = [prov_a]
 	prov_a.request_stage(Expedition.stage_id_at(0))
 	await _frames(2)
 	BagShop.add_item(model.state, Supplies.BENTO, 1)
@@ -804,28 +797,24 @@ func _check_individual_identity_chain(dual_roster: Control) -> void:
 	f.members[a].items.weapon = w_uid
 	f.members[a].guard = b
 	s.party = [a, b]
-	s.party_b = [c]
+
 	five.sync_profiles()
 
-	check(five.party_of(0) == [a, b] and five.party_of(1) == [c],
-		"9.2: Team A accepts two same-template individuals while Team B holds a third")
-	check(not PartyRules.can_join(five, 1, a).ok and not PartyRules.can_join(five, 0, c).ok,
-		"9.2: same individual cannot belong to both teams simultaneously")
+	check(five.party_of(0) == [a, b] and five.party_of(1).is_empty(), "9.2: distinct same-template members share a squad")
+	check(not PartyRules.can_join(five, 1, a).ok and PartyRules.can_join(five, 0, c, 0).ok,
+		"9.2: third individual can replace an active member only in the active squad")
 
 	# Team lock preserves individual checks
 	five.set_expedition_party_locked(0, true)
 	check(not bool(five.execute("party_assign", "%s@1@-1" % a).ok)
 		and not bool(five.execute("party_assign", "%s@-1@-1" % a).ok),
-		"9.2: locked Team A blocks moving or removing individual A")
+		"9.2: locked squad blocks moving or removing individual A")
 	five.set_expedition_party_locked(0, false)
 
-	# Cross-team transfer and swap keep distinct individuals
-	var move_res := five.execute("party_assign", "%s@1@0" % a)
-	check(bool(move_res.ok) and five.party_of(0) == [c, b] and five.party_of(1) == [a],
-		"9.2: cross-team swap exchanges same-template individuals by uid")
-	var swap_back := five.execute("party_assign", "%s@0@0" % a)
-	check(bool(swap_back.ok) and five.party_of(0) == [a, b] and five.party_of(1) == [c],
-		"9.2: cross-team swap restores Team A [a, b] and Team B [c]")
+	check(five.execute("squad_switch", "1").ok and five.execute("party_assign", "%s@0@0" % c).ok
+		and five.party_of(0) == [c, b], "9.2: preset replacement distinguishes same-template uids")
+	check(five.execute("squad_switch", "0").ok and five.party_of(0) == [a, b]
+		and s.squad_presets[1].party == [c, b], "9.2: presets share a member without merging distinct uids")
 
 	# Distinct cells and formation save/restore roundtrip (dynamic uids not dropped by Data.SLOTS)
 	var map_data := Expedition.map_of(0)
@@ -842,16 +831,25 @@ func _check_individual_identity_chain(dual_roster: Control) -> void:
 	check(loaded_form.get(a) == cell_a and loaded_form.get(b) == cell_b and loaded_form.get(c) == cell_c,
 		"9.2: formation_for_map retains dynamic individual keys without dropping them")
 
+	check(five.execute("squad_switch", "1").ok and not PartyRules.formation_for_map(s, map_id).has(a),
+		"9.2: second preset does not inherit later edits to the first formation")
+	PartyRules.set_formation_for_map(five, map_id, {c: cell_a, b: cell_b})
+	check(five.execute("squad_switch", "0").ok and PartyRules.formation_for_map(s, map_id) == {a: cell_a, b: cell_b},
+		"9.2: returning to first preset restores only its own formation")
 	var saved := SaveStore.validate(JSON.parse_string(JSON.stringify(five.export_state())))
-	check(not saved.is_empty(), "9.2: dual-roster save with same-template individuals validates")
+	check(not saved.is_empty(), "9.2: squad save with same-template individuals validates")
 	if not saved.is_empty():
 		var restored := FiveModel.new()
 		restored.restore_state(saved)
 		var rform := PartyRules.formation_for_map(restored.state, map_id)
-		check(restored.party_of(0) == [a, b] and restored.party_of(1) == [c]
-			and rform.get(a) == cell_a and rform.get(b) == cell_b and rform.get(c) == cell_c
+		check(restored.party_of(0) == [a, b] and restored.state.squad_presets[1].party == [c, b]
+			and rform.get(a) == cell_a and rform.get(b) == cell_b and not rform.has(c)
 			and int(restored.member_by_id(a).level) == 5 and int(restored.member_by_id(b).level) == 3,
-			"9.2: save/restore roundtrip preserves teams, formation cells, and distinct levels")
+			"9.2: save/restore roundtrip preserves presets, formation cells, and distinct levels")
+
+		check(restored.execute("squad_switch", "1").ok and restored.party_of(0) == [c, b]
+			and PartyRules.formation_for_map(restored.state, map_id) == {c: cell_a, b: cell_b},
+			"9.2: restored alternate preset retains its own formation")
 
 	# Real V2Setup.build verification: p0/p1 <-> uid, kit_profile.id == template, member_id == uid, guard_id == p1
 	var setup := V2Setup.build(0, [a, b], s.roster, 7, {a: cell_a, b: cell_b}, s.slots, {})
@@ -874,22 +872,26 @@ func _check_individual_identity_chain(dual_roster: Control) -> void:
 	check(not bool(V2Setup.build(0, [a, a], s.roster, 7, {a: cell_a, b: cell_b}, s.slots, {}).get("ok", false)),
 		"9.2: V2Setup.build rejects deploying the same individual twice")
 
-	# Dual roster UI: same-template tiles distinct + >25 reserve members remain accessible
+	dual_roster.show()
+	# Squad UI: same-template tiles distinct + >25 reserve members remain accessible
 	dual_roster._render_sig = ""
 	dual_roster.present(five.snapshot(), 0)
 	await _frames(2)
+	var labels: Array = dual_roster.camp_meta_labels[0]
+	check(labels[1].visible and not labels[1].text.is_empty()
+		and labels[1].position.x > labels[0].position.x + labels[0].size.x
+		and labels[2].position.x > labels[1].position.x + labels[1].size.x,
+		"ui: headcount, next unlock stage and combat power have separate spacing")
 	var camp0_ids: Array[String] = []
 	for child in dual_roster.camp_slots_rows[0].get_children():
 		if child.get("hero_id") != null and not String(child.hero_id).is_empty():
 			camp0_ids.append(String(child.hero_id))
-	var camp1_ids: Array[String] = []
-	for child in dual_roster.camp_slots_rows[1].get_children():
-		if child.get("hero_id") != null and not String(child.hero_id).is_empty():
-			camp1_ids.append(String(child.hero_id))
-	check(camp0_ids == [a, b] and camp1_ids == [c],
-		"9.2: dual roster UI displays both same-template Team A tiles and Team B tile without dedup")
+	var reserve_tiles: Array = dual_roster.reserve_row.get_children()
+	check(camp0_ids == [a, b] and reserve_tiles.any(func(tile: Control) -> bool: return tile.hero_id == c),
+		"9.2: same-template reserve and both active tiles remain distinct")
 	check(bool(dual_roster._eval_local_assign(a, 0, 1).get("ok", false))
-		and bool(dual_roster._eval_local_assign(a, 1, 0).get("ok", false)),
+		and bool(dual_roster._eval_local_assign(c, 0, 0).get("ok", false)),
+
 		"9.2: dual roster UI allows reordering/swapping same-template individuals")
 
 	var extra_ids: Array[String] = []

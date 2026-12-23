@@ -137,6 +137,22 @@ static func career_routes(base: String) -> Dictionary:
 	return preload("res://scripts/models/roster/career/career_rules.gd").form_tree(base)
 
 
+## Character sheets and the folio read the same progression tables as battle.
+static func career_milestones() -> Array:
+	var book: Dictionary = preload("res://data/five_class.json").data
+	var levels: Array = book.breakthrough.levels.duplicate()
+	levels.append(book.xp.size() + 1)
+	return levels
+
+
+static func career_skill_names(handler: String) -> Dictionary:
+	return preload("res://data/five_class.json").data.heroes.get(handler, {}).get("skill_cues", {}).duplicate()
+
+
+static func career_point_caps() -> Array:
+	return preload("res://data/progression/talents.json").data.caps.duplicate()
+
+
 static func career_title(key: String) -> String:
 	var visual: String = preload("res://data/progression/careers.json").data.forms.get(key, "")
 	return character_title(visual) if not visual.is_empty() else ""

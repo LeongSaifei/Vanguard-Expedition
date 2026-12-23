@@ -33,6 +33,20 @@ static func _member_build(id: String) -> Dictionary:
 	return d
 
 
+# Only name learned nodes with implemented effects. Slots with identical builds
+# must stay independently bannable even if they share the same portrait.
+static func _signature(member: Dictionary) -> String:
+	var nodes: Dictionary = Talents.project(member).nodes
+	var depth := 0
+	var title := ""
+	for key: String in member.talent_ranks:
+		var node: Dictionary = nodes[key]
+		if node.slot == "basic" and node.effect.kind != "noop" and int(node.depth) > depth:
+			depth = int(node.depth)
+			title = node.name
+	return title
+
+
 static func catalog() -> Dictionary:
 	var heroes := {}
 	var jobs := {}
@@ -48,7 +62,7 @@ static func catalog() -> Dictionary:
 			var base: Dictionary = Five.book.heroes[job]
 			var tech: String = base.skill_cues.tech
 			heroes[id] = {"name": Five.Data.visual_name(visual, id), "visual": visual,
-				"job": job, "role": kit.role, "duty": tech, "branch": kit.duty, "effect": {},
+				"job": job, "role": kit.role, "duty": tech, "signature": _signature(d), "branch": kit.duty, "effect": {},
 				"ultimate": kit.skill_cues.ult, "passive": kit.skill_cues.passive,
 				"tech_text": base.kit.tech, "tech_rank": profile.tech, "ult_rank": profile.ult,
 				"ult_text": kit.kit.ult, "passive_text": kit.kit.passive}

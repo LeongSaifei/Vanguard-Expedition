@@ -335,46 +335,35 @@ func open_certificates(context: Dictionary, send: Callable, toggle: Callable) ->
 	overlay.z_index = MAP_OVERLAY_Z + 8
 	arena_host.add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var column := VBoxContainer.new()
-	overlay.add_child(column)
-	var controls := HBoxContainer.new()
-	column.add_child(controls)
-	var close := Button.new()
-	close.name = "CloseCertificates"
-	UI.set_copy(close, GameText.battle_ui("certificate.back"))
-	UI.style_cedar_slip_button(close, 16, 8)
-	close.pressed.connect(overlay.queue_free)
+	const Sheet = preload("res://scripts/views/residence/five_class_character_sheet.gd")
+	UI.set_panel_style(overlay, Sheet.surface(UI.PAPER_BASE, 21, 16, false))
+	var column := Sheet.column(overlay, 13)
+	var controls := Sheet.line(column, 10)
+	Sheet.crest(controls)
+	Sheet.label(controls, GameText.battle_ui("certificate.title"), &"heading", 24, UI.INK)
+	for team in int(context.get("teams", 1)):
+		var tab := Sheet.tab(controls, Glossary.team_name(team), team == context.team, idle_requested.emit.bind(team, ""))
+		tab.size_flags_horizontal = Control.SIZE_FILL
+		tab.custom_minimum_size.x = 86
+	Sheet.space(controls)
 	var display := Button.new()
 	display.name = "WatchCertificates"
-	UI.style_cedar_slip_button(display, 16, 8)
 	controls.add_child(display)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	controls.add_child(spacer)
-	controls.add_child(close)
+	Sheet.style_button(display)
+	display.custom_minimum_size.y = 38
 	refresh_certificate_display(context)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(scroll)
 	var panel := preload("res://scripts/views/residence/certificate_panel.gd").new()
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.name = "IdleRecords"
+	panel.motion = _motion_enabled
+	panel.library = _library
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.add_child(panel)
 	panel.bind_watch(display, overlay, toggle, Callable() if context.showing else watch_transition)
 	panel.focus_id = context.get("focus", "")
 	panel.setup(context.model, context.team, send)
-	for team in int(context.get("teams", 1)):
-		var tab := Button.new()
-		controls.add_child(tab)
-		UI.set_copy(tab, Glossary.team_name(team))
-		if team == context.team:
-			UI.style_seal_button(tab, 14, 6)
-			tab.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			tab.focus_mode = Control.FOCUS_NONE
-			continue
-		tab.pressed.connect(func() -> void:
-			idle_requested.emit(team, ""))
-	close.grab_focus()
 
 func _open_training() -> void:
 	if _departing or battle_running or training_panel != null: return
@@ -933,6 +922,8 @@ func close_formation() -> void:
 
 func handle_back() -> bool:
 	if arena_host.has_node("CertificateOverlay"):
+		var records := arena_host.get_node("CertificateOverlay").find_child("IdleRecords", true, false)
+		if records != null and records.back_step(): return true
 		arena_host.get_node("CertificateOverlay").queue_free()
 		return true
 	if training_panel != null:
@@ -1172,7 +1163,11 @@ func _build_maintenance() -> void:
 	full_view.add_child(maintenance_banner);full_view.move_child(maintenance_banner,0)
 	var column:=VBoxContainer.new();maintenance_banner.add_child(column)
 	var title:=Label.new();UI.set_copy(title, GameText.battle_ui("expedition_page.build_maintenance.title_text"));title.add_theme_font_size_override("font_size",17);column.add_child(title)
-	var body:=Label.new();UI.set_copy(body, CopyCatalog.EXPEDITION["stage_locked_hint"]);body.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_theme_constant_override("line_spacing",4);column.add_child(body)
+	var body := Label.new()
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UI.Typography.apply(body, &"body")
+	UI.set_copy(body, CopyCatalog.EXPEDITION["stage_locked_hint"])
+	column.add_child(body)
 func set_maintenance(enabled: bool) -> void:
 	maintenance_mode=enabled;maintenance_banner.visible=enabled
 	_refresh_maintenance_layout()

@@ -6,6 +6,8 @@ const Provider=preload("res://scripts/models/expedition/expedition_provider.gd")
 const Controller=preload("res://scripts/controllers/expedition_controller.gd")
 const Data=preload("res://scripts/models/game_data.gd")
 const Expedition=preload("res://scripts/models/expedition/expedition.gd")
+const CopyFormat=preload("res://scripts/contracts/copy_format.gd")
+const Bindings=preload("res://scripts/services/input_actions.gd")
 var checks:=0
 var failures:=0
 func _initialize() -> void:run.call_deferred()
@@ -22,6 +24,29 @@ func activate(button: Button) -> void:
   var event:=InputEventKey.new();event.keycode=KEY_SPACE;event.pressed=pressed;event.window_id=button.get_window().get_window_id()
   button.get_viewport().push_input(event,true);await process_frame
  await settle()
+func click_control(control: Control, button := MOUSE_BUTTON_LEFT, point := Vector2.INF) -> void:
+ var at := control.get_global_transform_with_canvas() * (control.size * 0.5 if point == Vector2.INF else point)
+ var viewport := control.get_viewport()
+ var motion := InputEventMouseMotion.new()
+ motion.window_id = control.get_window().get_window_id()
+ motion.position = at
+ motion.global_position = at
+ viewport.push_input(motion,true)
+ for down in [true,false]:
+  var event := InputEventMouseButton.new()
+  event.window_id = motion.window_id
+  event.position = at
+  event.global_position = at
+  event.button_index = button
+  event.pressed = down
+  viewport.push_input(event,true)
+ await settle()
+
+func shows_income(label: RichTextLabel, gold: int, wood: int) -> bool:
+ # Compare both amounts and their order, independent of typographic spaces.
+ var words := str(label.get("source_text"))
+ return label.is_visible_in_tree() and label.get_line_count()==1 and words.replace(" "," ").split(" ",false)==PackedStringArray(["金币","+%d"%gold,"木材","+%d"%wood])
+
 func run() -> void:
  var game:=Game.instantiate();root.add_child(game)
  var model:=Model.new()
@@ -76,7 +101,14 @@ func run() -> void:
  game.management_window.size=Vector2i(1120,700);await settle()
  var viewport: Rect2=game.management_window.get_visible_rect()
  check(viewport.encloses(game.refs.camp_upgrade.get_global_rect()),"standard camp viewport exposes expansion without scrolling past artwork")
- check(game.refs.camp_reason.get_parsed_text().contains("还差") and viewport.encloses(game.refs.camp_reason.get_global_rect()),"resource shortage is visible next to the actual expansion action")
+ var costs: Control = game.pages.camp.expansion.get_node("Costs")
+ var wood_price: int = game.presentation.camp.upgrade.wood
+ var wood_chip: Control = costs.get_node("wood")
+ var wood_label: Label = wood_chip.get_child(1)
+ check(wood_price>0 and game.refs.camp_upgrade.disabled and wood_chip.is_visible_in_tree()
+  and viewport.encloses(wood_chip.get_global_rect()) and wood_label.get_theme_color("font_color")==game.pages.camp.ESTATE_ALERT
+  and wood_chip.tooltip_text=="还差 %s 木材"%CopyFormat.amount_exact(wood_price) and not game.refs.camp_reason.visible,
+  "camp highlights an unaffordable cost and exposes the exact deficit on that resource")
  model.state.gold=1000000;model.state.wood=1000000;model.state.materials.iron=1000000
  game.render(model.snapshot());await settle()
  var intents: Array=[]
@@ -107,8 +139,12 @@ func run() -> void:
  check(footer.is_visible_in_tree() and footer.tooltip_text.is_empty(),"standard map footer has no tooltip")
  check(game.expedition.map_view.size.y>=game.expedition.map_view.custom_minimum_size.y and viewport.encloses(game.expedition.start_button.get_global_rect()),"standard route guidance fits without clipping its text, map or departure action")
  var before:=model.state.duplicate(true)
- await activate(game.expedition.team_button)
- check(game.expedition.formation.is_visible_in_tree() and model.state==before,"compact team button opens the formation shelf without modifying progression")
+ var roster_button: Button = game.expedition.roster_pill_button
+ check(roster_button.is_visible_in_tree() and not roster_button.disabled and roster_button.mouse_filter!=Control.MOUSE_FILTER_IGNORE and viewport.encloses(roster_button.get_global_rect()),"map formation button is reachable")
+ await activate(roster_button)
+ check(game.expedition.dual_roster.is_visible_in_tree() and model.state==before,"activating the visible formation button opens the roster without editing the party")
+ game._handle_back_action(false);await settle()
+ check(not game.expedition.dual_roster.visible and game.active_page=="expedition","back from the roster returns to the same map")
  game._navigate("achievements");await settle()
  var book=game.pages.achievements
  var row:=true
@@ -127,8 +163,9 @@ func run() -> void:
  model.state.gold=999951234;model.state.wood=999977123
  game.render(model.snapshot());game._set_compact(true);await settle()
  var floating=game.floating_status
- var expected_yield: String="金币 +%d    木材 +%d"%[game.presentation.camp.gold_per_tick,game.presentation.camp.wood_per_tick]
- check(floating.yield_amounts.is_visible_in_tree() and floating.yield_amounts.source_text==expected_yield and floating.find_child("Detail", true, false) == null,"camp shows per-round gains with timing and omits the party summary")
+ var tick_gold: int = game.presentation.camp.gold_per_tick
+ var tick_wood: int = game.presentation.camp.wood_per_tick
+ check(shows_income(floating.yield_amounts,tick_gold,tick_wood) and floating.find_child("Detail", true, false) == null,"camp shows per-round gains with timing and omits the party summary")
  check(floating.progress_label.text=="%d秒"%ceili(game.camp_progress.remaining),"camp countdown shows the remaining whole seconds")
  check(floating.resources.source_text=="金币 999M 木材 999M" and floating.resources.get_line_count()==1,"floating balances keep large holdings on one readable icon-and-amount line")
  check(floating.resources.tooltip_text.is_empty(),"floating balance has no tooltip")
@@ -139,7 +176,7 @@ func run() -> void:
  check(floating.yield_amounts.is_visible_in_tree() and floating.progress.visible and floating.progress_label.text=="%d秒"%ceili(game.camp_progress.remaining) and floating.team_a_caption.text=="第九关" and floating.team_b_caption.text=="战败","both teams show status while the camp countdown and yield stay visible")
  check(floating_rect.encloses(floating.resources.get_global_rect()) and floating_rect.encloses(floating.expedition_button.get_global_rect()) and floating.resources.tooltip_text.is_empty(),"active expedition keeps the compact balances and navigation within the floating window")
  game.expedition.set_battle({}, 0);game.expedition.set_battle({}, 1);await settle()
- check(floating.heading.visible and floating.yield_amounts.is_visible_in_tree() and floating.yield_amounts.source_text==expected_yield,"idle status restores the camp heading without changing yield amounts")
+ check(floating.heading.is_visible_in_tree() and shows_income(floating.yield_amounts,tick_gold,tick_wood),"idle status restores the camp heading without changing yield amounts")
  # Verify all 10 dark-cedar craft drawer charms: zero native tooltips, in-place page-name echo on hover, direct panel routing, and metals readout.
  var all_charms_ok: bool = floating._charm_buttons.size() == 10
  var no_tooltips := true
@@ -185,7 +222,10 @@ func run() -> void:
   check(game.management_window.gui_get_focus_owner()==layer.settle_map_button,"returning from settings to an existing settlement focuses its visible map action: "+why)
   var returned_viewport: Rect2=game.refs.management_surface.get_global_rect()
   check(not game.refs.has("close_window") and layer.battle_view.get_global_rect().is_equal_approx(returned_viewport) and returned_viewport.encloses(layer.settle_panel.get_global_rect()),"returning to a compact settlement restores its edge-to-edge battlefield and complete report inside the window: "+why)
-  check(layer.settle_note.text==("单波战斗超时" if why=="timeout" else "队伍全灭") and layer.settle_hint.text.contains("输出" if why=="timeout" else "生存"),"defeat settlement preserves the actual cause and gives matching preparation advice: "+why)
+  var expected_note := GameText.battle_ui("expedition_report_presenter.diagnose_defeat" if why=="timeout" else "expedition_report_presenter.diagnose_defeat_3")
+  check(layer.settle_note.is_visible_in_tree() and layer.settle_note.get_line_count()==1 and layer.settle_note.text==expected_note
+   and expected_note.contains("输出" if why=="timeout" else "前排") and not layer.settle_hint.visible,
+   "defeat cause and preparation advice share one visible line without a duplicate hint: "+why)
   var failed_state:=model.state.duplicate(true)
   var defeat_viewport: Rect2=game.management_window.get_visible_rect()
   check(layer.settle_team_button.visible and defeat_viewport.encloses(layer.settle_panel.get_global_rect()) and defeat_viewport.encloses(layer.settle_team_button.get_global_rect()),"defeat preparation and retry actions fit the minimum window")
@@ -366,30 +406,26 @@ func run() -> void:
  check(flipped_season != today_season and game.pages.almanac.season_index == today_season,"pressing E flips season and T returns to today in almanac")
  game._navigate("pvp"); game.management_window.gui_release_focus(); await settle()
  game._handle_input(mk_key.call(KEY_SPACE), game.management_window); await settle()
- check(game.active_page == "pvp" and not game.expedition.formation.visible,"space in the dojo cannot open PvE formation")
+ check(game.active_page == "pvp" and not game.expedition.dual_roster.visible and not game.expedition.formation.visible,"space in the dojo cannot open PvE formation")
  game._navigate("expedition");await settle()
- # Expedition layered Esc, F formation toggle, shelf right-click unseat, and Space departure safety.
+ # Expedition layered Esc, F formation toggle, roster right-click unseat, and Space departure safety.
  var erg_model := Model.new()
  var erg_provider := Provider.new(erg_model)
  controller.bind_provider(erg_provider)
  game.render(erg_model.snapshot())
  erg_provider.request_stage(Expedition.stage_id_at(0)); await settle()
- game.expedition.close_formation(); await settle()
- game._handle_input(mk_key.call(KEY_F), game.management_window); await settle()
- check(game.expedition.formation.visible,"pressing F in expedition toggles the tally formation box open")
- var removed_ids: Array = []
- game.expedition.party_remove_requested.connect(func(rid: String): removed_ids.append(rid))
- var deployed_card: Control = null
- for sc in game.expedition.formation.grid.get_children():
-  if sc.seat_index >= 0:
-   deployed_card = sc
-   break
- if deployed_card != null:
-  var shelf_rc := InputEventMouseButton.new(); shelf_rc.button_index = MOUSE_BUTTON_RIGHT; shelf_rc.pressed = true
-  deployed_card._gui_input(shelf_rc); await settle()
- check(deployed_card != null and removed_ids.size() == 1,"right-clicking a deployed tally inside 兵符匣 immediately unseats that warrior")
- game._handle_input(mk_key.call(KEY_ESCAPE), game.management_window); await settle()
- check(not game.expedition.formation.visible and game.management_window.visible,"pressing Esc closes 兵符匣 without closing the management window")
+ game.expedition.close_dual_roster();await settle()
+ game._handle_input(mk_key.call(KEY_F), game.management_window);await settle()
+ var formation: Control = game.expedition.dual_roster
+ check(formation.is_visible_in_tree() and not game.expedition.formation.visible,"F opens the same roster as the map button")
+ var assignments := []
+ game.expedition.party_assign_requested.connect(func(id: String, team: int, slot: int) -> void: assignments.append([id,team,slot]))
+ var deployed_card: Control = formation.camp_slots_rows[0].get_child(0)
+ var first_id: String = erg_model.state.party[0]
+ await click_control(deployed_card,MOUSE_BUTTON_RIGHT)
+ check(assignments==[[first_id,-1,-1]],"right-clicking the first deployed hero sends that hero to reserve exactly once")
+ game._handle_input(mk_key.call(KEY_ESCAPE), game.management_window);await settle()
+ check(not formation.visible and game.management_window.visible and game.active_page=="expedition","Esc closes only the roster")
  game._handle_input(mk_key.call(KEY_C), game.management_window); await settle()
  var chapter_was_open: bool = game.expedition.chapter_popup != null and game.expedition.chapter_popup.visible
  game._handle_input(mk_key.call(KEY_ESCAPE), game.management_window); await settle()
@@ -411,12 +447,19 @@ func run() -> void:
  game.management_window.gui_release_focus()
  game._handle_input(mk_key.call(KEY_SPACE), game.management_window); await settle()
  check(camp_space_actions.has("camp"),"pressing Space in Camp Main Hall triggers expansion safely via refs.camp_upgrade")
- game.pages.camp.open_drawer("visitors"); await settle()
- game._handle_input(mk_key.call(KEY_D), game.management_window); await settle()
- var first_cand: String = game.pages.camp.selected_candidate_id
- game._handle_input(mk_key.call(KEY_D), game.management_window); await settle()
- check(game.pages.camp.active_drawer == "visitors" and not first_cand.is_empty() and game.pages.camp.selected_candidate_id != first_cand,"pressing D in Tea House via GameView flips standing candidates without hijacking to another room")
- # Codex borderless surface + Q/E volume & media shortcuts, Battle armed-retreat Esc disarm, Modal right-click close, and Settings 8-key Controls grid.
+ # The sliding door blocks input while moving. Exercise the room after it has opened.
+ game.pages.camp.open_drawer("visitors",true);await settle()
+ var tea: Control = game.pages.camp.teahouse_stage
+ var candidates: Array = tea.filtered_candidates()
+ check(tea.is_visible_in_tree() and candidates.size()>=2,"tea house has two selectable candidates")
+ if candidates.size()>=2:
+  var first_cand: String = candidates[0].id
+  await click_control(tea,MOUSE_BUTTON_LEFT,tea.candidate_hit_rect(first_cand).get_center())
+  check(game.pages.camp.selected_candidate_id==first_cand,"clicking the standing candidate selects the correct visitor")
+  game._handle_input(mk_key.call(KEY_D),game.management_window);await settle()
+  check(game.pages.camp.active_drawer=="visitors" and game.pages.camp.selected_candidate_id==candidates[1].id,
+   "D advances to the next visible candidate without changing rooms")
+ # Codex borderless surface + Q/E volume & media shortcuts, Battle armed-retreat Esc disarm, Modal right-click close, and Settings handbook.
  game._navigate("codex"); await settle()
  var codex_card_sample: Button = game.codex_page.cards.values()[0] if not game.codex_page.cards.is_empty() else null
  var codex_paper_box: StyleBoxFlat = codex_card_sample.paper.get_theme_stylebox("panel") if codex_card_sample != null else null
@@ -456,8 +499,25 @@ func run() -> void:
  var modal_rc := InputEventMouseButton.new(); modal_rc.button_index = MOUSE_BUTTON_RIGHT; modal_rc.pressed = true
  game._handle_input(modal_rc, game.dialog_window); await settle()
  check(not game.modal.visible,"right-clicking dismisses an open confirmation modal cleanly")
- var controls_grid: GridContainer = game.pages.settings.get_node("Main/Body/Pages/Controls/Content/NavCard/Body/Grid")
- check(controls_grid.get_child_count() == 8 and controls_grid.get_node("7/Key").text == "8" and controls_grid.get_node("7/Action").text == "图鉴","settings controls guide exposes the complete balanced 2x4 grid including key 8 for codex")
+ game._navigate("settings");game.pages.settings.select_section(3,true);await settle()
+ var handbook: Control = game.pages.settings.controls_content
+ var topics := handbook.get_node("HandbookTopics")
+ var article := handbook.get_node("HandbookArticle") as Control
+ var controls_topic: Button = topics.get_node("Topic_controls")
+ check(article.is_visible_in_tree() and article.has_node("HandbookRoute/HandbookOpen"),"gameplay help opens on a route with a direct action")
+ check(controls_topic.is_visible_in_tree() and not controls_topic.disabled and controls_topic.mouse_filter!=Control.MOUSE_FILTER_IGNORE,"controls topic is selectable from the handbook")
+ await activate(controls_topic)
+ var controls_grid: GridContainer = handbook.get_node("NavCard/Body/Grid")
+ var actions := Bindings.PAGE_BY_ACTION.keys()
+ actions.append(Bindings.TOGGLE_MUTE)
+ var keys_match := controls_grid.get_child_count()==actions.size()
+ for n in actions.size():
+  var key := controls_grid.get_node_or_null("%d/Key"%n) as Label
+  if key==null or key.text!=Bindings.display_label(actions[n]): keys_match=false
+ check(controls_grid.is_visible_in_tree() and controls_topic.button_pressed and not article.visible and keys_match
+  and controls_grid.get_node("7/Action").text=="图鉴","controls topic shows all active shortcuts including the codex binding")
+ await activate(topics.get_node("Topic_battle"))
+ check(article.is_visible_in_tree() and not controls_grid.is_visible_in_tree(),"switching topics restores the battle guide")
  # Residence craft refinement: centered lacquer seals, copy subtraction, header book seal, plaque hover/click floor cycle, hover stat-tile preview, toggle-close, and camp-cap redirect.
  var res_craft_model := Model.new()
  res_craft_model.state.camp = 15

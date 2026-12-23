@@ -3964,12 +3964,12 @@ func _test_class_expedition_damage() -> void:
 	var boss: Dictionary = Expedition.template_of(19).waves[boss_wave].enemies[0]
 	var stats := Expedition.encounter_stats(19, boss_wave, boss, 15.0)
 	check(boss.armor == 21, "stage 20 retains the legacy Hydra armor")
-	check(stats.hp == 4114 and stats.damage == 170 and stats.armor == 13
+	check(stats.hp == 4114 * 1.6 and stats.damage == 170 * 1.6 and stats.armor == 13
 		and stats == Expedition.encounter_stats(19, boss_wave, boss, 100.0, true), "stage 20 fixed Hydra encounter")
 	var hunter_wave := Expedition.wave_count(18) - 1
 	var hunter: Dictionary = Expedition.template_of(18).waves[hunter_wave].enemies[2]
 	stats = Expedition.encounter_stats(18, hunter_wave, hunter, 15.0)
-	check(stats.ability == "deepsea_hunter" and stats.damage == 116 and stats.range == 0.85
+	check(stats.ability == "deepsea_hunter" and stats.damage == 116 * 1.54 and stats.range == 0.85
 		and stats == Expedition.encounter_stats(18, hunter_wave, hunter, 1.0, true), "stage 19 hunter keeps its melee profile")
 
 

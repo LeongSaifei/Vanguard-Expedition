@@ -111,7 +111,12 @@ func _run(model: Model, teams: Array, store: Store) -> void:
 	check(not loaded.is_empty(), "disk read")
 	if loaded.is_empty(): return
 	model.restore_state(loaded)
+	var before_resume := [model.state.gold, model.state.five_class.handbooks, model.state.five_class.certificates.duplicate(true)]
 	check(Journey.restore(model, teams, store.read_runs()), "resume both checkpoints")
+	check(before_resume == [model.state.gold, model.state.five_class.handbooks, model.state.five_class.certificates],
+		"seeking the idle display never settles rewards or changes certificates")
+	check(a.run.playback_cursor().get("frames") == records[0].cursor.frames,
+		"the active challenge keeps its exact frame when restoring both teams")
 	check(a.run.active() and a.paused and not a._background and b.run.active() and b.paused and b._background, "display and challenge modes retained")
 	a.abort_run()
 	b.abort_run()

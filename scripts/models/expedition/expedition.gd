@@ -770,7 +770,16 @@ func playback_cursor() -> Dictionary:
 
 
 ## Rebuild only the battle simulation. No model ticks, rewards or item debits during seek.
-func restore_cursor(cursor: Dictionary) -> bool:
+func restore_cursor(cursor: Dictionary, idle_display := false) -> bool:
+	if _seek_cursor(cursor):
+		return true
+	# Roster changes can move the wave boundary of a certified idle display.
+	# Only that display may resume at the same frame in a different phase.
+	return idle_display and active() and runtime_error.is_empty() and _play != null \
+		and _play.consumed_frames() == int(cursor.frames)
+
+
+func _seek_cursor(cursor: Dictionary) -> bool:
 	var deadline := Time.get_ticks_msec() + 15000
 	while _play != null and Time.get_ticks_msec() < deadline:
 		var left := int(cursor.frames) - _play.consumed_frames()

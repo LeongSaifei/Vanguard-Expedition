@@ -969,17 +969,18 @@ func resume_checkpoint(record: Dictionary) -> bool:
 		_emit_preparation()
 		return true
 	var saved := _opening
-	var placements := _saved_placements_for_stage()
-	if _background:
-		placements.clear()
-		for uid: String in current.cells:
-			var xy: Array = current.cells[uid]
-			placements[uid] = Vector2i(int(xy[0]), int(xy[1]))
+	var placements := _idle_cells(current) if display else _saved_placements_for_stage()
 	if not _background and Certificates.cells_of(placements) != Certificates.cells_of(saved.cells):
 		return false
 	_start_with_placements(placements, _background)
 	_opening = saved
-	if not run.active() or not run.restore_cursor(record.cursor):
+	var resumed := run.active() and run.restore_cursor(record.cursor, display)
+	if not resumed and display and run.finished() and run.runtime_error.is_empty():
+		# A faster idle team already finished. Restart its display without settlement.
+		_seed = int(record.seed)
+		_start_with_placements(placements, true)
+		resumed = run.active()
+	if not resumed:
 		_stop()
 		battle_changed.emit({})
 		return false

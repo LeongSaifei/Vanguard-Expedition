@@ -80,15 +80,17 @@ class ProgressionEditing(unittest.TestCase):
     def test_combined_balance(self):
         self.docs["wave_scales"]["wave_stage_100"] = 1.45
         self.docs["five_class"]["income"]["time"]["slow"] = 18
-        self.docs["five_class"]["income"]["handbooks"]["hourly"][-1] = 1500
-        self.docs["gear_attributes"]["mage"]["growth"][3] = 7
+        hourly = self.docs["five_class"]["income"]["handbooks"]["hourly"]
+        hourly[-1] += 100
+        expected_hourly = hourly[-1]
+        self.docs["gear_attributes"]["mage"]["growth"][3] += 1
         raw, changes, _ = self.prepare()
         self.assertEqual(set(changes), {stages.WAVES, progression.FILES["five_class"], progression.FILES["gear_attributes"]})
         before = json.loads(raw[stages.WAVES])
         before["wave_stage_100"]["template"]["scale"] = 1.45
         self.assertEqual(json.loads(changes[stages.WAVES]), before)
         edited = json.loads(changes[progression.FILES["five_class"]])
-        self.assertEqual(edited["income"]["handbooks"]["hourly"][-1], 1500)
+        self.assertEqual(edited["income"]["handbooks"]["hourly"][-1], expected_hourly)
         self.store.commit(raw, changes)
         self.assertRaises(catalog.Conflict, self.prepare)
 

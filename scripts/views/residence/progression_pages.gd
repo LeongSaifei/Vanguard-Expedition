@@ -566,7 +566,7 @@ static func _gather_choice(panel: Variant, parent: Control, raw: String) -> void
 	if active:
 		tile.mouse_default_cursor_shape = Control.CURSOR_ARROW
 	Dossier._waves(tile, Color(Dossier.LEAF, 0.20 if active else 0.09), 180, 18)
-	var art := UI.resource_icon(raw)
+	var art := UI.Icons.texture_at(UI.resource_symbol(raw), 24)
 	tile.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	tile.draw.connect(func() -> void:
 		var center := Vector2(tile.size.x - 63, tile.size.y - 64)
@@ -685,7 +685,7 @@ static func camp_build(panel: Variant, parent: Control) -> void:
 		var stack := Dossier.column(card, 10)
 		var heading := Dossier.line(stack, 14)
 		var stamp := Dossier.paper(heading, Dossier.SAGE if level > 0 else Dossier.OCHRE, 5, 5)
-		var art := UI.texture_rect(UI.icon(symbols[key]), 48)
+		var art := UI.icon_rect(symbols[key], 24)
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		stamp.add_child(art)
@@ -733,9 +733,9 @@ static func camp_decor(panel: Variant, parent: Control) -> void:
 	var line := Dossier.line(gallery, 14)
 	var decor: Dictionary = panel.state.five_class.get("decor", {})
 	var art := {
-		"color":UI.icon("achievements/festival_2"),
+		"color":UI.Icons.texture_at("achievements/festival_2", 64, &"dark"),
 		"chime":preload("res://assets/shop/closeup/prop_suzu_bell.png"),
-		"festival":UI.icon("achievements/npc_festival_spirit")
+		"festival":UI.Icons.texture_at("achievements/npc_festival_spirit", 64, &"dark")
 	}
 	for id: String in ["color", "chime", "festival"]:
 		var card := Dossier.paper(line, Dossier.CREAM, 15, 15)
@@ -743,7 +743,7 @@ static func camp_decor(panel: Variant, parent: Control) -> void:
 		var column := Dossier.column(card, 15)
 		var picture := Dossier.paper(column, Dossier.PINE, 0, 23)
 		Dossier._waves(picture, Color(0.98, 0.86, 0.63, 0.19), 240, 22)
-		var icon := UI.texture_rect(art[id], 139)
+		var icon := UI.texture_rect(art[id], 139 if id == "chime" else 64)
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		picture.add_child(icon)

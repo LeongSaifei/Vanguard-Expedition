@@ -88,6 +88,16 @@ func _run() -> void:
 	hero.quality = 0
 	ui.lesson_slot = "basic"
 	_refresh()
+	_check(editor.find_child("Add0", true, false).disabled, "placeholder with available points")
+	hero.talent_ranks = {"mage.basic.a1": 1}
+	_refresh()
+	_click("Reduce0")
+	_check(ui.career_editor.plan.refund_points == 1, "legacy placeholder refund")
+	_click("CancelDraft")
+	ui = {}
+	hero.merge(Rules.initial({}, "rogue", "rogue"), true)
+	ui.lesson_slot = "basic"
+	_refresh()
 	_click("Add0")
 	_click("Skill_passive")
 	_click("CancelDraft")
@@ -98,7 +108,7 @@ func _run() -> void:
 	_refresh()
 	_click("Branch0")
 	_click("ConfirmBranch")
-	_check(sent.size() == 1 and sent[0].choice_id == "mage.a", "branch confirmation")
+	_check(sent.size() == 1 and sent[0].choice_id == "rogue.a", "branch confirmation")
 	if not sent.is_empty():
 		hero.merge(_quote(sent.pop_back()).plan.changes, true)
 	_refresh()

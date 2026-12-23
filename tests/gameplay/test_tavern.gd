@@ -26,7 +26,7 @@ func check(ok: bool, label: String) -> void:
 func _initialize() -> void:
 	const Validation = preload("res://scripts/services/save_validation/five_class.gd")
 	var history := {"breaks":4, "break_stones":{"break_1":1, "break_2":1, "break_3":1, "break_4":1}}
-	for paid in [39000, 66000, 71400, 72000]:
+	for paid in [39000, 39600, 44400, 45000, 66000, 71400, 72000]:
 		history.break_gold = float(paid)
 		check(Validation._valid_break_payment(history) and history.break_gold == paid, "preserve actual old and mixed payments")
 	for invalid in [39001, 66600, 72001]:

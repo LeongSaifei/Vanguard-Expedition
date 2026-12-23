@@ -289,23 +289,32 @@ static func _integer_fields(f: Dictionary) -> void:
 ## A returning member may have paid the old price for a prefix of the
 ## breakthroughs. Keep the exact sum for dismissal, including mixed histories.
 static func _valid_break_payment(member: Dictionary) -> bool:
-	const PREVIOUS := [1800, 4800, 10800, 21600]
+	# Historical prices changed once on main, then reverted for single-squad play.
+	# A save may span both transitions. Each era covers consecutive breakthrough tiers.
+	const ORIGINAL := [1800, 4800, 10800, 21600]
+	const INTERIM := [1800, 5400, 16200, 48600]
 	var paid: Variant = member.get("break_stones", {})
 	if not paid is Dictionary: return false
-	var current := 0
 	for key: Variant in paid:
 		var index := StageDrops.TIERS.find(key)
 		if index < 0 or index >= member.breaks or not Format.whole(paid[key], 1, 1): return false
-		current += int(Rules.book.breakthrough.gold[index])
-		paid[key] = 1
 	var amount: Variant = member.get("break_gold", 0)
 	if not Format.whole(amount, 0, Rules.BALANCE_CAP): return false
-	for index in PREVIOUS.size():
-		if current == int(amount): break
-		if paid.has(StageDrops.TIERS[index]):
-			current += PREVIOUS[index] - int(Rules.book.breakthrough.gold[index])
-	if current != int(amount): return false
-	if member.has("break_gold"): member.break_gold = current
+	var possible := false
+	for start in range(member.breaks + 1):
+		for stop in range(start, member.breaks + 1):
+			var total := 0
+			for index in int(member.breaks):
+				if not paid.has(StageDrops.TIERS[index]): continue
+				var prices: Array = ORIGINAL if index < start else (INTERIM if index < stop else Rules.book.breakthrough.gold)
+				total += int(prices[index])
+			if total == int(amount):
+				possible = true
+				break
+		if possible: break
+	if not possible: return false
+	for key: Variant in paid: paid[key] = 1
+	if member.has("break_gold"): member.break_gold = int(amount)
 	return true
 
 

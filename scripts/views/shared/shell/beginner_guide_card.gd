@@ -51,7 +51,6 @@ func setup(controller: RefCounted, view: Control, app_services: AppServices = nu
 	_page = view.expedition
 	_growth = growth
 	_host.facility_transition.facility_gate = _locked_until
-	_page.second_team_blocked = _block_second_team
 	var tab: Button = _host.nav.expedition
 	_tasks.name = "StarterTasks"
 	_welcome.name = "FirstMapHint"
@@ -59,7 +58,9 @@ func setup(controller: RefCounted, view: Control, app_services: AppServices = nu
 		tab.get_parent().add_child(button)
 		button.hide()
 		button.focus_mode = Control.FOCUS_NONE
-		UI.style_seal_button(button, 6, 2, true)
+	CampDockChrome.style_journey(_tasks, _welcome)
+	_tasks.mouse_entered.connect(_host.camp_dock._sync_overlay_redraws)
+	_tasks.mouse_exited.connect(_host.camp_dock._sync_overlay_redraws)
 	_tasks.pressed.connect(_show_tasks)
 	_journal.visible = false
 	_journal.name = "JourneyTasks"
@@ -86,6 +87,10 @@ func setup(controller: RefCounted, view: Control, app_services: AppServices = nu
 		else: _start_task(_summary.current_step.get("id", "map")))
 	UI.set_copy(_welcome, GameText.interface("beginner_guide.dock.first"))
 	tab.item_rect_changed.connect(_position_hint)
+	var teams := tab.get_parent().get_node_or_null("IdleTeams") as Control
+	if teams != null:
+		teams.item_rect_changed.connect(_position_hint)
+		teams.visibility_changed.connect(_position_hint)
 	_welcome.draw.connect(_draw_map_hint)
 	_page.arena_host.child_entered_tree.connect(_overlay_changed)
 	_page.arena_host.child_exiting_tree.connect(_overlay_changed)
@@ -121,36 +126,35 @@ func setup(controller: RefCounted, view: Control, app_services: AppServices = nu
 	refresh()
 
 
-func _block_second_team() -> bool:
-	if not _host.facility_transition.locked(_host, "team_b"): return false
-	if not _page.team_cards.is_empty():
-		_page.team_cards[_page.selected_team].set_pressed_no_signal(true)
-	return true
-
-
 func _overlay_changed(child: Node) -> void:
 	if child.name == "CertificateOverlay": _schedule()
 
 
 func _locked_until(key: String) -> int:
-	if key == "team_b" and _controller.model.state.get("camp_hub", {}).has("guide_tasks"):
-		return 0 if _controller.model.second_squad_open() else BeginnerGuide.LESSONS.find(key)
 	return BeginnerGuide.locked_until(_controller.model.state, key)
 
 
 func _draw_map_hint() -> void:
+	var end := Vector2(_welcome.size.x - 12, floorf(_welcome.size.y / 2))
+	for i in 4:
+		_welcome.draw_rect(Rect2(end + Vector2(i, i - 3), Vector2(2, 1)), Color("f8cb78"))
+		_welcome.draw_rect(Rect2(end + Vector2(i, 3 - i), Vector2(2, 1)), Color("f8cb78"))
 	if _summary.get("map_seen", false): return
 	var tab: Button = _host.nav.expedition
 	var rect := Rect2(tab.position - _welcome.position, tab.size)
 	var ink := Color("ffdf97")
-	_welcome.draw_rect(rect.grow(1), ink, false, 1.5)
+	_welcome.draw_rect(Rect2(rect.position.x + 8, rect.end.y, rect.size.x - 16, 1), ink)
 	var tip := Vector2(rect.get_center().x, rect.end.y + 4)
 	_welcome.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-5, 7), tip + Vector2(5, 7)]), ink)
 
 
 func _position_hint() -> void:
 	var tab: Button = _host.nav.expedition
-	_welcome.position = Vector2(tab.position.x + (tab.size.x - _welcome.size.x) * 0.5, 68)
+	var row := tab.get_parent().get_node_or_null("IdleTeams") as Control
+	var y := 42.0 if not _summary.get("map_seen", false) else 32.0
+	if row != null and row.visible and row.position.y >= tab.position.y + tab.size.y:
+		y = maxf(y, row.position.y + row.size.y + 3)
+	_welcome.position = Vector2(roundf(tab.position.x + (tab.size.x - _welcome.size.x) * 0.5), y)
 	_welcome.queue_redraw()
 
 
@@ -185,7 +189,11 @@ func _dock_guide() -> void:
 	_tasks.visible = available
 	if available:
 		var reward: bool = not _summary.ready.is_empty() or (_summary.all_done and not _summary.reward_claimed)
-		UI.set_copy(_tasks, GameText.interface("beginner_guide.dock.reward" if reward else "beginner_guide.dock.tasks"))
+		UI.set_copy(_tasks, GameText.interface("beginner_guide.dock.tasks"))
+		_tasks.accessibility_name = GameText.interface("beginner_guide.dock.reward" if reward else "beginner_guide.dock.tasks")
+		if _tasks.get_meta("reward", false) != reward:
+			_tasks.set_meta("reward", reward)
+			_host.camp_dock._sync_overlay_redraws()
 	if was_visible != available: _host.camp_dock._arrange_center_tabs()
 	var tracking: bool = available and not _summary.paused and _summary.map_seen and (_summary.current_index >= 0 or _summary.next_stage > 0)
 	_welcome.visible = ((first and _dock_first) or tracking) and not _host.management_window.visible and not _host.modal.visible and not _controller.awaiting_account
@@ -201,19 +209,20 @@ func _dock_guide() -> void:
 
 
 func _sync_access() -> void:
+	var all_visible := true
 	for key in ["roster", "forge", "camp", "achievements", "pvp"]:
 		var preview_key := "beginner_guide.preview." + str(key)
 		_host.nav[key].locked_preview = GameText.interface(preview_key)
-		_host.nav[key].set_unlock_stage(_locked_until(key))
-	if _page.selected_team == 1 and _locked_until("team_b") > 0:
-		_page._set_selected_team(0, true)
+		var stage := _locked_until(key)
+		_host.nav[key].set_unlock_stage(stage)
+		_host.nav[key].visible = stage <= 1 or "stage_%03d" % (stage - 1) in _controller.model.state.cleared
+		all_visible = all_visible and _host.nav[key].visible
+	if is_instance_valid(_host.camp_dock.building_fx):
+		_host.camp_dock.building_fx.facades_ready = all_visible
+		_host.camp_dock._sync_teru_bozu_hit()
 	var available := _locked_until("idle") == 0
 	var row: Control = _host.nav.expedition.get_parent().get_node("IdleTeams")
 	row.visible = available
-	var second := _locked_until("team_b") == 0
-	row.get_child(1).visible = second
-	_host.camp_dock._topbar_ribbons.set_second_team_visible(second)
-	_host.floating_status.team_b_caption.get_parent().visible = second
 	_page.idle_available = available
 	for bar: Control in [_page.preparation_row, _page.battle_layer.corner_left_row]:
 		bar.get_node("CertificateEntry").visible = available
@@ -1084,7 +1093,7 @@ func _open_task() -> void:
 		_growth.close()
 	if id == "expedition" and _page.selected_team != 0 and not _done(id):
 		_page._set_selected_team(0, true)
-	if id in BeginnerGuide.JOIN or id in ["map", "expedition", "scroll", "team_b"]:
+	if id in BeginnerGuide.JOIN or id in ["map", "expedition", "scroll"]:
 		_host._navigate("expedition", "map")
 		if id in BeginnerGuide.JOIN and _page.roster_pill_button != null:
 			_page._set_selected_team(0, true)
@@ -1098,7 +1107,7 @@ func _open_task() -> void:
 
 
 func _task_target(id: String) -> Control:
-	if id in BeginnerGuide.JOIN or id == "team_b":
+	if id in BeginnerGuide.JOIN:
 		return _page.roster_pill_button
 	if id == "scroll":
 		return _page.preparation_row.get_node_or_null("CertificateEntry") as Control

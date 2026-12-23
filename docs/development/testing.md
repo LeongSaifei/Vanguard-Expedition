@@ -64,7 +64,7 @@ Windows 上若 Godot 在隔离项目中无法读取根证书库，可以只在�
 ## 自动生成的门禁清单
 
 <!-- GENERATED:BEGIN:qa_gates -->
-> 以下清单由 `python3 tools/sync_docs_generated.py` 直接读取 `tools/run_qa.py` 生成（当前共 **22** 项静态门禁、**35** 项默认运行时门禁、**24** 项 `--full` 扩展运行时门禁）。
+> 以下清单由 `python3 tools/sync_docs_generated.py` 直接读取 `tools/run_qa.py` 生成（当前共 **22** 项静态门禁、**44** 项默认运行时门禁、**24** 项 `--full` 扩展运行时门禁）。
 
 | 门禁 ID | 执行阶段 | 超时上限 |
 | --- | --- | --- |
@@ -98,6 +98,15 @@ Windows 上若 Godot 在隔离项目中无法读取根证书库，可以只在�
 | `test_account_switch` | 核心运行（默认） | `180s` |
 | `test_beginner_guide` | 核心运行（默认） | `180s` |
 | `test_perf_budget` | 核心运行（默认） | `180s` |
+| `wave_report` | 核心运行（默认） | `180s` |
+| `test_squad_study` | 核心运行（默认） | `180s` |
+| `team_gear` | 核心运行（默认） | `180s` |
+| `next_stage` | 核心运行（默认） | `180s` |
+| `idle_playback` | 核心运行（默认） | `180s` |
+| `campaign_range` | 核心运行（默认） | `180s` |
+| `six_battle` | 核心运行（默认） | `180s` |
+| `squad_presets` | 核心运行（默认） | `180s` |
+| `single_expedition` | 核心运行（默认） | `180s` |
 | `test_expedition_dual_roster` | 核心运行（默认） | `180s` |
 | `member_identity` | 核心运行（默认） | `180s` |
 | `gear_effects` | 核心运行（默认） | `180s` |
@@ -205,19 +214,19 @@ Windows 上若 Godot 在隔离项目中无法读取根证书库，可以只在�
 ## 一、功能域 ↔ 自动化测试覆盖矩阵
 
 <!-- GENERATED:BEGIN:test_coverage_matrix -->
-> 以下实时覆盖矩阵由 `python3 tools/sync_docs_generated.py` 直接扫描 `tests/`、`tools/`、`tools/run_qa.py` 与 `tests/test_registry.json` 生成（共 **113** 份 GDScript 测试、**23** 份 Python 测试，其中 **13** 份原生桌面测试、**4** 份手工基准，`check_test_wiring.py` 强制 0 孤儿）；严禁手工修改生成区。
+> 以下实时覆盖矩阵由 `python3 tools/sync_docs_generated.py` 直接扫描 `tests/`、`tools/`、`tools/run_qa.py` 与 `tests/test_registry.json` 生成（共 **122** 份 GDScript 测试、**23** 份 Python 测试，其中 **13** 份原生桌面测试、**4** 份手工基准，`check_test_wiring.py` 强制 0 孤儿）；严禁手工修改生成区。
 
 | 功能域 | 测试路径 | 文件数 | 自动执行通道 | 核心验证范围 |
 | --- | --- | --- | --- | --- |
 | 核心服务、编译与性能 | `tests/architecture/` | 6 | 默认回归（`run_qa`） | 全脚本静态编译、AppServices/SaveStore v5–v16 迁移与损坏档、性能预算 |
-| 玩法模型与成长经济 | `tests/gameplay/` · `tests/models/` | 28 | `test_runner`（`--full`） / 默认回归（`run_qa`） | 本阵、招贤、锻造坊、行囊/商铺、采集、战利品掉落与功能补给 |
+| 玩法模型与成长经济 | `tests/gameplay/` · `tests/models/` | 34 | `test_runner`（`--full`） / 默认回归（`run_qa`） | 本阵、招贤、锻造坊、行囊/商铺、采集、战利品掉落与功能补给 |
 | 综合回归主控与基建（5,404+ 断言） | `tests/test_runner.gd` · `tests/test_framework.gd` | 2 | `test_runner`（`--full`） / 全量运行（`--full`） | 断言基建与经济、养成、编队、图鉴、功绩阁、邻里、排版与布局端到端串联回归 |
 | 营地与邻里界面 | `tests/ui/camp/` | 6 | `test_runner`（`--full`） / 原生桌面（`--native`） / 默认回归（`run_qa`） | 本阵大厅、桌面营地条、36 邻里互动、历书与天气表现 |
-| 远征与编队界面 | `tests/ui/expedition/` | 7 | `test_runner`（`--full`） / 原生桌面（`--native`） | 双队远征、编队拖放、备战成长面板、角色预览与地标 |
+| 远征与编队界面 | `tests/ui/expedition/` | 8 | `test_runner`（`--full`） / 原生桌面（`--native`） / 默认回归（`run_qa`） | 双队远征、编队拖放、备战成长面板、角色预览与地标 |
 | 商铺、行囊、锻造与图鉴界面 | `tests/ui/shop_codex/` | 5 | `test_runner`（`--full`） | 行囊、商铺、锻造坊、图鉴分卷、功绩阁排版与徽章像素验收 |
 | 共享 UI 架构、排版、图标与设置 | `tests/ui/shared/` | 16 | `test_runner`（`--full`） / 原生桌面（`--native`） / 默认回归（`run_qa`） | 1120 × 700 几何不变量、字库覆盖、混排、图标动效、设置页与主题 |
 | 战斗核心与 PVE 关卡 | `tests/battle_core/` · `tests/pve/` | 15 | `battle_integration`（`--full`） | 点圆碰撞、地形导航、预计算缓冲、技能数值与关卡集成 |
-| 战斗表现与地图主题 | `tests/battle_art/` | 18 | 全量运行（`--full`） / 原生桌面（`--native`） | 镜头追踪、受击特效、抛射物、地图岛屿、桥梁落脚与 30 套主题 |
+| 战斗表现与地图主题 | `tests/battle_art/` | 19 | 全量运行（`--full`） / 原生桌面（`--native`） / 默认回归（`run_qa`） | 镜头追踪、受击特效、抛射物、地图岛屿、桥梁落脚与 30 套主题 |
 | 角色精灵与背景资产 | `tests/sprites/` · `tests/backgrounds/` | 8 | `test_runner`（`--full`） / 全量运行（`--full`） | 高清角色帧、动作样式、行走周期、背景图层与动态动画 |
 | 静态门禁、文档与内容编辑器（Python） | `tools/**/test_*.py` | 23 | 静态门禁（`--static` / CI） | QA 契约、工程红线、棘轮单调性、文档健康、术语、图标、精灵与编辑器 |
 

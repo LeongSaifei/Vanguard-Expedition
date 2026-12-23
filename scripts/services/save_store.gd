@@ -396,6 +396,10 @@ func read_runs() -> Array:
 		return []
 	var data: Variant = _decode(path + ".runs")
 	if data is Dictionary and data.get("runs") is Array and data.get("digest") == _expected_primary.get_string_from_utf8().sha256_text():
+		var primary: Variant = _parse(_expected_primary.get_string_from_utf8())
+		if primary is Dictionary and Format.whole(primary.get("version"), 1, 19):
+			# Retain the main challenge. Never settle or replay the retired team's run.
+			return data.runs.filter(func(row): return row is Dictionary and row.get("team") == 0)
 		return data.runs
 	return []
 

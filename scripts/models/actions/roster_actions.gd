@@ -19,7 +19,7 @@ const ACTIONS: Array[String] = [
 	"party_slot",
 	"party",
 	"party_assign",
-	"party_swap_teams",
+	"squad_switch",
 ]
 
 
@@ -76,6 +76,6 @@ static func _resolve(model: RefCounted, action: String, raw_id: String, apply: b
 			var dst_team := int(option) if option.is_valid_int() else -1
 			var dst_slot := int(parts[2]) if parts.size() > 2 and String(parts[2]).is_valid_int() else -1
 			reason = PartyRosterRules.resolve_assignment(model, id, dst_team, dst_slot, apply)
-		"party_swap_teams":
-			reason = PartyRosterRules.resolve_team_swap(model, apply)
+		"squad_switch":
+			reason = preload("res://scripts/models/roster/squad_presets.gd").switch_to(model, int(id) if raw_id in ["0", "1", "2"] else -1, apply)
 	return {"ok": reason.is_empty() and code == &"", "reason": reason, "code": code, "args": args, "cost": cost, "gold_cost": 0}

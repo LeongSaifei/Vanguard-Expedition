@@ -59,6 +59,22 @@ func _run() -> void:
 	provider.stage_index = 0
 	provider.request_start()
 	provider._settle({"result": "victory", "elapsed": 90.0})
+	check(provider._last_snap.settlement.certification.enabled, "first victory starts idle")
+	var early := preload("res://scripts/views/residence/certificate_panel.gd").new()
+	root.add_child(early)
+	early.setup(model, 0, model.execute)
+	check(not early.manage and not early.settings, "early management hides advanced controls")
+	_press(early, "cert.stop")
+	_press(early, "cert.confirm")
+	check(model.idle_status(0).number == 0, "early management can stop")
+	_press(early, "cert.start")
+	_press(early, "cert.confirm")
+	check(model.idle_status(0).number == 1, "early management can resume")
+	early.queue_free()
+	var stopped: Dictionary = model.state.five_class.duplicate(true)
+	Cert.stop(stopped, 0)
+	Cert.record(stopped, 0, Cert.active(model.state.five_class, 0), 80)
+	check(Cert.active(stopped, 0).is_empty(), "personal best respects manual stop")
 	provider.abort_run()
 	for stage in range(2, 5): model.five_victory(0, stage, 0, false)
 	model.state.camp_hub.guide_tasks.done.append("equip")
@@ -74,7 +90,9 @@ func _run() -> void:
 		if provider._formation_gate(alternative).ok:
 			break
 	var result := Cert.record(f, 0, Cert.freeze(f, 0, alternative), 110)
-	check(result.get("pending", false), "different slower formation offered")
+	check(result.ok and not result.get("pending", false) and Cert.active(f, 0).seconds == 90,
+		"slower alternative leaves the best certificate active")
+	check(Cert.active(f, 0).cells != Cert.cells_of(alternative), "slower formation does not replace recorded cells")
 	var page := Page.instantiate()
 	page.theme = load("res://assets/ui/game_theme.tres")
 	page.size = Vector2(1120, 700)
@@ -97,13 +115,13 @@ func _run() -> void:
 	var watch: Button = overlay.find_child("WatchCertificates", true, false)
 	check(not watch.disabled, "certified team may display")
 	check(page.idle_entries[0].number == 1, "active stage mirrored to camp")
-	check(f.idle_scrolls == 1, "stage four awards one scroll")
+	check(f.idle_scrolls == 3, "stage four awards three scrolls")
 	for caption: String in [GameText.battle_ui("idle.use") % 1, GameText.battle_ui("idle.confirm")]:
 		for button: Button in overlay.find_children("*", "Button", true, false):
 			if button.text == caption:
 				button.pressed.emit()
 				break
-	check(f.idle_scrolls == 0 and "scroll" in model.state.camp_hub.guide_tasks.done, "confirm through the panel completes the scroll lesson")
+	check(f.idle_scrolls == 2 and "scroll" in model.state.camp_hub.guide_tasks.done, "confirm through the panel completes the scroll lesson")
 	_press(overlay, "cert.settings")
 	var filters := overlay.find_children("*", "OptionButton", true, false)
 	check(filters.size() == 5, "idle management shares five salvage filters")
@@ -113,11 +131,8 @@ func _run() -> void:
 		f = model.state.five_class
 		check(str(f.progression.warehouse.auto[2]) == "below_max", "apply blue salvage filter from idle")
 	_press(overlay, "cert.back")
-	_press(overlay, "cert.replace")
-	check(Cert.active(f, 0).seconds == 90, "replace waits for confirmation")
-	_press(overlay, "cert.confirm")
-	check(Cert.active(f, 0).seconds == 110, "confirm slower record")
 	_press(overlay, "cert.stop")
+	check(Cert.active(f, 0).seconds == 90, "stop waits for confirmation")
 	check(page.handle_back() and overlay.is_inside_tree() and not Cert.active(f, 0).is_empty(),
 		"back cancels stop without closing the list or ending idle income")
 	_press(overlay, "cert.stop")
@@ -126,7 +141,7 @@ func _run() -> void:
 	check(page.idle_entries[0].number == 0, "stopped stage clears camp")
 	_press(overlay, "cert.start")
 	_press(overlay, "cert.confirm")
-	check(not watch.disabled and Cert.active(f, 0).get("seconds") == 110, "reactivate via UI")
+	check(not watch.disabled and Cert.active(f, 0).get("seconds") == 90, "reactivate best time via UI")
 	for i in 15:
 		provider.tick(0.05)
 		await process_frame
@@ -166,14 +181,26 @@ func _run() -> void:
 	provider.request_start()
 	provider.run.close() # The synthetic terminal frame must also end the active simulation.
 	provider._settle({"result":"victory", "elapsed":85.0})
+	check(Cert.active(model.state.five_class, 0).get("seconds") == 85, "faster victory updates the active record")
 	page.focus_team(0)
 	await process_frame
 	var shortcut: Button = page.battle_layer.find_child("SettleIdle", true, false)
 	check(shortcut.visible and page.viewing_team == 0, "winning report shows idle shortcut")
+	check(shortcut.disabled and shortcut.text == "挂机中 ✓", "active report action disabled")
+	provider.settle_map()
+	provider.request_stage(Expedition.stage_id_at(1))
+	provider.request_start()
+	provider.run.close()
+	provider._settle({"result":"victory", "elapsed":90.0})
+	page.focus_team(0)
+	await process_frame
+	check(not shortcut.disabled and Cert.active(f, 0).index == 0, "later victory preserves idle")
 	shortcut.pressed.emit()
 	await process_frame
-	check(page.arena_host.has_node("CertificateOverlay") and page.viewing_team == -1
-		and provider._repeat_clock <= 0.0, "settlement shortcut cancels repeat and opens management")
+	check(not page.arena_host.has_node("CertificateOverlay") and page.viewing_team == 0
+		and provider._repeat_clock <= 0.0, "switch stays on report without repeating")
+	check(shortcut.disabled and shortcut.text == "挂机中 ✓" and Cert.active(f, 0).index == 1
+		and page.idle_entries[0].number == 2, "switch refreshes report and camp")
 	controller.unbind_provider()
 	provider.reset_session()
 	check(provider._idle_run == null, "session reset releases detached simulation")

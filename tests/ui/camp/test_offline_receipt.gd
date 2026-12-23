@@ -123,7 +123,8 @@ func run() -> void:
  game._close_modal()
  game.offline_reward={"seconds":28800,"gold":6000,"wood":720,"handbooks":5000,"xp_team_0":100,"drops":{"ok":true,"materials":{"dust":48},"plan":{"receipt":{"stored":40,"held":3,"salvaged":5,"paused":0,"auto_gain":{"stone":7}}}}}
  game.show_offline();await settle(3)
- for amount in ["5000","100","40","3","5","48","7"]:
+ check(not receipt.note.text.contains("100"),"legacy team XP is not a single-squad payout")
+ for amount in ["5000","40","3","5","48","7"]:
   check(receipt.note.visible and receipt.note.text.contains(amount),"certified payout detail "+amount)
  fit(game,"certified receipt")
  game._close_modal();game.free();await process_frame

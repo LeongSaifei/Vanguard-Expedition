@@ -23,9 +23,11 @@ static func can_reuse(panel: Variant, next: Dictionary) -> bool:
 	var prev: Dictionary = panel.state
 	if not prev.has("five_class") or not next.roster.has(panel.selected):
 		return false
-	for key: String in ["roster", "party", "party_b", "party_cap", "core_enabled", "unlocked", "cleared", "guide_tasks"]:
+	for key: String in ["roster", "party", "squad_index", "party_next_stage", "party_cap", "core_enabled", "unlocked", "cleared", "guide_tasks"]:
 		if prev.get(key) != next.get(key):
 			return false
+	if panel.section == "gear" and (prev.get("gold") != next.get("gold") or prev.get("materials") != next.get("materials")):
+		return false
 	var old: Dictionary = prev.five_class
 	var fresh: Dictionary = next.five_class
 	for key: String in ["members", "inventory", "equipment", "progression", "buildings", "certificates", "assignments", "claimed"]:
@@ -158,7 +160,21 @@ static func travel_gear(panel: Variant, target: String, part: String, item: Stri
 
 
 static func gear(panel: Variant, parent: Control) -> void:
+	if not BeginnerGuide.allowed(panel.model.state, "equip"):
+		panel._text(parent, GameText.five_class("guide.locked"))
+		return
 	var info: Dictionary = panel.model.class_workshop_data(panel.selected)
+	if panel.state.get("guide_tasks", {}).get("learning", "") not in ["equip", "enhance"]:
+		var row := HFlowContainer.new()
+		parent.add_child(row)
+		for mode: String in ["equip", "enhance"]:
+			if not BeginnerGuide.allowed(panel.model.state, mode):
+				continue
+			var quote: Dictionary = panel.model.availability("five_team_gear", mode)
+			var title := GameText.five_class("group.equip") if mode == "equip" else GameText.five_class("group.enhance")
+			if quote.has("count"):
+				title += GameText.five_class("group.count") % quote.count
+			panel._act(row, title, "five_team_gear", quote.get("token", mode))
 	var snap: Dictionary = panel.state.duplicate()
 	snap.merge(info, true)
 	if not panel._gear_entry.is_empty() or not panel._gear_ui.has(panel.selected):
@@ -262,91 +278,89 @@ static func shortfall(panel: Variant, stack: Control, key: String, code: String,
 	var material := GameText.stage_drop(key)
 	var message := GameText.five_class("quality.source") % source.stage if source.has("id") else GameText.five_class("quality.first_source")
 	if source.get("active", false):
-		var team := GameText.five_class("drop.team0" if source.team == 0 else "drop.team1")
+		var team := GameText.five_class("drop.team0")
 		message = GameText.five_class("quality.active_source") % [team, source.stage]
 	if missing > 0: reason = GameText.five_class("quality.short") % [material, missing]
 	UI.set_copy(detail, CopyFormat.meta(reason, message))
 	if source.has("id"):
 		panel._button(line, GameText.five_class("quality.idle"), func() -> void:
-			panel.drop_team = source.team
-			panel.idle_selection[source.team] = source.id
+			panel.idle_selection[0] = source.id
 			panel._push_facility("idle"))
 	else:
 		panel._button(line, GameText.five_class("quality.go") % source.stage, panel._travel_to_expedition.bind(source.stage_id))
 
 
 static func squad(panel: Variant, parent: Control, uid: String, profile: Dictionary) -> void:
-	var idle: Dictionary = panel.model.class_idle_assignment(uid)
-	for i in 2:
-		var team: Array = panel.state.party if i == 0 else panel.state.party_b
-		var active: bool = uid in team
-		var card := Dossier.paper(parent, Dossier.CREAM if not active else Dossier.SAGE, 16, 14)
-		var stack := VBoxContainer.new()
-		card.add_child(stack)
-		UI.set_spacing(stack, 10)
-		var top := HBoxContainer.new()
-		UI.set_spacing(top, 8)
-		stack.add_child(top)
-		top.add_child(UI.texture_rect(UI.Icons.team_banner(i, 22, active), 22))
-		var title := GameText.five_class("drop.team0" if i == 0 else "drop.team1")
-		var heading := Dossier.label(top, title, &"heading", 19, UI.INK)
-		heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if i == 1 and not panel.model.second_squad_open():
-			Dossier.label(stack, GameText.five_class("drop.squad_locked"), &"body", 14, UI.MUTED)
+	var team: Array = panel.state.party
+	var active: bool = uid in team
+	var card := Dossier.paper(parent, Dossier.CREAM if not active else Dossier.SAGE, 16, 14)
+	var stack := VBoxContainer.new()
+	card.add_child(stack)
+	UI.set_spacing(stack, 10)
+	var top := HBoxContainer.new()
+	UI.set_spacing(top, 8)
+	stack.add_child(top)
+	top.add_child(UI.texture_rect(UI.Icons.team_banner(0, 22, active), 22))
+	var title := GameText.five_class("drop.team0")
+	var heading := Dossier.label(top, title, &"heading", 19, UI.INK)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var action := GameText.five_class("panel.member.5" if active else "panel.member.6")
+	var change: Button = panel._act(top, action + title, "party", uid)
+	if not active and not change.disabled: UI.style_seal_button(change)
+	else: Dossier.secondary(change)
+	if change.disabled:
+		change.accessibility_description = change.text
+		UI.set_copy(change, action + title)
+		change.custom_minimum_size.x = 0
+	var capacity := maxi(team.size(), int(panel.state.party_cap))
+	var slots := HBoxContainer.new()
+	slots.name = "TeamSlots0"
+	stack.add_child(slots)
+	UI.set_spacing(slots, 10)
+	var bench := GridContainer.new()
+	bench.name = "Reserve0"
+	bench.columns = 3
+	UI.set_spacing(bench, 8, 8)
+	stack.add_child(bench)
+	bench.hide()
+	for index in capacity:
+		var member := String(team[index]) if index < team.size() else ""
+		var tile := Dossier.paper(slots, Dossier.PINE if member == uid else UI.PAPER_WARM if member.is_empty() else Dossier.CREAM, 5, 6)
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.custom_minimum_size.y = 92
+		if member.is_empty():
+			var empty := Dossier.label(tile, "+", &"heading", 28, Dossier.PINE)
+			empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			var hint := GameText.five_class("panel.member.6") + title
+			tile.name = "EmptySlot0_%d" % index
+			tile.accessibility_name = hint
+			Dossier.clickable(tile, toggle_bench.bind(panel, bench, hint), hint)
 			continue
-		var action := GameText.five_class("panel.member.5" if active else "panel.member.6")
-		var change: Button = panel._act(top, action + title, "party", uid + "@" + str(i))
-		if not active and not change.disabled: UI.style_seal_button(change)
-		else: Dossier.secondary(change)
-		if change.disabled:
-			change.accessibility_description = change.text
-			UI.set_copy(change, action + title)
-			change.custom_minimum_size.x = 0
-			if not active and (uid in panel.state.party or uid in panel.state.party_b):
-				change.hide()
-		var capacity := maxi(team.size(), int(panel.state.party_cap))
-		var slots := HBoxContainer.new()
-		slots.name = "TeamSlots%d" % i
-		stack.add_child(slots)
-		UI.set_spacing(slots, 10)
-		var bench := GridContainer.new()
-		bench.name = "Reserve%d" % i
-		bench.columns = 3
-		UI.set_spacing(bench, 8, 8)
-		stack.add_child(bench)
-		bench.hide()
-		for index in capacity:
-			var member := String(team[index]) if index < team.size() else ""
-			var tile := Dossier.paper(slots, Dossier.PINE if member == uid else UI.PAPER_WARM if member.is_empty() else Dossier.CREAM, 5, 6)
-			tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			tile.custom_minimum_size.y = 92
-			if member.is_empty():
-				var empty := Dossier.label(tile, "+", &"heading", 28, Dossier.PINE)
-				empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				var hint := GameText.five_class("panel.member.6") + title
-				tile.name = "EmptySlot%d_%d" % [i, index]
-				tile.accessibility_name = hint
-				Dossier.clickable(tile, toggle_bench.bind(panel, bench, i, hint), hint)
-				continue
-			var unit := VBoxContainer.new()
-			tile.add_child(unit)
-			UI.set_spacing(unit, 3)
-			var art := TextureRect.new()
-			unit.add_child(art)
-			art.texture = Dossier.character_texture(panel.host.character_library, panel.model.class_visual(member))
-			art.custom_minimum_size.y = 62
-			art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-			var name_label := Dossier.label(unit, panel._member_name(member), &"section", 15, UI.IVORY if member == uid else UI.INK)
-			name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			if member != uid:
-				Dossier.clickable(tile, panel._select.bind(member), panel._member_caption(member))
-		if active or idle.get("team") == i:
-			var status := GameText.five_class("squad.ready")
-			if idle.get("team") == i: status = GameText.five_class("squad.running") % [idle.stage, idle.xp]
-			Dossier.label(stack, status, &"caption", 14, UI.GREEN, true)
+		var unit := VBoxContainer.new()
+		tile.add_child(unit)
+		UI.set_spacing(unit, 3)
+		var art := TextureRect.new()
+		unit.add_child(art)
+		art.texture = Dossier.character_texture(panel.host.character_library, panel.model.class_visual(member))
+		art.custom_minimum_size.y = 62
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		var name_label := Dossier.label(unit, panel._member_name(member), &"section", 15, UI.IVORY if member == uid else UI.INK)
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		if member != uid:
+			Dossier.clickable(tile, panel._select.bind(member), panel._member_caption(member))
+	if active:
+		Dossier.label(stack, GameText.five_class("squad.ready"), &"caption", 14, UI.GREEN, true)
+	var next := int(panel.state.get("party_next_stage", 0))
+	if next > 0:
+		panel._text(stack, GameText.battle_ui("squad.next_stage") % next)
+	var presets: Control = panel._row(stack)
+	for preset in 3:
+		var button: Button = panel._act(presets, GameText.battle_ui("squad.preset") % (preset + 1), "squad_switch", str(preset))
+		if preset == int(panel.state.get("squad_index", 0)):
+			button.disabled = true
 	if profile.get("id", "") in ["s8", "cleric4"]:
 		guard_picker(panel, parent, uid, profile.get("guard", ""))
 	var recruit: Button = panel._button(panel._row(parent), GameText.five_class("squad.hire"), panel._push_facility.bind("market"))
@@ -354,7 +368,7 @@ static func squad(panel: Variant, parent: Control, uid: String, profile: Diction
 	UI.button_icon(recruit, "recruit", 18)
 
 
-static func toggle_bench(panel: Variant, bench: GridContainer, team: int, action: String) -> void:
+static func toggle_bench(panel: Variant, bench: GridContainer, action: String) -> void:
 	if bench.visible:
 		bench.hide()
 		return
@@ -364,8 +378,8 @@ static func toggle_bench(panel: Variant, bench: GridContainer, team: int, action
 	if bench.get_child_count() > 0: return
 	var unavailable := ""
 	for id: String in panel.state.roster:
-		if id in panel.state.party or id in panel.state.party_b: continue
-		var target := id + "@" + str(team)
+		if id in panel.state.party: continue
+		var target := id
 		var offer: Dictionary = panel.model.availability("party", target)
 		if not offer.ok:
 			unavailable = offer.get("reason", "")
@@ -382,7 +396,7 @@ static func toggle_bench(panel: Variant, bench: GridContainer, team: int, action
 
 
 static func join_squad(panel: Variant, bench: Control, id: String, target: String, action: String) -> void:
-	if not bench.is_visible_in_tree() or id in panel.state.party or id in panel.state.party_b: return
+	if not bench.is_visible_in_tree() or id in panel.state.party: return
 	if panel.model.availability("party", target).ok:
 		panel._use("party", target, CopyFormat.meta(panel._member_name(id), action))
 
@@ -794,11 +808,7 @@ static func camp_decor(panel: Variant, parent: Control) -> void:
 
 static func drop_panel(panel: Variant, parent: Control) -> void:
 	var bar := Dossier.line(parent, 10)
-	for team in 2:
-		var button := Dossier.choice(bar, GameText.five_class("drop.team0" if team == 0 else "drop.team1"), team == panel.drop_team, choose_team.bind(panel, team))
-		button.disabled = team == panel.drop_team
-		button.custom_minimum_size = Vector2(95, 36)
-	Dossier.space(bar)
+	panel._text(bar, GameText.five_class("drop.instructions")).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var go: Button = panel._button(bar, GameText.five_class("drop.travel"), panel._travel_to_expedition)
 	go.name = "DropExpedition"
 	UI.style_seal_button(go)
@@ -806,15 +816,11 @@ static func drop_panel(panel: Variant, parent: Control) -> void:
 	records.name = "IdleRecords"
 	records.library = panel.host.character_library
 	records.motion = panel.host.pages.bag.motion_enabled if panel.host.pages.has("bag") else true
-	records.record_selected.connect(func(id: String) -> void: panel.idle_selection[panel.drop_team] = id)
+	records.record_selected.connect(func(id: String) -> void: panel.idle_selection[0] = id)
 	parent.add_child(records)
-	records.focus_id = panel.idle_selection.get(panel.drop_team, "")
-	records.setup(panel.model, panel.drop_team, panel.game.perform)
+	records.focus_id = panel.idle_selection.get(0, "")
+	records.setup(panel.model, 0, panel.game.perform)
 
-
-static func choose_team(panel: Variant, team: int) -> void:
-	panel.drop_team = team
-	panel._render()
 
 ## Target controls only update the quote and attribute deltas. Spending has a single entry point.
 static func study(panel: Variant, stack: Control, page: Dossier, uid: String, profile: Dictionary, cap: int) -> void:

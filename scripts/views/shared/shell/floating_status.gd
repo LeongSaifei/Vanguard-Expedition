@@ -59,9 +59,7 @@ var quit_button: Button
 var heading: Label
 var reminder_label: Label
 var team_a_caption: Label
-var team_b_caption: Label
 var team_a_pie: ExpeditionProgressPie
-var team_b_pie: ExpeditionProgressPie
 var level_label: LevelBadge
 var season_icon: Control
 var weather_icon: Control
@@ -85,7 +83,7 @@ var settings_button: Button
 
 var _team_captions: Array[Label] = []
 var _team_pies: Array[ExpeditionProgressPie] = []
-var _team_kinds: Array[int] = [TeamStatus.Kind.IDLE, TeamStatus.Kind.IDLE]
+var _team_kinds: Array[int] = [TeamStatus.Kind.IDLE]
 var _reminder_snapshot: Dictionary = {}
 var _reminders: Dictionary[String, String] = {}
 var _charm_buttons: Dictionary = {}
@@ -133,8 +131,8 @@ func _ready() -> void:
 
 	level_label.set_sky_mode(true)
 	weather_icon.bright = true
-	_team_captions.assign([team_a_caption, team_b_caption])
-	_team_pies.assign([team_a_pie, team_b_pie])
+	_team_captions.assign([team_a_caption])
+	_team_pies.assign([team_a_pie])
 	var status_size := team_a_caption.get_theme_font_size("font_size")
 	for pie: ExpeditionProgressPie in _team_pies:
 		pie.custom_minimum_size = Vector2.ONE * status_size
@@ -644,7 +642,7 @@ func clear_team_status() -> void:
 
 
 func _has_team_status() -> bool:
-	return not team_a_caption.text.is_empty() or not team_b_caption.text.is_empty()
+	return not team_a_caption.text.is_empty()
 
 
 func first_failed_team() -> int:

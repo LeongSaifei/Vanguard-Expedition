@@ -16,6 +16,8 @@ func check(ok: bool, label: String) -> void:
 func _initialize() -> void:
 	_nodes()
 	_opening()
+	_first_region_without_gear()
+	_first_fifteen()
 	_wave()
 	var config := Setup.Five.Career.catalog()
 	var state := Setup.Five.fresh()
@@ -186,6 +188,53 @@ func _branch(state: Dictionary, job: String, branch: String, handler: String) ->
 	check(foe.hp < foe.max_hp or job in ["cleric", "knight"] or not kits.delayed.is_empty(), branch + " combat")
 
 
+func _first_region_without_gear() -> void:
+	var model := preload("res://scripts/models/roster/five_class_model.gd").new()
+	var state := model.state
+	for index in 3:
+		var cells := Setup.Expedition.smart_default_placements(
+			Setup.Expedition.map_of(index), state.party, state.roster, state.slots)
+		_opening_fight(state, index, cells, true)
+	var bad := {"rogue":Vector2i(0, 7), "ranger":Vector2i(2, 3)}
+	var run := preload("res://scripts/battle_core/pve_v2/v2_run.gd").new()
+	var errors := run.begin(Setup.build(2, state.party, state.roster, 13, bad, state.slots, {}))
+	check(errors.is_empty(), "valid exposed backline")
+	if not errors.is_empty(): return
+	while not run.pump(60, []): pass
+	check(run.summary().result == "defeat", "exposed backline can lose stage three")
+
+
+## Spend only first-clear rewards, no elapsed payouts, gear, scrolls or hire rolls.
+func _first_fifteen() -> void:
+	var model := preload("res://scripts/models/roster/five_class_model.gd").new()
+	var state := model.state
+	var cells := {}
+	for index in 15:
+		cells = Setup.Expedition.resolve_placements(Setup.Expedition.map_of(index), state.party,
+			state.roster, state.slots, cells)
+		var setup := Setup.build(index, state.party, state.roster, 13, cells, state.slots, {})
+		var battle := preload("res://scripts/battle_core/pve_v2/v2_run.gd").new()
+		var errors := battle.begin(setup)
+		check(errors.is_empty(), "stage %d setup" % (index + 1))
+		if not errors.is_empty(): return
+		while not battle.pump(60, []): pass
+		var result := battle.summary()
+		print("Campaign ", index + 1, " ", result.result, " ", result.total_time)
+		check(result.result == "victory", "no healer before stage %d reward" % (index + 1))
+		if result.result != "victory": return
+		var pay := model.five_victory(index / 5, index % 5 + 1, 0, false)
+		for uid: String in pay.get("recruits", []):
+			check(model.execute("party", uid).ok, "join " + uid)
+		if index == 9:
+			var plan := model.availability("five_team_study", "break")
+			check(plan.ok and plan.changes.size() == 4, "first full breakthrough")
+			check(model.execute("five_team_study", "break|" + JSON.stringify(plan)).ok, "break cost")
+		if index in [4, 6, 8, 9, 12]:
+			var study := model.availability("five_team_study", "0")
+			if study.ok:
+				check(model.execute("five_team_study", "0|" + JSON.stringify(study)).ok, "study cost")
+
+
 func _opening() -> void:
 	var model := preload("res://scripts/models/roster/five_class_model.gd").new()
 	model.state.camp_hub.guide_tasks.skip_all = true
@@ -198,8 +247,8 @@ func _opening() -> void:
 			Setup.Expedition.map_of(stage), state.party, state.roster, state.slots)
 		_opening_fight(state, stage, cells, true)
 		if stage == 4:
-			var exposed := {"rogue":Vector2i(0, 0), "ranger":Vector2i(2, 2), "knight":Vector2i(0, 1),
-				"mage":Vector2i(2, 0), "cleric":Vector2i(2, 1)}
+			check(state.party.size() == 3, "stage five uses three heroes")
+			var exposed := {"rogue":Vector2i(0, 7), "ranger":Vector2i(2, 3), "knight":Vector2i(0, 0)}
 			for member: Dictionary in state.roster:
 				cells[member.id] = exposed[member.five.job]
 			_opening_fight(state, stage, cells, false)
@@ -231,7 +280,7 @@ func _opening_fight(state: Dictionary, stage: int, cells: Dictionary, win: bool)
 			sim.effects.gain(hero, 50)
 			check(is_zero_approx(hero.energy), "no energy without ultimate")
 		if stage == 4:
-			check(sim._units.size() == 8 and sim._artillery.is_empty(), "turret, two guards and no aura")
+			check(sim._units.size() == state.party.size() + 3 and sim._artillery.is_empty(), "turret, two guards and no aura")
 		while sim.wave_outcome().is_empty() and sim.active_ticks() < 5400:
 			sim.step()
 		var seconds := sim.active_ticks() * sim.STEP
@@ -239,11 +288,11 @@ func _opening_fight(state: Dictionary, stage: int, cells: Dictionary, win: bool)
 		check(sim.wave_outcome() == ("clear" if win else "party_dead"), "opening stage %d" % (stage + 1))
 		if stage == 4 and win:
 			check(seconds >= 35 and seconds <= 55, "turret duration")
-			check(sim._units.size() == 10, "one reinforcing pair")
-			_check_volley(sim.drain_events())
+			check(sim._units.size() == state.party.size() + 5, "one reinforcing pair")
+			_check_volley(sim.drain_events(), state.party.size())
 
 
-func _check_volley(events: Array) -> void:
+func _check_volley(events: Array, party_size: int) -> void:
 	var aim := Vector2.ZERO
 	var shots := 0
 	var last := -1.0
@@ -262,7 +311,7 @@ func _check_volley(events: Array) -> void:
 			last = event.time
 			shots += 1
 	check(melee and shots >= 8, "nearest includes melee")
-	for index in 5:
+	for index in party_size:
 		check(acted.has("p%d" % index), "each white hero damages or heals")
 
 

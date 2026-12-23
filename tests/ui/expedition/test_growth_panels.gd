@@ -897,7 +897,7 @@ func check_management_sheet(tree: SceneTree, game: Control, check: Callable) -> 
 		and panel.content.find_child("Add0", true, false).disabled, "first skill shows the complete tree without spendable points")
 	(panel.content.find_child("Skill_passive", true, false) as Button).pressed.emit()
 	check.call(panel.content.find_child("Add0", true, false) == null, "passive remains a preview before specialization")
-	classes.state.five_class.promotion_stones = 7  # White to green costs 1, green to blue costs 6.
+	classes.state.five_class.promotion_stones = 3  # White to green costs 1, green to blue costs 2.
 	panel._open_member("rogue")
 	var overview := panel.content.find_child("FormTree", true, false)
 	check.call(overview != null and overview.get_child_count() == 3 and panel.content.find_child("OverviewStats", true, false) != null,
@@ -908,20 +908,20 @@ func check_management_sheet(tree: SceneTree, game: Control, check: Callable) -> 
 	check.call(panel.section == "skills" and panel.content.find_child("FormPreview", true, false).visible
 		and panel.content.find_child("ConfirmBranch", true, false) == null, "click a locked card to inspect its skills")
 	panel._back()
-	check.call(panel.section == "level" and classes.state.five_class.promotion_stones == 7, "back returns to overview without spending")
+	check.call(panel.section == "level" and classes.state.five_class.promotion_stones == 3, "back returns to overview without spending")
 	(panel.content.find_child("NextGrowth", true, false) as Button).pressed.emit()
 	check.call(panel.section == "quality" and panel.content.find_child("AptitudeConfirmYes", true, false) != null
-		and classes.state.five_class.promotion_stones == 7, "upgrade shortcut goes directly to the quote without spending")
+		and classes.state.five_class.promotion_stones == 3, "upgrade shortcut goes directly to the quote without spending")
 	(panel.content.find_child("AptitudeConfirmYes", true, false) as Button).pressed.emit()
 	await tree.process_frame
 	(panel.content.find_child("AptitudeKeepButton", true, false) as Button).pressed.emit()
 	await tree.process_frame
 	check.call(panel.section == "level" and classes.state.five_class.members.rogue.quality == 1
-		and classes.state.five_class.promotion_stones == 6, "choosing an aptitude returns to the initiating tab")
+		and classes.state.five_class.promotion_stones == 2, "choosing an aptitude returns to the initiating tab")
 	panel._section("quality")
 	(panel.content.find_child("AptitudePromoteButton", true, false) as Button).pressed.emit()
 	var confirm := panel.content.find_child("AptitudeConfirmYes", true, false) as Button
-	check.call(confirm != null and not confirm.disabled, "green to blue promotion is available with six stones")
+	check.call(confirm != null and not confirm.disabled, "green to blue promotion is available with two stones")
 	if confirm == null or confirm.disabled:
 		return
 	confirm.pressed.emit()
@@ -929,7 +929,7 @@ func check_management_sheet(tree: SceneTree, game: Control, check: Callable) -> 
 	(panel.content.find_child("AptitudeAcceptButton", true, false) as Button).pressed.emit()
 	await tree.process_frame
 	check.call(classes.state.five_class.members.rogue.quality == 2 and classes.state.five_class.promotion_stones == 0,
-		"second promotion consumes six stones")
+		"second promotion consumes two stones")
 	panel._section("talents")
 	(panel.content.find_child("Branch0", true, false) as Button).pressed.emit()
 	check.call(panel.content.find_child("ConfirmBranch", true, false).disabled
@@ -1223,7 +1223,7 @@ func check_individual_roster_ui(tree: SceneTree, game: Control, check: Callable)
 		await tree.process_frame
 	var party_a_ok := false
 	for btn: Button in panel.content.find_children("*", "Button", true, false):
-		if String(btn.get_meta("growth_action", "")) == "party" and String(btn.get_meta("growth_target", "")).begins_with(uid_a + "@"):
+		if String(btn.get_meta("growth_action", "")) == "party" and String(btn.get_meta("growth_target", "")) == uid_a:
 			party_a_ok = true
 			break
 	check.call(party_a_ok, "he03: squad action targets first individual uid")
@@ -1424,8 +1424,12 @@ func check_class_growth(check: Callable) -> void:
 		d.breaks = 1 if level == 30 else 4
 		model.sync_profiles()
 		page.build(root, "rogue", member.five, model.class_catalog(), model, library, true)
-		var bars := root.find_children("*", "ProgressBar", true, false)
-		check.call(bars.size() == 1 and bars[0].max_value == (int(model.class_catalog().xp[level - 1]) if level == 30 else 1), "growth: XP bar " + str(level))
+		var captions := PackedStringArray()
+		for label: Label in root.find_children("*", "Label", true, false):
+			captions.append(label.text)
+		var level_text := preload("res://scripts/contracts/copy_format.gd").level(level) + " / %d" % int(member.five.level_cap)
+		check.call(level_text in captions and GameText.five_class("study.handbooks") % int(model.state.five_class.handbooks) in captions,
+			"growth: level cap and shared handbooks at level %d" % level)
 		root.free()
 
 
@@ -1484,9 +1488,10 @@ func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, che
 	var hint_a := panel.content.find_child("LevelHint", true, false) as Label
 	var depart_a := panel.content.find_child("ExperienceExpedition", true, false) as Button
 	check.call(goal_a != null and String(goal_a.get_meta("growth_state", "")) == "gaining"
-		and hint_a != null and hint_a.text.contains("未挂机") and not hint_a.text.contains("自动升级") and hint_a.text.contains("甲队")
+		and hint_a != null and hint_a.text.contains("手札") and hint_a.text.contains("自动培养")
+		and panel.content.find_child("TeamStudy", true, false) != null and panel.content.find_child("StudyXp", true, false) == null
 		and depart_a != null and not depart_a.disabled,
-		"he04: in-party hero distinguishes inactive idle income and shows the expedition action")
+		"he04: active hero can use shared handbooks and open the expedition")
 
 	# 2) Legacy training map entry no longer grants follow-team wording
 	s.party = []
@@ -1496,7 +1501,7 @@ func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, che
 	await tree.process_frame
 	var hint_train := panel.content.find_child("LevelHint", true, false) as Label
 	var depart_train := panel.content.find_child("ExperienceExpedition", true, false) as Button
-	check.call(hint_train != null and not hint_train.text.contains("跟随") and hint_train.text.contains("未挂机")
+	check.call(hint_train != null and not hint_train.text.contains("跟随") and hint_train.text.contains("手札")
 		and panel.content.find_child("StudyPanel",true,false) != null and depart_train == null,
 		"he04: legacy training entry is ignored in favor of reserve + handbook wording")
 
@@ -1506,9 +1511,9 @@ func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, che
 	panel._open_member(uid_a)
 	await tree.process_frame
 	var hint_res := panel.content.find_child("LevelHint", true, false) as Label
-	check.call(hint_res != null and hint_res.text.contains("未挂机")
+	check.call(hint_res != null and hint_res.text.contains("手札")
 		and panel.content.find_child("ExperienceExpedition", true, false) == null,
-		"he04: idle reserve hero explicitly states it does not gain expedition XP")
+		"he04: reserve hero can use shared handbooks")
 
 	# 4) Pending personal breakthrough: unavailable (short resources) vs available (enough resources)
 	s.gold = 0
@@ -1522,9 +1527,9 @@ func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, che
 		if String(btn.get_meta("growth_action", "")) == "five_break":
 			break_btn_off = btn
 	check.call(goal_b != null and String(goal_b.get_meta("growth_state", "")) == "break"
-		and stored_b != null and stored_b.text.contains("350")
+		and stored_b == null
 		and break_btn_off != null and break_btn_off.disabled,
-		"he04: breakthrough state shows stored XP and disables five_break when resources are insufficient")
+		"he04: breakthrough state hides legacy XP and disables five_break when resources are insufficient")
 
 	s.gold = 50000
 	s.metals = 5
@@ -1539,10 +1544,9 @@ func check_growth_guidance_and_skill_cleanup(tree: SceneTree, game: Control, che
 		"he04: breakthrough state enables five_break when resources are sufficient")
 	var sheet_rect := panel.sheet.get_global_rect()
 	var hint_b := panel.content.find_child("LevelHint", true, false) as Control
-	var stored_b_ctrl := panel.content.find_child("StoredXp", true, false) as Control
-	check.call(hint_b != null and stored_b_ctrl != null and sheet_rect.encloses(hint_b.get_global_rect())
-		and sheet_rect.encloses(stored_b_ctrl.get_global_rect()) and sheet_rect.encloses(break_btn_on.get_global_rect()),
-		"he04: breakthrough hint, stored XP and action button fit inside 1120x700 sheet")
+	check.call(hint_b != null and sheet_rect.encloses(hint_b.get_global_rect())
+		and sheet_rect.encloses(break_btn_on.get_global_rect()),
+		"he04: breakthrough hint and action button fit inside 1120x700 sheet")
 
 	# 5) Camp-fire limited state (via fixture catalog cap)
 	var gated_catalog := classes.class_catalog().duplicate(true)
@@ -1781,19 +1785,19 @@ func check_handbook_study_and_training_ui(tree: SceneTree, game: Control, check:
 	check.call(int(classes.member_by_id(uid_a).level) == 2 and int(s.five_class.handbooks) == 460
 		and s.five_class.members[uid_a].handbooks_spent == 41, "passive income does not invalidate an unchanged quote")
 
-	# 5) Breakthrough shows default safe after_level and injected after_level
+	# 5) Breakthrough hides legacy XP previews even if the model supplies one
 	classes.injected_after_level = -1
 	panel._open_member(uid_break)
 	await tree.process_frame
 	var after_default := panel.content.find_child("BreakAfterLevel", true, false) as Label
-	check.call(after_default != null and after_default.text.contains("21"),
-		"he04: breakthrough shows safe preview after_level from stored XP")
+	check.call(after_default == null,
+		"he04: breakthrough hides legacy stored XP")
 	classes.injected_after_level = 23
 	panel._open_member(uid_break)
 	await tree.process_frame
 	var after_injected := panel.content.find_child("BreakAfterLevel", true, false) as Label
-	check.call(after_injected != null and after_injected.text.contains("23"),
-		"he04: breakthrough reads authoritative after_level when provided")
+	check.call(after_injected == null,
+		"he04: breakthrough hides legacy after_level even when supplied")
 
 	# 6) Max level hides interactive study buttons
 	panel._open_member(uid_max)
@@ -2306,7 +2310,7 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	f.members[uid_b].enhance = {"weapon":0,"armor":0,"trinket":0} # Must NOT be used by UI!
 	classes.sync_profiles()
 
-	# 1) Snapshot contract: gear_refunds[uid] from v14 standard prices, no legacy salvage key, independent copy
+	# 1) Snapshot contract: gear_refunds[uid] from current standard prices, no legacy salvage key, independent copy
 	var snap := classes.class_snapshot()
 	check.call(not snap.has("salvage") and snap.has("gear_refunds"),
 		"he03-gear: class_snapshot replaces legacy salvage with gear_refunds")
@@ -2314,10 +2318,10 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	var r_gift: Dictionary = snap.gear_refunds[w_gift]
 	var r_spare: Dictionary = snap.gear_refunds[w_spare]
 	r_worn.gold = -1
-	check.call(classes.class_snapshot().gear_refunds[w_worn] == {"gold":34,"material":11,"purple":0,"gold_mat":0}
-		and r_gift == {"gold":27,"material":6,"purple":0,"gold_mat":0}
-		and r_spare == {"gold":189,"material":27,"purple":0,"gold_mat":0},
-		"he03-gear: independent v14 quotes for white +1, white gift and green +4")
+	check.call(classes.class_snapshot().gear_refunds[w_worn] == {"gold":20,"material":9,"purple":0,"gold_mat":0}
+		and r_gift == {"gold":14,"material":3,"purple":0,"gold_mat":0}
+		and r_spare == {"gold":162,"material":22,"purple":0,"gold_mat":0},
+		"he03-gear: independent standard quotes for white +1, white gift and green +4")
 	const Sheet = preload("res://scripts/views/residence/five_class_character_sheet.gd")
 	var gift_text := Sheet.refund_text("iron", r_gift)
 	var spare_text := Sheet.refund_text("iron", r_spare)
@@ -2443,7 +2447,7 @@ func check_equipment_ledger_ui(tree: SceneTree, game: Control, check: Callable) 
 	f.inventory[w_spare].enhance = 5
 	spare_salvage.pressed.emit()
 	await tree.process_frame
-	check.call(controller.captured.is_empty() and panel.status.text.contains("已变化") and panel.status.text.contains("342") and panel._confirm_salvage_refund.material == 44,
+	check.call(controller.captured.is_empty() and panel.status.text.contains("已变化") and panel.status.text.contains("315") and panel._confirm_salvage_refund.material == 38,
 		"he03-gear: changed refund quote blocks salvage and refreshes confirmation with live amount")
 	spare_salvage = _bag_control(panel, w_spare) as Button
 	spare_salvage.pressed.emit()

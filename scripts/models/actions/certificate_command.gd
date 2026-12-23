@@ -13,16 +13,16 @@ static func request(team: int, op: String, record: Dictionary) -> String:
 
 
 static func resolve(model: RefCounted, raw: String, apply: bool) -> Dictionary:
-	if model.state.camp_hub.has("guide_tasks") and not Income.Rules.cleared_stage(model.state, 4):
-		return _blocked(GameText.battle_ui("idle.manage"))
+	if Guide.locked_until(model.state, "idle") > 0:
+		return _blocked(GameText.five_class("cert.team_locked"))
 	var input: Variant = JSON.parse_string(raw) if raw.length() < 4096 else null
-	if not input is Dictionary or input.get("team") not in [0.0,1.0] or input.get("op") not in ["start","stop","replace"] or not input.get("id") is String:
+	if not input is Dictionary or input.get("team") != 0.0 or input.get("op") not in ["start","stop"] or not input.get("id") is String:
 		return _reply("stale")
 	var f: Dictionary = model.state.five_class
 	var team := int(input.team)
 	var op := str(input.op)
 	var book := Cert.snapshot(f, team)
-	var record: Dictionary = (book.pending if op == "replace" else book.selected).get(input.id, {})
+	var record: Dictionary = book.best.get(input.id, {})
 	if record.is_empty() or request(team, op, record) != raw:
 		return _reply("stale")
 	if op == "stop":
@@ -32,10 +32,10 @@ static func resolve(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 			model.dispatch(team, -1)
 			model.notify_changed()
 		return _reply("stopped")
-	if not model.expedition_cleared(input.id) or (team == 1 and not model.second_squad_open()):
+	if not model.expedition_cleared(input.id):
 		return _reply("locked")
 	var dest := f if apply else f.duplicate(true)
-	var status := Cert.switch(dest, team, input.id, record.cells, op == "replace")
+	var status := Cert.switch(dest, team, input.id, record.cells)
 	if not status.ok:
 		var error := _reply(status.reason)
 		error.detail = status
@@ -62,7 +62,7 @@ static func _blocked(reason: String) -> Dictionary:
 static func scroll(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 	var f: Dictionary = model.state.five_class
 	var parts := raw.split(":")
-	if parts.size() != 2 or parts[0] not in ["0", "1"] or not parts[1].is_valid_int():
+	if parts.size() != 2 or parts[0] != "0" or not parts[1].is_valid_int():
 		return _reply("stale")
 	var team := int(parts[0])
 	var count := int(parts[1])
@@ -74,7 +74,8 @@ static func scroll(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 	var blocked := _blocked(GameText.battle_ui("idle.full"))
 	var stock := Warehouse._warehouse(f)
 	var slots := mini(Warehouse.CAPACITY - Income.Rules.bag_size(f), Warehouse.SERIAL_LIMIT - int(f.serial))
-	var rolls := count * (3600 / Settlement.INTERVAL)
+	var bundles := count * (3600 / Settlement.INTERVAL)
+	var rolls := count * (3600 / Settlement.BASIC_INTERVAL)
 	var pending := Warehouse.PENDING_LIMIT - Warehouse._held(stock)
 	if int(f.get("progression", {}).get("revision", 0)) >= Settlement.Transactions.MAX_REVISION: return blocked
 	if rolls > pending + slots or (stock.auto.any(func(mode: Variant) -> bool: return not mode is bool or mode) and rolls > pending):
@@ -83,32 +84,21 @@ static func scroll(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 	var batch := int(Income.Rules.book.income.payout.gold)
 	var gold := batch * Income._units(f.team_gold.duplicate(), team, count * rate.gold / batch)
 	var books := Income._units(f.team_books.duplicate(), team, count * rate.handbooks)
-	var xp := Income._units(f.clock.xp.duplicate(), team, count * rate.xp)
-	var halves := int(f.handbook_half)
-	for uid: String in cert.cells:
-		var hero: Dictionary = model.member_by_id(uid)
-		if hero.is_empty(): return _blocked(GameText.battle_ui("idle.inactive"))
-		var room := Income.Rules.total_xp(100) - Income.Rules.total_xp(int(hero.level)) - int(f.members[uid].xp)
-		if int(hero.level) == 100 or Income.Rules.level_cap(int(model.state.camp), int(f.members[uid].breaks)) >= 100:
-			halves += maxi(0, xp - room)
-	books += halves >> 1
 	var stage := int(cert.index) + 1
-	var materials := Settlement.Drops.materials(stage)
-	for key: String in materials: materials[key] *= rolls
 	var draft: Dictionary = model.state.duplicate(true)
+	var materials := Settlement.Drops.accrue(draft.five_class.drops, stage, bundles)
 	draft.gold += gold
 	draft.five_class.handbooks += books
 	if draft.gold > Income.Rules.BALANCE_CAP or draft.five_class.handbooks > Income.Rules.BALANCE_CAP or Settlement.Drops.grant(draft, materials) != materials:
 		return blocked
 	var result := _reply("started")
-	result.reason = GameText.battle_ui("idle.quote") % [count, stage, gold, books, xp, rolls]
+	result.reason = GameText.battle_ui("idle.quote") % [count, stage, gold, books, rolls]
 	result.materials = materials
-	result.preview = {"stage": stage, "hours": count, "team": team, "gold": gold, "handbooks": books, "xp": xp, "gear": rolls}
+	result.preview = {"stage": stage, "hours": count, "team": team, "gold": gold, "handbooks": books, "xp": 0, "gear": rolls}
 	if not apply: return result
 	var items := []
 	var rng := RandomNumberGenerator.new()
-	for i in rolls:
-		items.append(Settlement.Drops.roll(stage, f.drops.preferences[team], rng))
+	Settlement.append_gear(items, stage, f.drops.preferences[team], rng, 0.0, count * 3600.0)
 	var plan := Warehouse.receive(f, items, "online", Settlement.Transactions._balances(model.state))
 	if not plan.ok or plan.receipt.paused > 0: return blocked
 	var balances := Settlement.Transactions._balances(draft)
@@ -119,13 +109,48 @@ static func scroll(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 	if not loot.ok:
 		model.end_change_batch()
 		return blocked
+	f.drops.stone_ticks = int(draft.five_class.drops.get("stone_ticks", 0))
 	f.idle_scrolls -= count
 	Guide.record(model.state, "scroll")
 	var paid := Income.credit(model, count * 3600.0, team)
 	model.state.gold += paid.gold
 	Settlement.Drops.grant(model.state, materials)
 	result.receipt = loot.plan.receipt
-	result.reason = GameText.battle_ui("idle.paid") % [count, paid.gold, paid.handbooks, paid.xp, result.receipt.stored, result.receipt.held, result.receipt.salvaged]
+	result.reason = GameText.battle_ui("idle.paid") % [count, paid.gold, paid.handbooks, result.receipt.stored, result.receipt.held, result.receipt.salvaged]
 	model.notify_changed()
 	model.end_change_batch()
 	return result
+
+
+static func record_victory(model: RefCounted, team: int, opening: Dictionary, seconds: float, first: bool) -> Dictionary:
+	var f: Dictionary = model.state.five_class
+	var result := Cert.record(f, team, opening, seconds)
+	result.enabled = Cert.active(f, team).get("stage_id") == opening.stage_id
+	result.auto_started = first and opening.index == 0 and result.enabled
+	if result.enabled: model.dispatch(team, int(opening.index))
+	return result
+
+
+static func refresh_report(model: RefCounted, team: int, report: Dictionary) -> bool:
+	var cert: Dictionary = report.get("certification", {})
+	if cert.is_empty(): return false
+	cert.enabled = model.idle_status(team).active == report.stage_id
+	cert.erase("feedback")
+	cert.erase("auto_started")
+	return true
+
+
+static func switch_from_report(model: RefCounted, team: int, report: Dictionary) -> bool:
+	var cert: Dictionary = report.get("certification", {})
+	if not cert.get("ok", false) or cert.get("enabled", false): return false
+	var book: Dictionary = model.class_certificates(team)
+	var record: Dictionary = book.selected.get(report.stage_id, {})
+	if record.is_empty() or book.active == report.stage_id: return false
+	var result: Dictionary = model.execute("five_certificate", record.command)
+	if not result.ok:
+		cert.feedback = result.reason
+		return false
+	report.merge({"auto": false, "auto_next": false, "delay": 0.0, "countdown": 0}, true)
+	cert.enabled = true
+	cert.erase("feedback")
+	return true

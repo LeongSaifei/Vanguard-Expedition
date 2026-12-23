@@ -188,7 +188,7 @@ func bind_expedition() -> void:
 func _on_gameplay_action(action: String, _id: String, domain: StringName, result: Dictionary) -> void:
 	if not bool(result.get("ok", false)):
 		return
-	var party_changed := action in ["party", "party_slot", "party_assign", "party_swap_teams"]
+	var party_changed := action in ["party", "party_slot", "party_assign", "squad_switch"]
 	var sync_deploy := party_changed or domain == &"roster"
 	var sync_prep := sync_deploy or action == "bag_use" or action == "camp_caravan_buy" \
 		or action.begins_with("shop_buy_") or action.begins_with("shop_sell_") \
@@ -206,7 +206,7 @@ func _process(delta: float) -> void:
 		return
 	controller.tick(delta)
 	# 两队各自推进：不在一队身上等另一队，刷关的倒计时也各算各的。
-	var timed := _bench and expedition_providers.size() == 2
+	var timed := _bench and expedition_providers.size() == 1
 	if timed:
 		for provider in expedition_providers:
 			timed = timed and provider.run.active() and not provider.paused
@@ -219,19 +219,18 @@ func _process(delta: float) -> void:
 
 func _record_frame(elapsed: int) -> void:
 	var a: ExpeditionProvider = expedition_providers[0]
-	var b: ExpeditionProvider = expedition_providers[1]
-	var runs := [a.run.get_instance_id(), b.run.get_instance_id(), a._seed, b._seed, a.playback_speed, b.playback_speed]
-	var misses := a.run.underflows() + b.run.underflows()
+	var runs := [a.run.get_instance_id(), a._seed, a.playback_speed]
+	var misses := a.run.underflows()
 	if runs != _last_runs:
 		_samples.clear()
 		_submits.clear()
 		_initial_misses = 0
 		_last_runs = runs
 	_samples.append(elapsed)
-	_submits.append(a.board_submit_us + b.board_submit_us)
+	_submits.append(a.board_submit_us)
 	if _samples.size() == 600:
-		print("DUAL_FRAME ", JSON.stringify({"speeds": [a.playback_speed, b.playback_speed],
-			"startup_us": [a.startup_us, b.startup_us], "underflows": misses - _initial_misses,
+		print("SQUAD_FRAME ", JSON.stringify({"speeds": [a.playback_speed],
+			"startup_us": [a.startup_us], "underflows": misses - _initial_misses,
 			"total_us": _distribution(_samples), "regular_submit_us": _distribution(_submits)}))
 		_samples.clear()
 		_submits.clear()

@@ -170,12 +170,13 @@ func run() -> void:
  check(floating.resources.source_text=="金币 999M 木材 999M" and floating.resources.get_line_count()==1,"floating balances keep large holdings on one readable icon-and-amount line")
  check(floating.resources.tooltip_text.is_empty(),"floating balance has no tooltip")
  game.expedition.set_battle({"stage_name": "第九关"}, 0)
- game.expedition.set_battle({"finished": true, "settlement": {"won": false}}, 1)
  await settle()
  var floating_rect: Rect2=game.get_window().get_visible_rect()
- check(floating.yield_amounts.is_visible_in_tree() and floating.progress.visible and floating.progress_label.text=="%d秒"%ceili(game.camp_progress.remaining) and floating.team_a_caption.text=="第九关" and floating.team_b_caption.text=="战败","both teams show status while the camp countdown and yield stay visible")
+ check(floating.yield_amounts.is_visible_in_tree() and floating.progress.visible and floating.progress_label.text=="%d秒"%ceili(game.camp_progress.remaining) and floating.team_a_caption.text=="第九关","the live squad and camp yield remain visible together")
+ game.expedition.set_battle({"finished": true, "settlement": {"won": false}}, 0);await settle()
+ check(floating.team_a_caption.text=="战败" and shows_income(floating.yield_amounts,tick_gold,tick_wood),"defeat updates the squad status without hiding income")
  check(floating_rect.encloses(floating.resources.get_global_rect()) and floating_rect.encloses(floating.expedition_button.get_global_rect()) and floating.resources.tooltip_text.is_empty(),"active expedition keeps the compact balances and navigation within the floating window")
- game.expedition.set_battle({}, 0);game.expedition.set_battle({}, 1);await settle()
+ game.expedition.set_battle({}, 0);await settle()
  check(floating.heading.is_visible_in_tree() and shows_income(floating.yield_amounts,tick_gold,tick_wood),"idle status restores the camp heading without changing yield amounts")
  # Verify all 10 dark-cedar craft drawer charms: zero native tooltips, in-place page-name echo on hover, direct panel routing, and metals readout.
  var all_charms_ok: bool = floating._charm_buttons.size() == 10

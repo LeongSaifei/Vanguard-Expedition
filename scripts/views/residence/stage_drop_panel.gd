@@ -51,8 +51,11 @@ func setup(snapshot: Dictionary, send: Callable) -> void:
 	income.add_child(rewards)
 	UI.set_spacing(rewards, 14, 4)
 	for key: String in snapshot.materials:
+		if key == "stone": continue
 		Dossier.resource(rewards, key, _t("stock") % [_t(key), snapshot.materials[key]], Dossier.PINE, 15)
 	Dossier.label(rewards, _t("reward"), &"caption", 15, Dossier.PINE)
+	if snapshot.materials.has("stone"):
+		Dossier.label(income, _t("stone_progress") % int(snapshot.stone_ticks), &"caption", 14, Dossier.PINE, true)
 	var progress := ProgressBar.new()
 	progress.max_value = 600
 	progress.value = snapshot.seconds

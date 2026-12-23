@@ -46,30 +46,6 @@
               "class_id": "warrior",
               "cell": [
                 7,
-                3
-              ],
-              "hp": 45,
-              "dmg": 10,
-              "armor": 5
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                8,
-                4
-              ],
-              "hp": 42,
-              "dmg": 12,
-              "armor": 3
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "warrior",
-              "cell": [
-                7,
                 5
               ],
               "hp": 61,
@@ -79,8 +55,8 @@
             {
               "class_id": "archer",
               "cell": [
-                8,
-                5
+                7,
+                4
               ],
               "hp": 55,
               "dmg": 15,
@@ -93,8 +69,8 @@
             {
               "class_id": "archer",
               "cell": [
-                8,
-                2
+                7,
+                3
               ],
               "hp": 58,
               "dmg": 16,
@@ -104,7 +80,7 @@
               "class_id": "warrior",
               "cell": [
                 7,
-                2
+                4
               ],
               "hp": 65,
               "dmg": 15,
@@ -125,7 +101,7 @@
     ],
     "template": {
       "desc": "骨翼蝠会追咬近身伤员，两翼各放一名护卫。",
-      "scale": 1.08,
+      "scale": 1.0,
       "waves": [
         {
           "enemies": [
@@ -133,7 +109,7 @@
               "class_id": "tank",
               "cell": [
                 7,
-                2
+                5
               ],
               "hp": 148,
               "dmg": 19,
@@ -143,7 +119,7 @@
               "class_id": "warrior",
               "cell": [
                 7,
-                5
+                4
               ],
               "hp": 81,
               "dmg": 21,
@@ -154,44 +130,10 @@
         {
           "enemies": [
             {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                2
-              ],
-              "hp": 47,
-              "dmg": 11,
-              "armor": 5
-            },
-            {
-              "class_id": "tank",
-              "cell": [
-                8,
-                2
-              ],
-              "hp": 111,
-              "dmg": 14,
-              "armor": 20
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                7,
-                5
-              ],
-              "hp": 48,
-              "dmg": 15,
-              "armor": 3
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
               "class_id": "tank",
               "cell": [
                 7,
-                5
+                3
               ],
               "hp": 157,
               "dmg": 20,
@@ -200,8 +142,8 @@
             {
               "class_id": "archer",
               "cell": [
-                8,
-                5
+                7,
+                4
               ],
               "hp": 77,
               "dmg": 25,
@@ -215,7 +157,7 @@
               "class_id": "tank",
               "cell": [
                 7,
-                2
+                5
               ],
               "hp": 143,
               "dmg": 19,
@@ -225,7 +167,7 @@
               "class_id": "warrior",
               "cell": [
                 7,
-                5
+                2
               ],
               "hp": 79,
               "dmg": 21,
@@ -234,8 +176,8 @@
             {
               "class_id": "archer",
               "cell": [
-                8,
-                2
+                7,
+                6
               ],
               "hp": 70,
               "dmg": 24,
@@ -256,7 +198,7 @@
     ],
     "template": {
       "desc": "独眼咒灵专挑人多处，治疗和主攻手分开站。",
-      "scale": 1.15,
+      "scale": 1.0,
       "waves": [
         {
           "enemies": [
@@ -267,17 +209,17 @@
                 3
               ],
               "hp": 113,
-              "dmg": 33,
+              "dmg": 28,
               "armor": 2
             },
             {
               "class_id": "warrior",
               "cell": [
                 7,
-                3
+                4
               ],
               "hp": 140,
-              "dmg": 30,
+              "dmg": 26,
               "armor": 5
             }
           ]
@@ -285,67 +227,33 @@
         {
           "enemies": [
             {
-              "class_id": "warrior",
+              "class_id": "tank",
               "cell": [
                 7,
                 5
               ],
-              "hp": 54,
-              "dmg": 13,
-              "armor": 5
-            },
-            {
-              "class_id": "tank",
-              "cell": [
-                8,
-                4
-              ],
-              "hp": 117,
-              "dmg": 15,
-              "armor": 20
-            },
-            {
-              "class_id": "mage",
-              "cell": [
-                9,
-                4
-              ],
-              "hp": 78,
-              "dmg": 23,
-              "armor": 2
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "tank",
-              "cell": [
-                7,
-                3
-              ],
               "hp": 232,
-              "dmg": 26,
+              "dmg": 22,
               "armor": 20
             },
             {
               "class_id": "mage",
               "cell": [
                 9,
-                3
+                2
               ],
               "hp": 104,
-              "dmg": 31,
+              "dmg": 27,
               "armor": 2
             },
             {
               "class_id": "archer",
               "cell": [
-                8,
-                4
+                7,
+                6
               ],
               "hp": 114,
-              "dmg": 32,
+              "dmg": 27,
               "armor": 3
             }
           ]
@@ -356,40 +264,40 @@
               "class_id": "tank",
               "cell": [
                 7,
-                3
+                2
               ],
               "hp": 218,
-              "dmg": 24,
+              "dmg": 20,
               "armor": 20
             },
             {
               "class_id": "mage",
               "cell": [
                 9,
-                2
+                5
               ],
               "hp": 98,
-              "dmg": 29,
+              "dmg": 25,
               "armor": 2
             },
             {
               "class_id": "warrior",
               "cell": [
                 7,
-                5
+                1
               ],
               "hp": 120,
-              "dmg": 27,
+              "dmg": 23,
               "armor": 5
             },
             {
               "class_id": "archer",
               "cell": [
-                9,
-                5
+                7,
+                6
               ],
               "hp": 107,
-              "dmg": 30,
+              "dmg": 26,
               "armor": 3
             }
           ]
@@ -407,7 +315,7 @@
     ],
     "template": {
       "desc": "灯尾兽会扫击身旁两人，让一名护卫先接敌。",
-      "scale": 1.2,
+      "scale": 1.0,
       "waves": [
         {
           "enemies": [
@@ -415,7 +323,7 @@
               "class_id": "tank",
               "cell": [
                 7,
-                2
+                5
               ],
               "hp": 245,
               "dmg": 24,
@@ -424,8 +332,8 @@
             {
               "class_id": "archer",
               "cell": [
-                8,
-                3
+                7,
+                2
               ],
               "hp": 120,
               "dmg": 30,
@@ -435,55 +343,11 @@
               "class_id": "warrior",
               "cell": [
                 7,
-                5
+                6
               ],
               "hp": 135,
               "dmg": 27,
               "armor": 6
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                5
-              ],
-              "hp": 103,
-              "dmg": 21,
-              "armor": 6
-            },
-            {
-              "class_id": "tank",
-              "cell": [
-                7,
-                2
-              ],
-              "hp": 168,
-              "dmg": 18,
-              "armor": 20
-            },
-            {
-              "class_id": "mage",
-              "cell": [
-                8,
-                2
-              ],
-              "hp": 86,
-              "dmg": 23,
-              "armor": 2
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                9,
-                5
-              ],
-              "hp": 85,
-              "dmg": 22,
-              "armor": 3
             }
           ]
         },
@@ -502,8 +366,8 @@
             {
               "class_id": "warrior",
               "cell": [
-                8,
-                2
+                7,
+                5
               ],
               "hp": 144,
               "dmg": 29,
@@ -513,7 +377,7 @@
               "class_id": "archer",
               "cell": [
                 7,
-                2
+                1
               ],
               "hp": 128,
               "dmg": 32,
@@ -537,7 +401,7 @@
               "class_id": "mage",
               "cell": [
                 9,
-                5
+                4
               ],
               "hp": 124,
               "dmg": 33,
@@ -547,7 +411,7 @@
               "class_id": "warrior",
               "cell": [
                 7,
-                2
+                6
               ],
               "hp": 153,
               "dmg": 31,
@@ -561,7 +425,7 @@
               "class_id": "tank",
               "cell": [
                 7,
-                2
+                3
               ],
               "hp": 261,
               "dmg": 26,
@@ -570,8 +434,8 @@
             {
               "class_id": "archer",
               "cell": [
-                8,
-                5
+                7,
+                4
               ],
               "hp": 128,
               "dmg": 32,
@@ -581,7 +445,7 @@
               "class_id": "warrior",
               "cell": [
                 7,
-                5
+                2
               ],
               "hp": 144,
               "dmg": 29,
@@ -591,7 +455,7 @@
               "class_id": "mage",
               "cell": [
                 9,
-                2
+                5
               ],
               "hp": 117,
               "dmg": 31,
@@ -619,8 +483,8 @@
                 8,
                 3
               ],
-              "hp": 2210,
-              "dmg": 30,
+              "hp": 1000,
+              "dmg": 23,
               "armor": 15,
               "boss": true
             },
@@ -655,7 +519,7 @@
     ],
     "template": {
       "desc": "最远的人会挨炸，给他留出空位。",
-      "scale": 1.34,
+      "scale": 1.0,
       "waves": [
         {
           "enemies": [
@@ -663,30 +527,30 @@
               "class_id": "warrior",
               "cell": [
                 7,
-                2
+                5
               ],
               "hp": 227,
-              "dmg": 40,
+              "dmg": 29,
               "armor": 8
             },
             {
               "class_id": "warrior",
               "cell": [
                 7,
-                5
+                4
               ],
               "hp": 227,
-              "dmg": 40,
+              "dmg": 29,
               "armor": 8
             },
             {
               "class_id": "archer",
               "cell": [
                 9,
-                2
+                6
               ],
               "hp": 199,
-              "dmg": 50,
+              "dmg": 36,
               "armor": 5
             }
           ]
@@ -699,19 +563,9 @@
                 7,
                 3
               ],
-              "hp": 180,
-              "dmg": 32,
+              "hp": 279,
+              "dmg": 35,
               "armor": 8
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                9,
-                2
-              ],
-              "hp": 168,
-              "dmg": 43,
-              "armor": 5
             },
             {
               "class_id": "archer",
@@ -719,7 +573,7 @@
                 9,
                 4
               ],
-              "hp": 168,
+              "hp": 246,
               "dmg": 43,
               "armor": 5
             }
@@ -728,37 +582,13 @@
         {
           "enemies": [
             {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                5
-              ],
-              "hp": 279,
-              "dmg": 48,
-              "armor": 8
-            },
-            {
               "class_id": "archer",
               "cell": [
                 9,
                 5
-              ],
-              "hp": 246,
-              "dmg": 60,
-              "armor": 5
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "archer",
-              "cell": [
-                9,
-                2
               ],
               "hp": 224,
-              "dmg": 57,
+              "dmg": 41,
               "armor": 5
             },
             {
@@ -768,17 +598,17 @@
                 2
               ],
               "hp": 255,
-              "dmg": 46,
+              "dmg": 33,
               "armor": 8
             },
             {
               "class_id": "archer",
               "cell": [
                 9,
-                5
+                6
               ],
               "hp": 224,
-              "dmg": 57,
+              "dmg": 41,
               "armor": 5
             }
           ]
@@ -792,7 +622,7 @@
     ],
     "template": {
       "desc": "蒸汽锤卫优先击退带盾的人，后排与前排留出空隙。",
-      "scale": 1.38,
+      "scale": 1.0,
       "waves": [
         {
           "enemies": [
@@ -800,55 +630,21 @@
               "class_id": "tank",
               "cell": [
                 7,
-                2
-              ],
-              "hp": 551,
-              "dmg": 57,
-              "armor": 18
-            },
-            {
-              "class_id": "warrior",
-              "cell": [
-                8,
-                2
-              ],
-              "hp": 279,
-              "dmg": 52,
-              "armor": 9
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "tank",
-              "cell": [
-                7,
-                2
-              ],
-              "hp": 412,
-              "dmg": 43,
-              "armor": 18
-            },
-            {
-              "class_id": "tank",
-              "cell": [
-                7,
-                5
-              ],
-              "hp": 412,
-              "dmg": 43,
-              "armor": 18
-            },
-            {
-              "class_id": "warrior",
-              "cell": [
-                8,
                 3
               ],
-              "hp": 197,
-              "dmg": 35,
-              "armor": 8
+              "hp": 551,
+              "dmg": 34,
+              "armor": 18
+            },
+            {
+              "class_id": "warrior",
+              "cell": [
+                7,
+                4
+              ],
+              "hp": 279,
+              "dmg": 31,
+              "armor": 9
             }
           ]
         },
@@ -861,17 +657,17 @@
                 5
               ],
               "hp": 585,
-              "dmg": 61,
+              "dmg": 37,
               "armor": 18
             },
             {
               "class_id": "archer",
               "cell": [
                 9,
-                5
+                2
               ],
               "hp": 261,
-              "dmg": 69,
+              "dmg": 41,
               "armor": 6
             }
           ]
@@ -885,7 +681,7 @@
                 2
               ],
               "hp": 534,
-              "dmg": 58,
+              "dmg": 35,
               "armor": 18
             },
             {
@@ -895,17 +691,17 @@
                 5
               ],
               "hp": 271,
-              "dmg": 52,
+              "dmg": 31,
               "armor": 9
             },
             {
               "class_id": "archer",
               "cell": [
                 9,
-                5
+                1
               ],
               "hp": 238,
-              "dmg": 65,
+              "dmg": 39,
               "armor": 6
             }
           ]
@@ -919,7 +715,7 @@
     ],
     "template": {
       "desc": "伞菇巫瞄准重甲队员，近战分开避咒。",
-      "scale": 1.4,
+      "scale": 1.0,
       "waves": [
         {
           "enemies": [
@@ -927,65 +723,21 @@
               "class_id": "mage",
               "cell": [
                 9,
-                3
+                5
               ],
               "hp": 291,
-              "dmg": 47,
+              "dmg": 32,
               "armor": 9
             },
             {
               "class_id": "warrior",
               "cell": [
                 7,
-                3
-              ],
-              "hp": 297,
-              "dmg": 55,
-              "armor": 9
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "tank",
-              "cell": [
-                7,
-                3
-              ],
-              "hp": 406,
-              "dmg": 43,
-              "armor": 18
-            },
-            {
-              "class_id": "mage",
-              "cell": [
-                9,
                 2
               ],
-              "hp": 211,
-              "dmg": 35,
+              "hp": 297,
+              "dmg": 38,
               "armor": 9
-            },
-            {
-              "class_id": "mage",
-              "cell": [
-                9,
-                5
-              ],
-              "hp": 211,
-              "dmg": 35,
-              "armor": 9
-            },
-            {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                5
-              ],
-              "hp": 206,
-              "dmg": 37,
-              "armor": 8
             }
           ]
         },
@@ -995,10 +747,10 @@
               "class_id": "tank",
               "cell": [
                 7,
-                4
+                2
               ],
               "hp": 535,
-              "dmg": 58,
+              "dmg": 40,
               "armor": 18
             },
             {
@@ -1008,17 +760,17 @@
                 5
               ],
               "hp": 267,
-              "dmg": 45,
+              "dmg": 31,
               "armor": 9
             },
             {
               "class_id": "archer",
               "cell": [
                 9,
-                4
+                1
               ],
               "hp": 239,
-              "dmg": 65,
+              "dmg": 45,
               "armor": 6
             }
           ]
@@ -1029,30 +781,30 @@
               "class_id": "mage",
               "cell": [
                 9,
-                4
+                5
               ],
               "hp": 282,
-              "dmg": 48,
+              "dmg": 33,
               "armor": 9
             },
             {
               "class_id": "warrior",
               "cell": [
                 7,
-                5
+                4
               ],
               "hp": 287,
-              "dmg": 56,
+              "dmg": 39,
               "armor": 9
             },
             {
               "class_id": "archer",
               "cell": [
                 9,
-                5
+                6
               ],
               "hp": 253,
-              "dmg": 69,
+              "dmg": 48,
               "armor": 6
             }
           ]
@@ -1076,8 +828,8 @@
                 7,
                 2
               ],
-              "hp": 568,
-              "dmg": 56,
+              "hp": 483,
+              "dmg": 38,
               "armor": 18
             },
             {
@@ -1086,8 +838,8 @@
                 9,
                 5
               ],
-              "hp": 254,
-              "dmg": 63,
+              "hp": 216,
+              "dmg": 43,
               "armor": 6
             },
             {
@@ -1096,8 +848,8 @@
                 7,
                 1
               ],
-              "hp": 288,
-              "dmg": 51,
+              "hp": 245,
+              "dmg": 35,
               "armor": 9
             }
           ]
@@ -1110,8 +862,8 @@
                 9,
                 5
               ],
-              "hp": 302,
-              "dmg": 47,
+              "hp": 257,
+              "dmg": 32,
               "armor": 9
             },
             {
@@ -1120,8 +872,8 @@
                 7,
                 4
               ],
-              "hp": 307,
-              "dmg": 54,
+              "hp": 261,
+              "dmg": 37,
               "armor": 9
             },
             {
@@ -1130,8 +882,8 @@
                 9,
                 6
               ],
-              "hp": 270,
-              "dmg": 68,
+              "hp": 230,
+              "dmg": 46,
               "armor": 6
             }
           ]
@@ -1144,8 +896,8 @@
                 7,
                 3
               ],
-              "hp": 572,
-              "dmg": 56,
+              "hp": 486,
+              "dmg": 38,
               "armor": 18
             },
             {
@@ -1154,8 +906,8 @@
                 9,
                 4
               ],
-              "hp": 285,
-              "dmg": 43,
+              "hp": 242,
+              "dmg": 29,
               "armor": 9
             },
             {
@@ -1164,8 +916,8 @@
                 7,
                 2
               ],
-              "hp": 290,
-              "dmg": 51,
+              "hp": 247,
+              "dmg": 35,
               "armor": 9
             },
             {
@@ -1174,8 +926,8 @@
                 9,
                 5
               ],
-              "hp": 255,
-              "dmg": 63,
+              "hp": 217,
+              "dmg": 43,
               "armor": 6
             }
           ]
@@ -1188,8 +940,8 @@
                 7,
                 5
               ],
-              "hp": 606,
-              "dmg": 60,
+              "hp": 515,
+              "dmg": 41,
               "armor": 18
             },
             {
@@ -1198,8 +950,8 @@
                 9,
                 2
               ],
-              "hp": 302,
-              "dmg": 46,
+              "hp": 257,
+              "dmg": 31,
               "armor": 9
             },
             {
@@ -1208,8 +960,8 @@
                 7,
                 3
               ],
-              "hp": 270,
-              "dmg": 45,
+              "hp": 230,
+              "dmg": 31,
               "armor": 6
             },
             {
@@ -1218,8 +970,8 @@
                 7,
                 4
               ],
-              "hp": 270,
-              "dmg": 45,
+              "hp": 230,
+              "dmg": 31,
               "armor": 6
             }
           ]
@@ -1256,8 +1008,8 @@
                 9,
                 7
               ],
-              "hp": 2441,
-              "dmg": 45,
+              "hp": 2540,
+              "dmg": 29,
               "armor": 21,
               "boss": true
             },
@@ -1268,7 +1020,7 @@
                 2
               ],
               "hp": 209,
-              "dmg": 41,
+              "dmg": 26,
               "armor": 7
             },
             {
@@ -1278,7 +1030,7 @@
                 1
               ],
               "hp": 233,
-              "dmg": 28,
+              "dmg": 18,
               "armor": 10
             }
           ]
@@ -1292,7 +1044,7 @@
     ],
     "template": {
       "desc": "用前排挡在狙击手与后排之间。",
-      "scale": 1.48,
+      "scale": 1.0,
       "waves": [
         {
           "enemies": [
@@ -1300,64 +1052,30 @@
               "class_id": "warrior",
               "cell": [
                 7,
-                1
-              ],
-              "hp": 391,
-              "dmg": 51,
-              "armor": 12
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                9,
-                0
-              ],
-              "hp": 267,
-              "dmg": 99,
-              "armor": 4
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                9,
                 3
               ],
-              "hp": 267,
-              "dmg": 99,
-              "armor": 4
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                1
-              ],
-              "hp": 393,
-              "dmg": 53,
-              "armor": 12
-            },
-            {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                7
-              ],
-              "hp": 393,
-              "dmg": 53,
+              "hp": 391,
+              "dmg": 35,
               "armor": 12
             },
             {
               "class_id": "archer",
               "cell": [
                 9,
-                0
+                4
               ],
-              "hp": 268,
-              "dmg": 101,
+              "hp": 267,
+              "dmg": 67,
+              "armor": 4
+            },
+            {
+              "class_id": "archer",
+              "cell": [
+                9,
+                2
+              ],
+              "hp": 267,
+              "dmg": 67,
               "armor": 4
             }
           ]
@@ -1368,20 +1086,20 @@
               "class_id": "warrior",
               "cell": [
                 7,
-                7
+                5
               ],
               "hp": 482,
-              "dmg": 62,
+              "dmg": 42,
               "armor": 12
             },
             {
               "class_id": "archer",
               "cell": [
                 9,
-                7
+                2
               ],
               "hp": 329,
-              "dmg": 118,
+              "dmg": 80,
               "armor": 4
             }
           ]
@@ -1392,30 +1110,30 @@
               "class_id": "archer",
               "cell": [
                 9,
-                1
+                2
               ],
               "hp": 312,
-              "dmg": 119,
+              "dmg": 81,
               "armor": 4
             },
             {
               "class_id": "archer",
               "cell": [
                 9,
-                7
+                5
               ],
               "hp": 312,
-              "dmg": 119,
+              "dmg": 81,
               "armor": 4
             },
             {
               "class_id": "warrior",
               "cell": [
                 7,
-                0
+                1
               ],
               "hp": 457,
-              "dmg": 62,
+              "dmg": 42,
               "armor": 12
             }
           ]
@@ -1429,82 +1147,38 @@
     ],
     "template": {
       "desc": "锯齿蛛专门破盾，别让它们围住同一人。",
-      "scale": 1.54,
+      "scale": 1.0,
       "waves": [
         {
           "enemies": [
             {
               "class_id": "tank",
               "cell": [
-                8,
-                0
+                10,
+                5
               ],
               "hp": 465,
-              "dmg": 56,
+              "dmg": 35,
               "armor": 15
             },
             {
               "class_id": "warrior",
               "cell": [
                 7,
-                0
+                2
               ],
               "hp": 407,
-              "dmg": 56,
+              "dmg": 35,
               "armor": 12
             },
             {
               "class_id": "archer",
               "cell": [
                 10,
-                0
+                6
               ],
               "hp": 278,
-              "dmg": 108,
-              "armor": 4
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                0
-              ],
-              "hp": 313,
-              "dmg": 42,
-              "armor": 12
-            },
-            {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                5
-              ],
-              "hp": 313,
-              "dmg": 42,
-              "armor": 12
-            },
-            {
-              "class_id": "mage",
-              "cell": [
-                10,
-                0
-              ],
-              "hp": 262,
-              "dmg": 46,
-              "armor": 12
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                8,
-                5
-              ],
-              "hp": 198,
-              "dmg": 77,
+              "dmg": 68,
               "armor": 4
             }
           ]
@@ -1514,31 +1188,31 @@
             {
               "class_id": "tank",
               "cell": [
-                7,
-                0
+                10,
+                2
               ],
               "hp": 494,
-              "dmg": 60,
+              "dmg": 38,
               "armor": 15
             },
             {
               "class_id": "archer",
               "cell": [
-                9,
-                0
+                10,
+                5
               ],
               "hp": 295,
-              "dmg": 115,
+              "dmg": 72,
               "armor": 4
             },
             {
               "class_id": "archer",
               "cell": [
                 10,
-                5
+                1
               ],
               "hp": 295,
-              "dmg": 115,
+              "dmg": 72,
               "armor": 4
             }
           ]
@@ -1548,31 +1222,31 @@
             {
               "class_id": "tank",
               "cell": [
-                8,
+                10,
                 5
               ],
               "hp": 543,
-              "dmg": 68,
+              "dmg": 43,
               "armor": 15
             },
             {
               "class_id": "warrior",
               "cell": [
                 7,
-                5
+                4
               ],
               "hp": 476,
-              "dmg": 68,
+              "dmg": 43,
               "armor": 12
             },
             {
               "class_id": "warrior",
               "cell": [
-                7,
-                0
+                8,
+                6
               ],
               "hp": 476,
-              "dmg": 68,
+              "dmg": 43,
               "armor": 12
             }
           ]
@@ -1586,18 +1260,42 @@
     ],
     "template": {
       "desc": "雷电会跳到附近同伴身上。",
-      "scale": 1.49,
+      "scale": 1.0,
       "waves": [
         {
           "enemies": [
             {
               "class_id": "mage",
               "cell": [
-                9,
-                3
+                10,
+                2
               ],
               "hp": 420,
-              "dmg": 84,
+              "dmg": 46,
+              "armor": 9
+            },
+            {
+              "class_id": "warrior",
+              "cell": [
+                8,
+                5
+              ],
+              "hp": 492,
+              "dmg": 38,
+              "armor": 13
+            }
+          ]
+        },
+        {
+          "enemies": [
+            {
+              "class_id": "mage",
+              "cell": [
+                10,
+                5
+              ],
+              "hp": 384,
+              "dmg": 44,
               "armor": 9
             },
             {
@@ -1606,86 +1304,18 @@
                 7,
                 4
               ],
-              "hp": 492,
-              "dmg": 69,
+              "hp": 450,
+              "dmg": 36,
               "armor": 13
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                4
-              ],
-              "hp": 401,
-              "dmg": 55,
-              "armor": 12
             },
             {
               "class_id": "archer",
-              "cell": [
-                9,
-                2
-              ],
-              "hp": 259,
-              "dmg": 100,
-              "armor": 4
-            },
-            {
-              "class_id": "mage",
               "cell": [
                 10,
                 6
               ],
-              "hp": 361,
-              "dmg": 72,
-              "armor": 9
-            },
-            {
-              "class_id": "mage",
-              "cell": [
-                10,
-                4
-              ],
-              "hp": 361,
-              "dmg": 72,
-              "armor": 9
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "mage",
-              "cell": [
-                8,
-                1
-              ],
-              "hp": 384,
-              "dmg": 80,
-              "armor": 9
-            },
-            {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                0
-              ],
-              "hp": 450,
-              "dmg": 66,
-              "armor": 13
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                10,
-                0
-              ],
               "hp": 307,
-              "dmg": 127,
+              "dmg": 70,
               "armor": 5
             }
           ]
@@ -1695,31 +1325,31 @@
             {
               "class_id": "tank",
               "cell": [
-                7,
-                4
+                10,
+                3
               ],
               "hp": 566,
-              "dmg": 74,
+              "dmg": 41,
               "armor": 16
             },
             {
               "class_id": "mage",
               "cell": [
-                9,
+                10,
                 4
               ],
               "hp": 423,
-              "dmg": 90,
+              "dmg": 50,
               "armor": 9
             },
             {
               "class_id": "archer",
               "cell": [
                 10,
-                4
+                2
               ],
               "hp": 338,
-              "dmg": 143,
+              "dmg": 79,
               "armor": 5
             }
           ]
@@ -1733,83 +1363,39 @@
     ],
     "template": {
       "desc": "先挡狙击，再分开接住电链。",
-      "scale": 1.52,
+      "scale": 1.0,
       "waves": [
         {
           "enemies": [
             {
               "class_id": "tank",
               "cell": [
-                8,
-                0
+                9,
+                5
               ],
               "hp": 472,
-              "dmg": 61,
+              "dmg": 31,
               "armor": 16
             },
             {
               "class_id": "archer",
               "cell": [
                 9,
-                2
+                4
               ],
               "hp": 283,
-              "dmg": 117,
+              "dmg": 59,
               "armor": 5
             },
             {
               "class_id": "warrior",
               "cell": [
                 7,
-                5
+                6
               ],
               "hp": 414,
-              "dmg": 61,
+              "dmg": 31,
               "armor": 13
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "tank",
-              "cell": [
-                8,
-                4
-              ],
-              "hp": 425,
-              "dmg": 52,
-              "armor": 16
-            },
-            {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                5
-              ],
-              "hp": 383,
-              "dmg": 56,
-              "armor": 13
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                9,
-                4
-              ],
-              "hp": 256,
-              "dmg": 101,
-              "armor": 5
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                9,
-                5
-              ],
-              "hp": 256,
-              "dmg": 101,
-              "armor": 5
             }
           ]
         },
@@ -1819,64 +1405,20 @@
               "class_id": "mage",
               "cell": [
                 9,
-                2
+                3
               ],
               "hp": 376,
-              "dmg": 79,
+              "dmg": 40,
               "armor": 9
             },
             {
               "class_id": "warrior",
               "cell": [
                 7,
-                2
-              ],
-              "hp": 441,
-              "dmg": 65,
-              "armor": 13
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                9,
-                5
-              ],
-              "hp": 301,
-              "dmg": 125,
-              "armor": 5
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "tank",
-              "cell": [
-                8,
                 4
               ],
-              "hp": 476,
-              "dmg": 61,
-              "armor": 16
-            },
-            {
-              "class_id": "mage",
-              "cell": [
-                9,
-                5
-              ],
-              "hp": 356,
-              "dmg": 73,
-              "armor": 9
-            },
-            {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                5
-              ],
-              "hp": 417,
-              "dmg": 61,
+              "hp": 441,
+              "dmg": 33,
               "armor": 13
             },
             {
@@ -1885,8 +1427,8 @@
                 9,
                 2
               ],
-              "hp": 285,
-              "dmg": 116,
+              "hp": 301,
+              "dmg": 63,
               "armor": 5
             }
           ]
@@ -1896,41 +1438,85 @@
             {
               "class_id": "tank",
               "cell": [
-                8,
-                3
+                9,
+                5
               ],
-              "hp": 524,
-              "dmg": 62,
+              "hp": 476,
+              "dmg": 31,
               "armor": 16
             },
             {
               "class_id": "mage",
               "cell": [
                 9,
-                3
+                2
+              ],
+              "hp": 356,
+              "dmg": 37,
+              "armor": 9
+            },
+            {
+              "class_id": "warrior",
+              "cell": [
+                7,
+                6
+              ],
+              "hp": 417,
+              "dmg": 31,
+              "armor": 13
+            },
+            {
+              "class_id": "archer",
+              "cell": [
+                9,
+                1
+              ],
+              "hp": 285,
+              "dmg": 58,
+              "armor": 5
+            }
+          ]
+        },
+        {
+          "enemies": [
+            {
+              "class_id": "tank",
+              "cell": [
+                9,
+                2
+              ],
+              "hp": 524,
+              "dmg": 31,
+              "armor": 16
+            },
+            {
+              "class_id": "mage",
+              "cell": [
+                9,
+                5
               ],
               "hp": 392,
-              "dmg": 75,
+              "dmg": 38,
               "armor": 9
             },
             {
               "class_id": "archer",
               "cell": [
                 9,
-                2
+                1
               ],
               "hp": 313,
-              "dmg": 119,
+              "dmg": 60,
               "armor": 5
             },
             {
               "class_id": "archer",
               "cell": [
                 9,
-                5
+                6
               ],
               "hp": 313,
-              "dmg": 119,
+              "dmg": 60,
               "armor": 5
             }
           ]
@@ -1944,118 +1530,40 @@
     ],
     "template": {
       "desc": "无首晶卫半血后同时劈向最近和最远的人。",
-      "scale": 1.6,
+      "scale": 1.0,
       "duel": true,
       "waves": [
         {
           "enemies": [
-            {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                1
-              ],
-              "hp": 219,
-              "dmg": 32,
-              "armor": 13
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                9,
-                2
-              ],
-              "hp": 146,
-              "dmg": 58,
-              "armor": 5
-            },
-            {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                5
-              ],
-              "hp": 219,
-              "dmg": 32,
-              "armor": 13
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "warrior",
-              "cell": [
-                7,
-                4
-              ],
-              "hp": 250,
-              "dmg": 37,
-              "armor": 13
-            },
-            {
-              "class_id": "tank",
-              "cell": [
-                8,
-                2
-              ],
-              "hp": 277,
-              "dmg": 34,
-              "armor": 16
-            },
-            {
-              "class_id": "mage",
-              "cell": [
-                9,
-                5
-              ],
-              "hp": 218,
-              "dmg": 45,
-              "armor": 9
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                9,
-                4
-              ],
-              "hp": 167,
-              "dmg": 66,
-              "armor": 5
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "tank",
-              "cell": [
-                7,
-                4
-              ],
-              "hp": 3546,
-              "dmg": 138,
-              "armor": 26,
-              "boss": true
-            },
             {
               "class_id": "tank",
               "cell": [
                 8,
                 3
               ],
+              "hp": 3546,
+              "dmg": 52,
+              "armor": 26,
+              "boss": true
+            },
+            {
+              "class_id": "tank",
+              "cell": [
+                9,
+                1
+              ],
               "hp": 426,
-              "dmg": 42,
+              "dmg": 16,
               "armor": 16
             },
             {
               "class_id": "warrior",
               "cell": [
-                7,
-                5
+                8,
+                6
               ],
               "hp": 374,
-              "dmg": 42,
+              "dmg": 16,
               "armor": 13
             }
           ]
@@ -2069,7 +1577,7 @@
     ],
     "template": {
       "desc": "船锚会拉人，鱼叉猎手接着破甲。",
-      "scale": 1.53,
+      "scale": 1.0,
       "waves": [
         {
           "enemies": [
@@ -2077,64 +1585,30 @@
               "class_id": "warrior",
               "cell": [
                 7,
-                4
+                5
               ],
               "hp": 669,
-              "dmg": 130,
+              "dmg": 78,
               "armor": 14
             },
             {
               "class_id": "warrior",
-              "cell": [
-                8,
-                4
-              ],
-              "hp": 669,
-              "dmg": 130,
-              "armor": 14
-            },
-            {
-              "class_id": "archer",
               "cell": [
                 7,
                 2
               ],
-              "hp": 492,
-              "dmg": 113,
-              "armor": 11
-            }
-          ]
-        },
-        {
-          "enemies": [
-            {
-              "class_id": "warrior",
-              "cell": [
-                8,
-                5
-              ],
-              "hp": 575,
-              "dmg": 112,
+              "hp": 669,
+              "dmg": 78,
               "armor": 14
             },
             {
               "class_id": "archer",
               "cell": [
                 8,
-                4
+                6
               ],
-              "hp": 423,
-              "dmg": 97,
-              "armor": 11
-            },
-            {
-              "class_id": "archer",
-              "cell": [
-                7,
-                5
-              ],
-              "hp": 423,
-              "dmg": 97,
+              "hp": 492,
+              "dmg": 68,
               "armor": 11
             }
           ]
@@ -2148,27 +1622,27 @@
                 2
               ],
               "hp": 597,
-              "dmg": 116,
+              "dmg": 70,
               "armor": 14
             },
             {
               "class_id": "archer",
               "cell": [
-                8,
-                2
+                7,
+                5
               ],
               "hp": 439,
-              "dmg": 101,
+              "dmg": 61,
               "armor": 11
             },
             {
               "class_id": "archer",
               "cell": [
-                8,
-                5
+                7,
+                1
               ],
               "hp": 439,
-              "dmg": 101,
+              "dmg": 61,
               "armor": 11
             }
           ]
@@ -2182,7 +1656,7 @@
                 5
               ],
               "hp": 493,
-              "dmg": 113,
+              "dmg": 68,
               "armor": 11
             },
             {
@@ -2192,17 +1666,17 @@
                 4
               ],
               "hp": 670,
-              "dmg": 131,
+              "dmg": 79,
               "armor": 14
             },
             {
               "class_id": "archer",
               "cell": [
                 8,
-                2
+                6
               ],
               "hp": 493,
-              "dmg": 113,
+              "dmg": 68,
               "armor": 11
             }
           ]

@@ -109,11 +109,12 @@ static func _forge_block(source: Variant, roster_ids: Array) -> Dictionary:
 		if not Format.whole((raw_oils as Dictionary).get(oid, 0), 0, ForgeWorkshop.OIL_STOCK_CAP):
 			return {}
 		oils[oid] = int((raw_oils as Dictionary).get(oid, 0))
+	# Preserve the inactive legacy oil without granting a second use.
 	var raw_toils: Variant = source.get("team_oils", [])
-	if not raw_toils is Array or (raw_toils as Array).size() > Data.EXPEDITION_TEAMS:
+	if not raw_toils is Array or (raw_toils as Array).size() > 2:
 		return {}
 	var team_oils: Array = []
-	for i in Data.EXPEDITION_TEAMS:
+	for i in 2:
 		if i >= (raw_toils as Array).size():
 			team_oils.append({"id": "", "charges": 0})
 			continue

@@ -133,6 +133,12 @@ func _run() -> void:
 			await process_frame
 	await create_timer(0.85).timeout
 	await _frames(3)
+	var report: Dictionary = bv.snapshot.settlement
+	for member: Dictionary in report.unit_stats:
+		var total := Vector3.ZERO
+		for row: Dictionary in member.by_wave.values():
+			total += Vector3(row.dealt, row.taken, row.healed)
+		check(member.by_wave.size() == report.wave and total.is_equal_approx(Vector3(member.damage_dealt, member.damage_taken, member.healing)), "live wave details reconcile for " + member.name)
 	check(layer.settle_panel.visible, "settlement panel becomes visible after victory")
 	check(layer.settle_note.text.contains("再战收益") and layer.settle_note.text.contains("55%"), "repeat clear displays clear '再战收益 55%' label")
 	check(layer.settle_note.tooltip_text.is_empty(), "repeat clear result has no hover tooltip")
@@ -153,14 +159,16 @@ func _run() -> void:
 		"stage": "风林 第四关",
 		"unit_stats": [
 			{"name": "守卫", "visual": "Humans/Knight/Knight", "damage_dealt": 640.0, "damage_taken": 1420.0, "fallen_wave": 2},
-			{"name": "弓手", "visual": "Humans/Ranger/Ranger", "damage_dealt": 980.0, "damage_taken": 510.0, "fallen_wave": 2},
+			{"name": "弓手", "visual": "Humans/Ranger/Ranger", "damage_dealt": 980.0, "damage_taken": 510.0, "fallen_wave": 1, "by_wave": {1: {"dealt": 980.0, "taken": 510.0, "healed": 0.0, "killers": ["暗忍"]}}},
 		],
 	}
 	layer._reset_ending()
 	layer._saw_combat = false
 	layer.set_snapshot(def_snap)
 	await _frames(4)
-	check(layer.settle_note.text.contains("失守"), "defeat settlement surfaces readable defeat diagnosis")
+	check(layer.settle_wave.text.contains("战败于第 2/4 波"), "final wave is separate from first death")
+	check(layer.settle_stats_row.get_child(1).tooltip_text.contains("被暗忍击杀"), "wave details identify killer")
+	check(layer.settle_note.text.contains("第 1 波首次阵亡") and layer.settle_note.text.contains("弓手"), "defeat settlement surfaces readable defeat diagnosis")
 	check(layer.settle_stats_row.get_child_count() == 2, "defeat settlement renders squad plinths with output and damage taken")
 
 	print("RESULT: %d checks, %d failures" % [checks, failures])

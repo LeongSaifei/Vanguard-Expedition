@@ -148,7 +148,7 @@ static func _edit(nodes: Dictionary, ranks: Dictionary, edit: Dictionary) -> Str
 	var node: Dictionary = nodes[edit.id]
 	if not _integer(edit.get("rank"), 0, int(node.max_rank)):
 		return "invalid_rank"
-	if node.locked:
+	if node.locked or (edit.rank > 0 and node.effect.kind == "noop"):
 		return "locked"
 	if edit.rank == 0:
 		ranks.erase(edit.id)

@@ -95,8 +95,20 @@ func _run() -> void:
 		_check(editor.find_child("NodeDescription", true, false).text == str(Talents.project(hero).nodes["rogue.tech.a6"].description), "fixed detail previews locked node")
 		end.mouse_exited.emit()
 	_check(not editor.find_child("Add0", true, false), "locked tech")
+	hero.merge(Rules.initial({}, "mage", "mage"), true)
 	hero.level = 10
 	hero.quality = 0
+	ui.clear()
+	ui.lesson_slot = "basic"
+	_refresh()
+	_check(editor.find_child("Add0", true, false) == null, "no spending on placeholders with available points")
+	hero.talent_ranks = {"mage.basic.a1": 1}
+	_refresh()
+	_click("ResetTree")
+	_check(ui.career_editor.plan.refund_points == 1, "legacy placeholder refund")
+	_click("CancelDraft")
+	ui = {}
+	hero.merge(Rules.initial({}, "rogue", "rogue"), true)
 	ui.lesson_slot = "basic"
 	_refresh()
 	_click("Add0")

@@ -517,6 +517,9 @@ static func mark_final_falls(host: Control) -> float:
 	host._final_falls.clear()
 	host._final_age = 0.0
 	var longest  := 0.0
+	var report: Dictionary = host.snapshot.get("settlement", {})
+	# 胜利后为展卷和按钮淡入留出时间。保留完整倒地帧序，败北和同归于尽仍按原速播放。
+	var limit := 0.48 if report.get("won", false) and not report.get("mutual", false) else INF
 	for id in host._was_dead:
 		var sprite: AnimatedSprite2D = host._sprites[id]
 		var seconds  := float(host._fade.get(id, 0.0)) / 1.8
@@ -528,6 +531,13 @@ static func mark_final_falls(host: Control) -> float:
 			var fps  := absf(sprite.get_playing_speed()) * frames.get_animation_speed(sprite.animation)
 			if fps > 0.0:
 				seconds = remaining / fps
+				if seconds > limit:
+					# 对正在播放的同一动画调整自定义速率，不改变当前帧或全局停顿速率。
+					sprite.play(sprite.animation, absf(sprite.get_playing_speed() / sprite.speed_scale) * seconds / limit)
+					seconds = limit
+		elif seconds > limit:
+			host._fade[id] = limit * 1.8
+			seconds = limit
 		if seconds > .01:
 			host._final_falls[id] = seconds
 			longest = maxf(seconds, longest)

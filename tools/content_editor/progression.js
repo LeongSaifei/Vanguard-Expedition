@@ -95,11 +95,11 @@ function renderBalance(docs) {
   balance.append(stats);
   function updateTotals() {
     const hours = time.fullHours + (24 - time.fullHours) * time.slow / time.rate;
-    const fullGear = 15 * prices.gold_max[4];
+    const fullGear = 18 * prices.gold_max[4];
     const camp = sum(Object.values(buildings).map(b => sum(b.slice(1))));
     const entries = [
-      ["五人满级经验", sum(book.xp) * 5], ["五人突破金币", sum(breakthrough.gold) * 5],
-      ["五人升金用石", sum(aptitude.stone_costs) * 5], ["15 件金装强化金币", fullGear],
+      ["六人满级经验", sum(book.xp) * 6], ["六人突破金币", sum(breakthrough.gold) * 6],
+      ["六人升金用石", sum(aptitude.stone_costs) * 6], ["18 件金装强化金币", fullGear],
       ["建筑总木材", camp], ["全天折合全速小时", hours]
     ];
     stats.replaceChildren(...entries.map(([label, value]) => {
@@ -152,9 +152,9 @@ function renderBalance(docs) {
     ["突破等级", ...breakthrough.levels], ["突破金币", ...vector(breakthrough.gold)],
     ["升品至", ...quality.slice(1)], ["升品石", ...vector(aptitude.stone_costs)]
   ], true);
-  block("每队挂机与首通", ["项目", "1–10 关", "11–30 关", "31–100 关"], [
+  block("主队挂机与首通", ["项目", "1–10 关", "11–30 关", "31–100 关"], [
     ["金币 / 小时", ...vector(income.gold)],
-    ["个人经验 / 小时", ...vector(handbooks.personal_hourly)], ["首通金币", ...vector(income.clear)],
+    ["每个开放席位折算手札 / 小时", ...vector(handbooks.personal_hourly)], ["首通金币", ...vector(income.clear)],
     ["前 50 关首通手札", ...vector(income.xp)]
   ]);
   block("每队每小时基础手札", ["关卡", "前五关", "后五关"],
@@ -163,14 +163,12 @@ function renderBalance(docs) {
       field(handbooks.hourly, i * 2), field(handbooks.hourly, i * 2 + 1)
     ]));
   block("挂机、重刷与招募", ["项目", "数值", "项目", "数值"], [
-    ["每日全速小时", field(time,"fullHours"), "后续产速（基准 " + time.rate + "）", field(time,"slow")],
-    ["重刷经验上限", field(time,"repeatCeil"), "过半所需胜场", field(time,"halfWins")],
     ["每日首刷洗练符", field(aptitude,"daily_first_repeat_tickets"), "每日首刷升品石", field(aptitude,"daily_first_repeat_stones")],
     ["招募新角色", field(market,"recruit"), "指定重复角色", field(market,"direct")],
     ["每级训练场手札加成 %", field(handbooks,"training_bonus_pct"), "特产关手札倍率", field(handbooks,"specialty_factor")]
   ]);
   block("51–100 关首通", ["区域内关位", "1", "2", "3", "4", "5"], [
-    ["手札", ...vector(income.return_clear_xp)], ["金币", ...vector(income.return_clear_gold)]
+    ["手札", ...vector(income.return_clear_xp)]
   ]);
   block("技能与天赋", ["品质", "白", "绿", "蓝", "紫", "金"], [
     ["各技能点数上限", ...talents.caps.map((_, i) => field(talents.caps, i, "talents"))]

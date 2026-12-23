@@ -15,7 +15,6 @@ var section := "level"
 var skill := "tech"
 var camp_area := "build"
 var origin := "roster"
-var drop_team := 0
 var tavern_confirm := ""
 var from_market := false
 var trail: Array[Dictionary] = []
@@ -186,7 +185,7 @@ func _location() -> Dictionary:
 	return {"tab":tab, "sections":section_trail.duplicate(), "section":section, "selected":selected, "skill":skill, "slot":slot,
 		"candidate":recruit_id, "study":_study_target, "member":_study_member, "source":from_market,
 		"scroll":scroll.scroll_vertical, "camp":camp_area, "market":market_area, "caption":page_heading.text,
-		"team":drop_team, "offer":offer_id, "handbook":_from_handbook}
+		"offer":offer_id, "handbook":_from_handbook}
 
 
 func _push_facility(area: String) -> void:
@@ -370,7 +369,6 @@ func _restore_location(previous: Dictionary) -> void:
 	from_market = previous.source
 	camp_area = previous.camp
 	market_area = previous.market
-	drop_team = previous.get("team", drop_team)
 	offer_id = previous.get("offer", "")
 	if sheet.visible: _render()
 	else: open()
@@ -396,8 +394,8 @@ func _travel_to_expedition(stage_id := "") -> void:
 	if host.active_page != "expedition" or host.expedition == null or host.expedition.battle_running: return
 	if not stage_id.is_empty():
 		host.expedition.stage_location_requested.emit(stage_id)
-	elif from_idle and (drop_team == 0 or model.second_squad_open()):
-		host.expedition.view_team_from_camp(drop_team)
+	elif from_idle:
+		host.expedition.view_team_from_camp(0)
 
 
 func _open_facility(area: String) -> void:
@@ -814,10 +812,13 @@ func _character(id: String, owned: bool) -> void:
 			return
 	var template_key := _template_id(id, profile)
 	page.build(content, id, profile, catalog, model, host.character_library, owned, section == "gear", _member_tag(id) if owned else "")
-	page.sections(section, owned, _section)
+	var tabs := page.sections(section, owned, _section)
 	if owned:
+		for area: String in ["gear", "squad", "talents"]:
+			var gate: String = {"gear":"equip", "squad":"formation", "talents":"talent"}[area]
+			tabs.get_node("Section_" + area).visible = BeginnerGuide.allowed(model.state, gate)
 		_choose(page.member_row, state.roster.keys(), id, _select)
-	var feature: String = {"gear":"equip", "squad":"formation", "quality":"promote"}.get(section, "")
+	var feature: String = {"gear":"equip", "squad":"formation", "quality":"promote", "talents":"talent"}.get(section, "")
 	if not BeginnerGuide.allowed(model.state, feature):
 		_text(page.right, GameText.five_class("guide.locked"))
 		return
@@ -900,13 +901,8 @@ func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
 			heading = GameText.five_class("nav.break_title") % CopyFormat.level(target_cap)
 			hint = ""
 	else:
-		var idle: Dictionary = model.class_idle_assignment(id)
-		var remaining := maxi(0, int(catalog.xp[level - 1]) - int(profile.xp))
-		heading = GameText.five_class("nav.next_xp") % remaining
+		heading = GameText.five_class("study.title")
 		hint = GameText.five_class("nav.in_party") % Glossary.team_name(team) if team >= 0 else GameText.five_class("nav.reserve")
-		if not idle.is_empty():
-			team = idle.team
-			hint = GameText.five_class("nav.active_idle") % [Glossary.team_name(team), idle.stage, idle.xp]
 	var panel := Dossier.paper(page.right, UI.PAPER_RAISED, 14, 8)
 	var info := VBoxContainer.new()
 	UI.set_spacing(info, 6)
@@ -921,6 +917,7 @@ func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
 	var hint_label := Dossier.label(source_row, hint, &"body", 14, UI.MUTED)
 	hint_label.name = "LevelHint"
 	hint_label.visible = not hint.is_empty()
+	preload("res://scripts/views/residence/squad_study_panel.gd").render(self, page.right, id)
 	if maxed: return
 	if growth_state == "gaining":
 		if team < 0:
@@ -931,13 +928,6 @@ func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
 			Dossier.secondary(depart)
 		_study_panel(page, id, profile, level, profile_cap)
 		return
-	if int(profile.xp) > 0:
-		Dossier.label(source_row, GameText.five_class("nav.xp_stored") % int(profile.xp), &"caption", 14, UI.MUTED).name = "StoredXp"
-		if needs_break and not break_fire_blocked:
-			var break_offer: Dictionary = model.availability("five_break", id)
-			var after_level := _break_after_level(level, int(profile.xp), mini(personal_cap + 20, camp_cap), break_offer)
-			var after_text := GameText.five_class("study.break_after") % CopyFormat.level(after_level) if after_level > level else GameText.five_class("study.break_keep") % int(profile.xp)
-			Dossier.label(source_row, after_text, &"section", 15, UI.GREEN).name = "BreakAfterLevel"
 	var bar := _row(info)
 	if camp_gated or break_fire_blocked:
 		_button(bar, GameText.five_class("nav.open_camp"), _push_facility.bind("camp")).name = "OpenCampButton"
@@ -951,7 +941,6 @@ func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
 
 func _experience_team(id: String) -> int:
 	if id in state.party: return 0
-	if id in state.party_b: return 1
 	return -1
 
 
@@ -969,21 +958,6 @@ func _study_reason(code: String) -> String:
 		"level": return GameText.five_class("study.reason.level")
 		"busy": return GameText.five_class("study.reason.busy")
 		_: return GameText.five_class("study.reason.unavailable")
-
-
-func _break_after_level(level: int, stored_xp: int, new_cap: int, break_offer: Dictionary) -> int:
-	if break_offer.has("after_level"):
-		return int(break_offer.after_level)
-	var simulated := level
-	var left := stored_xp
-	var xp_table: Array = catalog.get("xp", [])
-	while simulated < new_cap and simulated - 1 < xp_table.size():
-		var need := int(xp_table[simulated - 1])
-		if left < need:
-			break
-		left -= need
-		simulated += 1
-	return simulated
 
 
 func _study_panel(page: Dossier, id: String, profile: Dictionary, level: int, profile_cap: int) -> void:

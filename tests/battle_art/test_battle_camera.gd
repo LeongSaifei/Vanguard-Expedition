@@ -268,9 +268,9 @@ func run() -> void:
 	check(not first_tok._motion_on and not first_tok.is_processing(),
 		"reducing motion propagates cleanly to active shogi squad tokens")
 	live_layer.set_motion_enabled(true)
-	check(live_layer.command_team_buttons[0].text == "当前" and live_layer.command_team_buttons[1].text == "闲置"
-		and live_layer.command_team_buttons[1].disabled,
-		"combat team flags identify the current team and disable the idle team")
+	check(live_layer.command_team_buttons.size() == 1 and live_layer.command_team_buttons[0].text == "当前"
+		and live_layer.command_team_buttons[0].disabled and not live_layer.command_team_buttons[0].visible,
+		"single-team combat hides the disabled current team selector")
 	var next_wave := state.duplicate(true)
 	next_wave.wave = 1
 	game.expedition.set_battle(next_wave)
@@ -308,29 +308,28 @@ func run() -> void:
 	live_layer.abort_button.pressed.emit()
 	check(live_layer._retreat_armed, "the active team can arm retreat before switching views")
 	var resting := state.duplicate(true)
-	resting.team = 1
+	resting.encounter_id = int(state.get("encounter_id", 0)) + 1
 	resting.waves = 4
 	resting.wave_pause = true
 	resting.wave_pause_remaining = 0.8
-	game.expedition.set_battle(resting, 1)
-	game.expedition.focus_team(1)
+	game.expedition.set_battle(resting)
 	await frame()
-	check(live_layer.team_flag.texture == UIIcons.team_banner(1, 24)
+	check(live_layer.team_flag.texture == UIIcons.team_banner(0, 24)
 		and live_layer.wave_label.text == "下波 0.8 秒" and not live_layer.wave_countdown.visible
 		and live_layer.hud.get_global_rect() == stage_strip,
-		"switching teams to an intermission replaces wave progress with its countdown in the same panel")
+		"a new encounter in intermission replaces wave progress with its countdown in the same panel")
 	check(not live_layer._retreat_armed and live_layer.abort_button.text == "撤退",
-		"retreat confirmation does not carry over to another team")
+		"retreat confirmation does not carry over to another encounter")
 	var ticking := resting.duplicate(true)
 	ticking.wave_pause_remaining = 0.3
-	game.expedition.set_battle(ticking, 1)
+	game.expedition.set_battle(ticking)
 	await frame()
 	check(live_layer.wave_label.text == "下波 0.3 秒", "each intermission snapshot updates the remaining seconds")
 	var resumed := ticking.duplicate(true)
 	resumed.wave = 1
 	resumed.wave_pause = false
 	resumed.wave_elapsed = 0.0
-	game.expedition.set_battle(resumed, 1)
+	game.expedition.set_battle(resumed)
 	await frame()
 	check(live_layer.wave_label.text == "2/4 波" and live_layer.wave_countdown.text == "剩余 250 秒",
 		"the next wave restores the wave fraction and resets the countdown")
@@ -339,15 +338,13 @@ func run() -> void:
 	campaign.active = true
 	campaign.wave_seconds = 600.0
 	campaign.wave_elapsed = 60.5
-	game.expedition.set_battle(campaign, 1)
+	game.expedition.set_battle(campaign)
 	await frame()
 	var later := campaign.duplicate(true)
 	later.wave_elapsed = 61.5
-	game.expedition.set_battle(later, 1)
+	game.expedition.set_battle(later)
 	await frame()
 	check(live_layer.wave_countdown.text == "剩余 539 秒", "v2 countdown advances even with unchanged unit health")
-	game.expedition.focus_team(0)
-	game.expedition.set_battle({}, 1)
 	var duel_state := state.duplicate(true)
 	duel_state.waves = 1
 	duel_state.duel = true

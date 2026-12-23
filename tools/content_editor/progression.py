@@ -132,11 +132,11 @@ def validate(data, stages, characters):
     require(len(hourly) == 20 and all(map(positive, hourly)), "每五关一档手札")
     require(all(a <= b for a, b in zip(hourly, hourly[1:])), "后续区域基础手札不可减少")
     require(all(positive(income["payout"][k]) for k in ("gold", "wood")), "发放批次")
-    for key in ["return_clear_xp", "return_clear_gold"]:
+    for key in ["return_clear_xp"]:
         require(len(income[key]) == 5 and all(map(positive, income[key])), key)
     clock = income["time"]
-    require(positive(clock["fullHours"]) and clock["fullHours"] <= 24
-            and positive(clock["rate"]) and positive(clock["slow"]) and clock["slow"] <= clock["rate"]
+    require(positive(clock["fullHours"]) and clock["fullHours"] == 24
+            and positive(clock["rate"]) and positive(clock["slow"]) and clock["slow"] == clock["rate"]
             and positive(clock["halfWins"]) and positive(clock["repeatCeil"]), "每日挂机与重刷")
     for values, size, name in (
         (book["breakthrough"]["gold"], 4, "突破金币"),
@@ -179,7 +179,7 @@ def validate(data, stages, characters):
                 and row["down"] <= row["up"], "突破兑换套利")
     for key, jobs in drops["recruits"].items():
         require(1 <= int(key) <= stages and set(jobs) <= classes.keys(), f"招募 {key}")
-    for stage in [*drops["first"], drops["workshop_stage"], drops["squad_stage"]]:
+    for stage in [*drops["first"], drops["workshop_stage"]]:
         require(1 <= int(stage) <= stages, f"关卡 {stage}")
     sources = set()
     for rows, extra in [(drops["first"].values(), {"wood", "idle_scrolls"}), (drops["specialties"], {"break_tier"})]:

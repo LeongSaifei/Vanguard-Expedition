@@ -17,7 +17,7 @@ const Cache = preload("res://scripts/models/game_snapshot_cache.gd")
 # Projected action offers can change when a different domain consumes their
 # resources. Compare the actual inputs so ticks, locks and restores also work.
 const STOCK := ["gold", "wood", "metals", "materials"]
-const PARTY := ["roster", "slots", "party", "party_b"]
+const PARTY := ["roster", "slots", "party", "squad_index", "squad_presets"]
 const ROSTER := PARTY + ["camp", "camp_hub", "seed", "talents", "lobby_rolled", "forge", "npc_bonds"]
 const FORGE := PARTY + STOCK + ["camp", "forge", "npc_bonds"]
 const INVENTORY := STOCK + ["camp", "inventory", "npc_bonds", "camp_forage"]
@@ -339,6 +339,7 @@ static func _build_common(model: RefCounted, camp: int) -> Dictionary:
 		"lobby_rolled": int(state.get("lobby_rolled", 0)),
 		"run_seed": int(state.get("seed", 0)),
 		"metal_cap": Data.METAL_CAP,
+		"squad_index": int(state.get("squad_index", 0)),
 		"party": model.party_of(0),
 		"teams": model.teams_snapshot(),
 		"party_limit": model.party_cap(), "party_limit_max": Data.PARTY_LIMIT,
@@ -369,13 +370,12 @@ static func _build_common(model: RefCounted, camp: int) -> Dictionary:
 	}
 	if model.state.has("five_class"):
 		var rates: Dictionary = model.class_hourly_income()
-		var ranks: Dictionary = ClassRules.book.camp_progression
-		var next_party_rank: int = ranks.party_slots.find(model.party_cap() + 1) + 1
+		common.party_next_stage = ClassRules.next_squad_stage(model.state)
 		var next_camp := mini(camp + 1, ClassRules.building_max("fire"))
 		var next_rates: Dictionary = model.class_hourly_income(next_camp)
 		var upgrade_cost := int(ClassRules.book.buildings.fire[next_camp]) if next_camp > camp else 0
 		common.class_materials = rates.keys()
-		common.party_next_camp = next_party_rank
+		common.party_next_camp = 0
 		common.level_cap = ClassRules.level_cap(camp, 4)
 		common.level_cap_max = ClassRules.book.xp.size() + 1
 		common.camp.merge({"period": 3600, "gold_per_tick": rates.gold, "wood_per_tick": rates.wood,

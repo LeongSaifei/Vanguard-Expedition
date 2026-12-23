@@ -23,6 +23,7 @@ static func plan(raw: Variant, confirmed_templates: Dictionary = {}) -> Dictiona
 	var original_materials: Variant = raw.get("materials", {})
 	if not original_materials is Dictionary:
 		return _fail("invalid_materials")
+	var source_version := int(raw.version)
 	var slot_map := {}
 	var pre_class := not (raw as Dictionary).has("five_class")
 	if pre_class:
@@ -42,7 +43,7 @@ static func plan(raw: Variant, confirmed_templates: Dictionary = {}) -> Dictiona
 			mapped.gear = 0
 		if validated.camp != upgraded.camp:
 			return _fail("unsupported_camp_level")
-		upgraded.version = raw.version
+		# Schema.validate already migrated both parties into current squad presets.
 		raw = upgraded
 	var source: Dictionary = raw.five_class
 	if not Format.whole(source.get("version"), 12, Rules.VERSION):
@@ -72,7 +73,7 @@ static func plan(raw: Variant, confirmed_templates: Dictionary = {}) -> Dictiona
 			return _fail("invalid_materials")
 		if not state.materials.has(key) and not Format.whole(original_materials[key], 0, 0):
 			return _fail("unresolved_material", key)
-	var report := {"source_version": raw.version, "ledger_version": 0 if pre_class else source.version,
+	var report := {"source_version": source_version, "ledger_version": 0 if pre_class else source.version,
 		"legacy_slots": slot_map, "converter": "r6.1", "offline_cursor": state.last_seen,
 		"slot_refund": {"gold": state.gold - raw.gold},
 		"target_version": state.version, "equipment": {}, "heroes": {},

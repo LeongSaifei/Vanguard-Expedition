@@ -14,7 +14,7 @@ static func team_from_parts(parts: PackedStringArray, index: int) -> int:
 	var raw := String(parts[index])
 	if not raw.is_valid_int():
 		return 0
-	return clampi(int(raw), 0, Data.EXPEDITION_TEAMS - 1)
+	return 0 if raw == "0" else -2
 
 
 static func party_key(team := 0) -> String:
@@ -22,6 +22,7 @@ static func party_key(team := 0) -> String:
 
 
 static func party_of(state: Dictionary, team := 0) -> Array:
+	if team != 0: return []
 	var ids: Array = state.get(party_key(team), [])
 	return ids
 
@@ -81,7 +82,7 @@ static func restore_parties(model: RefCounted) -> void:
 				continue
 			claimed[id] = true
 			cost += Data.member_cost(member)
-			if state.has("five_class") or (kept.size() < capacity and (cost <= budget or (team == 0 and kept.is_empty()))):
+			if kept.size() < capacity and (state.has("five_class") or cost <= budget or kept.is_empty()):
 				kept.append(id)
 		if team == 0 and kept.is_empty() and not roster.is_empty():
 			var first_id := String(roster[0].get("id", ""))
@@ -196,6 +197,7 @@ static func clear_formation_for_map(model: RefCounted, map_id: String) -> void:
 
 
 static func can_join(model: RefCounted, team: int, id: String, slot := -1) -> Dictionary:
+	if team != 0: return {"ok":false, "reason":GameText.interface("party_roster_rules.can_join.reason")}
 	if model.expedition_party_locked(team):
 		return {"ok": false, "reason": lock_reason(team)}
 	var member: Dictionary = model.member_by_id(id)
@@ -204,7 +206,7 @@ static func can_join(model: RefCounted, team: int, id: String, slot := -1) -> Di
 	return _check_join_capacity(model, team, id, slot, member)
 
 
-static func _check_join_capacity(model: RefCounted, team: int, id: String, slot: int, member: Dictionary) -> Dictionary:
+static func _check_join_capacity(model: RefCounted, team: int, id: String, slot: int, _member: Dictionary) -> Dictionary:
 	var mine := party_of(model.state, team)
 	if mine.has(id):
 		return {"ok": true, "reason": ""}
@@ -217,12 +219,6 @@ static func _check_join_capacity(model: RefCounted, team: int, id: String, slot:
 	var cap: int = model.party_cap()
 	if not replacing and mine.size() >= cap:
 		return {"ok": false, "reason": GameText.interface("party_roster_rules.check_join_capacity.reason_2") % [team_label(team), cap]}
-	var cost := party_cost_of(model, team) + Data.member_cost(member)
-	if replacing:
-		cost -= Data.member_cost(model.member_by_id(String(mine[slot])))
-	var budget: int = model.party_budget()
-	if cost > budget:
-		return {"ok": false, "reason": GameText.interface("party_roster_rules.check_join_capacity.reason_3") % [cost, budget]}
 	return {"ok": true, "reason": ""}
 
 
@@ -262,7 +258,6 @@ static func can_assign_member(model: RefCounted, id: String, target_team: int, t
 			return {"ok": false, "reason": GameText.interface("party_roster_rules.can_assign_member.reason_2") % team_label(0), "mode": ""}
 		return {"ok": true, "reason": "", "mode": "remove"}
 	var cap: int = model.party_cap()
-	var budget: int = model.party_budget()
 	if target_slot >= cap:
 		return {"ok": false, "reason": GameText.interface("party_roster_rules.can_assign_member.reason_3"), "mode": ""}
 	if target_team == src_team:
@@ -272,39 +267,12 @@ static func can_assign_member(model: RefCounted, id: String, target_team: int, t
 	if model.expedition_party_locked(target_team):
 		return {"ok": false, "reason": lock_reason(target_team), "mode": ""}
 	var dst := party_of(state, target_team)
-	var id_cost := Data.member_cost(member)
 	if src_team < 0:
 		var replacing := target_slot >= 0 and target_slot < dst.size()
 		if not replacing and dst.size() >= cap:
 			return {"ok": false, "reason": GameText.interface("party_roster_rules.check_join_capacity.reason_2") % [team_label(target_team), cap], "mode": ""}
-		var next_cost := party_cost_of(model, target_team) + id_cost
-		if replacing:
-			next_cost -= Data.member_cost(model.member_by_id(String(dst[target_slot])))
-		if next_cost > budget:
-			return {"ok": false, "reason": GameText.interface("party_roster_rules.can_assign_member.reason_4") % [team_label(target_team), next_cost, budget], "mode": ""}
 		return {"ok": true, "reason": "", "mode": "replace" if replacing else "add"}
-	if model.expedition_party_locked(src_team):
-		return {"ok": false, "reason": lock_reason(src_team), "mode": ""}
-	var src := party_of(state, src_team)
-	var swapping := target_slot >= 0 and target_slot < dst.size()
-	if swapping:
-		var other_id := String(dst[target_slot])
-		var other_cost := Data.member_cost(model.member_by_id(other_id))
-		var new_src_cost := party_cost_of(model, src_team) - id_cost + other_cost
-		var new_dst_cost := party_cost_of(model, target_team) - other_cost + id_cost
-		if new_src_cost > budget:
-			return {"ok": false, "reason": GameText.interface("party_roster_rules.can_assign_member.reason_5") % [team_label(src_team), new_src_cost, budget], "mode": ""}
-		if new_dst_cost > budget:
-			return {"ok": false, "reason": GameText.interface("party_roster_rules.can_assign_member.reason_5") % [team_label(target_team), new_dst_cost, budget], "mode": ""}
-		return {"ok": true, "reason": "", "mode": "swap"}
-	if src_team == 0 and src.size() <= 1:
-		return {"ok": false, "reason": GameText.interface("party_roster_rules.can_assign_member.reason_2") % team_label(0), "mode": ""}
-	if dst.size() >= cap:
-		return {"ok": false, "reason": GameText.interface("party_roster_rules.check_join_capacity.reason_2") % [team_label(target_team), cap], "mode": ""}
-	var dst_cost := party_cost_of(model, target_team) + id_cost
-	if dst_cost > budget:
-		return {"ok": false, "reason": GameText.interface("party_roster_rules.can_assign_member.reason_4") % [team_label(target_team), dst_cost, budget], "mode": ""}
-	return {"ok": true, "reason": "", "mode": "transfer"}
+	return {"ok": false, "reason": GameText.interface("party_roster_rules.can_join.reason"), "mode": ""}
 
 
 static func can_swap_teams(model: RefCounted) -> Dictionary:
@@ -333,6 +301,7 @@ static func party_at_slot(state: Dictionary, id: String, slot: int, team := 0) -
 
 
 static func set_party_slot(model: RefCounted, id: String, team: int, slot: int, apply: bool) -> String:
+	if team != 0: return GameText.interface("party_roster_rules.can_join.reason")
 	if model.expedition_party_locked(team):
 		return lock_reason(team)
 	var member: Dictionary = model.member_by_id(id)

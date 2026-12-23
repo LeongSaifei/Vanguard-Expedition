@@ -51,4 +51,38 @@ static func validate(raw: Variant) -> Dictionary:
 	for validator in _validators:
 		if not validator.call(source, result):
 			return {}
+	if not _squads(source, result): return {}
 	return result
+
+
+static func _squads(source: Dictionary, result: Dictionary) -> bool:
+	const Presets = preload("res://scripts/models/roster/squad_presets.gd")
+	const Rules = preload("res://scripts/models/roster/five_class_rules.gd")
+	var cap := Rules.party_limit(result)
+	var presets: Variant = source.get("squad_presets", [{}, {}, {}])
+	if not presets is Array or presets.size() != 3: return false
+	if not Format.whole(source.get("squad_index", 0), 0, 2): return false
+	if not source.get("squad_reward_claimed", false) is bool: return false
+	result.squad_reward_claimed = source.get("squad_reward_claimed", false)
+	result.squad_index = int(source.get("squad_index", 0))
+	if source.version < 20:
+		if presets != [{}, {}, {}]: return false
+		result.party = result.party.slice(0, cap)
+		presets = [Presets.capture(result.party, result.formations), {}, {}]
+		if not result.party_b.is_empty():
+			presets[1] = Presets.capture(result.party_b.slice(0, cap), result.formations)
+		result.party_b = []
+	elif result.party.size() > cap:
+		return false
+	var owned := {}
+	for member in result.roster:
+		owned[member.id] = true
+	var auto: Variant = source.get("auto_study", "")
+	if not auto is String or (auto not in ["", "party"] and not owned.has(auto)): return false
+	if not Format.whole(source.get("study_credit", 0), 0, 5000000000): return false
+	result.auto_study = auto
+	result.study_credit = int(source.get("study_credit", 0))
+	for preset in presets:
+		if not Presets.valid(preset, owned, cap): return false
+	result.squad_presets = presets.duplicate(true)
+	return true

@@ -9,7 +9,7 @@ const Reroll = preload("res://scripts/models/roster/aptitude_reroll.gd")
 const Stock = preload("res://scripts/models/camp/camp_resources.gd")
 const EquipmentRules = preload("res://scripts/models/roster/equipment_rules.gd")
 const CopyFormat = preload("res://scripts/contracts/copy_format.gd")
-const ACTIONS: Array[String] = ["five_scroll","five_certificate","five_drop","five_tavern_refresh","five_tavern_lock","five_hire","five_mark","five_dismiss","five_progression","five_gather","five_exchange","five_cancel_exchange","five_first","five_buy","five_direct","five_refresh","five_study","five_aptitude","five_break","five_guard","five_build","five_decor","five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
+const ACTIONS: Array[String] = ["five_team_gear","five_squad_gift","five_scroll","five_certificate","five_drop","five_tavern_refresh","five_tavern_lock","five_hire","five_mark","five_dismiss","five_progression","five_gather","five_exchange","five_cancel_exchange","five_first","five_buy","five_direct","five_refresh","five_study","five_aptitude","five_break","five_guard","five_build","five_decor","five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
 const RETIRED := ["five_path","five_tech","five_ult","five_refund","five_train","five_untrain"]
 const Transactions = preload("res://scripts/models/actions/progression_transactions.gd")
 const GEAR := ["five_craft","five_gift","five_upgrade","five_enhance","five_wear","five_remove","five_salvage","five_lock","five_style"]
@@ -112,6 +112,7 @@ static func _study_action(model: RefCounted, m: Dictionary, f: Dictionary, s: Di
 			_: return fail(GameText.five_class("action.resolve.25"), err_code)
 	var result := price(s, 0, 0, false, {})
 	result.study = quote
+	if apply: s.study_credit = mini(int(s.get("study_credit", 0)), int(f.handbooks) * 5)
 	if apply:
 		model.sync_profiles()
 		model.notify_changed()
@@ -179,6 +180,21 @@ static func _completes(action: String, raw: String) -> bool:
 
 
 static func _resolve(model: RefCounted, action: String, raw: String, apply: bool) -> Dictionary:
+	if action == "five_team_gear":
+		return preload("res://scripts/models/actions/team_gear.gd").resolve(model, raw, apply)
+	if action == "five_squad_gift":
+		var party_state: Dictionary = model.state
+		if not Rules.cleared_stage(party_state, 30) or party_state.get("squad_reward_claimed", false):
+			return fail(GameText.five_class("drop.choice_unavailable"))
+		if raw not in ["knight", "rogue", "mage", "ranger", "cleric"] or Rules.next_member_id(party_state, raw).is_empty():
+			return fail(GameText.five_class("drop.choice_invalid"))
+		if apply:
+			var new_uid := Rules.add_individual(party_state, raw)
+			preload("res://scripts/models/expedition/drop_settlement.gd").grant_level(party_state, new_uid, 30)
+			party_state.squad_reward_claimed = true
+			model.sync_profiles()
+			model.notify_changed()
+		return {"ok":true, "reason":GameText.five_class("drop.choice_received"), "cost":0, "wood":0, "code":"five.squad_gift", "args":[]}
 	if action == "five_scroll":
 		return CertActions.scroll(model, raw, apply)
 	if action == "five_certificate":

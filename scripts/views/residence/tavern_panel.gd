@@ -33,9 +33,15 @@ static func render(panel: CanvasLayer, parent: Control) -> void:
 		return
 	if panel.state.roster.size() >= limit:
 		Dossier.label(header, GameText.five_class("market.roster_full"), &"caption", 14, UI.SEAL)
-	var guide_key := "tavern.second_team" if panel.model.second_squad_open() else "tavern.first_team"
+	var guide_key := "tavern.first_team"
 	Dossier.label(header, GameText.five_class(guide_key), &"caption", 15, Dossier.MUTED_INK).name = "TavernTeamGuide"
 	Dossier.space(header)
+	if panel.state.get("squad_gift_available", false):
+		panel._text(parent, GameText.five_class("tavern.squad_gift"))
+		var rewards: Control = panel._row(parent)
+		for job: String in ["knight", "rogue", "mage", "ranger", "cleric"]:
+			var button: Button = panel._act(rewards, panel.catalog.roles[job].name, "five_squad_gift", job)
+			button.name = "SquadGift_" + job
 	var t: Dictionary = panel.state.tavern
 	Dossier.label(header, GameText.five_class("tavern.stock") % t.free, &"caption", 15, Dossier.MUTED_INK)
 	panel._act(header,GameText.five_class("tavern.refresh"),"five_tavern_refresh",str(t.serial))

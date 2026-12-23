@@ -60,8 +60,8 @@ const REFERENCE_LEVELS := [
 ]
 ## First stage: [gear quality, rank, hero quality, promoted count, optional gold gear count].
 const REFERENCE_LOADOUTS := {
-	1: [-1, 0, 0, 0], 2: [-1, 0, 1, 1], 6: [1, 0, 1, 3], 10: [1, 0, 1, 4],
-	11: [1, 4, 1, 5], 13: [2, 4, 1, 5], 15: [2, 6, 1, 5], 20: [2, 10, 2, 5],
+	1: [-1, 0, 0, 0], 7: [0, 0, 1, 2], 10: [0, 0, 1, 3],
+	11: [0, 1, 1, 4], 16: [2, 2, 1, 5], 17: [2, 6, 1, 5], 20: [2, 10, 2, 5],
 	30: [2, 10, 3, 5], 34: [3, 8, 3, 5], 50: [3, 10, 3, 5],
 	60: [3, 10, 4, 5], 65: [3, 10, 4, 5, 1], 70: [3, 10, 4, 5, 2],
 	75: [3, 10, 4, 5, 3], 80: [3, 10, 4, 5, 4], 85: [4, 10, 4, 5],
@@ -138,7 +138,7 @@ func _run() -> void:
 		_test_expedition_payout()
 		_test_expedition_abort()
 		_test_expedition_auto_continue()
-		_test_expedition_two_teams()
+		_test_expedition_squad_presets()
 		_test_expedition_deployment()
 		ExpeditionSuppliesTests.new().run(check)
 	if _want_suite(selected, "expedition") or selected.has("drops"):
@@ -239,8 +239,8 @@ func _test_glossary_and_copy() -> void:
 		"glossary: NPC venue and camp hall share their corresponding page name")
 	check(Glossary.resource_name("dust") == "星尘" and Glossary.resource_name("ash") == "灵灰" and Glossary.resource_name("amber") == "琥珀",
 		"glossary: canonical Japanese-style 2-char material names are active")
-	check(Glossary.team_name(0) == "甲队" and Glossary.team_name(1) == "乙队",
-		"glossary: parallel expedition teams use 甲队 / 乙队")
+	check(Data.EXPEDITION_TEAMS == 1 and Glossary.team_name(0) == "主队",
+		"glossary: only the active squad deploys")
 	check(Glossary.bond_title(0) == "初见" and Glossary.bond_title(5) == "挚友" and CampNpcs.BOND_TITLES == Glossary.BOND_TITLES,
 		"glossary: CampNpcs.BOND_TITLES binds directly to Glossary.BOND_TITLES")
 	check(ResourceText.NAMES == Glossary.RESOURCES,
@@ -269,7 +269,7 @@ func _test_glossary_and_copy() -> void:
 		"copy_format: exact and compact number formatting")
 	check(CopyFormat.resource_bundle({"amber": 2, "gold": 100, "dust": 3}) == "金币 100 星尘 3 琥珀 2",
 		"copy_format: resource_bundle sorts strictly by Glossary.RESOURCE_ORDER")
-	check(CopyFormat.member_status(8, 0) == "Lv 8 甲队" and CopyFormat.member_status(8, -1) == "Lv 8",
+	check(CopyFormat.member_status(8, 0) == "Lv 8 主队" and CopyFormat.member_status(8, -1) == "Lv 8",
 		"copy_format: member_status formats team suffix cleanly")
 	check(CopyFormat.join_meta(["", "锻造坊", "", "熔炉"]) == "锻造坊 熔炉",
 		"copy_format: join_meta skips empty items cleanly")
@@ -594,7 +594,9 @@ func _test_party() -> void:
 	check(not model.toggle_party("rogue") and model.state.party.size() == 4, "party limit enforced")
 	model.state.camp = 12
 	check(model.toggle_party("rogue") and model.state.party.size() == 5, "camp 12 unlocks the fifth deployment slot")
-	check(SaveStore.validate(model.export_state()).get("party",[]).size() == 5, "a five-member party survives save validation")
+	check(SaveStore.validate(model.export_state()).is_empty(), "five active members need campaign progress")
+	for stage in 15: model.state.cleared.append(Expedition.stage_id_at(stage))
+	check(SaveStore.validate(model.export_state()).get("party",[]) == model.state.party, "stage 15 preserves all five deployed members")
 	var five_battle := Expedition.new()
 	var five_errors := five_battle.begin(0,model.state.party,model.state.roster,1)
 	var red_units: Array = five_battle.snapshot().get("units",[]).filter(func(unit): return unit.get("team","") == "red")
@@ -1694,15 +1696,21 @@ func _test_expedition() -> void:
 func _test_expedition_ladder() -> void:
 	var rows: Array = []
 	var previous_hp := 0.0
-	# Cells follow crew order: warrior, priest, tank, archer, mage.
+	const Drops = preload("res://scripts/models/expedition/drop_settlement.gd")
+	var journey := Five.fresh()
+	# Full squad cells follow warrior, priest, tank, archer, mage. Earlier stages use arrival order.
 	var split := [[2, 5], [0, 3], [2, 2], [1, 6], [1, 0]]
 	var center := [[2, 4], [0, 4], [2, 3], [1, 5], [1, 2]]
 	var flank := [[2, 2], [1, 5], [2, 5], [0, 6], [0, 3]]
 	var wide := [[2, 6], [1, 0], [2, 2], [1, 7], [1, 1]]
 	var upper := [[2, 3], [0, 2], [2, 2], [1, 3], [1, 2]]
+	var exposed := [[0, 5], [2, 2], [0, 4], [2, 1], [2, 6]]
+	var isolated := [[0, 6], [2, 0], [0, 7], [2, 3], [1, 1]]
+	var top_edge := [[2, 0], [1, 0], [2, 1], [1, 1], [1, 2]]
 	var alternatives := {
-		12: wide, 19: upper, 20: center, 27: flank, 31: center, 32: center,
-		37: center, 38: wide, 94: center, 95: center, 97: wide, 98: center, 100: wide,
+		12: wide, 19: upper, 20: center, 27: flank, 31: center, 32: flank,
+		37: center, 38: wide, 94: center,
+		95: top_edge, 97: top_edge, 98: center, 100: wide,
 	}
 	var legacy_stages := [
 		15, 19, 26, 32, 34, 46, 49, 50, 55, 60, 65, 68, 70, 74,
@@ -1713,36 +1721,64 @@ func _test_expedition_ladder() -> void:
 		if REFERENCE_LOADOUTS.has(number):
 			rows = REFERENCE_LOADOUTS[number]
 		var level: int = REFERENCE_LEVELS[stage]
-		var crew := ["rogue", "cleric", "knight", "ranger", "mage"]
-		if number <= 4:
-			crew = ["rogue", "ranger", "knight", "mage"].slice(0, maxi(2, number))
+		if stage > 0:
+			journey.cleared.append(Expedition.stage_id_at(stage - 1))
+			journey.party.append_array(Drops.arrivals(journey, stage))
+		var state := journey.duplicate(true)
+		var crew: Array = state.party
+		var expected := ["rogue", "ranger"]
+		if number > 3: expected.append("knight")
+		if number > 8: expected.append("mage")
+		if number > 15: expected.append("cleric")
 		var size := crew.size()
-		var state := Five.fresh()
-		for prior in stage:
-			state.cleared.append(Expedition.stage_id_at(prior))
+		check(crew.map(Five.template_id) == expected and size <= Five.party_limit(state),
+			"ladder: stage %d uses only previously earned recruits" % number)
+		if size == 5:
+			crew = [crew[0], crew[4], crew[2], crew[1], crew[3]]
 		var fire := Five.fire_cap(state)
 		check(level <= Five.level_cap(fire, 4) and size <= int(Five.book.camp_progression.party_slots[fire - 1]),
 			"ladder: stage %d party and level are reachable before clearing" % number)
-		# Keep the original split-formation losses with legacy gear at the same quality and rank.
+		# Stage 15 also probes the four-member party before its first breakthrough.
 		if number in legacy_stages:
-			var legacy := _reference_roster(state, crew, level, rows, false, number == 100)
+			var legacy_level := 20 if number == 15 else level
+			var legacy := _reference_roster(state, crew, legacy_level, rows, false, number == 100)
 			check(not _campaign_clear(stage, crew, legacy, state.slots, split),
 				"ladder: split deployment with legacy gear is vulnerable on stage %d" % number)
 		var roster := _reference_roster(state, crew, level, rows, true, number == 100)
 		# Match a losing layout to a winning one with the same roster, seed and equipment.
 		if number in alternatives and number not in [19, 37, 38]:
-			check(not _campaign_clear(stage, crew, roster, state.slots, split),
-				"ladder: split deployment loses with the same series gear on stage %d" % number)
-		var exposed := [[0, 5], [2, 2], [0, 4], [2, 1], [2, 6]]
-		var isolated := [[0, 6], [2, 0], [0, 7], [2, 3], [1, 1]]
-		var vulnerable := {71: exposed, 84: isolated, 88: flank, 90: isolated, 94: isolated, 99: exposed, 100: exposed}
+			var comparison := roster
+			if number == 12:
+				# Unenhanced white sets still clear the early encounter with a wide formation.
+				comparison = _reference_roster(state, crew, 12, [0, 0, 1, 4], true, false)
+				check(_campaign_clear(stage, crew, comparison, state.slots, wide), "ladder: wide formation clears stage 12 on a lower budget")
+			check(not _campaign_clear(stage, crew, comparison, state.slots, isolated if number == 20 else split),
+				"ladder: alternative deployment loses with the same series gear on stage %d" % number)
+		if number == 88:
+			# Three gold sets and two purple sets leave the outcome sensitive to deployment.
+			var mixed := _reference_roster(state, crew, level, [3, 10, 4, 5, 3], true, false)
+			check(not _campaign_clear(stage, crew, mixed, state.slots, split), "ladder: mixed sets lose in split formation on stage 88")
+			check(_campaign_clear(stage, crew, mixed, state.slots, flank), "ladder: same mixed sets win on the flank on stage 88")
+		var vulnerable := {71: exposed, 84: upper, 90: isolated, 94: isolated, 99: exposed, 100: exposed}
 		if number in vulnerable:
 			check(not _campaign_clear(stage, crew, roster, state.slots, vulnerable[number]),
 				"ladder: exposed backline loses with the same series gear on stage %d" % number)
 		if number == 100:
 			check(not _campaign_clear(stage, crew, roster, state.slots, center),
 				"ladder: center deployment loses with the same series gear on stage %d" % number)
-		var passed := _campaign_clear(stage, crew, roster, state.slots, alternatives.get(number, split))
+		var deployment: Array = alternatives.get(number, split)
+		if number == 99:
+			# Use the stage 30 choice for a second archer. Only the original five are promoted.
+			var extra := Five.add_individual(state, "ranger")
+			crew.append(extra)
+			size = crew.size()
+			check(Five.cleared_stage(state, 30) and size == 6 and size <= Five.party_limit(state)
+				and not extra.is_empty() and extra != "ranger", "ladder: a distinct sixth recruit is available after stage 30")
+			roster = _reference_roster(state, crew, level, rows, true, false)
+			check(not _campaign_clear(stage, crew, roster, state.slots, upper + [[0, 0]]),
+				"ladder: upper deployment loses with the same six members on stage 99")
+			deployment = center + [[0, 3]]
+		var passed := _campaign_clear(stage, crew, roster, state.slots, deployment)
 		check(passed, "ladder: stage %d clears at reference level with %d members" % [number, size])
 		check(is_equal_approx(Expedition.wave_limit(stage), 250.0), "legacy wave budget %d" % number)
 		if Expedition.is_duel(stage):
@@ -1762,7 +1798,7 @@ func _reference_roster(state: Dictionary, crew: Array, level: int, rows: Array, 
 	for id: String in crew:
 		var m := Five.member(id, level)
 		var d := Five.development(level)
-		d.merge(Five.Career.initial(d, id, Five.job(id)))
+		d.merge(Five.Career.initial(d, Five.template_id(id), Five.job(id)))
 		d.quality = rows[2] if crew.find(id) < rows[3] else 0
 		var mid := ceili(Five.Aptitude.cap(d.quality) * 0.8)
 		d.aptitude = {"hp": mid, "atk": mid, "def": mid}
@@ -2682,7 +2718,7 @@ func _test_expedition_auto_continue() -> void:
 ##   2) 同一关只归一队（否则两队同帧结算，首通判给先结算的那队，后那队立刻变"重复档"，
 ##      玩家看到的就是"我先打的凭什么打折"）；
 ##   3) 二队不打折 —— 奖励只看关卡与首通，结算里根本没有"哪一队"这个入参。
-func _test_expedition_two_teams() -> void:
+func _test_expedition_squad_presets() -> void:
 	var model := Model.new()
 	model.state.camp = 12
 	# 先把身份掷一遍，并且要求"槽位号 != 职业"：默认身份是恒等映射（knight 就是骑士），
@@ -2703,25 +2739,19 @@ func _test_expedition_two_teams() -> void:
 	model.state.roster.append({"id": "mage", "archetype": "mage", "level": 1, "gear": 0,
 		"broken": false, "awakened": false, "spec": ""})
 	model.state.party = ["knight", "ranger"]
-	# 二队故意少一个人：两队人数不一样，"每队读自己那份"才验得出来 ——
-	# 两队都两人时，即使 provider 全去读一队的 party，断言也照样绿。
-	model.state.party_b = ["cleric"]
-	# 先给第 1 关记一次首通：第 2 关的"前一关必须通关"这道门不该挡在这组断言前面。
+	const Presets = preload("res://scripts/models/roster/squad_presets.gd")
+	model.state.squad_presets[1] = Presets.capture(["cleric"], {})
 	model.state.cleared = [Expedition.stage_id_at(0)]
 	var a = Provider.new(model, 0)
-	var b = Provider.new(model, 1)
-	a.peers = [a, b]
-	b.peers = [a, b]
 	a._seed = 11
-	b._seed = 11
-	check(a.roster_line().size() == 2 and b.roster_line().size() == 1,
-		"teams: each provider reads its own party instead of the shared one")
+	check(a.roster_line().size() == 2 and model.party_of(1).is_empty(),
+		"squad: a preset is not a second deployed party")
 	# 队伍里存的是**槽位号**，职业要按本局映射取；拿 id 当职业会显示成 "knight 打 knight"。
 	var line: Dictionary = a.roster_line()[1]
 	check(not expected_job.is_empty() and String(line.get("job", "")) == expected_job
 		and expected_job != ranger_job,
 		"teams: the battle roster line shows the archetype's job resolved through this run's slot map")
-	check(str(a.preparation().team).contains("甲队") and str(b.preparation().team).contains("乙队"),
+	check(str(a.preparation().team).contains("主队"),
 		"teams: the preparation summary names which team it belongs to")
 
 	a.request_stage(Expedition.stage_id_at(0))
@@ -2732,42 +2762,30 @@ func _test_expedition_two_teams() -> void:
 	a.request_start()
 	check(a.run.active(), "teams: the first team starts normally")
 	var opening: Dictionary = a_pushes[-1] if not a_pushes.is_empty() else {}
-	check(String(opening.get("team_label", "")) == "甲队"
+	check(String(opening.get("team_label", "")) == "主队"
 		and Array(opening.get("roster_line", [])).size() == 2,
 		"teams: the battle snapshot carries its team label and the exact roster line")
-	# 同一关：二队可以把它选中（地图上还画着），但打不开，而且 reason 要说清是谁在打。
-	b.request_stage(Expedition.stage_id_at(0))
-	check(not bool(b.preparation().valid) and String(b.preparation().reason).contains("正在此关作战"),
-		"teams: a stage held by another team refuses to start and says who holds it")
-	b.request_start()
-	check(not b.run.active(), "teams: the second team never joins the same stage")
-	check(a.occupied_by(0) == -1 and b.occupied_by(0) == 0,
-		"teams: occupation is answered by the peers, never by the provider itself")
-	# 换一关就能同时跑。
-	b.request_stage(Expedition.stage_id_at(1))
-	b.request_start()
-	check(a.run.active() and b.run.active() and a.stage_index == 0 and b.stage_index == 1,
-		"teams: two teams run two different stages at the same time")
-	# 倒计时互不干扰：一队结算只给自己上钟。
+	check(not Presets.switch_to(model, 1, true).is_empty() and model.state.party == ["knight", "ranger"],
+		"squad: a live battle protects the deployed roster")
 	a._settle({"result": "victory", "elapsed": 9.0, "wave": 2, "waves": 3})
-	check(a._repeat_clock > 0.0 and b._repeat_clock == 0.0,
-		"teams: settling one team never starts the other team's countdown")
+	check(a._repeat_clock > 0.0, "squad: the active battle owns the settlement countdown")
 	a.abort_run()
-	b.abort_run()
-	a.peers.clear()
-	b.peers.clear()
+	check(Presets.switch_to(model, 1, true).is_empty() and a.roster_line().size() == 1 and model.state.party == ["cleric"],
+		"squad: switching after battle restores the stored one-person formation")
+	check(Presets.switch_to(model, 0, true).is_empty() and model.state.party == ["knight", "ranger"],
+		"squad: switching back restores both members in order")
 
-	# 一张表两支队伍，人不一样但关卡一样：结算数字必须逐位相等。
+	# 同关同用时，切换预设不改变结算。
 	var pay_a := Model.new()
 	var pay_b := Model.new()
 	for paying in [pay_a, pay_b]:
 		paying.state.camp = 12
 		paying.state.cleared = [Expedition.stage_id_at(0)]
 	pay_a.state.party = ["knight", "ranger"]
-	pay_b.state.party = []
-	pay_b.state.party_b = ["knight", "ranger"]
+	pay_b.state.party = ["knight", "ranger"]
+	Presets.switch_to(pay_b, 1, true)
 	var pa = Provider.new(pay_a, 0)
-	var pb = Provider.new(pay_b, 1)
+	var pb = Provider.new(pay_b, 0)
 	pa.stage_index = 0
 	pb.stage_index = 0
 	var got_a: Array = []
@@ -2781,7 +2799,7 @@ func _test_expedition_two_teams() -> void:
 	check(not paid_a.is_empty() and not paid_b.is_empty()
 		and int(paid_a.gold) == int(paid_b.gold) and int(paid_a.wood) == int(paid_b.wood)
 		and int(paid_a.metals) == int(paid_b.metals),
-		"teams: the second team is paid exactly what the first team is paid")
+		"teams: switching preset slots leaves payouts unchanged")
 
 	# 空队：文案要说"无可用队伍"，不能显示成"出战 0 人"。
 	var empty_model := Model.new()
@@ -2865,21 +2883,20 @@ func _test_expedition_deployment() -> void:
 	provider.cancel_deployment()
 	check(not provider._deploying and not model.expedition_party_locked(0),
 		"deploy: cancel_deployment returns to map cleanly")
-	# 二队部署：只操作已编入乙队的成员
-	model.state.camp = 12
-	model.state.party_b = ["cleric"]
-	var prov_b = Provider.new(model, 1)
-	prov_b.request_stage(Expedition.stage_id_at(0))
-	prov_b.request_deploy()
-	check(prov_b._deploying and prov_b._deploy_cells.has("cleric"),
-		"deploy: team two enters deployment with its assigned members")
-	var b_recall := prov_b.recall_deployed_hero("cleric")
-	check(bool(b_recall.ok) and model.party_of(1) == ["cleric"] and prov_b._deploy_cells.is_empty(),
-		"deploy: team two can stage its member off-board while keeping team two membership")
-	var b_redeploy := prov_b.deploy_bench_hero("cleric", Vector2i(1, 3))
-	check(bool(b_redeploy.ok) and prov_b._deploy_cells.get("cleric") == Vector2i(1, 3),
-		"deploy: dragging staged team-two hero back onto battlefield restores placement")
-	prov_b.cancel_deployment()
+	const Presets = preload("res://scripts/models/roster/squad_presets.gd")
+	model.state.squad_presets[1] = Presets.capture(["cleric"], {})
+	check(Presets.switch_to(model, 1, true).is_empty(), "deploy: switch to another preset")
+	provider.request_stage(Expedition.stage_id_at(0))
+	provider.request_deploy()
+	check(provider._deploying and provider._deploy_cells.has("cleric"),
+		"deploy: only the selected preset enters deployment")
+	var recall := provider.recall_deployed_hero("cleric")
+	check(bool(recall.ok) and model.party_of(0) == ["cleric"] and provider._deploy_cells.is_empty(),
+		"deploy: staging the preset member off-board keeps membership")
+	var redeploy := provider.deploy_bench_hero("cleric", Vector2i(1, 3))
+	check(bool(redeploy.ok) and provider._deploy_cells.get("cleric") == Vector2i(1, 3),
+		"deploy: dragging a staged preset member back restores placement")
+	provider.cancel_deployment()
 
 	# 3) SaveStore v11 -> v12 迁移与 formations 校验往返。
 	var v11 := Data.starting_state()
@@ -3099,10 +3116,10 @@ func _test_aptitude_actions() -> void:
 		and int(short_s.aptitude.stones) == 1 and int(base_d.quality) == 0
 		and int(base_d.promotion_spent) == 0,
 		"he01: insufficient stones fails with price and preserves quality")
-	f.promotion_stones = 547
+	f.promotion_stones = 15
 	var spent_total := 0
 	var rev := 1
-	var stone_costs: Array[int] = [1, 6, 60, 480]
+	var stone_costs: Array[int] = [1, 2, 4, 8]
 	for q_step in stone_costs.size():
 		var price_s := stone_costs[q_step]
 		var prev_apt: Dictionary = base_d.aptitude.duplicate(true)
@@ -3121,8 +3138,8 @@ func _test_aptitude_actions() -> void:
 		check(k_res.ok and int(base_d.quality) == q_step + 1 and int(base_d.promotion_spent) == spent_total
 			and base_d.aptitude == prev_apt and base_d.aptitude_pending.is_empty(),
 			"he01: keep after promotion keeps new quality and spent stones")
-	check(int(f.promotion_stones) == 0 and int(base_d.promotion_spent) == 547 and int(base_d.quality) == 4,
-		"he01: total promotion stones 1+6+60+480 recorded in promotion_spent")
+	check(int(f.promotion_stones) == 0 and int(base_d.promotion_spent) == 15 and int(base_d.quality) == 4,
+		"he01: total promotion stones 1+2+4+8 recorded in promotion_spent")
 	var max_q := model.execute("five_aptitude", "rogue@promotion@%d@0" % rev)
 	check(not max_q.ok and max_q.code == "five.max_quality",
 		"he01: gold quality rejects further promotion")
@@ -3143,7 +3160,7 @@ func _test_aptitude_actions() -> void:
 		"he01: study and breakthrough succeed with pending aptitude")
 	check(base_d.aptitude_pending == before_pend and base_d.aptitude == before_apt
 		and int(base_d.quality) == 4 and int(base_d.aptitude_revision) == rev
-		and int(base_d.promotion_spent) == 547,
+		and int(base_d.promotion_spent) == 15,
 		"he01: study and breakthrough never mutate aptitude, quality, pending, or spent")
 	# 旧档兼容：revision=0 且已有 pending 仍可保留或采用。
 	twin_d.quality = 1
@@ -3163,7 +3180,7 @@ func _test_aptitude_actions() -> void:
 		and not legacy_model.execute("five_aptitude", "rogue@manual@0@0").ok,
 		"he01: legacy save without five_class rejects five_aptitude")
 	# 确认 Reroll 常量与文档契约一致。
-	check(Reroll.TICKET_COSTS == [1, 2, 4] and Reroll.STONE_COSTS == [1, 6, 60, 480],
+	check(Reroll.TICKET_COSTS == [1, 2, 4] and Reroll.STONE_COSTS == [1, 2, 4, 8],
 		"he01: reroll cost tables match spec")
 
 func _test_handbook_study_actions() -> void:
@@ -3426,9 +3443,12 @@ func _test_class_camp_progression() -> void:
 	var development: Dictionary = model.state.five_class.members.rogue
 	var buildings: Dictionary = model.state.five_class.buildings
 	var prices := [360, 920, 1480, 2040, 2600, 3160, 3720, 4280, 4840, 5400, 5960, 6520, 7080, 7640, 8200, 8760, 9320, 9880, 10440, 11000, 11560, 12120, 12680, 13240, 13800, 14360, 14920, 15480, 16040]
-	var seats: Array = [3,4,4]
-	for i in 26: seats.append(5)
-	check(prices.size() == 29 and seats.size() == 29, "camp curve covers 30 levels")
+	check(prices.size() == 29, "camp curve covers 30 levels")
+	var squad := ClassModel.new()
+	for stage in range(31):
+		if stage > 0: squad.state.cleared.append(Expedition.stage_id_at(stage - 1))
+		var expected := 2 + int(stage >= 3) + int(stage >= 8) + int(stage >= 15) + int(stage >= 30)
+		check(squad.party_cap() == expected, "deployment capacity after stage %d" % stage)
 	check(ClassModel.Rules.book.buildings.fire.size() == 31 and ClassModel.Rules.building_max("fire") == 30, "camp cap restored to 30")
 	for facility: String in ["tavern","forge","training"]:
 		check(ClassModel.Rules.building_max(facility) == 10, "workshop cap is 10")
@@ -3458,7 +3478,8 @@ func _test_class_camp_progression() -> void:
 			var stage_id := Data.stage_id(floori(float(required_stage - 1) / Data.STAGES_PER_REGION), (required_stage - 1) % Data.STAGES_PER_REGION + 1)
 			if stage_id not in model.state.cleared: model.state.cleared.append(stage_id)
 		check(model.availability("five_build","fire").wood == prices[i], "fire upgrade price")
-		check(model.execute("five_build","fire").ok and model.party_cap() == seats[i], "party capacity")
+		var prior_cap := model.party_cap()
+		check(model.execute("five_build","fire").ok and model.party_cap() == prior_cap, "campfire does not unlock party slots")
 		for facility: String in ["training","tavern","forge"]:
 			while model.availability("five_build",facility).ok:
 				check(model.execute("five_build",facility).ok, "facility upgrade")
@@ -3607,7 +3628,7 @@ func _test_class_camp_progression() -> void:
 	for i in 4:
 		check(model.execute("five_refresh", "").cost == 0, "max tavern grants four free rolls")
 	check(model.availability("five_refresh", "").cost == 100, "fifth roll costs gold")
-	check(model.class_hourly_income().wood == 456, "max camp timber rate")
+	check(model.class_hourly_income().wood == 816, "max camp timber rate")
 	var offered := model.execute("five_craft", "rogue@armor@1")
 	check(offered.ok and model.state.five_class.inventory[offered.uid].q == 0, "craft style never inherits matching inventory ID quality")
 	var expected_armor_refund := eq_rules.refund("armor", 0, 0)
@@ -3647,7 +3668,7 @@ func _test_class_camp_progression() -> void:
 		"camp migration: old three maps to five without reissuing first-clear wood")
 	if not restored.is_empty():
 		model.restore_state(restored)
-		check(model.party_cap() == 5 and int(model.state.five_class.buildings.forge) == 3
+		check(model.party_cap() == 2 and int(model.state.five_class.buildings.forge) == 3
 			and int(model.member_by_id("rogue").level) == 30 and not model.state.five_class.members.rogue.has("enhance")
 			and int(model.state.gold) == int(previous.gold) + 21300
 			and int(model.state.materials.iron) == int(previous.materials.get("iron", 0)) + 2016
@@ -3989,8 +4010,8 @@ func _test_progression_wood() -> void:
 		earned += int(reward.xp)
 		check(reward.materials.iron == (6 if win < 24 else 3) and reward.wood == (6 if win < 24 else 3), "repeat yield tiers")
 	check(model.five_reward(2,1,false,day,1).wood == 0, "both teams share repeat wood cap")
-	check(earned == 163 and clock.wins == [72,0], "team repeat XP follows daily curve")
-	check(model.five_reward(2,1,false,day,1).materials.is_empty() and model.five_reward(2,1,false,day,1).xp == 4, "shared materials, independent XP")
+	check(earned == 0 and clock.wins == [72,0], "repeat wins grant no personal XP")
+	check(model.five_reward(2,1,false,day,1).materials.is_empty() and model.five_reward(2,1,false,day,1).xp == 0, "shared materials, no repeat XP")
 	check(model.five_reward(2,1,false,day+1).materials.iron == 6 and clock.wins[0] == 72, "daily refresh preview")
 	for i in 8: model.five_victory(2,1,0,false)
 	check(model.state.materials.iron == 318, "fractional drops accumulate")
@@ -4007,10 +4028,9 @@ func _test_progression_wood() -> void:
 	var f: Dictionary = model.state.five_class
 	var opening := Cert.freeze(f, 10, {model.party_of(0)[0]: cell})
 	check(Cert.record(f, 0, opening, 90).ok, "certified after ten hours")
+	check(Cert.switch(f, 0, opening.stage_id, opening.cells).ok, "activate stage eleven for idle income")
 	var late := model._produce(3600, float(ts+32400))
-	# Stage 11 pays 210 books/hour. At 20% with a 6/90 victory bonus this yields 44.8.
-	check(late.gold == 80 and late.xp == 6 and late.handbooks == 44 and late.wood == 24
-		and is_equal_approx(float(f.team_books[0]), 0.8), "one slow hour retains 20 percent and fractional balances")
+	check(late.gold == 720 and late.xp == 0 and late.handbooks == 3000 + 2 * 54, "certified income without ten-hour slowdown")
 	var previous := ClassModel.new().export_state()
 	previous.camp_hub.erase("guide_tasks")
 	for old_member: Dictionary in previous.five_class.members.values(): old_member.enhance = {"weapon":0,"armor":0,"trinket":0}

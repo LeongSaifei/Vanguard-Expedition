@@ -283,16 +283,7 @@ func build(parent: Control, id: String, profile: Dictionary, catalog: Dictionary
 	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	if owned:
-		var bar := ProgressBar.new()
-		bio.add_child(bar)
-		bar.custom_minimum_size.y = 7
-		bar.show_percentage = false
-		apply_style(bar, {"background": UI.make_box(Color("#15352e")), "fill": UI.make_box(BRASS)})
-		var maxed: bool = int(profile.level) > catalog.xp.size()
-		bar.max_value = 1 if maxed else int(catalog.xp[int(profile.level) - 1])
-		bar.value = bar.max_value if maxed else mini(int(profile.xp), int(bar.max_value))
-		var xp_text := GameText.five_class("panel.member.1") if maxed else GameText.five_class("panel.member.2") % [profile.xp, int(bar.max_value)]
-		label(bio, xp_text, &"caption", 14, Color("#efe7d3"))
+		label(bio, GameText.five_class("study.handbooks") % int(model.state.five_class.handbooks), &"caption", 14, Color("#efe7d3"))
 	split.add_child(right)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UI.set_spacing(right, 14)

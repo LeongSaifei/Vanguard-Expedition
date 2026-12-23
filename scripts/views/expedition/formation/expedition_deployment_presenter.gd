@@ -315,6 +315,9 @@ static func _draw_deployment_overlay(host: Control, canvas: CanvasItem, cell: Ve
 			if not host._bench_drag.is_empty() and not _bench_hover_state(host, tile, host._bench_drag).valid: continue
 			if not host._dragging_unit_id.is_empty() and not _deploy_hover_state(host, tile).valid: continue
 			var rect := Rect2(Vector2(tile) * cell, cell).grow(-1.5)
+			if tile == host._drag_hover_cell and (not host._bench_drag.is_empty() or not host._dragging_unit_id.is_empty()):
+				canvas.draw_rect(rect, Color("7fefcc", 0.32))
+				canvas.draw_rect(rect.grow(-2), Color("89ffce"), false, 3.0)
 			canvas.draw_rect(rect, Color("7fefcc", 0.12))
 			canvas.draw_rect(rect, Color("ffefbd", 0.78), false, 1.5)
 	for ally: Dictionary in host.snapshot.get("units", []):
@@ -325,6 +328,14 @@ static func _draw_deployment_overlay(host: Control, canvas: CanvasItem, cell: Ve
 		var font := UI.Typography.CAPTION
 		var width := UI.Typography.text_width(font, name, size)
 		var foot: Vector2 = ally.position * cell
+		var tile := Vector2i(ally.position)
+		var bounds := Rect2(Vector2(tile) * cell, cell).grow(-3)
+		canvas.draw_rect(bounds, Color("17312e"), false, 3.0)
+		canvas.draw_rect(bounds, Color("9ffad4"), false, 1.5)
+		var number := str(tile.y * int(map.width) + tile.x + 1)
+		var badge := Rect2(bounds.position, Vector2(UI.Typography.text_width(font, number, 11) + 6, 15))
+		canvas.draw_rect(badge, Color("17312e"))
+		UI.Typography.draw_text(canvas, font, badge.position + Vector2(3, 12), number, 11, Color("9ffad4"))
 		var start := (foot + Vector2(-width / 2, cell.y * 0.4)).round()
 		canvas.draw_rect(Rect2(start - Vector2(3, size + 2), Vector2(width + 6, size + 5)), Color("28211b", 0.9))
 		UI.Typography.draw_text(canvas, font, start, name, size, Color("fff2cc"))
@@ -661,7 +672,7 @@ static func hover_movement_preview(host: Control) -> Dictionary:
 		return {"valid": false}
 
 	var sig_parts: PackedStringArray = PackedStringArray([
-		target_id,
+		target_id, str(host.snapshot.get("stage", -1)), str(override_unit.get("hero_id", "")),
 		"D" if host.is_deploying() else str(int(host.snapshot.get("tick", -1))),
 		str(override_pos) if override_pos is Vector2 else "",
 		str(override_unit.get("class_id", "")), str(override_unit.get("range", 0)),
@@ -669,7 +680,7 @@ static func hover_movement_preview(host: Control) -> Dictionary:
 	for u in host.snapshot.get("units", []):
 		if u is Dictionary and float(u.get("hp", 0.0)) > 0.0:
 			var up: Vector2 = u.get("position", Vector2.ZERO)
-			sig_parts.append("%s:%.2f,%.2f:%s:%s:%s:%s:%s" % [host._unit_key(u), up.x, up.y, u.get("target_id", ""), u.get("class_id", ""), u.hp, u.get("max_hp", 0), u.get("untargetable", false)])
+			sig_parts.append("%s:%s:%s:%.2f,%.2f:%s:%s:%s:%s:%s" % [host._unit_key(u), u.get("hero_id", ""), u.get("range", 0), up.x, up.y, u.get("target_id", ""), u.get("class_id", ""), u.hp, u.get("max_hp", 0), u.get("untargetable", false)])
 	var cache_key  := "|".join(sig_parts)
 	if cache_key == host._path_cache_key and not host._path_cache.is_empty():
 		return host._path_cache

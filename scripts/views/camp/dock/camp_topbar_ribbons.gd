@@ -167,7 +167,7 @@ func _build_expedition_ribbon() -> void:
 	trigger.mouse_entered.connect(open_expedition)
 	trigger.mouse_exited.connect(schedule_close_check)
 	trigger.pressed.connect(close_all)
-	for team in 2:
+	for team in GameCatalogView.EXPEDITION_TEAMS:
 		var group := HBoxContainer.new()
 		group.add_child(UI.texture_rect(UIIcons.team_banner(team, 16, true, &"dark"), 16))
 		var caption := Label.new()
@@ -185,12 +185,6 @@ func _build_expedition_ribbon() -> void:
 		expedition_ribbon.add_action(button)
 		_team_rows.append({"button": button, "caption": caption, "pie": pie})
 		set_team_status(team, {})
-
-
-func set_second_team_visible(enabled: bool) -> void:
-	if _team_rows.size() == 2:
-		_team_rows[1].button.visible = enabled
-		if expedition_ribbon.visible: arrange()
 
 
 func set_team_status(team: int, snapshot: Dictionary) -> void:

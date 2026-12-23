@@ -569,7 +569,7 @@ static var SPECIALTY_FORGE_RATE: float = _growth_values.get("specialty_forge_rat
 ## 正好等于"两队各 5 人"，旅团满编 = 两队都塞满，这个巧合是有意对齐的。
 ## 职业上限维持在 6 是因为职业表只有 6 项；现在同职业可以有第二、第三个人，
 ## 所以这两条曲线第一次真正独立了（以前职业数 == 人数，两个上限是同一件事）。
-const PARTY_LIMIT := 5
+const PARTY_LIMIT := 6
 const ROSTER_LIMIT := 12
 const JOB_LIMIT := 6
 ## 招募名额每几级营火涨一档。派遣和职业都是 4，招募从 6 收到 5：
@@ -579,7 +579,7 @@ static var ROSTER_STEP: int = _recruitment_values.get("roster_step", 0)
 ## 并行远征的队伍数。每队各有一个 `ExpeditionProvider` 实例（见 main.gd），
 ## 队伍本身只是一组成员的内存份：`state.party` 是一队、`state.party_b` 是二队。
 ## 加第三队时需要同步改这里、存档校验和远征页的标签行，不是改一个数字就完事。
-const EXPEDITION_TEAMS := 2
+const EXPEDITION_TEAMS := 1
 ## 一队 / 二队在存档里的字段名。第 0 队沿用 `party`（旧档、旧测试全都靠它），
 ## 第 1 队才用新字段，避免一次功能开发变成一次全仓改名。
 const PARTY_KEYS := ["party", "party_b"]
@@ -648,7 +648,7 @@ static func starting_state(seed_value := 0) -> Dictionary:
 		"gold": 27, "wood": 4, "metals": 0, "camp": 1, "region": 0,
 		"unlocked": 0, "stage": 1, "wins": 0, "roster": roster, "talents": talents,
 		# 一队沿用 `party`；二队默认空，玩家自己编。两队成员不许重复（存档与模型各挡一次）。
-		"party": SLOTS.slice(0, 2), "party_b": [], "auto_advance": true,
+		"party": SLOTS.slice(0, 2), "party_b": [], "squad_presets": [{}, {}, {}], "squad_index": 0, "squad_reward_claimed": false, "auto_study": "", "study_credit": 0, "auto_advance": true,
 		# 战前排兵布阵按地形 map_id 持久化记忆（hero_id -> [col, row]）。
 		"formations": {},
 		"achievements": [], "pending_achievement_rewards": [], "metal_clock": 0.0, "cleared": [],
@@ -779,7 +779,7 @@ static func level_cap(camp_level: int) -> int:
 
 
 static func party_cap(camp_level: int) -> int:
-	return mini(PARTY_LIMIT, PARTY_BASE + int(maxi(0, camp_level) / PARTY_STEP))
+	return mini(5, PARTY_BASE + int(maxi(0, camp_level) / PARTY_STEP))
 
 
 static func roster_cap(camp_level: int) -> int:

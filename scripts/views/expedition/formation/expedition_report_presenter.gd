@@ -369,7 +369,7 @@ static func _build_settlement(host: Control) -> void:
 		if host.settle_team_button is ArtifactBtn:
 			(host.settle_team_button as ArtifactBtn).trigger_impact(Color("d6a44e"))
 		host.sound_requested.emit("hanko_stamp", -15.0)
-		host.settle_action.emit("team"))
+		host.settle_action.emit("join" if host.settle_team_button.get_meta("join", false) else "team"))
 	host.settle_team_button.focus_mode = Control.FOCUS_ALL
 	host.settle_actions.add_child(host.settle_team_button)
 
@@ -625,13 +625,12 @@ static func progression_reward_tags(data: Dictionary) -> Array[String]:
 	for key: String in data.get("stage_bonus", {}):
 		tags.append("%s ×%d" % [GameText.stage_drop(key), data.stage_bonus[key]])
 	var handbooks := int(data.get("handbooks", 0))
-	var xp := int(data.get("xp", 0))
 	var tickets := int(data.get("aptitude_tickets", 0))
 	var stones := int(data.get("promotion_stones", 0))
 	if handbooks > 0:
 		tags.append(GameText.five_class("reward.handbooks") % handbooks)
-	if xp > 0:
-		tags.append(GameText.five_class("reward.xp") % xp)
+	if int(data.get("xp", 0)) > 0:
+		tags.append(GameText.five_class("reward.xp") % int(data.xp))
 	if tickets > 0:
 		tags.append(GameText.five_class("reward.aptitude_tickets") % tickets)
 	if stones > 0:
@@ -730,7 +729,8 @@ static func _show_settlement(host: Control, data: Dictionary) -> void:
 	var certification: Dictionary = data.get("certification", {})
 	var idle: Button = host.settle_codex_button.get_parent().get_node("SettleIdle")
 	idle.visible = won and not data.get("background", false) and not certification.is_empty()
-	UI.set_copy(idle, GameText.five_class("cert.here_active" if certification.get("enabled", false) else "cert.here"))
+	idle.disabled = certification.get("enabled", false) or not certification.get("ok", false)
+	UI.set_copy(idle, GameText.five_class("cert.report_active" if certification.get("enabled", false) else "cert.here"))
 	if data.get("background", false):
 		UI.set_copy(host.settle_note, GameText.battle_ui("certificate.display"))
 		host.settle_note.show()
@@ -740,7 +740,9 @@ static func _show_settlement(host: Control, data: Dictionary) -> void:
 			key = "certificate.pending"
 		elif not certification.ok:
 			key = "certificate.conflict"
-		UI.set_copy(host.settle_note, GameText.battle_ui(key))
+		elif certification.get("auto_started", false):
+			key = "certificate.auto_started"
+		UI.set_copy(host.settle_note, certification.get("feedback", GameText.battle_ui(key)))
 		host.settle_note.show()
 	_populate_settlement_stats(host, ustats, won)
 	var delay  := int(round(float(data.get("delay", 0.0))))
@@ -754,11 +756,14 @@ static func _show_settlement(host: Control, data: Dictionary) -> void:
 	var has_next  := bool(data.get("has_next", false))
 	var primary  = host.settle_team_button
 	var primary_tone  := "cedar"
+	var joining := won and first and has_next and not str(data.get("arrival_uid", "")).is_empty()
+	host.settle_team_button.set_meta("join", joining)
+	UI.set_copy(host.settle_team_button, GameText.five_class("drop.join") if joining else GameText.battle_ui("expedition_report_presenter.build_settlement.host_settle_team_button"))
 	host.settle_map_button.visible = true
 	if host.settle_redeploy_button != null:
-		host.settle_redeploy_button.visible = true
+		host.settle_redeploy_button.visible = not joining
 	if won:
-		host.settle_team_button.visible = false
+		host.settle_team_button.visible = joining
 		if first and has_next:
 			host.settle_next_button.visible = true
 			host.settle_retry_button.visible = false
@@ -894,11 +899,14 @@ static func _diagnose_defeat(host: Control, defeat_reason: String, unit_stats: A
 		return GameText.battle_ui("expedition_report_presenter.diagnose_defeat")
 	var earliest_wave  := 999
 	var earliest_name  := ""
+	var earliest_order := 2147483647
 	for entry in unit_stats:
 		if not entry is Dictionary:
 			continue
 		var fw  := int(entry.get("fallen_wave", -1))
-		if fw > 0 and fw < earliest_wave:
+		var order := int(entry.get("fall_order", 2147483647))
+		if fw > 0 and (fw < earliest_wave or (fw == earliest_wave and order < earliest_order)):
+			earliest_order = order
 			earliest_wave = fw
 			earliest_name = str(entry.get("name", ""))
 	if not earliest_name.is_empty():

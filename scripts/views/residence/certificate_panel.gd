@@ -5,8 +5,9 @@ const Sheet = preload("res://scripts/views/residence/five_class_character_sheet.
 const Habitat = preload("res://scripts/views/codex/codex_habitat.gd")
 const Actor = preload("res://scripts/views/shared/characters/pixel_actor.gd")
 const Format = preload("res://scripts/contracts/copy_format.gd")
-const DROP_SECONDS := 600
-const HOURLY := 3600 / DROP_SECONDS
+const DROP_SECONDS := 300
+const EQUIPMENT_HOURLY := 3600 / DROP_SECONDS
+const MATERIAL_HOURLY := 3600 / (DROP_SECONDS * 2)
 var model: RefCounted
 var team: int
 var submit: Callable
@@ -23,7 +24,6 @@ var manage := false
 var library: RefCounted
 var motion := true
 var records_scroll := 0
-var show_new := false
 var drop_info := {}
 
 signal record_selected(id: String)
@@ -44,8 +44,8 @@ func _t(key: String) -> String:
 	return GameText.five_class(entry)
 
 
-func _team(index: int) -> String:
-	return GameText.five_class("drop.team0") if index == 0 else GameText.five_class("drop.team1")
+func _team(_index: int) -> String:
+	return GameText.five_class("drop.team0")
 
 
 func _line(parent: Control, text: String, px := 15, ink := UI.INK, wrap := false) -> Label:
@@ -78,13 +78,12 @@ func _render() -> void:
 		_empty(self, GameText.five_class("drop.squad_locked"))
 		return
 	manage = not model.state.camp_hub.has("guide_tasks") or "stage_004" in model.state.cleared
-	if settings:
+	if manage and settings:
 		_settings()
 		return
 	if focus_id.is_empty():
 		focus_id = book.active if book.selected.has(book.active) else ""
 		if focus_id.is_empty() and not book.selected.is_empty(): focus_id = book.selected.keys().back()
-	if not book.pending.has(focus_id): show_new = false
 	var row := Sheet.line(self, 16)
 	row.size_flags_vertical = SIZE_EXPAND_FILL
 	var rail := Sheet.paper(row, Sheet.CREAM, 14, 14)
@@ -161,7 +160,6 @@ func _select(id: String) -> void:
 	scroll_count = 0
 	pending = ""
 	feedback = ""
-	show_new = false
 	record_selected.emit(id)
 	_render()
 
@@ -203,10 +201,9 @@ func _selectors(parent: Control, book: Dictionary) -> void:
 		_line(row, label, 17, UI.IVORY if active else Sheet.PINE)
 		Sheet.space(row)
 		var mark := _t("record_time") % cert.seconds
-		if book.pending.has(id): mark = _t("new_tag")
-		elif id == book.active: mark = _t("current")
+		if id == book.active: mark = _t("current")
 		_line(row, mark, 14, Sheet.BRASS if active else Sheet.LEAF)
-		var drops := _line(box, _materials(_preview(id).materials), 14, UI.IVORY if active else Sheet.MUTED_INK)
+		var drops := _line(box, _specialty(_preview(id).materials), 14, UI.IVORY if active else Sheet.MUTED_INK)
 		drops.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		for child: Control in record.find_children("*", "Control", true, false):
 			child.mouse_filter = MOUSE_FILTER_IGNORE
@@ -278,8 +275,8 @@ func _process(_delta: float) -> void:
 	var seconds := int(model.state.five_class.drops.seconds[team])
 	if seconds == last_tick: return
 	last_tick = seconds
-	var left := DROP_SECONDS - seconds
-	progress.value = seconds
+	var left := DROP_SECONDS - seconds % DROP_SECONDS
+	progress.value = seconds % DROP_SECONDS
 	UI.set_copy(clock_label, _t("remain") % [floori(left / 60.0), left % 60])
 
 
@@ -288,24 +285,25 @@ func _record_preview() -> void:
 		submit.call("beginner_guide_visit", "idle_preview")
 
 
+func _specialty(bundle: Dictionary, hourly := false) -> String:
+	var regular := bundle.duplicate()
+	var stone := regular.erase("stone")
+	var value := _materials(regular, MATERIAL_HOURLY if hourly else 1)
+	if stone:
+		var hint := GameText.five_class("drop.stone_rate") if hourly else _t("stone_short")
+		return Format.meta(value, hint) if not value.is_empty() else hint
+	return value
+
+
 func _detail(parent: Control, book: Dictionary, info: Dictionary) -> void:
-	var chosen: Dictionary = book.selected[focus_id]
-	var active: bool = book.active == focus_id and not show_new
-	var field := "pending" if show_new else "selected"
-	var cert: Dictionary = book[field][focus_id]
+	var active: bool = book.active == focus_id
+	var cert: Dictionary = book.selected[focus_id]
 	var income: Dictionary = cert.income
 	var top := Sheet.line(parent, 10)
 	_line(top, _t("focus_number") % info.stage, 24, Sheet.PINE)
-	var tag := _t("current" if active else ("new_tag" if show_new else "record_tag"))
+	var tag := _t("current" if active else "record_tag")
 	_line(Sheet.paper(top, Sheet.SAGE if active else Sheet.OCHRE, 9, 3), tag, 14, Sheet.PINE)
 	Sheet.space(top)
-	if absf(book.best[focus_id].seconds - cert.seconds) > 0.005:
-		_line(top, _t("best_time") % book.best[focus_id].seconds, 15, Sheet.MUTED_INK)
-	if book.pending.has(focus_id):
-		var alternatives := Sheet.line(parent)
-		for key: String in ["selected", "pending"]:
-			var candidate: Dictionary = book[key][focus_id]
-			Sheet.tab(alternatives, Format.meta(_t(key), _t("record_time") % candidate.seconds), key == field, _switch_record.bind(key))
 	_party(parent, cert)
 	var card := Sheet.column(Sheet.paper(parent, Sheet.CREAM, 14, 10), 8)
 	var heading := Sheet.line(card)
@@ -314,77 +312,49 @@ func _detail(parent: Control, book: Dictionary, info: Dictionary) -> void:
 	_line(heading, _t("win_bonus") % ((income.multiplier - 1.0) * 100.0), 15, Sheet.LEAF)
 	if income.capped: _line(heading, _t("cap"), 14, Sheet.MUTED_INK)
 	var metrics := GridContainer.new()
-	metrics.columns = 4
+	metrics.columns = 3
 	card.add_child(metrics)
 	UI.set_spacing(metrics, 7, 5)
 	var base: Dictionary = book.selected[book.active].income if not book.active.is_empty() and not active else {}
-	for key: String in ["gold", "handbooks", "xp", "equipment"]:
-		var metric := Sheet.column(Sheet.paper(metrics, Sheet.SAGE if key == "xp" else UI.PAPER_WARM, 9, 6), 2)
+	for key: String in ["gold", "handbooks", "equipment"]:
+		var metric := Sheet.column(Sheet.paper(metrics, Sheet.SAGE if key == "handbooks" else UI.PAPER_WARM, 9, 6), 2)
 		metric.get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
 		var line := Sheet.line(metric, 5)
-		var icon: String = {"gold":"coin", "handbooks":"doctrine", "xp":"upgrade", "equipment":"armor"}[key]
+		var icon: String = {"gold":"coin", "handbooks":"doctrine", "equipment":"armor"}[key]
 		line.add_child(UI.icon_rect(icon, 18))
-		var label: String = {"gold":"gold", "handbooks":"book", "xp":"exp", "equipment":"equipment"}[key]
+		var label: String = {"gold":"gold", "handbooks":"book", "equipment":"equipment"}[key]
 		_line(line, _t(label), 14, Sheet.MUTED_INK)
-		var value := str(HOURLY) if key == "equipment" else "%.1f" % income[key]
+		var value := str(EQUIPMENT_HOURLY) if key == "equipment" else "%.1f" % income[key]
 		var rate := Sheet.line(metric, 5)
 		_line(rate, value, 22, Sheet.PINE)
 		if not base.is_empty() and key != "equipment":
 			var delta := float(income[key]) - float(base[key])
 			_line(rate, "%+.1f" % delta, 14, Sheet.LEAF if delta >= 0 else UI.SEAL)
-	_line(card, _materials(info.materials, HOURLY), 16, Sheet.PINE, true)
+	_line(card, _specialty(info.materials, true), 16, Sheet.PINE, true)
 	if not base.is_empty():
 		var delta: Dictionary = info.materials.duplicate()
 		var other: Dictionary = _preview(book.active).materials
 		for key: String in other: delta[key] = int(delta.get(key, 0)) - int(other[key])
 		var differences := PackedStringArray()
 		for key: String in delta:
-			if delta[key] != 0: differences.append(Format.meta(GameText.stage_drop(key), Format.signed_int(delta[key] * HOURLY)))
-		_line(card, Format.meta(_t("diff"), Format.join_meta(differences)), 14, Sheet.MUTED_INK, true)
+			if key != "stone" and delta[key] != 0: differences.append(Format.meta(GameText.stage_drop(key), Format.signed_int(delta[key] * MATERIAL_HOURLY)))
+		if not differences.is_empty():
+			_line(card, Format.meta(_t("diff"), Format.join_meta(differences)), 14, Sheet.MUTED_INK, true)
 	_drops(parent, info)
-	if not manage: return
 	var detail := Sheet.column(Sheet.paper(parent, Sheet.SAGE, 14, 10), 6)
+	var title := _t("stop" if active else "start")
 	if not pending.is_empty():
-		var requested: Dictionary = book.pending.get(focus_id, {})
-		if pending == requested.get("command", ""): cert = requested
-		if cert != chosen:
-			_line(detail, _t("change") % [_diff(chosen,cert), _diff(cert,chosen)], 14, Sheet.MUTED_INK, true)
-		if not book.active.is_empty():
-			var reset: bool = focus_id != book.active or pending == book.selected[book.active].command
-			var elapsed := int(model.state.five_class.drops.seconds[team])
-			if not reset: _line(detail, GameText.battle_ui("idle.keep"), 14, Sheet.PINE)
-			elif elapsed > 0: _line(detail, _t("timer_reset") % elapsed, 15, UI.SEAL, true)
+		var elapsed := int(model.state.five_class.drops.seconds[team])
+		if not book.active.is_empty() and elapsed > 0:
+			_line(detail, _t("timer_reset") % elapsed, 15, UI.SEAL, true)
 		var ask := Sheet.line(detail)
-		_line(ask, _t("stop" if active and cert == chosen else "replace" if cert != chosen else "start"), 16, Sheet.PINE, true)
+		_line(ask, title, 16, Sheet.PINE, true)
 		_button(ask, _t("cancel"), _ask.bind(""))
 		_button(ask, _t("confirm"), _apply.bind(pending), true)
 		return
 	var actions := Sheet.line(detail)
 	_line(actions, _t("record_summary") % [cert.seconds, cert.equipment.size()], 15, Sheet.PINE, true)
-	if not _blocked(detail, book, field):
-		var title := _t("stop" if active else ("replace" if show_new else "start"))
-		_button(actions, title, _ask.bind(str(cert.command)), not active)
-	if not show_new and book.pending.has(focus_id) and not _blocked(detail, book, "pending"):
-		_button(actions, _t("replace"), _review_new.bind(book.pending[focus_id].command), true)
-
-
-func _review_new(command: String) -> void:
-	show_new = true
-	_ask(command)
-
-
-func _switch_record(key: String) -> void:
-	show_new = key == "pending"
-	_ask("")
-
-
-func _blocked(parent: Control, book: Dictionary, field: String) -> bool:
-	var conflict: Dictionary = book.conflicts[field].get(focus_id, {})
-	if conflict.is_empty(): return false
-	var who := _hero(conflict.uid) if conflict.field == "cells" else _gear(conflict.uid)
-	var reason := _t("missing") + " " + who if conflict.reason == "missing" else _t("busy") % [_team(1-team), int(book.peer.index) + 1, who]
-	_line(parent, reason, 14, UI.SEAL, true)
-	return true
+	_button(actions, title, _ask.bind(str(cert.command)), not active)
 
 
 func _party(parent: Control, cert: Dictionary) -> void:
@@ -449,9 +419,17 @@ func _crop_scene(stage: Control, scene: Habitat) -> void:
 
 func _drops(parent: Control, info: Dictionary) -> void:
 	var body := Sheet.column(Sheet.paper(parent, Sheet.CREAM, 14, 9), 7)
+	var half := Sheet.line(body)
+	_line(half, _t("half_cycle"), 16, Sheet.PINE)
+	Sheet.space(half)
+	_line(half, _t("low_tier"), 15, Sheet.MUTED_INK)
 	var first := Sheet.line(body)
 	_line(first, _t("cycle"), 16, Sheet.PINE)
-	var batch := Format.meta(_t("equipment") + " ×1", _materials(info.materials))
+	var regular: Dictionary = info.materials.duplicate()
+	var stone := regular.erase("stone")
+	var batch := _t("equipment") + " ×1"
+	if not regular.is_empty(): batch = Format.meta(batch, _materials(regular))
+	if stone: batch = Format.meta(batch, _t("stone_count") % int(model.state.five_class.drops.stone_ticks))
 	var copy := _line(first, batch, 15, Sheet.MUTED_INK, true)
 	copy.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var odds := Sheet.line(body, 7)
@@ -566,24 +544,6 @@ func _hero(uid: String) -> String:
 	return Format.meta(model.class_label(uid), Format.level(model.member_by_id(uid).level))
 
 
-func _gear(uid: String) -> String:
-	var item: Dictionary = model.state.five_class.inventory.get(uid, {})
-	return GameText.gear_workshop(item.slot) if not item.is_empty() else GameText.battle_ui("idle.gear") % 1
-
-
-func _items(items: Array) -> String:
-	return _t("empty") if items.is_empty() else ", ".join(items)
-
-
-func _diff(a: Dictionary,b: Dictionary) -> String:
-	var items := []
-	for uid: String in a.cells:
-		if not b.cells.has(uid): items.append(_hero(uid))
-	for uid: String in a.equipment:
-		if uid not in b.equipment: items.append(_gear(uid))
-	return _items(items)
-
-
 func _ask(raw: String) -> void:
 	scroll_count = 0
 	pending = raw
@@ -596,7 +556,6 @@ func _apply(raw: String) -> void:
 	var result: Dictionary = submit.call("five_certificate",raw)
 	feedback = result.get("reason","")
 	if result.ok:
-		show_new = false
 		if model.idle_status(team).number > 0:
 			focus_id = model.class_certificates(team).active
 		record_selected.emit(focus_id)

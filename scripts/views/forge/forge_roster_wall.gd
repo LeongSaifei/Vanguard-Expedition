@@ -187,26 +187,13 @@ static func draw_squad_tag(btn: Button, key: String, label: String, active: bool
 	var bg := Color("f6eedc") if active else (Color("4a3220") if hov else Color("332116"))
 	btn.draw_rect(r, bg)
 	var top_col := Color("d4a44a")
-	if key == "team0":
-		top_col = Color("c4442e")
-	elif key == "team1":
-		top_col = Color("4a7eb5")
-	elif key == "free":
+	if key == "free":
 		top_col = Color("75b368")
-	btn.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 2.5 if active else 1.5), top_col if (active or key == "team0" or key == "team1") else Color("d6b272", 0.30))
-	var tx_start := 8.0
-	if key == "team0" or key == "team1":
-		var btex: Texture2D = UIIcons.texture_at("expedition/team_banner_0" if key == "team0" else "expedition/team_banner_1", 16)
-		if btex != null:
-			btn.draw_texture_rect(btex, Rect2(5.0, roundf((h - 16.0) * 0.5), 16.0, 16.0), false)
-			tx_start = 23.0
-		else:
-			btn.draw_rect(Rect2(7.0, roundf((h - 10.0) * 0.5), 4.0, 10.0), top_col)
-			tx_start = 15.0
+	btn.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 2.5 if active else 1.5), top_col if active else Color("d6b272", 0.30))
 	var fc := Typography.CAPTION
 	if fc != null:
 		var tsz := Typography.text_size(fc, label, 11)
-		var tx := roundf(tx_start + maxf(0.0, (w - tx_start - 6.0 - tsz.x) * 0.5)) if tx_start > 10.0 else roundf((w - tsz.x) * 0.5)
+		var tx := roundf((w - tsz.x) * 0.5)
 		Typography.draw_text(btn, fc, Vector2(tx, roundf(h * 0.5 + 4.0)), label, 11, UI.INK if active else (Color("fff2d4") if hov else Color("dfc79d")))
 
 

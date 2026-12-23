@@ -16,7 +16,7 @@
       "handbooks": 300
     },
     "4": {
-      "idle_scrolls": 1
+      "idle_scrolls": 3
     },
     "5": {
       "gold": 500,
@@ -38,6 +38,9 @@
     },
     "9": {
       "handbooks": 2000
+    },
+    "10": {
+      "break_1": 3
     },
     "21": {
       "break_2": 1
@@ -63,7 +66,7 @@
       "dust": 1
     },
     {
-      "handbooks": 10
+      "handbooks": 50
     },
     {
       "stone": 1
@@ -161,22 +164,14 @@
     }
   ],
   "recruits": {
-    "2": [
+    "3": [
       "knight"
     ],
-    "3": [
+    "8": [
       "mage"
     ],
-    "4": [
+    "15": [
       "cleric"
-    ],
-    "10": [
-      "rogue",
-      "cleric",
-      "knight",
-      "mage",
-      "ranger"
     ]
-  },
-  "squad_stage": 10
+  }
 }

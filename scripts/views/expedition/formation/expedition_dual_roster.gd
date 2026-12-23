@@ -1,13 +1,9 @@
 extends Control
-## 远征舆图「和纸双营点将卷」（极简拖拽版 · 实时自动保存）：
-## - 卡片零多余按钮、卷首无「完成」键（任何调整立即生效持久化，点卷外空白或 Esc/T 收起）；
-## - 全角色支持跨营自由拖拽（甲 ↔ 乙 ↔ 备战），拖至另一角色席位一步原位互换，拖出营地松手即退备战；
-## - 保留零视觉负担顺手捷径：双击备战角色快速入当前队、右键营内角色退回备战、卷首轻巧「甲 ↔ 乙」整队互换；
-## - 严格遵循无外描边暖米和纸视觉与 MVC 只读快照规范。
+## Single active squad and reserve heroes.
 
 const TweenSlots = preload("res://scripts/views/shared/rendering/tween_slots.gd")
 signal assign_requested(hero_id: String, target_team: int, target_slot: int)
-signal swap_teams_requested
+signal squad_switch_requested(index: int)
 signal team_focus_requested(team: int)
 signal closed
 signal sound_requested(kind: String, volume_db: float)
@@ -45,7 +41,7 @@ var _feedback_timer: Timer
 
 var veil: ColorRect
 var scroll_panel: PanelContainer
-var swap_button: Button
+var preset_buttons: Array[Button] = []
 var feedback_label: Label
 var camp_panels: Array[PanelContainer] = []
 var camp_slots_rows: Array[HBoxContainer] = []
@@ -71,7 +67,7 @@ class HeroTile extends PanelContainer:
 	signal dropped_on_tile(dragged_id: String, target_team: int, target_slot: int)
 
 	var hero_id := ""
-	var team_index := -1 # 0=甲, 1=乙, -1=备战
+	var team_index := -1
 	var slot_index := -1
 	var locked := false
 	var motion_enabled := true
@@ -137,12 +133,6 @@ class HeroTile extends PanelContainer:
 		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top_row.add_child(sp)
 
-		var cost_lbl := Label.new()
-		cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UI.Typography.apply(cost_lbl, &"caption", 11)
-		UI.set_ink(cost_lbl, Color("8a5d22"))
-		UI.set_copy(cost_lbl, GameText.battle_ui("expedition_dual_roster.init.cost_lbl_text") % int(entry.get("cost", 1)))
-		top_row.add_child(cost_lbl)
 
 		# 中间微凹桧木立绘龛（立体槽影 + 木质踏面 + 接地落影）
 		var stage := Control.new()
@@ -450,7 +440,6 @@ func _build() -> void:
 	UI.set_spacing(root_col, 12)
 	scroll_panel.add_child(root_col)
 
-	# 1. 极简卷首：标题 + 拖拽提示 + 反馈轻字 + 唯一轻巧「甲↔乙」互换 + 静默自动保存提示（无「完成」键）
 	var head_row := HBoxContainer.new()
 	UI.set_spacing(head_row, 10)
 	root_col.add_child(head_row)
@@ -478,48 +467,15 @@ func _build() -> void:
 	_feedback_timer.timeout.connect(_hide_feedback)
 	add_child(_feedback_timer)
 
-	swap_button = Button.new()
-	swap_button.name = "DualRosterSwapButton"
-	UI.set_copy(swap_button, GameText.battle_ui("expedition_dual_roster.build.swap_button_text"))
-	swap_button.custom_minimum_size = Vector2(82, 26)
-	swap_button.focus_mode = Control.FOCUS_NONE
-	swap_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	UI.Typography.apply(swap_button, &"caption", 11)
-	for st in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
-		swap_button.add_theme_color_override(st, Color("f6ebd2"))
-	var sw_norm := UI.flat_box({
-		"bg_color": Color("35261b", 0.96),
-		"corner_radius_top_left": 3, "corner_radius_top_right": 3,
-		"corner_radius_bottom_left": 3, "corner_radius_bottom_right": 3,
-		"shadow_size": 3, "shadow_offset": Vector2(0, 1),
-		"shadow_color": Color(0.08, 0.05, 0.02, 0.24),
-		"content_margin_left": 12.0, "content_margin_right": 12.0,
-		"content_margin_top": 3.0, "content_margin_bottom": 4.0,
-	})
-	var sw_hov := UI.flat_box({
-		"bg_color": Color("473324", 0.98),
-		"corner_radius_top_left": 3, "corner_radius_top_right": 3,
-		"corner_radius_bottom_left": 3, "corner_radius_bottom_right": 3,
-		"shadow_size": 4, "shadow_offset": Vector2(0, 1),
-		"shadow_color": Color(0.08, 0.05, 0.02, 0.28),
-		"content_margin_left": 12.0, "content_margin_right": 12.0,
-		"content_margin_top": 3.0, "content_margin_bottom": 4.0,
-	})
-	swap_button.add_theme_stylebox_override("normal", sw_norm)
-	swap_button.add_theme_stylebox_override("hover", sw_hov)
-	swap_button.add_theme_stylebox_override("pressed", sw_hov)
-	swap_button.add_theme_stylebox_override("focus", sw_hov)
-	swap_button.add_theme_stylebox_override("disabled", UI.flat_box({
-		"bg_color": Color("8b7d6b", 0.42),
-		"corner_radius_top_left": 3, "corner_radius_top_right": 3,
-		"corner_radius_bottom_left": 3, "corner_radius_bottom_right": 3,
-		"content_margin_left": 12.0, "content_margin_right": 12.0,
-		"content_margin_top": 3.0, "content_margin_bottom": 4.0,
-	}))
-	swap_button.pressed.connect(func():
-		sound_requested.emit("plaque_tap", -15.0)
-		swap_teams_requested.emit())
-	head_row.add_child(swap_button)
+	for index in 3:
+		var button := Button.new()
+		button.name = "SquadPreset%d" % index
+		button.toggle_mode = true
+		button.custom_minimum_size = Vector2(66, 28)
+		UI.set_copy(button, GameText.battle_ui("squad.preset") % (index + 1))
+		button.pressed.connect(_request_preset.bind(index))
+		head_row.add_child(button)
+		preset_buttons.append(button)
 
 	var rule1 := ColorRect.new()
 	rule1.color = Color("9c8668", 0.20)
@@ -527,7 +483,6 @@ func _build() -> void:
 	rule1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_col.add_child(rule1)
 
-	# 2. 中部：左「朱红甲队营」 | 右「靛蓝乙队营」并行并列
 	var camps_row := HBoxContainer.new()
 	UI.set_spacing(camps_row, 14)
 	camps_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -808,36 +763,35 @@ func present(projection: Dictionary, selected_team: int) -> void:
 		return
 	var teams: Array = projection.get("teams", [])
 	var members: Dictionary = projection.get("members", {})
-	var cap := maxi(1, int(projection.get("party_limit", 5)))
-	var budget := maxi(1, int(projection.get("party_budget", 20)))
+	var cap := maxi(1, int(projection.get("party_limit", 2)))
+	var selected := int(projection.get("squad_index", 0))
+	var next_stage := int(projection.get("party_next_stage", 0))
 
 	camp_banners[_selected_team].set_pressed_no_signal(true)
-	var sig := JSON.stringify([teams, cap, budget, _motion_enabled, members.keys().size()])
+	var sig := JSON.stringify([teams, cap, selected, next_stage, _motion_enabled, members.keys().size()])
 	var owned_sig: Array = []
 	for id in members:
 		var m: Dictionary = members[id]
 		if bool(m.get("owned", false)):
-			owned_sig.append([id, int((m.get("member", {}) as Dictionary).get("level", 1)), int(m.get("cost", 1)), int(m.get("power", 0))])
+			owned_sig.append([id, int((m.get("member", {}) as Dictionary).get("level", 1)), int(m.get("power", 0))])
 	sig += JSON.stringify(owned_sig)
 	if sig == _render_sig:
 		return
 	_render_sig = sig
 
-	var team_ids: Array = [[], []]
-	var team_locked: Array[bool] = [false, false]
-	var team_costs: Array[int] = [0, 0]
+	var team_ids: Array = [[]]
+	var team_locked: Array[bool] = [false]
 	for t in GameCatalogView.EXPEDITION_TEAMS:
 		if t < teams.size() and teams[t] is Dictionary:
 			var row: Dictionary = teams[t]
 			team_ids[t] = (row.get("ids", []) as Array).duplicate()
 			team_locked[t] = bool(row.get("locked", false))
-			team_costs[t] = int(row.get("cost", 0))
 		elif t == 0:
 			team_ids[0] = (projection.get("party", []) as Array).duplicate()
-			team_costs[0] = int(projection.get("party_cost", 0))
 
-	var swap_ok := (not team_locked[0]) and (not team_locked[1]) and (not (team_ids[1] as Array).is_empty())
-	swap_button.disabled = not swap_ok
+	for index in preset_buttons.size():
+		preset_buttons[index].disabled = team_locked[0]
+		preset_buttons[index].set_pressed_no_signal(index == selected)
 	var in_any_team := {}
 	for t in GameCatalogView.EXPEDITION_TEAMS:
 		var ids: Array = team_ids[t]
@@ -850,7 +804,9 @@ func present(projection: Dictionary, selected_team: int) -> void:
 		camp_lock_overlays[t].visible = team_locked[t]
 		var labels := camp_meta_labels[t]
 		UI.set_copy(labels[0], "%d/%d" % [ids.size(), cap])
-		UI.set_copy(labels[1], GameText.battle_ui("expedition_dual_roster.present.cost") % [team_costs[t], budget])
+		labels[1].visible = next_stage > 0
+		if next_stage > 0:
+			UI.set_copy(labels[1], GameText.battle_ui("squad.next_stage") % next_stage)
 		UI.set_copy(labels[2], GameText.battle_ui("expedition_dual_roster.present.power") % total_power)
 
 		var srow := camp_slots_rows[t]
@@ -1097,7 +1053,6 @@ func _member_entry(hero_id: String) -> Dictionary:
 		"job": String(hero.get("job", "")),
 		"visual": String(hero.get("visual_id", "")),
 		"level": int(member.get("level", 1)),
-		"cost": int(data.get("cost", 1)),
 		"power": int(data.get("power", 0)),
 		"stats": data.get("stats", {}),
 		"spec_name": String(data.get("spec_name", "")),
@@ -1109,16 +1064,13 @@ func _eval_local_assign(hero_id: String, target_team: int, target_slot := -1) ->
 	if not members.has(hero_id) or not bool((members[hero_id] as Dictionary).get("owned", false)):
 		return {"ok": false, "reason": GameText.battle_ui("expedition_dual_roster.eval_local_assign.reason")}
 	var teams: Array = _projection.get("teams", [])
-	var cap := maxi(1, int(_projection.get("party_limit", 5)))
-	var budget := maxi(1, int(_projection.get("party_budget", 20)))
-	var team_ids: Array = [[], []]
-	var team_locked: Array[bool] = [false, false]
-	var team_costs: Array[int] = [0, 0]
+	var cap := maxi(1, int(_projection.get("party_limit", 2)))
+	var team_ids: Array = [[]]
+	var team_locked: Array[bool] = [false]
 	for t in GameCatalogView.EXPEDITION_TEAMS:
 		if t < teams.size() and teams[t] is Dictionary:
 			team_ids[t] = (teams[t].get("ids", []) as Array).duplicate()
 			team_locked[t] = bool(teams[t].get("locked", false))
-			team_costs[t] = int(teams[t].get("cost", 0))
 	var src_team := -1
 	for t in GameCatalogView.EXPEDITION_TEAMS:
 		if (team_ids[t] as Array).has(hero_id):
@@ -1143,36 +1095,10 @@ func _eval_local_assign(hero_id: String, target_team: int, target_slot := -1) ->
 	if team_locked[target_team]:
 		return {"ok": false, "reason": GameText.battle_ui("expedition_dual_roster.eval_local_assign.reason_2") % Glossary.team_name(target_team)}
 	var dst: Array = team_ids[target_team]
-	var id_cost := int((members[hero_id] as Dictionary).get("cost", 1))
 	if src_team < 0:
 		var replacing := target_slot >= 0 and target_slot < dst.size()
 		if not replacing and dst.size() >= cap:
 			return {"ok": false, "reason": GameText.battle_ui("expedition_dual_roster.eval_local_assign.reason_6") % [Glossary.team_name(target_team), cap]}
-		var next_cost := team_costs[target_team] + id_cost
-		if replacing:
-			var occ_id := String(dst[target_slot])
-			next_cost -= int((members.get(occ_id, {}) as Dictionary).get("cost", 0))
-		if next_cost > budget:
-			return {"ok": false, "reason": GameText.battle_ui("expedition_dual_roster.eval_local_assign.reason_7") % [next_cost, budget]}
-		return {"ok": true, "reason": ""}
-	if team_locked[src_team]:
-		return {"ok": false, "reason": GameText.battle_ui("expedition_dual_roster.eval_local_assign.reason_2") % Glossary.team_name(src_team)}
-	var swapping := target_slot >= 0 and target_slot < dst.size()
-	if swapping:
-		var occ_id := String(dst[target_slot])
-		var occ_cost := int((members.get(occ_id, {}) as Dictionary).get("cost", 0))
-		var new_src := team_costs[src_team] - id_cost + occ_cost
-		var new_dst := team_costs[target_team] - occ_cost + id_cost
-		if new_src > budget or new_dst > budget:
-			return {"ok": false, "reason": GameText.battle_ui("expedition_dual_roster.eval_local_assign.reason_8")}
-		return {"ok": true, "reason": ""}
-	if src_team == 0 and (team_ids[0] as Array).size() <= 1:
-		return {"ok": false, "reason": GameText.battle_ui("expedition_dual_roster.eval_local_assign.reason_3") % Glossary.team_name(0)}
-	if dst.size() >= cap:
-		return {"ok": false, "reason": GameText.battle_ui("expedition_dual_roster.eval_local_assign.reason_9") % Glossary.team_name(target_team)}
-	var dst_next := team_costs[target_team] + id_cost
-	if dst_next > budget:
-		return {"ok": false, "reason": GameText.battle_ui("expedition_dual_roster.eval_local_assign.reason_7") % [dst_next, budget]}
 	return {"ok": true, "reason": ""}
 
 
@@ -1217,3 +1143,10 @@ func _draw_reserve_drag_guide() -> void:
 		var pr := Rect2(roundf((s.x - tw - 14.0) * 0.5), s.y - 23.0, tw + 14.0, 18.0)
 		reserve_drop_overlay.draw_rect(pr, Color("3c3024", 0.86))
 		UI.Typography.draw_text(reserve_drop_overlay, UI.Typography.CAPTION, Vector2(pr.position.x + 7.0, pr.position.y + 13.0), tag, 11, Color("fff5dc"))
+
+
+func _request_preset(index: int) -> void:
+	var selected := int(_projection.get("squad_index", 0))
+	preset_buttons[index].set_pressed_no_signal(index == selected)
+	if index != selected:
+		squad_switch_requested.emit(index)

@@ -537,9 +537,9 @@ func _bind_scene() -> void:
 	if expedition.has_signal("party_assign_requested"):
 		expedition.party_assign_requested.connect(func(hid: String, dst_team: int, dst_slot: int):
 			action_requested.emit("party_assign", "%s@%d@%d" % [hid, dst_team, dst_slot]))
-	if expedition.has_signal("party_swap_teams_requested"):
-		expedition.party_swap_teams_requested.connect(func():
-			action_requested.emit("party_swap_teams", ""))
+	if expedition.has_signal("squad_switch_requested"):
+		expedition.squad_switch_requested.connect(func(index: int):
+			action_requested.emit("squad_switch", str(index)))
 	expedition.sound_requested.connect(_play_expedition_audio)
 	expedition.battle_layer.positioned_sound_requested.connect(_play_expedition_audio)
 	expedition.battle_layer.visibility_changed.connect(_sync_expedition_frame)
@@ -807,7 +807,7 @@ func _apply_ambient_audio(value: bool) -> void:
 	camp_dock.set_ambient_audio_enabled(value)
 	expedition.set_ambient_audio_enabled(value)
 
-var _team_won_flags: Array[bool] = [false, false]
+var _team_won_flags: Array[bool] = [false]
 
 func _on_expedition_team_status_celebration(team: int, snapshot: Dictionary) -> void:
 	if team < 0 or team >= _team_won_flags.size():
@@ -1330,7 +1330,7 @@ func _select_roster_team(team: int) -> void:
 
 func _open_party_management(team: int = 0, member_id: String = "") -> void:
 	if facility_transition.locked(self, "roster") or modal.visible:return
-	roster_team = team
+	roster_team = 0
 	_filter_roster(1)
 	_navigate("roster", "", true)
 	var target := member_id
@@ -1379,7 +1379,7 @@ func _toggle_navigate(key: String) -> void:
 	GameWindowShell.toggle_navigate(self, key)
 
 func _open_expedition_team_from_dock(team: int) -> void:
-	if modal.visible or (team == 1 and facility_transition.locked(self, "team_b")): return
+	if modal.visible or team != 0: return
 	if facility_transition.defer_link(self, "expedition", _open_expedition_team_from_dock.bind(team)): return
 	expedition.view_team_from_camp(team)
 	_navigate("expedition", "team", true)

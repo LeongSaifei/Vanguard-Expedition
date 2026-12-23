@@ -141,7 +141,7 @@ func _build() -> void:
 	var rows := []
 	for status in ["pending", "learning", "ready", "locked", "claimed"]:
 		for step: Dictionary in _data.steps:
-			if step.status == status: rows.append(step)
+			if step.status == status and (full or status != "locked" or step.stage == _data.next_stage): rows.append(step)
 	if _data.current_index >= 0:
 		var active: Dictionary = _data.steps[_data.current_index]
 		rows.erase(active)
@@ -229,6 +229,11 @@ func _journal_page(bonus: bool, count: int) -> void:
 		_picked = "map" if not _data.map_seen else str(_data.current_step.get("id", "map"))
 		if not _data.ready.is_empty(): _picked = _data.ready[0]
 		elif bonus: _picked = "bonus"
+		elif _data.map_seen and _data.total - _data.completed == 1:
+			for entry: Dictionary in entries:
+				if entry.status != "claimed":
+					_picked = entry.id
+					break
 	for item: Dictionary in entries:
 		var id: String = item.id
 		var key := "beginner_guide.step." + id

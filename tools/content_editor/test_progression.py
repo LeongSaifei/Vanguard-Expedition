@@ -79,7 +79,7 @@ class ProgressionEditing(unittest.TestCase):
 
     def test_combined_balance(self):
         self.docs["wave_scales"]["wave_stage_100"] = 1.45
-        self.docs["five_class"]["income"]["time"]["slow"] = 18
+        self.docs["five_class"]["income"]["time"].update(rate=95, slow=95)
         hourly = self.docs["five_class"]["income"]["handbooks"]["hourly"]
         hourly[-1] += 100
         expected_hourly = hourly[-1]
@@ -91,6 +91,7 @@ class ProgressionEditing(unittest.TestCase):
         self.assertEqual(json.loads(changes[stages.WAVES]), before)
         edited = json.loads(changes[progression.FILES["five_class"]])
         self.assertEqual(edited["income"]["handbooks"]["hourly"][-1], expected_hourly)
+        self.assertEqual(edited["income"]["time"]["slow"], 95)
         self.store.commit(raw, changes)
         self.assertRaises(catalog.Conflict, self.prepare)
 
@@ -102,6 +103,8 @@ class ProgressionEditing(unittest.TestCase):
             lambda d: d["wave_scales"].pop("wave_slot_1"),
             lambda d: d["wave_scales"].update(wave_stage_100=0),
             lambda d: d["five_class"]["income"]["time"].update(slow=101),
+            lambda d: d["five_class"]["income"]["time"].update(slow=18),
+            lambda d: d["five_class"]["income"]["time"].update(fullHours=10),
             lambda d: d["five_class"]["income"]["handbooks"]["hourly"].pop(),
             lambda d: d["five_class"]["income"]["handbooks"]["hourly"].__setitem__(12, 1),
             lambda d: d["five_class"]["income"]["aptitude"].update(stone_costs=[1, 2, 3]),

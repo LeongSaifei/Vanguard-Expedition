@@ -43,9 +43,8 @@ static func layout_id_at(index: int) -> String:
 ##   之后重复刷只给 Data.REPEAT_RATE 的金币/木材、不再给秘银 → 鼓励往前推，而不是把第一关刷到天荒地老。
 ## 具体数字**不在这里写**：统一由 Data.stage_reward() 算，两条线才不会各给一个数。
 
-## 我方五个上阵格（格心）。地图 10×8，前四席在第 3、5 行，第五席位于后排中间，
-## 不然单位全挤在上半屏，下半屏空着像没画完。第 0~1 列必须是红方部署位。
-const SLOTS := [Vector2i(0, 2), Vector2i(1, 2), Vector2i(0, 4), Vector2i(1, 4), Vector2i(0, 3)]
+## 旧地图默认格，保持前五席顺序。
+const SLOTS := [Vector2i(0, 2), Vector2i(1, 2), Vector2i(0, 4), Vector2i(1, 4), Vector2i(0, 3), Vector2i(1, 3)]
 
 const ClassCombat = preload("res://scripts/battle_core/point_circle/five_class_combat.gd")
 var _class_combat: ClassCombat
@@ -91,6 +90,7 @@ var _damage_serial := 0
 ## 流水号跨 begin() 单调递增，避免界面把旧出手误判为新出手。
 var _swings: Dictionary = {}
 var _swing_ticks: Dictionary = {}
+var _fall_serial := 0
 var _stats: Dictionary = {}
 var _impact_serial := 0
 var _swing_count: int = 0
@@ -398,9 +398,9 @@ static func smart_default_placements(map_data: Dictionary, party: Array, roster:
 	var all_cells: Array[Vector2i] = info.all
 	var fixed_cells: Array[Vector2i] = info.fixed
 	if all_cells.is_empty():
-		if CoreSwitch.enabled():
+		if CoreSwitch.enabled() or party.size() > SLOTS.size():
 			return out
-		for i in mini(party.size(), SLOTS.size()):
+		for i in party.size():
 			out[String(party[i])] = SLOTS[i]
 		return out
 	var center_y := float(int(map_data.get("height", 8))) * 0.5 - 0.5
@@ -499,6 +499,8 @@ static func preview_deployment_snapshot(stage_index: int, party: Array, roster: 
 		return {}
 	var map_data := map_of(stage_index).duplicate(true)
 	var resolved := resolve_placements(map_data, party, roster, slots, placements)
+	if party.size() > Data.PARTY_LIMIT or resolved.size() != party.size():
+		return {"phase": "deploy", "units": [], "deployment_error": GameText.battle_ui("expedition_provider.incomplete")}
 	var units: Array = []
 	var ally_names := {}
 	for i in party.size():
@@ -510,7 +512,7 @@ static func preview_deployment_snapshot(stage_index: int, party: Array, roster: 
 		var def := StatMapper.expedition_definition(arch, member, hero_visual_id(hid, arch, slots), unit_mods.get(hid, {}))
 		if CoreSwitch.enabled():
 			def.merge(V2Setup._stats(member, arch, unit_mods.get(hid, {})), true)
-		var cell: Vector2i = resolved.get(hid, SLOTS[i % SLOTS.size()])
+		var cell: Vector2i = resolved[hid]
 		var hero_name := Data.visual_name(visual, String(Data.hero(arch).get("name", hid)))
 		var job_name := String(Data.hero(arch).get("job", cid))
 		var uid := "p%d" % i
@@ -522,7 +524,6 @@ static func preview_deployment_snapshot(stage_index: int, party: Array, roster: 
 			"job": job_name,
 			"level": int(member.get("level", 1)) if not member.is_empty() else 1,
 			"gear_level": int(member.get("gear", 0)) if not member.is_empty() else 0,
-			"cost": Data.member_cost(member) if not member.is_empty() else 0,
 			"team": "red",
 			"class_id": cid,
 			"visual": visual,
@@ -655,6 +656,7 @@ func _install_wave() -> void:
 				_stats[uid] = {"unit_id": uid, "hero_id": hid, "visual": visual,
 					"damage_dealt": 0.0, "damage_taken": 0.0, "fallen_wave": -1,
 					"healing": 0.0, "kills": 0, "deaths": 0}
+			_wave_totals(uid)
 		else:
 			if row.is_boss:
 				_bosses[uid] = true
@@ -697,7 +699,7 @@ func begin(stage_index: int, party: Array, roster: Array, random_seed := 0, cust
 	if stage_index < 0 or stage_index >= total_stages():
 		errors.append(GameText.battle_ui("expedition_provider.stage_gate.reason"))
 		return errors
-	if party.is_empty():
+	if party.is_empty() or party.size() > Data.PARTY_LIMIT:
 		errors.append(GameText.battle_ui("expedition.begin"))
 		return errors
 	var definitions := _definitions()
@@ -716,7 +718,11 @@ func begin(stage_index: int, party: Array, roster: Array, random_seed := 0, cust
 	_class_combat = ClassCombat.new() if not CoreSwitch.enabled() and _member(_roster,String(_party[0])).has("five") else null
 	_unit_mods = unit_mods.duplicate(true) if unit_mods is Dictionary else {}
 	_slots = slots.duplicate(true)
-	_custom_placements = resolve_placements(_stage_map, _party, _roster, _slots, custom_placements) if not custom_placements.is_empty() else {}
+	_custom_placements = resolve_placements(_stage_map, _party, _roster, _slots, custom_placements)
+	if _custom_placements.size() != party.size():
+		_stage = -1
+		errors.append(GameText.battle_ui("expedition_provider.incomplete"))
+		return errors
 	_wave = 0
 	_elapsed = 0.0
 	_wave_elapsed = 0.0
@@ -736,10 +742,13 @@ func begin(stage_index: int, party: Array, roster: Array, random_seed := 0, cust
 	_swings.clear()
 	_swing_ticks.clear()
 	_stats.clear()
+	_fall_serial = 0
 	_codex_seen.clear()
 	_codex_defeated.clear()
 	if CoreSwitch.enabled():
-		var cells := custom_placements if not custom_placements.is_empty() else smart_default_placements(stage_map, party, roster, slots)
+		var cells := _custom_placements.duplicate()
+		# Fill missing seats only. Explicit illegal or conflicting cells still fail setup.
+		cells.merge(custom_placements, true)
 		_setup = V2Setup.build(stage_index, party, roster, random_seed, cells, slots, unit_mods, fixed, race_ability)
 		if not _setup.ok:
 			_stage = -1
@@ -923,9 +932,9 @@ func _start_wave(index: int, random_seed: int) -> Array[String]:
 	var definitions := _definitions()
 	_unit_meta.clear()
 	var placements: Array = []
-	for i in mini(_party.size(), SLOTS.size()):
+	for i in _party.size():
 		var hero_id := String(_party[i])
-		var slot: Vector2i = _custom_placements.get(hero_id, SLOTS[i])
+		var slot: Vector2i = _custom_placements[hero_id]
 		var member := _member(_roster, hero_id)
 		var arch := hero_archetype(hero_id, _roster, _slots)
 		var source := hero_visual_id(hero_id, arch, _slots)
@@ -972,6 +981,8 @@ func _start_wave(index: int, random_seed: int) -> Array[String]:
 				"fallen_wave": -1,
 			}
 		placements.append(unit)
+	if wave.enemies.size() > ExpeditionCatalog.MAX_ENEMIES:
+		return [GameText.battle_ui("battle_config.validate_deployment_18") % ExpeditionCatalog.MAX_ENEMIES]
 	var order := 0
 	for enemy in wave.enemies:
 		var cell: Array = enemy.cell
@@ -1003,7 +1014,7 @@ func _start_wave(index: int, random_seed: int) -> Array[String]:
 	sim.sync_attack_poses = true
 	sim.impact_bosses = _bosses.duplicate()
 	sim.include_audio_release_ticks = true
-	var options := {"random_seed": random_seed, "max_units": ExpeditionCatalog.MAX_UNITS,
+	var options := {"random_seed": random_seed, "max_units": Data.PARTY_LIMIT,
 		"timeout": wave_limit(_stage) * (1.0 if _class_combat != null else BATTLE_TEMPO)}
 	options.merge(_supply_options, true)
 	var started: Array[String] = sim.start(_stage_map.duplicate(true), placements, definitions, options)
@@ -1028,6 +1039,11 @@ func _drain() -> void:
 	_consume_events(_sim.drain_events())
 
 
+func _wave_totals(uid: String) -> Dictionary:
+	var waves: Dictionary = _stats[uid].get_or_add("by_wave", {})
+	return waves.get_or_add(_wave + 1, {"dealt": 0.0, "taken": 0.0, "healed": 0.0, "killers": []})
+
+
 func _consume_events(events: Array) -> void:
 	for event: Dictionary in events:
 		var kind := String(event.get("type", event.get("kind", "")))
@@ -1043,6 +1059,7 @@ func _consume_events(events: Array) -> void:
 			var amount := float(event.get("amount", 0.0))
 			if _stats.has(src):
 				_stats[src].healing += amount
+				_wave_totals(src).healed += amount
 			if amount > 0:
 				_damage_serial += 1
 				var heal := event.duplicate()
@@ -1056,8 +1073,14 @@ func _consume_events(events: Array) -> void:
 			if _stats.has(src):
 				if _play != null and event.get("lethal", false) and amount > 0:
 					_stats[src].kills += 1
+				_wave_totals(src).dealt += amount
 				_stats[src]["damage_dealt"] = float(_stats[src]["damage_dealt"]) + amount
 			if _stats.has(dst):
+				var summary := _wave_totals(dst)
+				summary.taken += amount
+				if amount > 0 and (_play == null or event.get("lethal", false)):
+					var visual := str(_visuals.get(src, ""))
+					summary["last_hit"] = str(_unit_meta.get(src, {}).get("name", Data.visual_name(visual, src)))
 				_stats[dst]["damage_taken"] = float(_stats[dst]["damage_taken"]) + amount
 			if amount >= 0.5:
 				_damage_serial += 1
@@ -1092,8 +1115,14 @@ func _consume_events(events: Array) -> void:
 					if String(_damage_popups[pi].get("target_id", "")) == victim:
 						_damage_popups[pi]["lethal"] = true
 						break
-				if _stats.has(victim) and int(_stats[victim]["fallen_wave"]) < 0:
-					_stats[victim]["fallen_wave"] = _wave + 1
+				if _stats.has(victim):
+					var summary := _wave_totals(victim)
+					summary.killers.append(summary.get("last_hit", ""))
+					summary.erase("last_hit")
+					if int(_stats[victim]["fallen_wave"]) < 0:
+						_stats[victim]["fallen_wave"] = _wave + 1
+						_fall_serial += 1
+						_stats[victim]["fall_order"] = _fall_serial
 				if victim.begins_with("e"):
 					var dead_visual := String(_visuals.get(victim, ""))
 					if not dead_visual.is_empty():

@@ -6,7 +6,7 @@ const Names = preload("res://scripts/models/roster/character_names.gd")
 const STAGES_PER_REGION := 5
 const REGIONS_PER_ACT := 10
 const DUEL_STAGE := 5
-const MAX_UNITS := 5
+const MAX_ENEMIES := 5
 
 const LAYOUTS_PATH := "res://data/expedition/layouts.json"
 const CAMPAIGN_PATH := "res://data/expedition/campaign.json"
@@ -130,7 +130,7 @@ static func validate(campaign: Dictionary, layouts: Dictionary, errors: Array[St
 			var map_data: Dictionary = layouts.maps.get(id, {})
 			if map_data.is_empty():
 				continue
-			for issue in Config.validate_deployment(map_data, placements, MAX_UNITS, {}, [Config.TEAM_BLUE]):
+			for issue in Config.validate_deployment(map_data, placements, MAX_ENEMIES, {}, [Config.TEAM_BLUE]):
 				errors.append("%s (%s / %s): %s" % [wave_path, stage_id(index), id, issue])
 		if bosses != (1 if duel else 0):
 			errors.append(path + ": expected exactly one boss for the duel template")

@@ -115,7 +115,6 @@ var deploy_hint_label: Label
 var deploy_bench_panel: PanelContainer
 var deploy_bench_row: HBoxContainer
 var deploy_bench_empty: Label
-var deploy_budget_label: Label
 var _bench_sig := ""
 var deploy_feedback_pill: PanelContainer
 var deploy_feedback_label: Label

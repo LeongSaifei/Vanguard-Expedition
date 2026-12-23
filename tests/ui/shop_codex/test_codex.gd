@@ -355,16 +355,16 @@ func _test_ui_and_links(tree: SceneTree, check: Callable) -> void:
 		and _fact(page.detail_stats_block, "move") == String(bulwark.skill_name)
 		and page.detail_story.visible and page.detail_story.text == String(bulwark.story),
 		"codex ui: human entry shows its imported move and story without a role row or quotes around the narration")
-	# Verify Team B (乙队) heroes read presentation.teams accurately instead of falling back to 备战席
-	var snap_team_b := model.snapshot()
-	var teams_arr: Array = snap_team_b.get("teams", [])
-	if teams_arr.size() >= 2:
-		(teams_arr[0] as Dictionary)["ids"] = []
-		(teams_arr[1] as Dictionary)["ids"] = ["knight"]
-	snap_team_b["party"] = []
-	page.render(snap_team_b)
-	check.call(_fact(page.detail_stats_block, "team") == "乙队",
-		"codex ui: fact table labels Team 2 heroes as 乙队")
+	var squad := model.snapshot()
+	check.call(squad.teams.size() == 1 and squad.teams[0].label == "主队", "codex ui: one active squad")
+	squad.teams[0].ids = ["knight"]
+	page.render(squad)
+	check.call(_fact(page.detail_stats_block, "team") == "主队", "codex ui: active squad member")
+	squad.teams[0].ids = []
+	squad.party = []
+	page.render(squad)
+	check.call(_fact(page.detail_stats_block, "team") == GameText.codex_ui("codex_entry_presenter.refresh_colophon_for_entry.team_label"),
+		"codex ui: reserve member after a preset change")
 	page.render(model.snapshot())
 
 	# Neighbor details remain masked until the first meeting.

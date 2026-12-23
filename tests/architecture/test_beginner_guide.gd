@@ -212,7 +212,14 @@ func _test_management(guide: GuideCard, game: Controller, growth: CanvasLayer) -
 	journal.present(last, Rect2())
 	_check(journal.find_children("Task_*", "Button", true, false).size() == last.total + 1, "all counted tasks remain visible")
 	var remaining: Button = journal.find_child("Task_join_cleric", true, false)
-	_check(remaining != null and remaining.text.contains("15") and journal._picked == "join_cleric", "12/13 selects last task and shows stage 15")
+	var unlock_hint := GameText.interface("beginner_guide.board.lock") % 15
+	var shows_unlock := false
+	if remaining != null:
+		for label: Label in remaining.find_children("*", "Label", true, false):
+			if label.is_visible_in_tree() and label.text == unlock_hint:
+				shows_unlock = true
+				break
+	_check(shows_unlock and journal._picked == "join_cleric", "last remaining task is selected and shows stage 15 on its card")
 	_check(journal.find_child("Start_join_cleric", true, false) == null, "locked task cannot be started")
 	guide._show_tasks()
 	guide._list._pick("equip")

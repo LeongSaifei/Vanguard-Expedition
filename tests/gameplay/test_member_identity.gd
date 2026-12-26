@@ -929,7 +929,7 @@ func _test_xp_settlement_and_training_catchup() -> void:
 	check(int(paid_repeat.handbooks) == 0 and int(paid_repeat.xp) == int(repeat_preview.xp), "repeat victory matches preview")
 	check(int(rf.members["rogue"].xp) == int(paid_repeat.xp) and int(rf.members[extra_hero].xp) == int(paid_repeat.xp), "repeat victory leaves deployed members unchanged")
 
-	var hourly := [500, 500, 2500, 2500, 2500, 2500, 12500, 12500, 12500, 12500, 12500, 12500, 12500, 12500, 12500, 12500, 12500, 12500, 12500, 12500]
+	var hourly := [500, 500, 1250, 1250, 1500, 1500, 1750, 1750, 2000, 2000, 2250, 2250, 2500, 2500, 2750, 2750, 3000, 3000, 3250, 3250]
 	check(Rules.book.income.handbooks.hourly.size() == hourly.size(), "one handbook rate per region")
 	for zone in hourly.size():
 		var slot := zone * 5
@@ -963,10 +963,10 @@ func _test_xp_settlement_and_training_catchup() -> void:
 	check(active_result.handbooks == 600 + 2 * 12 and active_result.xp == 0 and idle.state.five_class.members.rogue.xp == 0, "idle converts unlocked seats to shared handbooks")
 	var mid_normal := Model.handbook_rates(2, 0, [10, 11], [5, 5])
 	var early_normal := Model.handbook_rates(0, 0, [0, 1], [5, 5])
-	check(late_normal.total == 12500 and late_mixed.total == 12500 and late_spec.total == 18750, "only active squad produces handbooks")
+	check(late_normal.total == 1750 and late_mixed.total == 1750 and late_spec.total == 2625, "only active squad produces handbooks")
 	check(late_idle.total == 0 and late_empty.total == 0, "no global passive handbooks")
-	check(late_t10_normal.total == 18750 and late_t10_spec.total == 28125, "training applies to active squad")
-	check(mid_normal.total == 2500 and early_normal.total == 500, "regional rates")
+	check(late_t10_normal.total == 2625 and late_t10_spec.total == 3937.5, "training applies to active squad")
+	check(mid_normal.total == 1250 and early_normal.total == 500, "regional rates")
 	print("HANDBOOK_TABLE early=%d mid=%d late_t0_idle=%d late_t0_norm=%d late_t0_mix=%d late_t0_spec=%d late_t10_norm=%d late_t10_spec=%.1f" % [
 		int(early_normal.total), int(mid_normal.total), int(late_idle.total),
 		int(late_normal.total), int(late_mixed.total), int(late_spec.total),

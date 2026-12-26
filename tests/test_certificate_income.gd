@@ -64,10 +64,11 @@ func _initialize() -> void:
 	check(cap.capped and cap.handbooks == 650 and not normal.capped and normal.handbooks == 624,
 		"faster certification matters without multiplying gear drops")
 	for stage in [31, 96]:
+		var base := 1750 if stage == 31 else 3250
 		var ordinary := Income.preview(model, stage, 90.0, 10)
 		var specialty := Income.preview(model, stage + 4, 90.0, 10)
-		check(is_equal_approx(ordinary.handbooks, (12500 * 1.5 + 2 * 220) * 1.2)
-			and is_equal_approx(specialty.handbooks, (12500 * 1.5 * 1.5 + 2 * 220) * 1.2)
+		check(is_equal_approx(ordinary.handbooks, (base * 1.5 + 2 * 220) * 1.2)
+			and is_equal_approx(specialty.handbooks, (base * 1.5 * 1.5 + 2 * 220) * 1.2)
 			and ordinary.xp == 0 and specialty.xp == 0, "shared handbooks at stage %d" % stage)
 	check(Income.Drops.materials(34).handbooks == 50, "the specialty drop supplements the hourly rate")
 	var s: Dictionary = model.state

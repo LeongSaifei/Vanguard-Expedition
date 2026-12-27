@@ -60,7 +60,18 @@ mutex = RLock()
 workers = BoundedSemaphore(2)
 race_slots = BoundedSemaphore(8)
 TTL = 1800
-SAVE_VERSION = 17
+
+
+def save_version(project):
+    # The game owns its save format. Never infer it from a client release tag.
+    source = (project / "scripts/services/save_format.gd").read_text("utf-8")
+    match = re.search(r"(?m)^const\s+CURRENT_VERSION\s*:?=\s*([0-9]+)\s*$", source)
+    if not match:
+        raise RuntimeError("Missing game save format")
+    return int(match[1])
+
+
+SAVE_VERSION = save_version(ROOT)
 BATCH_SIZE = 16
 BUILD_FILE = ROOT / "SERVER_REVISION"
 BUILD = BUILD_FILE.read_text("ascii").strip() if BUILD_FILE.is_file() else "source"
@@ -171,7 +182,8 @@ def worker(payload):
         cmd = [ENGINE, "--headless", "--path", str(ROOT), "--log-file", str(Path(temp) / "engine.log"),
                "--script", "res://tools/online/adjudicate.gd", "--", str(path)]
         proc = subprocess.run(cmd, capture_output=True, timeout=75, env={**os.environ,
-                              "DUELIST_BATTLE_CORE": "v2", "XDG_DATA_HOME": temp, "HOME": temp})
+                              "DUELIST_BATTLE_CORE": "v2", "XDG_DATA_HOME": temp, "HOME": temp,
+                              "APPDATA": temp, "LOCALAPPDATA": temp})
         if proc.returncode or b"SCRIPT ERROR" in proc.stderr:
             raise RuntimeError("engine")
         return json.loads(Path(str(path) + ".result").read_text("utf-8"))
@@ -203,14 +215,26 @@ def encode_state(state):
 def advance_one(row, now, claim=False):
     # Do not hold a database lock while running the real Godot battle core.
     uid, rev, runs, through, until, content = row
+    outcome = {"state": json.loads(content), "runs": json.loads(runs)}
+    version = outcome["state"]["version"]
+    if version < SAVE_VERSION:
+        # A client must be able to read back its own save. Return the original timestamp
+        # for client-side catch-up instead of writing an unreadable upgraded snapshot.
+        with closing(connect()) as db, db:
+            updated = db.execute("UPDATE journeys SET until_ts=? WHERE uid=? AND rev=? AND until_ts=?",
+                                 (0 if claim else through, uid, rev, until))
+            if not updated.rowcount:
+                return False
+            if claim:
+                return dict(outcome, revision=rev, stamp=through, away=False)
+            return True
     target = max(through, min(now, until, through + (28800 if runs == "[]" else 120)))
     if claim:
         require(target >= min(now, until), "busy", 503)
-    outcome = {"state": json.loads(content), "runs": json.loads(runs)}
     if target > through:
         outcome = worker({**outcome, "start": through, "end": target})
         if not isinstance(outcome, dict) or not outcome.get("valid") or not isinstance(outcome.get("state"), dict) \
-                or not isinstance(outcome.get("runs"), list):
+                or not isinstance(outcome.get("runs"), list) or outcome["state"].get("version") != version:
             raise RuntimeError("save")
     if claim:
         outcome["state"]["last_seen"] = now
@@ -268,15 +292,25 @@ def cloud(uid, data=None, with_state=False, expected=None):
         limit((uid, "write"), 6)
         state = data.get("state")
         base = data.get("revision")
-        require(type(base) is int and base >= 0 and isinstance(state, dict) and state.get("version") == SAVE_VERSION, "save")
+        require(type(base) is int and base >= 0 and isinstance(state, dict), "save")
+        version = state.get("version")
+        require(type(version) is int and 17 <= version <= SAVE_VERSION, "version", 409)
         # Reject stale uploads before spawning Godot. Check again under the write lock below.
         with closing(connect()) as db:
-            current = db.execute("SELECT MAX(rev) FROM saves WHERE uid=?", (uid,)).fetchone()[0]
-        require(base == (current or 0), "conflict", 409)
+            current = db.execute("SELECT rev,payload FROM saves WHERE uid=? ORDER BY rev DESC LIMIT 1", (uid,)).fetchone()
+        require(base == (current[0] if current else 0), "conflict", 409)
+        # An older installation must never overwrite a newer save, even after refreshing its revision.
+        if current:
+            require(version >= json.loads(current[1]).get("version", 0), "version", 409)
         try:
             raw = encode_state(state)
             runs = data.get("runs", [])
             require(isinstance(runs, list) and len(runs) <= 2 and len(json.dumps(runs)) <= 4096, "save")
+            if version < SAVE_VERSION:
+                # Match SaveStore.read_runs: only the primary encounter survives migration.
+                require(all(isinstance(row, dict) and type(row.get("team")) is int and
+                            row["team"] in (0, 1) for row in runs), "save")
+                runs = [row for row in runs if row["team"] == 0]
             result = worker({"state": state, "runs": runs})
             require(isinstance(result, dict) and "valid" in result, "busy", 503)
             require(result["valid"] is True, "save")
@@ -294,7 +328,8 @@ def cloud(uid, data=None, with_state=False, expected=None):
             require(base == rev, "conflict", 409)
             rev, stamp, content = rev + 1, int(time.time()), raw
             active = data.get("away") is True and "five_class" in state
-            store_progress(db, uid, rev, stamp, content, runs, stamp, stamp + 28800 if active else 0)
+            until = stamp + 28800 if version == SAVE_VERSION else stamp
+            store_progress(db, uid, rev, stamp, content, runs, stamp, until if active else 0)
         result = {"revision": rev, "stamp": stamp, "away": active}
         if with_state:
             require(content is not None, "empty", 404)

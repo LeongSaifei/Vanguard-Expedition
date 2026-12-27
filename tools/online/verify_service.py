@@ -1,5 +1,7 @@
 """Run with python -m tools.online.verify_service. No account service or live database required."""
+import json
 import os
+import subprocess
 import sys
 import random
 import sqlite3
@@ -159,7 +161,7 @@ class Rooms(unittest.TestCase):
             self.assertEqual(simulate.call_args.args[0][0], last)
 
     def test_upload_preflight_and_commit_conflict(self):
-        data = {"state": {"version": 17}, "revision": 0}
+        data = {"state": {"version": service.SAVE_VERSION}, "revision": 0}
         with patch.object(service, "worker", return_value={"valid": True}) as validate:
             service.cloud("a", data)
             with self.assertRaises(HTTPException) as exc:
@@ -335,6 +337,53 @@ class Rooms(unittest.TestCase):
             service.recover_rooms()
             self.assertFalse(service.rooms)
 
+    def test_format_and_stale_clients(self):
+        latest = service.SAVE_VERSION
+        with patch.object(service, "worker", return_value={"valid": True}) as validate:
+            for invalid in (True, None, str(latest), latest + 1):
+                with self.assertRaises(HTTPException):
+                    service.cloud("invalid", {"revision": 0, "state": {"version": invalid}})
+            validate.assert_not_called()
+            state = {"version": 19, "five_class": {}, "last_seen": 123}
+            upload = {"state": state, "revision": 0, "away": True, "runs": [{"team": 0}, {"team": 1}]}
+            first = service.cloud("a", upload)
+            self.assertTrue(first["away"])
+            self.assertEqual(service.due_jobs(first["stamp"] + 600), [])
+            saved = service.cloud("a", with_state=True, expected=1)
+            self.assertEqual(saved["state"], state)
+            self.assertNotIn("source_revision", saved)
+            self.assertFalse(saved["away"])
+            self.assertEqual(saved["runs"], [{"team": 0}])
+            validate.assert_called_once_with({"state": state, "runs": saved["runs"]})
+            service.cloud("a", {"revision": 1, "state": {"version": latest}})
+            with self.assertRaises(HTTPException) as exc:
+                service.cloud("a", dict(upload, revision=2))
+            self.assertEqual(exc.exception.detail, "version")
+            self.assertEqual(service.cloud("a")["revision"], 2)
+
+    @unittest.skipUnless(os.environ.get("GODOT_BIN"), "deployment checks run with the game engine")
+    def test_active_battle_round_trip(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "sample.json"
+            env = dict(os.environ, HOME=temp, XDG_DATA_HOME=temp, APPDATA=temp, LOCALAPPDATA=temp,
+                       DUELIST_BATTLE_CORE="v2")
+            subprocess.run([service.ENGINE, "--headless", "--path", str(service.ROOT),
+                            "--log-file", str(path.with_suffix(".log")), "--script",
+                            "res://tools/online/cloud_sample.gd", "--", str(path)],
+                           timeout=75, check=True, capture_output=True, env=env)
+            payload = json.loads(path.read_text("utf-8"))
+        self.assertEqual(payload["state"]["version"], service.SAVE_VERSION)
+        first = service.cloud("probe", dict(payload, revision=0, away=True))
+        self.assertTrue(first["away"])
+        with patch.object(service.time, "time", return_value=first["stamp"] + 2):
+            saved = service.cloud("probe", with_state=True, expected=1)
+        self.assertEqual(saved["source_revision"], 1)
+        self.assertEqual(saved["state"]["version"], service.SAVE_VERSION)
+        self.assertEqual(saved["state"]["last_seen"], first["stamp"] + 2)
+        self.assertEqual(len(saved["runs"]), 1)
+        self.assertGreater(saved["runs"][0]["cursor"]["frames"], payload["runs"][0]["cursor"]["frames"])
+        self.assertEqual(service.cloud("probe", with_state=True)["state"], saved["state"])
+
     def test_away(self):
         def simulate(body):
             progress = body["state"]
@@ -342,7 +391,7 @@ class Rooms(unittest.TestCase):
                 progress["ticks"] += body["end"] - body["start"]
             return dict(valid=True, state=progress, runs=body["runs"])
 
-        state = {"version": 17, "five_class": {}, "ticks": 0}
+        state = {"version": service.SAVE_VERSION, "five_class": {}, "ticks": 0}
         with patch.object(service, "worker", side_effect=simulate), patch.object(service.time, "time") as now:
             now.return_value = 100
             service.cloud("a", {"revision": 0, "state": state, "runs": [{}], "away": True})
@@ -375,7 +424,7 @@ class Rooms(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, patch.object(service, "DATABASE", Path(temp) / "test.db"), \
                 patch.object(service, "worker", return_value={"valid":True}):
             service.initialize_database()
-            state = {"version":17}
+            state = {"version":service.SAVE_VERSION}
             data = {"revision":0, "state":state}
             self.assertEqual(service.cloud("a",data)["revision"], 1)
             with self.assertRaises(HTTPException) as exc:

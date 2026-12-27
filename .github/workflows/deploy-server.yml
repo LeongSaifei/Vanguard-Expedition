@@ -6,12 +6,12 @@ on:
       - main
     paths:
       - 'tools/online/**'
-      - 'scripts/**'
-      - 'addons/**'
-      - 'scenes/**'
-      - 'assets/**'
-      - 'data/**'
-      - 'project.godot'
+      - 'scripts/services/save_format.gd'
+      - 'scripts/services/save_schema.gd'
+      - 'scripts/services/save_migrations/**'
+      - 'scripts/services/save_validation/**'
+      - 'scripts/models/expedition/journey.gd'
+      - 'data/expedition/race.json'
       - '.github/workflows/deploy-server.yml'
   workflow_dispatch:
 

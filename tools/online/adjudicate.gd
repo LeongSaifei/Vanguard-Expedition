@@ -3,6 +3,7 @@ extends SceneTree
 const Race = preload("res://scripts/models/expedition/race.gd")
 const Store = preload("res://scripts/services/save_store.gd")
 const Journey = preload("res://scripts/models/expedition/journey.gd")
+const Data = preload("res://scripts/models/game_data.gd")
 const Model = preload("res://scripts/models/roster/five_class_model.gd")
 
 func _initialize() -> void:
@@ -38,7 +39,9 @@ func _advance(state: Dictionary, records: Array, start: int, end: int) -> Dictio
 		return {"valid": false}
 	var model := Model.new()
 	model.restore_state(state)
-	var teams := [Journey.Provider.new(model, 0), Journey.Provider.new(model, 1)]
+	var teams := []
+	for index in Data.EXPEDITION_TEAMS:
+		teams.append(Journey.Provider.new(model, index))
 	for provider: Journey.Provider in teams:
 		provider.peers = teams
 	var ok := Journey.restore(model, teams, records)

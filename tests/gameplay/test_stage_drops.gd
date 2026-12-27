@@ -86,11 +86,90 @@ func _run() -> void:
 	panel.setup(Drops.snapshot(model, 0, 81), func(_a: String, _b: String) -> void: pass)
 	check(panel.get_child_count() >= 7, "recipes")
 	panel.free()
+	_orders()
 	_distribution()
 	_integration()
 	_lessons()
 	print("RESULT: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
+
+
+func _orders() -> void:
+	const Store = preload("res://scripts/services/save_store.gd")
+	const Tx = preload("res://scripts/models/actions/progression_transactions.gd")
+	var live := preload("res://scripts/models/roster/five_class_model.gd").new()
+	var s: Dictionary = live.state
+	var f: Dictionary = s.five_class
+	check(not f.has("gold_order") and Drops.order_status(s).remaining == 0, "old saves have no debt")
+	for index in 75:
+		if index == 74:
+			check(not live.execute("five_drop", "order:armor::0").ok, "75 required")
+		live.five_victory(index / 5, index % 5 + 1, 0, false)
+	s.gold = 17999
+	check(not live.execute("five_drop", "order:armor::0").ok and s.gold == 17999, "no partial prepayment")
+	s.gold = 80000
+	check(not live.execute("five_drop", "order:weapon::0").ok, "choose profession first")
+	check(live.availability("five_drop", "order:armor::0").cost == 18000 and s.gold == 80000, "pure quote")
+	check(live.execute("five_drop", "order:armor::0").ok and s.gold == 62000, "prepaid")
+	check(not live.execute("five_drop", "order:armor::0").ok and s.gold == 62000, "only one pending")
+	s.gold = Drops.Rules.BALANCE_CAP
+	check(not live.execute("five_drop", "order:cancel:armor:0").ok and f.gold_order.slot == "armor", "refund overflow")
+	s.gold = 62000
+	check(live.execute("five_drop", "order:cancel:armor:0").ok and s.gold == 80000, "full refund")
+	check(not live.execute("five_drop", "order:cancel:armor:0").ok and s.gold == 80000, "no duplicate refund")
+	check(live.execute("five_drop", "preference:0:mage").ok and live.execute("five_drop", "order:weapon:mage:0").ok, "weapon order")
+	check(live.execute("five_drop", "preference:0:ranger").ok, "can change ordinary drops")
+	var raw: Dictionary = JSON.parse_string(JSON.stringify(live.export_state()))
+	var saved: Dictionary = Store.validate(raw)
+	check(not saved.is_empty() and saved.five_class.gold_order.job == "mage", "pending order persists")
+	raw.five_class.gold_order.used = 1
+	check(Store.validate(raw).is_empty(), "reject overdrawn order")
+	raw.five_class.gold_order.used = -1
+	check(Store.validate(raw).is_empty(), "reject negative usage")
+	if saved.is_empty(): return
+	live.restore_state(saved)
+	s = live.state
+	f = s.five_class
+	var gold := {"slot":"armor", "job":"", "series":"atk", "q":4, "affix":Drops.Affixes.roll_options(4)[0]}
+	var white := {"slot":"armor", "job":"", "series":"atk", "q":0}
+	check(Tx.receive_loot(live, [white], "online").ok and f.gold_order.used == 0, "white does not consume")
+	f.progression.warehouse.auto[4] = "all"
+	var full := f.duplicate(true)
+	full.serial = Warehouse.SERIAL_LIMIT
+	var held := Warehouse.receive(full, [gold], "online", {})
+	check(held.receipt.held == 1 and Warehouse.commit(full, held.changes) and full.gold_order.used == 1, "pending storage counts")
+	full.gold_order = f.gold_order.duplicate()
+	full.progression.warehouse.batches.values()[0].count = Warehouse.PENDING_LIMIT
+	var paused := Warehouse.receive(full, [gold], "online", {})
+	check(paused.receipt.paused == 1 and Warehouse.commit(full, paused.changes) and full.gold_order.used == 0, "full warehouse preserves order")
+	var before := int(f.serial)
+	var result := Tx.receive_loot(live, [gold, gold], "offline")
+	check(result.ok and result.plan.receipt.salvaged == 1 and result.plan.receipt.stored == 1, "only first gold protected")
+	var item: Dictionary = f.inventory.get(str(before + 1), {})
+	check(item.get("job") == "mage" and item.slot == "weapon" and item.affix == gold.affix and item.series == gold.series, "fixed job, same affix and series")
+	check(f.gold_order.used == 1 and not live.execute("five_drop", "order:armor::1").ok, "first quota spent")
+	for index in range(75, 81): live.five_victory(index / 5, index % 5 + 1, 0, false)
+	check(Drops.order_status(s).remaining == 2, "81 adds two")
+	check(live.execute("five_drop", "order:trinket::1").ok and Tx.receive_loot(live, [gold], "online").ok, "deliver online")
+	check(live.execute("five_drop", "order:armor::2").ok, "last order")
+	var cert := live.Income.Certificates
+	var cell: Vector2i = cert.Expedition.deployable_cells(cert.Expedition.map_of(80)).all[0]
+	var opening := cert.freeze(f, 80, {live.party_of(0)[0]: cell})
+	check(cert.record(f, 0, opening, 90).ok and cert.switch(f, 0, opening.stage_id, opening.cells).ok, "late certificate")
+	live.dispatch(0, 80)
+	f.idle_scrolls = 1
+	check(live.availability("five_scroll", "0:1").ok and f.gold_order.used == 2, "preview preserves order")
+	# Force only the regular rolls to gold in this isolated fixture, keeping basic rolls intact.
+	var original: Dictionary = Drops.book
+	Drops.book = original.duplicate(true)
+	Drops.book.bands.back().weights = [1, 1, 0, 0, 9998]
+	var scroll := live.execute("five_scroll", "0:1")
+	Drops.book = original
+	check(scroll.ok and scroll.receipt.get("fulfilled") == "armor" and f.idle_scrolls == 0, "scroll honors exactly one order")
+	check(f.gold_order.used == 3 and not live.execute("five_drop", "order:armor::3").ok, "lifetime cap")
+	check(not Store.validate(JSON.parse_string(JSON.stringify(live.export_state()))).is_empty(), "completed orders persist")
+	check(is_equal_approx(Drops.salvage_hourly(81, [true,true,true,false,false])*24, 10833.264), "plain blue preview")
+	check(is_equal_approx(Drops.salvage_hourly(81, [false,false,false,false,"below_max"])*24, 139.968), "affix filter preview")
 
 
 func _distribution() -> void:

@@ -324,6 +324,9 @@ func _details(reward: Dictionary) -> PackedStringArray:
 	var receipt: Dictionary = drops.plan.receipt
 	lines.append(GameText.battle_ui("idle.items") % [receipt.stored, receipt.held, receipt.salvaged, receipt.paused])
 	if not drops.materials.is_empty(): lines.append(GameText.battle_ui("idle.special") % _amounts(drops.materials))
+	if receipt.has("fulfilled"):
+		var key := "cert.order_" + str(receipt.fulfilled)
+		lines.append(GameText.five_class("cert.order_done") % GameText.five_class(key))
 	if not receipt.auto_gain.is_empty(): lines.append(GameText.battle_ui("idle.auto") % _amounts(receipt.auto_gain))
 	return lines
 

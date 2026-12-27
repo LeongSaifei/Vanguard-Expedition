@@ -56,6 +56,38 @@ static func _weights(stage: int) -> Array:
 	return weights
 
 
+## Expected coins before capacity limits. Only the second roll can be blue or better.
+static func salvage_hourly(stage: int, modes: Array) -> float:
+	var weights := _weights(stage)
+	var total := 0.0
+	for q in weights.size():
+		var mode: Variant = modes[q]
+		if mode is bool and not mode: continue
+		var chance := float(weights[q]) / 10000.0
+		if q < 2: chance += float(weights[q]) / float(weights[0] + weights[1])
+		var enchanted := float(book.affix_percent[q]) / 100.0
+		if mode is String and mode == "below_max":
+			chance *= 1.0 - enchanted / Affixes.roll_options(q, "atk").size()
+		elif mode is bool:
+			chance *= 1.0 - enchanted
+		total += chance * int(Gear.refund("weapon", q, 0).gold)
+	return total * 6.0
+
+
+static func gold_gaps(state: Dictionary) -> Dictionary:
+	var f: Dictionary = state.five_class
+	var missing := {"weapon": 0, "armor": 0, "trinket": 0, "jobs": {}}
+	for uid: String in state.party:
+		for slot: String in Gear.SLOTS:
+			var item: String = f.members[uid].items.get(slot, "")
+			if f.inventory.get(item, {}).get("q", -1) == 4: continue
+			missing[slot] += 1
+			if slot == "weapon":
+				var job := Rules.job(uid)
+				missing.jobs[job] = int(missing.jobs.get(job, 0)) + 1
+	return missing
+
+
 static func _pick(pool: Array, rng: RandomNumberGenerator) -> String:
 	return pool[rng.randi_range(0, pool.size() - 1)]
 
@@ -166,9 +198,58 @@ static func _reply(code: String) -> Dictionary:
 		"cost": 0, "reason": GameText.stage_drop(code)}
 
 
+static func valid_order(order: Variant) -> bool:
+	if not order is Dictionary or order.size() != 3: return false
+	var used: Variant = order.get("used")
+	if not (used is int or used is float) or not is_finite(used) or used < 0 or used > book.gold_order.unlock.size() or int(used) != used:
+		return false
+	if not order.get("slot") is String or not order.get("job") is String: return false
+	if order.slot != "" and order.slot not in Gear.SLOTS: return false
+	if order.slot != "" and used >= book.gold_order.unlock.size(): return false
+	return Rules.book.roles.has(order.job) if order.slot == "weapon" else order.job == ""
+
+
+static func order_status(state: Dictionary) -> Dictionary:
+	var order: Dictionary = state.five_class.get("gold_order", {"used":0, "slot":"", "job":""})
+	var available := 0
+	for gate in book.gold_order.unlock:
+		if Rules.cleared_stage(state, int(gate)): available += 1
+	return {"used":int(order.used), "slot":order.slot, "job":order.job, "price":int(book.gold_order.price),
+		"remaining":available - int(order.used) - int(order.slot != ""), "visible":Rules.cleared_stage(state, 60)}
+
+
+## One prepaid order. Bind the weapon profession at confirmation, not after a later preference change.
+static func _order(state: Dictionary, parts: PackedStringArray, apply: bool) -> Dictionary:
+	var current := order_status(state)
+	if parts.size() != 4 or parts[3] != str(current.used): return _reply("invalid")
+	var drops: Dictionary = state.five_class.drops
+	var price := int(current.price)
+	if parts[1] == "cancel":
+		if current.slot == "" or parts[2] != current.slot: return _reply("invalid")
+		if state.gold > Rules.BALANCE_CAP - price: return _reply("order_full")
+		if apply:
+			state.gold += price
+			state.five_class.gold_order.slot = ""
+			state.five_class.gold_order.job = ""
+		return _reply("updated")
+	if parts[1] not in Gear.SLOTS or current.slot != "": return _reply("invalid")
+	if current.remaining <= 0: return _reply("locked")
+	if parts[1] == "weapon":
+		if parts[2] == "" or parts[2] != drops.preferences[0]: return _reply("order_job")
+	elif parts[2] != "": return _reply("invalid")
+	if state.gold < price: return _reply("order_short")
+	if apply:
+		state.gold -= price
+		state.five_class.gold_order = {"used":current.used, "slot":parts[1], "job":parts[2]}
+	var reply := _reply("updated")
+	reply.cost = price
+	return reply
+
+
 static func resolve(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 	var parts := raw.split(":")
 	var d: Dictionary = model.state.five_class.drops
+	if not parts.is_empty() and parts[0] == "order": return _order(model.state, parts, apply)
 	if parts.size() == 3 and parts[0] == "preference" and parts[1] == "0":
 		var team := parts[1].to_int()
 		if parts[2] != "" and not Rules.book.roles.has(parts[2]):

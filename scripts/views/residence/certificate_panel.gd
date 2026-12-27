@@ -25,6 +25,8 @@ var library: RefCounted
 var motion := true
 var records_scroll := 0
 var drop_info := {}
+var waiting_slot := ""
+var reset_warning: Label
 
 signal record_selected(id: String)
 
@@ -69,6 +71,7 @@ func _render() -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
+	reset_warning = null
 	clock_label = null
 	progress = null
 	last_tick = -1
@@ -97,6 +100,8 @@ func _render() -> void:
 	Sheet.space(header)
 	if manage: _button(header, _t("settings"), _toggle_settings)
 	if not manage: _line(left, _t("locked_short"), 14, Sheet.MUTED_INK)
+	if manage and state.number >= 61 and model.state.five_class.drops.preferences[team] == "":
+		_line(left, _t("gold_reminder"), 14, UI.SEAL, true)
 	if state.number > 0:
 		var banner := Sheet.paper(left, Sheet.PINE, 13, 10)
 		Sheet._waves(banner, Color(0.98, 0.86, 0.63, 0.17), 100, 12)
@@ -259,7 +264,11 @@ func _consume(raw: String) -> void:
 	scroll_count = 0
 	var result: Dictionary = submit.call("five_scroll", raw)
 	feedback = result.reason
-	if result.ok: feedback += "　" + _materials(result.materials)
+	if result.ok:
+		feedback += "　" + _materials(result.materials)
+		var receipt: Dictionary = result.get("receipt", {})
+		if receipt.has("fulfilled"): feedback += "　" + _t("order_done") % _t("order_" + str(receipt.fulfilled))
+		if receipt.get("auto_gain", {}).has("gold"): feedback += "　" + _t("cash_actual") % receipt.auto_gain.gold
 	if is_inside_tree(): _render()
 
 
@@ -270,7 +279,20 @@ func _materials(bundle: Dictionary, multiplier := 1) -> String:
 	return Format.join_meta(parts)
 
 
+func _refresh_warning() -> void:
+	var seconds := int(model.state.five_class.drops.seconds[team])
+	if seconds == last_tick: return
+	last_tick = seconds
+	UI.set_copy(reset_warning, Format.meta(update.title, _t("timer_reset") % seconds))
+
+
 func _process(_delta: float) -> void:
+	if is_instance_valid(reset_warning) and not update.is_empty(): _refresh_warning()
+	if settings and waiting_slot != "" and model.state.five_class.get("gold_order", {}).get("slot", "") == "":
+		feedback = _t("order_done") % _t("order_" + waiting_slot)
+		update = {}
+		_render()
+		return
 	if not is_instance_valid(clock_label) or not is_visible_in_tree(): return
 	var seconds := int(model.state.five_class.drops.seconds[team])
 	if seconds == last_tick: return
@@ -467,21 +489,27 @@ func _toggle_settings() -> void:
 
 func _settings() -> void:
 	var drops: Dictionary = model.class_drop_data(team)
+	waiting_slot = str(drops.order.slot)
 	var head := Sheet.line(self)
 	_line(head, Format.meta(_team(team), _t("settings")), 20, Sheet.PINE)
 	Sheet.space(head)
 	_button(head, _t("back"), _toggle_settings)
 	if not update.is_empty():
 		var actions := Sheet.line(Sheet.paper(self, Sheet.OCHRE, 10, 7))
-		var warning: String = update.title
-		if update.action == "five_drop" and drops.seconds > 0:
-			warning = Format.meta(warning, _t("timer_reset") % int(drops.seconds))
-		_line(actions, warning, 16, UI.SEAL, true)
+		var note := _line(actions, update.title, 16, UI.SEAL, true)
+		if update.raw.begins_with("preference:"):
+			reset_warning = note
+			_refresh_warning()
 		_button(actions, _t("confirm"), _save_setting)
 		_button(actions, _t("cancel"), _ask_setting.bind("", "", ""))
 	elif not feedback.is_empty():
 		_line(self, feedback, 15, Sheet.PINE, true)
-	var columns := Sheet.line(self, 14)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(scroll)
+	var columns := Sheet.line(scroll, 14)
+	columns.size_flags_horizontal = SIZE_EXPAND_FILL
 	var prefs := Sheet.column(columns, 12)
 	prefs.size_flags_horizontal = SIZE_EXPAND_FILL
 	var block := Sheet.column(Sheet.paper(prefs, Sheet.CREAM, 16, 14), 10)
@@ -495,12 +523,29 @@ func _settings() -> void:
 	for key: String in roles:
 		var choice := Sheet.tab(row, roles[key], drops.preference == key, _ask_setting.bind("five_drop", "preference:%d:%s" % [team,key], roles[key]))
 		choice.size_flags_horizontal = SIZE_EXPAND_FILL
+		choice.name = "Prefer_" + key
+		choice.disabled = drops.preference == key
 	_line(block, GameText.five_class("drop.hint"), 14, Sheet.MUTED_INK, true)
+	if drops.order.visible:
+		var gaps: Dictionary = drops.gaps
+		_line(block, _t("gear_gaps") % [gaps.weapon, gaps.armor, gaps.trinket], 15, Sheet.PINE, true)
+		var jobs := PackedStringArray()
+		for key: String in gaps.jobs:
+			jobs.append("%s ×%d" % [roles[key], gaps.jobs[key]])
+		if not jobs.is_empty(): _line(block, "  ".join(jobs), 14, UI.SEAL, true)
+		_order_card(prefs, drops, roles)
 	var stones := preload("res://scripts/views/residence/stage_drop_panel.gd").new()
 	Sheet.paper(prefs, Sheet.CREAM, 16, 14).add_child(stones)
 	UI.set_spacing(stones, 10)
 	stones.add_stones(drops, _convert)
-	var salvage := Sheet.paper(columns, Sheet.CREAM, 16, 14)
+	var right := Sheet.column(columns, 12)
+	right.size_flags_horizontal = SIZE_EXPAND_FILL
+	var summary := Sheet.column(Sheet.paper(right, Sheet.CREAM, 16, 12), 6)
+	_line(summary, _t("income_hour") % drops.running if drops.running else _t("income_stopped"), 17, Sheet.PINE, true)
+	if drops.running:
+		_line(summary, _t("cash_split") % [roundi(drops.direct), roundi(drops.salvage)], 16, UI.INK, true).name = "GoldSources"
+		_line(summary, _t("cash_note"), 14, Sheet.MUTED_INK, true)
+	var salvage := Sheet.paper(right, Sheet.CREAM, 16, 14)
 	salvage.size_flags_horizontal = SIZE_EXPAND_FILL
 	var auto := Sheet.column(salvage, 10)
 	_line(auto, GameText.gear_workshop("auto_salvage"), 18, Sheet.PINE)
@@ -510,6 +555,39 @@ func _settings() -> void:
 	auto.add_child(workshop)
 	workshop.stock = stock
 	workshop.auto_controls(workshop, _ask_auto.bind(stock.revision))
+
+
+func _order_card(parent: Control, drops: Dictionary, roles: Dictionary) -> void:
+	var order: Dictionary = drops.order
+	var card := Sheet.column(Sheet.paper(parent, Sheet.CREAM, 16, 12), 7)
+	card.name = "GoldOrder"
+	var title := Sheet.line(card)
+	_line(title, _t("order_title"), 17, Sheet.PINE)
+	Sheet.space(title)
+	_line(title, _t("order_left") % order.remaining, 14, UI.SEAL)
+	var amount := Format.amount_exact(int(order.price))
+	if order.slot != "":
+		var name_text := _t("order_" + str(order.slot))
+		if order.job != "": name_text = str(roles[order.job]) + name_text
+		_line(card, _t("order_wait") % name_text, 16, Sheet.PINE, true)
+		_button(card, _t("order_cancel"), _ask_setting.bind("five_drop",
+			"order:cancel:%s:%d" % [order.slot, order.used], _t("order_refund") % [name_text, amount]))
+	else:
+		_line(card, _t("order_unlock"), 14, Sheet.MUTED_INK, true)
+		if order.remaining <= 0: return
+		_line(card, _t("order_rule") % amount, 14, UI.INK, true)
+		var row := Sheet.line(card, 6)
+		for slot: String in ["weapon", "armor", "trinket"]:
+			var job: String = drops.preference if slot == "weapon" else ""
+			var caption := _t("order_" + slot)
+			var target: String = caption if job == "" else str(roles[job]) + caption
+			var choice := _button(row, caption, _ask_setting.bind("five_drop",
+				"order:%s:%s:%d" % [slot, job, order.used], _t("order_confirm") % [amount, target]))
+			choice.size_flags_horizontal = SIZE_EXPAND_FILL
+			choice.disabled = slot == "weapon" and job == ""
+			choice.name = "Order_" + slot
+		_line(card, _t("order_pick"), 14, Sheet.MUTED_INK, true)
+	if drops.running < 61: _line(card, _t("order_no_gold"), 14, UI.SEAL, true)
 
 
 func _convert(action: String, raw: String) -> void:

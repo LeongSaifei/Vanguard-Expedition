@@ -1,5 +1,13 @@
 {
   "workshop_stage": 1,
+  "gold_order": {
+    "price": 18000,
+    "unlock": [
+      75,
+      81,
+      81
+    ]
+  },
   "affix_percent": [
     0,
     0,

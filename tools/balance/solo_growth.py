@@ -1,6 +1,9 @@
-"""Price one recorded solo campaign in ten-minute idle intervals (expected drops)."""
+"""Replay measured solo victories in 10-minute steps; sample gold drops with --samples."""
 
+import argparse
 import csv
+import random
+from statistics import mean, quantiles
 import json
 from collections import Counter
 from math import ceil
@@ -51,7 +54,73 @@ def drops(stage, rates):
     return result
 
 
-def run(rows, mode, hours, training=0):
+class GoldRoute:
+    """Keep all gold gear. Follow the reference lineup including the stage 30 hire."""
+
+    crew = ("rogue", "cleric", "knight", "ranger", "mage", "ranger")
+
+    def __init__(self, seed, strategy):
+        self.strategy = strategy
+        self.rng = random.Random(seed)
+        self.stock = Counter()
+        self.used = 0
+        self.pending = ""
+        self.complete = 0
+        self.odds = {
+            stage: next(
+                b["weights"][4] for b in reversed(DROPS["bands"]) if b["stage"] <= stage
+            )
+            for stage in range(1, 101)
+        }
+
+    def roll(self, stage, cleared, target, wallet):
+        # The only job-specific slot is the weapon. Keep surplus for the next hero.
+        if not self.odds[stage]:
+            return 0
+        config = DROPS["gold_order"]
+        if (
+            self.strategy == "orders"
+            and not self.pending
+            and self.used < len(config["unlock"])
+            and cleared >= config["unlock"][self.used]
+            and wallet["gold"] >= config["price"]
+        ):
+            quota = sum(cleared >= gate for gate in config["unlock"]) - self.used
+            need = Counter(self.crew[:target])
+            need.update({"armor": target, "trinket": target})
+            missing = need - self.stock
+            if 0 < sum(missing.values()) <= quota:
+                self.pending = max(missing, key=missing.get)
+                wallet["gold"] -= config["price"]
+        if self.rng.randrange(10000) >= self.odds[stage]:
+            return 0
+        # Always draw all three random values, even for directed drops, for paired trials.
+        slot = self.rng.choice(("weapon", "armor", "trinket"))
+        job = self.rng.choice(tuple(RULES["roles"]))
+        if self.pending:
+            slot = self.pending
+            self.used += 1
+            self.pending = ""
+        elif slot == "weapon":
+            if self.strategy == "random":
+                slot = job
+            else:
+                weapons = Counter(self.crew) - self.stock
+                slot = next(iter(weapons), job)
+        self.stock[slot] += 1
+        previous = self.complete
+        while self.complete < len(self.crew):
+            goal = self.complete + 1
+            if (
+                min(self.stock["armor"], self.stock["trinket"]) < goal
+                or Counter(self.crew[:goal]) - self.stock
+            ):
+                break
+            self.complete = goal
+        return self.complete - previous
+
+
+def run(rows, mode, hours, training=0, route=None):
     trial = mode.startswith("trial")
     rates = [30, 40, 55] if mode in ("trial-all", "trial-recycle") else [90] * 3
     if mode == "no-auto":
@@ -136,6 +205,9 @@ def run(rows, mode, hours, training=0):
             if stage not in cache:
                 cache[stage] = drops(stage, rates)
             income = cache[stage].copy()
+            if route is not None:
+                target_sets = size if q == 4 else (gold[0] if gold else 0)
+                income["sets4"] = route.roll(stage, n - 1, target_sets, wallet)
             special = DROPS["specialties"][stage % 10]
             if "break_tier" in special:
                 tier = 1 + sum(stage >= recipe["stage"] for recipe in DROPS["recipes"])
@@ -192,7 +264,7 @@ def run(rows, mode, hours, training=0):
             wallet.update(income)
             earned.update(income)
             ticks += 1
-            if ticks > 100000:
+            if ticks > 500000:
                 raise ValueError((n, bill, wallet))
         wallet.subtract(bill)
         spent.update(bill)
@@ -221,13 +293,79 @@ def run(rows, mode, hours, training=0):
                 days=round(ticks / (6 * hours), 2),
                 bottleneck=max(waits, key=waits.get, default="-"),
                 refund=int(earned["refund"]),
+                orders=route.used if route else 0,
+                gold_items=sum(route.stock.values()) if route else 0,
                 **{k: int(wallet[k]) for k in ["gold", "handbooks", *RAW]},
             )
         )
     return records
 
 
+def sample(rows, count):
+    """Fixed seeds. Do not pool three random gold pieces into a guaranteed set."""
+    with (OUT / "solo_random.csv").open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(
+            [
+                "economy",
+                "strategy",
+                "stage",
+                "mean_days",
+                "median_days",
+                "p90_days",
+                "mean_gold",
+                "mean_orders",
+                "mean_gold_items",
+            ]
+        )
+        for mode, strategy in [
+            ("main", "preference"),
+            ("branch", "random"),
+            ("branch", "preference"),
+            ("branch", "orders"),
+        ]:
+            runs = []
+            for seed in range(20261227, 20261227 + count):
+                route = GoldRoute(seed, strategy)
+                path = run(rows, mode, 24, route=route)
+                assert route.complete == 6 and not route.pending and route.used <= 3
+                assert all(
+                    r["gold"] >= 0
+                    and r["orders"]
+                    <= sum(r["stage"] > s for s in DROPS["gold_order"]["unlock"])
+                    for r in path
+                )
+                runs.append(path)
+            for n, stage in enumerate(zip(*runs), 1):
+                days = [r["days"] for r in stage]
+                qs = quantiles(days, n=10, method="inclusive")
+                values = [
+                    mean(days),
+                    qs[4],
+                    qs[8],
+                    *(
+                        mean(r[k] for r in stage)
+                        for k in ("gold", "orders", "gold_items")
+                    ),
+                ]
+                row = [mode, strategy, n, *[round(x, 2) for x in values]]
+                writer.writerow(row)
+                if n in (80, 100):
+                    print(row, flush=True)
+            stream.flush()
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--samples",
+        type=int,
+        default=0,
+        help="paired stochastic runs per route (at least 2)",
+    )
+    args = parser.parse_args()
+    if args.samples < 0 or args.samples == 1:
+        parser.error("use 0 or at least two samples")
     rows = [json.loads(line) for line in (OUT / "solo.jsonl").read_text().splitlines()]
     if [r["stage"] for r in rows] != list(range(1, 101)) or any(
         r["seconds"] <= 0
@@ -258,3 +396,6 @@ if __name__ == "__main__":
                         [records[i - 1]["days"] for i in (30, 60, 80, 100)],
                         records[-1],
                     )
+
+    if args.samples:
+        sample(rows, args.samples)

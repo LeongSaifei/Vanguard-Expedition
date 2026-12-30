@@ -113,6 +113,8 @@ func _test_model_and_pacing(check: Callable) -> void:
 		"npc: unlock tiers expand cleanly from 20 (Lv.1) -> 24 (Lv.6) -> 28 (Lv.12) -> 32 (Lv.21) -> 36 (Lv.30)")
 
 	var model := Model.new()
+	# The host date may grant a real-world festival on an ordinary camp day.
+	model.calendar.real_world_festivals_enabled = false
 	# Lv.1 locks Lv.6 (萤/辰吉/小梅/铃子), Lv.12 (玄海), Lv.21 (青岚), Lv.30 (藤乃)
 	var locked_tea := model.availability("npc_interact", "tea_maiden_hotaru@greet")
 	var locked_carp := model.availability("npc_interact", "carpenter_tatsukichi@greet")
@@ -186,10 +188,13 @@ func _test_model_and_pacing(check: Callable) -> void:
 		"npc: completing a neighbor's Daily Favor grants +22 bond & barter reward once per camp day")
 
 	# Camp-wide Tea Gathering ("全廊围炉煮茶"): costs 10 wood + 2 tea spirit, boosts all 20 Lv.1 unlocked neighbors +6
+	var wood_before_party := int(model.state.wood)
 	var tea_before_party := CampNpcs.tea_spirit_remaining(model.state, model.journey_day())
 	var r_party := model.execute("npc_interact", "all@tea_party")
 	var r_party_again := model.availability("npc_interact", "all@tea_party")
-	check.call(bool(r_party.ok) and (r_party.guests as Array).size() == 20
+	check.call(model._camp_hub_context().occasion_kind != "festival"
+		and int(model.state.wood) == wood_before_party - CampNpcs.tea_party_wood_cost(model.state)
+		and bool(r_party.ok) and (r_party.guests as Array).size() == 20
 		and int(r_party.bond_delta) == CampNpcs.TEA_PARTY_BOND and not bool(r_party_again.ok)
 		and CampNpcs.tea_spirit_remaining(model.state, model.journey_day()) == tea_before_party - CampNpcs.TEA_PARTY_SPIRIT_COST,
 		"npc: camp-wide Tea Gathering costs wood + 2 tea spirit and boosts all 20 Lv.1 unlocked neighbors +6 once per day")

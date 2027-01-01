@@ -166,7 +166,6 @@ static func _rebuild_cards(host: Control) -> void:
 		UI.set_spacing(comparisons, 0)
 		folio.add_child(HSeparator.new())
 		_caption(folio, GameText.career_tree("track_title"), Growth.PINE, 16)
-		Growth.milestones(folio)
 		tree.resized.connect(_layout_career.bind(tree))
 		tree.draw.connect(_draw_career.bind(host, tree))
 		return
@@ -183,6 +182,14 @@ static func _show_career(host: Control) -> void:
 	var base := key.get_slice(".", 0)
 	if not host.career_forms.has(base): return
 	var forms: Dictionary = host.career_forms[base]
+	var folio := tree.get_parent()
+	if tree.get_meta("milestone_job", "") != base:
+		tree.set_meta("milestone_job", base)
+		var previous := folio.get_node_or_null("BreakthroughPath")
+		if previous != null:
+			folio.remove_child(previous)
+			previous.queue_free()
+		Growth.milestones(folio, -1, 0, false, base)
 	var signature := [key]
 	var records: Dictionary = host.codex_data.get("humans", {})
 	var nodes: Array[Dictionary] = []

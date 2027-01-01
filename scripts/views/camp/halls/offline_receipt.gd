@@ -314,7 +314,17 @@ func _amounts(bundle: Dictionary) -> String:
 
 func _details(reward: Dictionary) -> PackedStringArray:
 	var lines := PackedStringArray()
-	if reward.has("handbooks"):
+	var spent := int(reward.get("auto_spent", 0))
+	if spent > 0:
+		lines.append(GameText.battle_ui("idle.books_net") % [reward.handbooks, spent, reward.books_left])
+		var trained := PackedStringArray()
+		for row: Array in reward.get("trained", []):
+			trained.append("%s %d → %d" % row)
+			if trained.size() == 2:
+				lines.append("　".join(trained))
+				trained.clear()
+		if not trained.is_empty(): lines.append("　".join(trained))
+	elif int(reward.get("handbooks", 0)) > 0:
 		lines.append(GameText.battle_ui("idle.progress") % reward.handbooks)
 	var drops: Dictionary = reward.get("drops", {})
 	if drops.is_empty(): return lines

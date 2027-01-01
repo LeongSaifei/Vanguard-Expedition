@@ -9,6 +9,10 @@ const Study = preload("res://scripts/views/residence/squad_study_panel.gd")
 
 func _initialize() -> void:
 	var m = Model.new()
+	assert(GameCatalogView.career_has_talents("rogue"))
+	for role in ["knight", "mage", "cleric", "ranger"]:
+		var definitions := preload("res://scripts/models/roster/career/talent_tree.gd").definitions(role)
+		for key: String in definitions: assert(key.begins_with(role + "."))
 	var p = Provider.new(m)
 	p.stage_index = 0
 	p.request_start()
@@ -34,6 +38,19 @@ func _initialize() -> void:
 	assert(m.execute("five_auto_study", "").ok)
 	var quote: Dictionary = m.availability("five_team_study", "10")
 	assert(quote.ok and quote.changes.size() == 2 and m.member_by_id("rogue").level == 1)
+	var focused := m.availability("five_team_study", "3@rogue")
+	assert(focused.ok and m.execute("five_team_study", "3@rogue|" + JSON.stringify(focused)).ok)
+	assert(m.member_by_id("rogue").level == 3 and m.member_by_id(s.party[1]).level == 1)
+	quote = m.availability("five_team_study", "10")
+	var selected: Dictionary = m.availability("five_team_study", "8@rogue")
+	assert(selected.ok and selected.changes.keys() == ["rogue"] and selected.changes.rogue[1] == 8)
+	assert(not m.availability("five_team_study", "10@" + reserve).ok)
+	assert(not m.availability("five_team_study", "10@rogue,rogue").ok)
+	assert(m.execute("five_auto_study", "party@1000000@rogue").ok)
+	var saved := Schema.validate(JSON.parse_string(JSON.stringify(m.export_state())))
+	assert(saved.study_reserve == 1000000 and saved.study_priority == "rogue")
+	assert(Income.credit(m, 3600.0).auto_spent == 0)
+	assert(m.execute("five_auto_study", "").ok)
 	var raw := "10|" + JSON.stringify(quote)
 	stock = f.handbooks
 	assert(m.execute("five_team_study", raw).ok)
@@ -47,9 +64,22 @@ func _initialize() -> void:
 	assert(quote.ok and quote.changes.size() == 1)
 	assert(m.execute("five_team_study", "break|" + JSON.stringify(quote)).ok)
 	assert(f.drops.stones.break_1 == 0 and f.members.rogue.breaks == 1)
+	const Awards = preload("res://scripts/models/achievements.gd")
+	assert(Awards._count_broken(s, {}) == 1)
+	var sample: Dictionary = s.duplicate(true)
+	sample.five_class.members.rogue.branch_id = "rogue.b"
+	sample.five_class.members.rogue.breaks = 4
+	assert(Awards._count_spec(sample, {}) == 1 and Awards._test_awakened(sample, {}))
 	assert(m.execute("five_auto_study", "party").ok)
+	assert(s.study_priority == "" and s.study_reserve == 0)
 	Income.credit(m, 1.0)
 	assert(Schema.validate(JSON.parse_string(JSON.stringify(m.export_state()))).get("auto_study") == "party")
+	var stock_before := int(f.handbooks)
+	assert(m.execute("five_auto_study", "party@%d@rogue" % stock_before).ok)
+	var receipt := m.apply_offline(int(s.last_seen) + 28800)
+	assert(receipt.auto_spent > 0 and receipt.books_left == stock_before + receipt.handbooks - receipt.auto_spent)
+	assert(not receipt.trained.is_empty() and receipt.trained.front()[1] < receipt.trained.front()[2])
+	assert(receipt.books_left >= stock_before)
 	var panel = StudyHost.new()
 	panel.model = m
 	panel.state = m.class_snapshot()

@@ -141,5 +141,6 @@
   "need_ult": "三破并转职",
   "teach": "转职后保留普攻与战技",
   "node_points": "余 %d 点",
-  "learned": "自动习得"
+  "learned": "自动习得",
+  "track_cap": "上限 [[level:%d]]"
 }

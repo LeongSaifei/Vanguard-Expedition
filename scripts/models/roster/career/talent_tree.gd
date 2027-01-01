@@ -2,7 +2,17 @@
 extends RefCounted
 
 const DATA := preload("res://data/progression/talents.json")
-const ROGUE := preload("res://data/progression/rogue_skills.json")
+# Each class supplies its own common and branch nodes. Keep unconfigured
+# classes on the existing inert placeholders so saves and point pools agree.
+const SOURCES := {
+	"rogue": preload("res://data/progression/rogue_skills.json"),
+	"knight": null, "mage": null, "cleric": null, "ranger": null,
+}
+
+
+static func definitions(owner: String) -> Dictionary:
+	var source: JSON = SOURCES.get(owner.get_slice(".", 0))
+	return source.data.nodes if source != null else {}
 
 
 static func pools(member: Dictionary, branch: String) -> Dictionary:
@@ -33,13 +43,14 @@ static func templates(owner: String, tree: String) -> Dictionary:
 	var nodes := {}
 	if owner.is_empty():
 		return nodes
+	var configured := definitions(owner)
 	var slots := ["basic", "tech"] if tree == "common" else ["passive", "ult"]
 	for slot: String in slots:
 		for lane: String in ["a", "b", "c"]:
 			var previous := ""
 			for depth: int in range(1, 7):
 				var id := "%s.%s.%s%d" % [owner, slot, lane, depth]
-				var node: Dictionary = ROGUE.data.nodes.get(id, DATA.data.placeholder).duplicate(true)
+				var node: Dictionary = configured.get(id, DATA.data.placeholder).duplicate(true)
 				node.merge({
 					"id": id, "tree": tree, "slot": slot, "lane": lane, "depth": depth,
 					"requires": previous, "max_rank": 1, "effect": node.effects[0],

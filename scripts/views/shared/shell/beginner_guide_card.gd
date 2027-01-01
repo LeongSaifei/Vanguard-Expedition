@@ -383,6 +383,8 @@ func refresh() -> void:
 
 
 func _task_progress() -> Array:
+	if not _summary.has("map_seen"):
+		return [int(_summary.completed), int(_summary.total)]
 	return [int(_summary.completed) + int(_summary.map_seen), int(_summary.total) + 1]
 
 

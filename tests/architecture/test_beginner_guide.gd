@@ -100,6 +100,7 @@ func _test_first_login() -> void:
 		guide._tasks.pressed.emit()
 		for i in 3: await process_frame
 		_check(guide._journal.visible and view.management_window.visible and view.active_page == "tasks" and not guide._summary.map_seen, "journal opens independently")
+		_check(guide._task_progress() == [0, BeginnerGuide.LESSONS.size() + 1], "unseen map only adds to the staged total")
 		guide._track("pause")
 		_check(guide._summary.paused and BeginnerGuide.valid_tasks(model.export_state().camp_hub.guide_tasks), "pause persists")
 		var reloaded := SaveStore.validate(JSON.parse_string(JSON.stringify(model.export_state())))
@@ -110,6 +111,7 @@ func _test_first_login() -> void:
 	_check(not view.modal.visible and view.management_window.visible and view.active_page == "expedition"
 		and not provider.run.active(), "welcome closes before the first map opens without starting combat")
 	_check(guide._summary.map_seen and guide._summary.current_step.status == "learning", "map entry tracks expedition")
+	_check(guide._task_progress() == [1, BeginnerGuide.LESSONS.size() + 1], "entering the map counts once")
 	var first := str(page.map_view.locations[0].id)
 	var marker: Button = page.map_view.marker_for(first)
 	_check_target(guide, marker, "first tip points at the real first landmark")
@@ -129,6 +131,16 @@ func _test_first_login() -> void:
 	page.certificates_requested.emit()
 	_check(not idle_row.visible and not page.preparation_row.get_node("CertificateEntry").visible and not page.arena_host.has_node("CertificateOverlay"), "no idle overlay before first win")
 	_check(BeginnerGuide.locked_until({}, "forge") == 0, "legacy facilities stay open")
+	guide._set_collapsed(true)
+	var legacy := GameModel.new()
+	legacy.state.cleared.append("stage_001")
+	guide._summary = BeginnerGuide.evaluate_state(legacy.state)
+	guide._present()
+	_check(guide._pill_btn.visible and guide._pill_btn.text.ends_with("1/5"), "collapsed five-step guide excludes map entry")
+	guide._set_collapsed(false)
+	guide._summary = BeginnerGuide.evaluate_state(legacy.state)
+	guide._present()
+	_check(guide._card.visible and guide._progress_lbl.text == "1/5", "expanded five-step guide shows the same progress")
 	guide._set_collapsed(true)
 	game._on_fresh_login(true)
 	await process_frame

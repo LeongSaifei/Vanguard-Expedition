@@ -11,7 +11,7 @@
   "blueprint_off_tip": "预览下级蓝图（Tab）",
   "duel_unlock_cap_hint": "通关区域决斗可提高[[term:CAMPFIRE_NAME]]等级上限。",
   "auto_income_fmt": "每 %d 秒入库：[[icon:gold]] +%d [[icon:wood]] +%d。关闭窗口仍有产出。",
-  "party_cap_tip_fmt": "\n两队各有出战上限 编队[[term:STATS/cost]] %d / %d 可在[[term:PAGE_NAMES/roster]]或[[term:PAGE_NAMES/expedition]]调整",
+  "party_cap_tip_fmt": "\n编队[[term:STATS/cost]] %d / %d 可在[[term:PAGE_NAMES/roster]]或[[term:PAGE_NAMES/expedition]]调整",
   "level_cap_tip_fmt": "成员可[[term:VERBS/train]]至 [[level:%d]]。扩建[[term:CAMPFIRE_NAME]]可提高上限。",
   "gold_plaque_tip_fmt": "[[icon:gold]] 现有 %s\n每 %d 秒自动入库 +%d\n离线最多累积 %s",
   "material_locked_short": "[[term:VERBS/recruit]]对应职业后开始产出",

@@ -293,6 +293,9 @@ func _filters(parent: Control) -> void:
 	affixes[""] = _t("plain")
 	var options := {"q": _qualities(5), "slot": _slots(), "job": snap.roles, "series": snap.series_names,
 		"locked": {true: _t("yes"), false: _t("no")}, "affix": affixes}
+	var ranks := {}
+	for rank in range(11): ranks[rank] = "+%d" % rank
+	options["enhance"] = ranks
 	for field: String in options:
 		var values := {null: _t(field)}
 		values.merge(options[field])
@@ -474,6 +477,10 @@ func _equipment() -> void:
 	elif not active:
 		var comparison: Dictionary = query.call({"action":"compare", "id":base + "@" + uid})
 		if comparison.get("before", "") != "": _comparison(body, comparison)
+		if worn != "" and snap.five_class.inventory.has(worn):
+			var current: Dictionary = snap.five_class.inventory[worn]
+			if _part(current) != _part(item):
+				_caption(body, F.arrow_step(_part(current), _part(item)), 14, Dossier.PINE, true)
 	var links := _line(body, 8)
 	if not active and worn != "":
 		var equipped: Dictionary = snap.five_class.inventory[worn]
@@ -650,16 +657,20 @@ func _quote_cost(row: Control, quote: Dictionary) -> void:
 	var price := _money(quote)
 	if price.is_empty() or not quote.ok:
 		var detail := _t("free") if quote.ok else _reason(quote)
+		var source := ""
 		if quote.get("reason") == "resources" and not price.is_empty():
 			var missing := {}
 			for key in price:
 				var have := int(snap.get(key, snap.get("materials", {}).get(key, snap.five_class.equipment.wallet.get(key, 0))))
-				if have < price[key]: missing[key] = price[key] - have
+				if have < price[key]:
+					missing[key] = price[key] - have
+					if key in ["iron", "hide", "dust"] or source.is_empty(): source = key
 			detail = _t("shortage") % _bundle(missing)
 		var hint := _caption(row, detail, 15, Dossier.LEAF if quote.ok else UI.SEAL, true)
 		if not price.is_empty():
 			hint.mouse_filter = MOUSE_FILTER_PASS
 			hint.accessibility_description = _t("cost") % _bundle(price)
+			if source != "" and member_panel != null: member_panel._material_link(hint, source)
 		return
 	var prices := _row(row)
 	prices.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -1130,7 +1141,9 @@ func _price(panel: Variant, parent: Control, title: String, action: String, targ
 			if have < amount: hint += "\n" + _t("left") % (amount - have)
 			price.accessibility_description = hint
 			const ResourceHint = preload("res://scripts/views/shared/widgets/resource_tooltip.gd")
-			if have < amount: ResourceHint.set_shortages(price, {key:amount - have})
+			if have < amount:
+				ResourceHint.set_shortages(price, {key:amount - have})
+				if member_panel != null: member_panel._material_link(price, key)
 			else: ResourceHint.identify(price, key)
 			var icon := UI.icon_rect(UI.resource_symbol(key), 20)
 			price.add_child(icon)

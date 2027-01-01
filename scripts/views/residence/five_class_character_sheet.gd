@@ -283,7 +283,31 @@ func build(parent: Control, id: String, profile: Dictionary, catalog: Dictionary
 	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	if owned:
-		label(bio, GameText.five_class("study.handbooks") % int(model.state.five_class.handbooks), &"caption", 14, Color("#efe7d3"))
+		var row := HFlowContainer.new()
+		bio.add_child(row)
+		UI.set_spacing(row, 8, 4)
+		var books := label(row, GameText.five_class("study.handbooks") % int(model.state.five_class.handbooks), &"caption", 14, Color("#efe7d3"))
+		books.mouse_filter = Control.MOUSE_FILTER_STOP
+		books.accessibility_description = GameText.five_class("sheet.book_source")
+		var items: Dictionary = model.state.five_class.members.get(id, {}).get("items", {})
+		for part: String in ["weapon", "armor", "trinket"]:
+			var piece: Dictionary = model.state.five_class.inventory.get(items.get(part, ""), {})
+			var glyph := UI.icon_rect({"weapon":"weapon", "armor":"armor", "trinket":"amber"}[part], 16)
+			row.add_child(glyph)
+			glyph.mouse_filter = Control.MOUSE_FILTER_STOP
+			glyph.accessibility_name = GameText.gear_workshop(part)
+			if piece.is_empty():
+				glyph.modulate.a = 0.4
+				glyph.accessibility_name += " " + GameText.five_class("sheet.vacant")
+			else:
+				glyph.accessibility_name += " %s +%d" % [gear_quality_name(piece.q), piece.enhance]
+		if int(profile.level) < 100:
+			var cap := int(profile.get("level_cap", 100))
+			var capped := int(profile.level) >= cap
+			var action := "five_break" if capped else "five_study"
+			var key := id if capped else id + "@" + str(int(profile.level) + 1)
+			if model.availability(action, key).get("ok", false):
+				label(row, GameText.five_class("sheet.can_break" if capped else "sheet.can_level"), &"section", 14, BRASS)
 	split.add_child(right)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UI.set_spacing(right, 14)
@@ -1059,7 +1083,11 @@ static func gear_changes(parent: Control, values: Dictionary) -> void:
 		var change := label(badge, text, &"section", 15, LEAF if gain else UI.SEAL)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		change.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if before == after:
+	if values.get("before_bonuses", "") != values.get("after_bonuses", ""):
+		var old := str(values.before_bonuses)
+		var next := str(values.after_bonuses)
+		label(parent, CopyFormat.arrow_step("—" if old.is_empty() else old, "—" if next.is_empty() else next), &"caption", 14, LEAF, true)
+	elif before == after:
 		label(row, GameText.gear_workshop("same_stats"), &"caption", 14, UI.MUTED).mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 

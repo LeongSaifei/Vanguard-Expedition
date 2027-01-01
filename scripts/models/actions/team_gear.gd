@@ -10,9 +10,22 @@ static func fail(reason: String) -> Dictionary:
 
 
 static func resolve(model: RefCounted, raw: String, apply: bool) -> Dictionary:
-	var op := raw.get_slice("@", 0)
+	var request := raw.get_slice("@", 0)
+	var op := request.get_slice(":", 0)
+	var target := 0
+	var part := ""
+	var member_id := ""
 	var s: Dictionary = model.state
-	if op not in ["equip", "enhance"] or not BeginnerGuide.allowed(s, op):
+	if request.contains(":"):
+		if op != "enhance" or request.count(":") != 3 or not request.get_slice(":", 1).is_valid_int():
+			return fail(GameText.five_class("progression.stale"))
+		target = request.get_slice(":", 1).to_int()
+		part = request.get_slice(":", 2)
+		member_id = request.get_slice(":", 3)
+		if target < 0 or target > Gear.MAX_RANK or (part != "" and not part in Gear.SLOTS) or (member_id != "" and not member_id in s.party):
+			return fail(GameText.five_class("progression.stale"))
+	var action := "equip" if op == "upgrade" else op
+	if action not in ["equip", "enhance"] or not BeginnerGuide.allowed(s, action):
 		return fail(GameText.five_class("guide.locked"))
 	var f: Dictionary = s.five_class
 	var ledger: Dictionary = f.get("progression", Tx.initial())
@@ -25,7 +38,7 @@ static func resolve(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 		for uid: String in member.items.values():
 			worn[uid] = true
 	var choices := {}
-	if op == "equip":
+	if action == "equip":
 		for uid: String in f.inventory:
 			var item: Dictionary = f.inventory[uid]
 			if worn.has(uid) or reserved.has(uid) or item.get("locked", false):
@@ -43,50 +56,71 @@ static func resolve(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 	var gold := 0
 	var seen := {}
 	for id: String in s.party:
+		if member_id != "" and member_id != id: continue
 		if seen.has(id) or not f.members.has(id) or model.member_expedition_locked(id):
 			continue
 		seen[id] = true
 		for slot: String in Gear.SLOTS:
+			if not part.is_empty() and slot != part: continue
 			var uid: String = f.members[id].items[slot]
-			if op == "equip":
+			if action == "equip":
 				var pool: Array = choices.get(Rules.job(id) if slot == "weapon" else slot, [])
-				if uid.is_empty() and not pool.is_empty():
-					edits.append([id, slot, pool.pop_back()[2]])
+				if op == "equip" and uid.is_empty() and not pool.is_empty():
+					for i in range(pool.size() - 1, -1, -1):
+						if not model.availability("five_wear", id + "@" + slot + "@" + str(pool[i][2])).ok: continue
+						edits.append([id, slot, pool[i][2]])
+						pool.remove_at(i)
+						break
+				elif op == "upgrade" and not uid.is_empty() and not reserved.has(uid):
+					var old: Dictionary = f.inventory[uid]
+					if old.get("locked", false) or not old.get("affix", {}).is_empty(): continue
+					for i in range(pool.size() - 1, -1, -1):
+						var next: Dictionary = f.inventory[pool[i][2]]
+						if next.get("series", "") != old.get("series", "") or next.style != old.style: continue
+						if next.q < old.q or next.enhance < old.enhance or (next.q == old.q and next.enhance == old.enhance): continue
+						if not model.availability("five_wear", id + "@" + slot + "@" + str(pool[i][2])).ok: continue
+						edits.append([id, slot, pool[i][2], uid, old.q, old.enhance, next.q, next.enhance])
+						pool.remove_at(i)
+						break
 			elif not uid.is_empty() and not reserved.has(uid):
 				var item: Dictionary = f.inventory.get(uid, {})
 				if item.get("slot") != slot:
 					continue
-				var price := Gear.enhance_cost(slot, item.q, item.enhance)
-				if price.is_empty():
-					continue
+				var start := int(item.enhance)
+				var stop := target if target > 0 else mini(Gear.MAX_RANK, start + 1)
+				if start >= stop: continue
 				reserved[uid] = true
 				var mat: String = Gear.RAW[slot]
-				gold += int(price.gold)
-				materials[mat] = int(materials.get(mat, 0)) + int(price.material)
-				edits.append([id, slot, uid, item.enhance])
+				for rank in range(start, stop):
+					var price := Gear.enhance_cost(slot, item.q, rank)
+					if price.is_empty(): return fail(GameText.five_class("progression.stale"))
+					gold += int(price.gold)
+					materials[mat] = int(materials.get(mat, 0)) + int(price.material)
+				edits.append([id, slot, uid, start, stop])
 	if edits.is_empty():
-		return fail("无可补装备" if op == "equip" else "无可强化装备")
-	var token := op + "@" + JSON.stringify([ledger.revision, edits, gold, materials]).sha256_text()
-	if raw != token and (apply or raw != op):
+		var key := "group.empty_" + op
+		return fail(GameText.five_class(key))
+	var token := request + "@" + JSON.stringify([ledger.revision, edits, gold, materials]).sha256_text()
+	if raw != token and (apply or raw != request):
 		return fail(GameText.five_class("progression.stale"))
 	var bundle := materials.duplicate()
 	bundle.gold = gold
 	var reason := Tx.Stock.bundle_shortfall(s, bundle)
 	var result := {"ok":reason.is_empty(), "reason":reason, "cost":gold, "materials":materials,
-		"wood":0, "code":"" if reason.is_empty() else "five.resources", "args":[], "token":token, "count":edits.size()}
+		"wood":0, "code":"" if reason.is_empty() else "five.resources", "args":[], "token":token, "count":edits.size(), "edits":edits}
 	if not apply or not result.ok:
 		return result
 	s.gold -= gold
 	for mat: String in materials:
 		Tx.Stock.spend_material(s, mat, materials[mat])
 	for edit: Array in edits:
-		if op == "equip":
+		if action == "equip":
 			f.members[edit[0]].items[edit[1]] = edit[2]
 		else:
-			f.inventory[edit[2]].enhance += 1
+			f.inventory[edit[2]].enhance = edit[4]
 	ledger.revision += 1
 	f.progression = ledger
-	BeginnerGuide.record(s, op)
+	BeginnerGuide.record(s, action)
 	model.sync_profiles()
 	model.notify_changed()
 	return result

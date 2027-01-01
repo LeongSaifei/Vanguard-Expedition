@@ -1078,6 +1078,11 @@ func _consume_events(events: Array) -> void:
 			if _stats.has(dst):
 				var summary := _wave_totals(dst)
 				summary.taken += amount
+				if amount > 0 and not _stats.has(src):
+					var enemy_name := str(_unit_meta.get(src, {}).get("name", ""))
+					if not enemy_name.is_empty():
+						var incoming: Dictionary = _stats[dst].get_or_add("incoming", {})
+						incoming[enemy_name] = float(incoming.get(enemy_name, 0.0)) + amount
 				if amount > 0 and (_play == null or event.get("lethal", false)):
 					var visual := str(_visuals.get(src, ""))
 					summary["last_hit"] = str(_unit_meta.get(src, {}).get("name", Data.visual_name(visual, src)))

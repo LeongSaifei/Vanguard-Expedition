@@ -257,6 +257,8 @@ class SquadPlinth extends Control:
 		peak_taken = maxf(1.0, max_taken)
 		fallen = int(entry.get("fallen_wave", -1))
 		var lines := PackedStringArray()
+		if int(entry.get("fall_order", 0)) > 0:
+			lines.append(GameText.battle_ui("report.order") % int(entry.fall_order))
 		var waves: Dictionary = entry.get("by_wave", {})
 		for wave in waves:
 			var row: Dictionary = waves[wave]

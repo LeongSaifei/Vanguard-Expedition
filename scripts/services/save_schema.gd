@@ -80,6 +80,11 @@ static func _squads(source: Dictionary, result: Dictionary) -> bool:
 	var auto: Variant = source.get("auto_study", "")
 	if not auto is String or (auto not in ["", "party"] and not owned.has(auto)): return false
 	if not Format.whole(source.get("study_credit", 0), 0, 5000000000): return false
+	if not Format.whole(source.get("study_reserve", 0), 0, 1000000000): return false
+	var priority: Variant = source.get("study_priority", "")
+	if not priority is String or (priority != "" and (auto != "party" or not owned.has(priority))): return false
+	if source.has("study_priority"): result.study_priority = priority
+	if source.has("study_reserve"): result.study_reserve = int(source.study_reserve)
 	result.auto_study = auto
 	result.study_credit = int(source.get("study_credit", 0))
 	for preset in presets:

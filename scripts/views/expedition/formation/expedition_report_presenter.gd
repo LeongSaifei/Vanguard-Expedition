@@ -673,9 +673,12 @@ static func _show_settlement(host: Control, data: Dictionary) -> void:
 	var team  := str(data.get("team_label", ""))
 	var show_team  = (int(data.get("team", 0)) > 0 or bool(host._last_snapshot.get("dual_active", false))) and not team.is_empty()
 	UI.set_copy(host.settle_title, GameText.battle_ui("expedition_report_presenter.show_settlement.host_settle_title_text") if mutual else (GameText.battle_ui("expedition_report_presenter.show_settlement.host_settle_title_text_2") if won else GameText.battle_ui("expedition_report_presenter.show_settlement.host_settle_title_text_3")))
+	var complete := won and first and bool(data.get("campaign_complete", false))
+	if complete: UI.set_copy(host.settle_title, GameText.battle_ui("report.complete"))
 	if host.settle_seal is TriumphBanner:
 		var seal_glyph  := GameText.battle_ui("expedition_report_presenter.show_settlement.seal_glyph") if mutual else (GameText.battle_ui("expedition_report_presenter.show_settlement.seal_glyph_2") if won else GameText.battle_ui("expedition_report_presenter.show_settlement.seal_glyph_3"))
 		var banner_headline  := GameText.battle_ui("expedition_report_presenter.show_settlement.banner_headline") if mutual else ((GameText.battle_ui("expedition_report_presenter.show_settlement.banner_headline_2") if first else GameText.battle_ui("expedition_report_presenter.show_settlement.banner_headline_3")) if won else GameText.battle_ui("expedition_report_presenter.show_settlement.banner_headline_4"))
+		if complete: banner_headline = GameText.battle_ui("report.complete")
 		var banner_mood  := "mutual" if mutual else ("victory" if won else "defeat")
 		(host.settle_seal as TriumphBanner).configure(seal_glyph, banner_headline, banner_mood, host._motion_enabled)
 	if host.settle_scroll_paper != null:
@@ -689,6 +692,9 @@ static func _show_settlement(host: Control, data: Dictionary) -> void:
 	host.settle_no_loot.visible = false
 	if host.settle_loot_tray != null:
 		host.settle_loot_tray.visible = won
+		host.settle_loot_row.visible = won
+		host.settle_loot_row_extra.hide()
+		host.settle_loot_name.hide()
 	var notice  := str(data.get("unlock_notice", ""))
 	UI.set_copy(host.settle_unlock, notice)
 	host.settle_unlock.visible = won and not notice.is_empty()
@@ -723,6 +729,10 @@ static func _show_settlement(host: Control, data: Dictionary) -> void:
 		if host.settle_bonus_lbl != null:
 			host.settle_bonus_lbl.visible = false
 		UI.set_copy(host.settle_note, _diagnose_defeat(host, defeat_reason, ustats))
+		var losses := _loss_tags(ustats)
+		if host.settle_loot_tray != null: host.settle_loot_tray.visible = not losses.is_empty()
+		_present_tags(host, losses)
+	host.settle_note.accessibility_description = "" if won else _fall_details(ustats)
 	# 首捷横批已明示首通且未溢出秘银时，不再在卷首重复露出「首通」二字（仍保留 text 供测试与悬停读取）
 	var hide_dup_first  := won and first and int(data.get("metals_overflow", 0)) <= 0
 	host.settle_note.visible = (not host.settle_note.text.is_empty()) and (not hide_dup_first)
@@ -892,6 +902,38 @@ static func _paper_label(host: Control, text: String, font_size: int, color: Col
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	UI.set_ink(label, color)
 	return label
+
+
+static func _loss_tags(stats: Array) -> Array[String]:
+	var incoming := {}
+	var dealt := 0.0
+	var healed := 0.0
+	var threat := ""
+	for entry: Dictionary in stats:
+		dealt += float(entry.get("damage_dealt", 0.0))
+		healed += float(entry.get("healing", 0.0))
+		for enemy: String in entry.get("incoming", {}):
+			incoming[enemy] = float(incoming.get(enemy, 0)) + float(entry.incoming[enemy])
+			if incoming[enemy] > incoming.get(threat, 0): threat = enemy
+	var tags: Array[String] = []
+	if not threat.is_empty(): tags.append(GameText.battle_ui("report.threat") % [threat, roundi(incoming[threat])])
+	if dealt > 0 or healed > 0: tags.append(GameText.battle_ui("report.totals") % [roundi(dealt), roundi(healed)])
+	return tags
+
+
+static func _fall_details(stats: Array) -> String:
+	var fallen := stats.filter(func(unit: Dictionary) -> bool: return int(unit.get("fallen_wave", -1)) > 0)
+	fallen.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a.fallen_wave != b.fallen_wave: return a.fallen_wave < b.fallen_wave
+		return a.get("fall_order", 0) < b.get("fall_order", 0))
+	var lines := PackedStringArray()
+	for unit: Dictionary in fallen:
+		var wave: Dictionary = unit.get("by_wave", {}).get(unit.fallen_wave, {})
+		var killers: Array = wave.get("killers", [])
+		var line := GameText.battle_ui("report.fall") % [unit.fallen_wave, unit.get("name", "")]
+		if not killers.is_empty() and killers[0] != "": line += "  ←  " + str(killers[0])
+		lines.append(line)
+	return "\n".join(lines)
 
 
 static func _diagnose_defeat(host: Control, defeat_reason: String, unit_stats: Array) -> String:

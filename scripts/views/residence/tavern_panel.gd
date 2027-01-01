@@ -87,7 +87,7 @@ static func render(panel: CanvasLayer, parent: Control) -> void:
 		identity.custom_minimum_size.x = 172
 		identity.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		Dossier.apply_style(identity, {"normal":Dossier.surface(Color.TRANSPARENT, 4, 4, false)}, {"font_color":Dossier.PINE})
-		Dossier.label(row, GameText.five_class("tavern.stats") % [item.aptitude.hp,item.aptitude.atk,item.aptitude.def], &"body", 16, UI.INK)
+		_compare(panel, row, item)
 		Dossier.space(row)
 		var toggle: Button = panel._act(row,GameText.five_class("tavern.unlock" if item.locked else "tavern.lock"),"five_tavern_lock",id)
 		toggle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -104,6 +104,41 @@ static func render(panel: CanvasLayer, parent: Control) -> void:
 			var reason := Dossier.label(row, quote.reason, &"caption", 14, UI.SEAL, true)
 			reason.custom_minimum_size.x = 112
 			row.move_child(reason, -2)
+
+
+static func _compare(panel: CanvasLayer, row: Control, item: Dictionary) -> void:
+	var stats := Dossier.line(row, 14)
+	stats.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var a: Dictionary = item.aptitude
+	var best := ""
+	var score := -1
+	for uid: String in panel.state.roster:
+		var role: String = panel.state.roster[uid].archetype
+		if item.origin not in panel.catalog.roles[role].ids: continue
+		var other: Dictionary = panel.state.five_class.members[uid].aptitude
+		var total := int(other.hp + other.atk + other.def)
+		if total > score:
+			best = uid
+			score = total
+	var base: Dictionary = {} if best.is_empty() else panel.state.five_class.members[best].aptitude
+	var reference := ""
+	if not base.is_empty():
+		reference = GameText.five_class("tavern.reference") % panel._member_caption(best) + "\n" + GameText.five_class("tavern.stats") % [base.hp, base.atk, base.def]
+	for key: String in ["hp", "atk", "def"]:
+		var col := Dossier.column(stats, 1)
+		var entry := "aptitude." + key
+		var title := GameText.five_class(entry) + " " + str(int(a[key]))
+		Dossier.label(col, title, &"body", 16, UI.INK)
+		if not base.is_empty():
+			var n := int(a[key] - base[key])
+			var ink := UI.SEAL if n < 0 else Dossier.LEAF if n > 0 else UI.MUTED
+			var delta := Dossier.label(col, CopyFormat.signed_int(n) if n else "—", &"caption", 14, ink)
+			delta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if not base.is_empty():
+		Dossier.label(stats, GameText.five_class("tavern.compare") % panel._member_caption(best, false), &"caption", 13, UI.MUTED)
+		stats.accessibility_description = reference
+		stats.mouse_filter = Control.MOUSE_FILTER_STOP
+		for child: Control in stats.find_children("*", "Control", true, false): child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 static func _members(panel: CanvasLayer, parent: Control) -> void:

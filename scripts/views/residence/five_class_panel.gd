@@ -188,6 +188,10 @@ func _location() -> Dictionary:
 		"offer":offer_id, "handbook":_from_handbook}
 
 
+func _material_link(control: Control, key: String) -> void:
+	Pages.material_link(self, control, key)
+
+
 func _push_facility(area: String) -> void:
 	if sheet.visible: trail.append(_location())
 	_open_facility(area)
@@ -595,6 +599,9 @@ func _use(action: String,id: String,title: String) -> void:
 			return
 	_clear_salvage_confirm()
 	var result:Dictionary=game.perform(action,id)
+	if action == "five_team_gear" and result.ok:
+		var key := "group.strengthened" if id.begins_with("enhance") else "group.equipped"
+		title = GameText.five_class(key) % int(result.get("count", 0))
 	if result.ok and action in ["five_craft", "five_gift", "five_style"]:
 		var ui: Dictionary = _gear_ui.get(selected, {})
 		ui.erase("basic_mode")
@@ -827,7 +834,7 @@ func _character(id: String, owned: bool) -> void:
 			UI.set_spacing(page.right, 8)
 			Pages.show_stats(self, page, id, profile)
 			if BeginnerGuide.allowed(model.state,"level"): _growth(page, id, profile)
-			Dossier.Growth.milestones(page.right, int(profile.breaks), int(profile.level), bool(profile.get("branch_passive", false)))
+			Dossier.Growth.milestones(page.right, int(profile.breaks), int(profile.level), bool(profile.get("branch_passive", false)), str(profile.get("job", state.roster.get(id, {}).get("archetype", ""))))
 			Pages.career_editor(self, page, id, true)
 			Pages.next_action(self, page, profile)
 		"quality":
@@ -918,7 +925,7 @@ func _growth(page: Dossier, id: String, profile: Dictionary) -> void:
 	hint_label.name = "LevelHint"
 	hint_label.visible = not hint.is_empty()
 	preload("res://scripts/views/residence/squad_study_panel.gd").render(self, page.right, id)
-	if maxed: return
+	if maxed or get_meta("group_open", false): return
 	if growth_state == "gaining":
 		if team < 0:
 			Dossier.secondary(_button(source_row, GameText.five_class("nav.arrange"), _go_to.bind("squad")))
@@ -1091,11 +1098,27 @@ func _market(parent: Control) -> void:
 	preload("res://scripts/views/residence/tavern_panel.gd").render(self, parent)
 
 
+var gather_label: Label
+var gather_seconds := -1
+
+
+func _refresh_gather() -> void:
+	if not is_instance_valid(gather_label) or not gather_label.is_inside_tree(): return
+	var f: Dictionary = model.state.five_class
+	var rate := float(state.gather_rates.get(f.gather, 0))
+	if rate <= 0: return
+	var left := ceili((1.0 - float(f.gather_fraction.get(f.gather, 0))) * 3600.0 / rate)
+	if left == gather_seconds: return
+	gather_seconds = left
+	UI.set_copy(gather_label, GameText.five_class("camp.next_unit") % [floori(left / 60.0), left % 60])
+
+
 var exchange_bar: ProgressBar
 var exchange_label: Label
 var exchange_caption := ""
 
 func _process(_delta: float) -> void:
+	if tab == 3 and camp_area == "stock" and sheet.visible: _refresh_gather()
 	if not is_instance_valid(exchange_label) or not exchange_label.is_visible_in_tree(): return
 	var f: Dictionary = model.state.get("five_class", {})
 	var queue: Array = f.get("exchange_queue", [])

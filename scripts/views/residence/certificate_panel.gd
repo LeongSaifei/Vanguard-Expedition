@@ -24,6 +24,7 @@ var manage := false
 var library: RefCounted
 var motion := true
 var records_scroll := 0
+var material_filter := ""
 var drop_info := {}
 var waiting_slot := ""
 var reset_warning: Label
@@ -161,12 +162,20 @@ func _preview(id: String) -> Dictionary:
 
 
 func _select(id: String) -> void:
+	if material_filter != "" and not _preview(id).get("materials", {}).has(material_filter): material_filter = ""
 	focus_id = id
 	scroll_count = 0
 	pending = ""
 	feedback = ""
 	record_selected.emit(id)
 	_render()
+
+
+func _matching(ids: Array) -> Array:
+	var result := ids.filter(func(id: String) -> bool: return _preview(id).materials.has(material_filter))
+	result.sort_custom(func(a: String, b: String) -> bool:
+		return float(_preview(a).materials[material_filter]) > float(_preview(b).materials[material_filter]))
+	return result
 
 
 func _selectors(parent: Control, book: Dictionary) -> void:
@@ -176,6 +185,27 @@ func _selectors(parent: Control, book: Dictionary) -> void:
 	if book.active in ids:
 		ids.erase(book.active)
 		ids.push_front(book.active)
+	var materials := {"":_t("all_materials")}
+	for id: String in ids:
+		for key: String in _preview(id).get("materials", {}):
+			materials[key] = _t("stone_short") if key == "stone" else GameText.stage_drop(key)
+	if not materials.has(material_filter): material_filter = ""
+	if not manage: material_filter = ""
+	if manage and materials.size() > 2:
+		var picker := OptionButton.new()
+		picker.name = "IdleMaterial"
+		parent.add_child(picker)
+		for name: String in materials.values(): picker.add_item(name)
+		picker.select(materials.keys().find(material_filter))
+		Sheet.style_button(picker, false, true)
+		picker.item_selected.connect(func(index: int) -> void:
+			material_filter = materials.keys()[index]
+			records_scroll = 0
+			if material_filter.is_empty(): _select(focus_id)
+			else:
+				var matches := _matching(ids)
+				if not matches.is_empty(): _select(matches.front()))
+	if material_filter != "": ids = _matching(ids)
 	var list := ScrollContainer.new()
 	list.name = "StageList"
 	list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -208,7 +238,10 @@ func _selectors(parent: Control, book: Dictionary) -> void:
 		var mark := _t("record_time") % cert.seconds
 		if id == book.active: mark = _t("current")
 		_line(row, mark, 14, Sheet.BRASS if active else Sheet.LEAF)
-		var drops := _line(box, _specialty(_preview(id).materials), 14, UI.IVORY if active else Sheet.MUTED_INK)
+		var earnings := _specialty(_preview(id).materials, true)
+		if material_filter not in ["", "stone"]:
+			earnings = _materials({material_filter:_preview(id).materials[material_filter]}, MATERIAL_HOURLY)
+		var drops := _line(box, _t("list_hourly") % earnings, 14, UI.IVORY if active else Sheet.MUTED_INK)
 		drops.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		for child: Control in record.find_children("*", "Control", true, false):
 			child.mouse_filter = MOUSE_FILTER_IGNORE

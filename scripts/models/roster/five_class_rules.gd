@@ -366,6 +366,7 @@ static func upgrade_legacy(value: Dictionary) -> Dictionary:
 	for preset: Dictionary in s.get("squad_presets", []):
 		if preset.is_empty(): continue
 		for i in preset.party.size(): preset.party[i] = ids[preset.party[i]]
+		if preset.has("gear"): preset.gear = _rekey(preset.gear, ids)
 		for map_id in preset.formations:
 			preset.formations[map_id] = _rekey(preset.formations[map_id], ids)
 	f.buildings.fire = s.camp

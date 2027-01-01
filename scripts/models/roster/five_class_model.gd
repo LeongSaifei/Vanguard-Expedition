@@ -120,9 +120,13 @@ func availability(action: String, id := "") -> Dictionary:
 
 func execute(action: String, id := "") -> Dictionary:
 	if not _allowed(action): return Operations.fail(GameText.five_class("model.availability.1"))
+	var track := state.has("five_class") and (action.begins_with("five_") or action.begins_with("career_") or action == "squad_switch")
+	if track: begin_change_batch()
 	var result := super(action, id)
-	if state.has("five_class") and result.get("ok", false) and action.begins_with("party"):
-		sync_profiles()
+	if result.get("ok", false):
+		if state.has("five_class") and action.begins_with("party"): sync_profiles()
+		if track: _check_achievements()
+	if track: end_change_batch()
 	return result
 
 func _allowed(action: String) -> bool:
@@ -432,6 +436,7 @@ func _credit_production(seconds: float) -> Dictionary:
 		totals.gold = receipt.gold
 		totals.wood = receipt.wood
 		gathered = int(receipt.materials.get(focus, 0))
+	if int(totals.get("auto_spent", 0)) > 0: _check_achievements()
 	totals.exchanged = _advance_exchange(seconds)
 	totals.gathered = gathered
 	return totals
@@ -448,7 +453,19 @@ func apply_offline(now: int) -> Dictionary:
 		return super(now)
 	var seconds := clampi(now-int(state.last_seen),0,Income.OFFLINE_CAP)
 	state.last_seen = maxi(int(state.last_seen), now)
+	var before := {}
+	if not state.get("auto_study", "").is_empty():
+		for row: Dictionary in state.roster:
+			before[row.id] = row.level
 	var result := _produce(seconds, float(now))
+	if int(result.get("auto_spent", 0)) > 0:
+		var changes := []
+		for row: Dictionary in state.roster:
+			var previous := int(before.get(row.id, row.level))
+			if previous < int(row.level):
+				changes.append([class_label(row.id), previous, int(row.level)])
+		result.trained = changes
+		result.books_left = int(state.five_class.handbooks)
 	var lines: Array = []
 	if result.gathered > 0:
 		lines.append(CopyFormat.resource_item(state.five_class.gather, result.gathered, true))
@@ -621,6 +638,7 @@ func class_gear_comparison(target: String, enhance := false) -> Dictionary:
 		var affix: Dictionary = f.inventory.get(worn, {}).get("affix", {})
 		if not affix.is_empty():
 			fields.append(GameText.five_class("progression.affix_bonus") % [names[affix.kind].name, affix.bp / 100.0])
+		result[key + "_bonuses"] = CopyFormat.join_meta(fields.slice(1))
 		result[key] = CopyFormat.join_meta(fields)
 	return result
 

@@ -98,7 +98,7 @@ static func _eligible(f: Dictionary, uid: String, item: Dictionary, occupied: Di
 
 
 static func _matches(item: Dictionary, filters: Dictionary) -> bool:
-	for field in ["q", "slot", "series", "job"]:
+	for field in ["q", "slot", "series", "job", "enhance"]:
 		if filters.has(field) and item.get(field) != filters[field]:
 			return false
 	if filters.has("usable_job") and item.slot == "weapon" and item.job != filters.usable_job:

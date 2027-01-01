@@ -236,10 +236,13 @@ static func _test_lone_wolf(state: Dictionary, _ctx: Dictionary) -> bool:
 
 
 static func _test_bare_hands(state: Dictionary, ctx: Dictionary) -> bool:
-	for member in state.get("roster", []):
-		if int(member.get("gear", 0)) > 0:
-			return false
-	return _cleared_duel(state, ctx)
+	if state.has("five_class"):
+		var f: Dictionary = state.five_class
+		for progress: Dictionary in f.get("members", {}).values():
+			for uid: String in progress.get("items", {}).values():
+				if int(f.get("inventory", {}).get(uid, {}).get("enhance", 0)) > 0: return false
+		return _cleared_duel(state, ctx)
+	return _count_any_gear(state, ctx) == 0 and _cleared_duel(state, ctx)
 
 
 static func _test_even_keel(state: Dictionary, _ctx: Dictionary) -> bool:
@@ -283,7 +286,9 @@ static func _test_gambler(state: Dictionary, _ctx: Dictionary) -> bool:
 
 static func _test_awakened(state: Dictionary, _ctx: Dictionary) -> bool:
 	for member in state.get("roster", []):
-		if bool(member.get("awakened", false)):
+		var progress: Dictionary = state.get("five_class", {}).get("members", {}).get(member.get("id", ""), {})
+		var awakened := int(progress.get("breaks", 0)) >= 4 if state.has("five_class") else bool(member.get("awakened", false))
+		if awakened:
 			return true
 	return false
 
@@ -724,7 +729,11 @@ static func _count_any_level(state: Dictionary, _ctx: Dictionary) -> int:
 
 
 static func _count_any_gear(state: Dictionary, _ctx: Dictionary) -> int:
-	return _extreme(state, "gear", true)
+	if not state.has("five_class"): return _extreme(state, "gear", true)
+	var highest := 0
+	for item: Dictionary in state.five_class.get("inventory", {}).values():
+		highest = maxi(highest, int(item.get("enhance", 0)))
+	return highest
 
 
 static func _count_all_level(state: Dictionary, _ctx: Dictionary) -> int:
@@ -744,7 +753,9 @@ static func _count_gold(state: Dictionary, _ctx: Dictionary) -> int:
 static func _count_broken(state: Dictionary, _ctx: Dictionary) -> int:
 	var count := 0
 	for member in state.roster:
-		if bool(member.get("broken", false)):
+		var progress: Dictionary = state.get("five_class", {}).get("members", {}).get(member.get("id", ""), {})
+		var broken := int(progress.get("breaks", 0)) > 0 if state.has("five_class") else bool(member.get("broken", false))
+		if broken:
 			count += 1
 	return count
 
@@ -752,7 +763,8 @@ static func _count_broken(state: Dictionary, _ctx: Dictionary) -> int:
 static func _count_spec(state: Dictionary, _ctx: Dictionary) -> int:
 	var picked: Array = []
 	for member in state.roster:
-		var spec := String(member.get("spec", ""))
+		var progress: Dictionary = state.get("five_class", {}).get("members", {}).get(member.get("id", ""), {})
+		var spec := str(progress.get("branch_id", "")) if state.has("five_class") else str(member.get("spec", ""))
 		if not spec.is_empty() and not picked.has(spec):
 			picked.append(spec)
 	return picked.size()

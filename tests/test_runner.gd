@@ -1286,7 +1286,7 @@ func _test_achievements() -> void:
 
 	var lucky: Dictionary = secret_state.call()
 	lucky.lobby_rolled = 25
-	check(secret_done.call(lucky, "gambler"), "achievement: twenty-five rerolls unlock 刷新键快按烂了")
+	check(secret_done.call(lucky, "gambler"), "achievement: twenty-five tavern rerolls unlock the gambler achievement")
 	lucky.lobby_rolled = 24
 	check(not secret_done.call(lucky, "gambler"), "achievement: twenty-four rerolls is not enough")
 
@@ -1489,7 +1489,9 @@ func _test_achievements() -> void:
 	var revealed: Dictionary = secret_state.call()
 	revealed.achievements = ["gambler"]
 	var shown: Dictionary = Achievements.evaluate(revealed).filter(func(row): return String(row.id) == "gambler")[0]
-	check(String(shown.name) == "刷新键快按烂了" and not String(shown.reward_text).is_empty() and bool(shown.unlocked),
+	check(bool(shown.unlocked) and String(shown.name) == Achievements.name_of("gambler")
+		and String(shown.name) != "？？？" and not String(shown.reward_text).is_empty()
+		and shown.reward == Achievements.reward_of("gambler"),
 		"achievement: an unlocked secret reveals its name and reward for good")
 
 	# 契约与架构守卫：快照严格符合 AchievementContract，模型层不依赖 scripts/views/，历法模型与视图重导出等价，确定性天气缓存准确。
@@ -4029,8 +4031,15 @@ func _test_progression_wood() -> void:
 	var opening := Cert.freeze(f, 10, {model.party_of(0)[0]: cell})
 	check(Cert.record(f, 0, opening, 90).ok, "certified after ten hours")
 	check(Cert.switch(f, 0, opening.stage_id, opening.cells).ok, "activate stage eleven for idle income")
+	# Stage 11 is in region 3, income band 2. Only stage 11 was cleared, so two slots are open.
+	var books: Dictionary = ClassModel.Rules.book.income.handbooks
+	var base_books := int(books.hourly[2]) + 2 * int(books.personal_hourly[1])
+	var expected_books := floori(base_books * 1.2) # 90-second clear, 20% bonus.
+	var books_before := int(f.handbooks)
 	var late := model._produce(3600, float(ts+32400))
-	check(late.gold == 720 and late.xp == 0 and late.handbooks == 3000 + 2 * 54, "certified income without ten-hour slowdown")
+	check(late.gold == 720 and late.xp == 0, "certified income without ten-hour slowdown")
+	check(late.handbooks == expected_books and int(f.handbooks) - books_before == expected_books,
+		"stage eleven credits the full shared handbook rate after ten hours")
 	var previous := ClassModel.new().export_state()
 	previous.camp_hub.erase("guide_tasks")
 	for old_member: Dictionary in previous.five_class.members.values(): old_member.enhance = {"weapon":0,"armor":0,"trinket":0}

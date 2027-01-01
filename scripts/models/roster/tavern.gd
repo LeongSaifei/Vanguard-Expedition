@@ -95,6 +95,7 @@ static func _resolve(model: RefCounted, action: String, id: String, apply: bool)
 	if not apply: return r
 	match action:
 		"five_tavern_refresh":
+			s.lobby_rolled = mini(1000000000, int(s.get("lobby_rolled", 0)) + 1)
 			if t.free > 0: t.free -= 1
 			_roll(s,t)
 		"five_tavern_lock": row.locked = not row.locked
@@ -154,6 +155,7 @@ static func _dismiss(model: RefCounted, raw: String, apply: bool, r: Dictionary)
 	r.ids = ids
 	if not apply: return r
 	if raw != r.confirm: return _fail("tavern.stale")
+	if s.get("study_priority", "") in ids: s.study_priority = ""
 	if s.get("auto_study", "") in ids:
 		s.auto_study = ""
 		s.study_credit = 0
@@ -163,7 +165,7 @@ static func _dismiss(model: RefCounted, raw: String, apply: bool, r: Dictionary)
 			var preset: Dictionary = s.squad_presets[index]
 			if uid in preset.get("party", []):
 				preset.party.erase(uid)
-				s.squad_presets[index] = preload("res://scripts/models/roster/squad_presets.gd").capture(preset.party, preset.formations)
+				s.squad_presets[index] = preload("res://scripts/models/roster/squad_presets.gd").capture(preset.party, preset.formations, preset.get("gear", {}))
 		s.talents.erase(uid)
 		for formation: Dictionary in s.formations.values(): formation.erase(uid)
 		for item: Dictionary in s.get("forge",{}).get("inscriptions",[]):

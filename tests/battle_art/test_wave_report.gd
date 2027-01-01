@@ -21,6 +21,10 @@ func _initialize() -> void:
 	var ok: bool = back.damage_taken == 10.0 and back.by_wave[3].taken == 5.0 and back.fallen_wave == 1
 	ok = ok and Report._diagnose_defeat(null, "wipe", run._stats.values()).contains("back")
 	ok = ok and card.wave_details.count("Assassin") == 2 and card.wave_details.contains("第 3 波")
+	var report := Report._loss_tags(run._stats.values())
+	var order := Report._fall_details(run._stats.values())
+	ok = ok and report[0].contains("Assassin") and report[0].contains("20")
+	ok = ok and order.contains("back") and order.find("back") < order.find("front")
 	card._show_breakdown()
 	ok = ok and card._breakdown.visible
 	var back_button := card._breakdown.get_child(0).get_child(0) as Button

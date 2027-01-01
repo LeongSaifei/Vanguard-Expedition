@@ -365,7 +365,7 @@
   "expedition_report_presenter.show_settlement.host_settle_next_button_text": "下一关布阵 %ds",
   "expedition_report_presenter.show_settlement.host_settle_retry_button_text": "[[term:VERBS/retry]] %ds",
   "expedition_report_presenter.diagnose_defeat": "超时未破 可补输出",
-  "expedition_report_presenter.diagnose_defeat_2": "第 %d 波首次阵亡 %s",
+  "expedition_report_presenter.diagnose_defeat_2": "第 %d 波　%s 最先倒下",
   "expedition_report_presenter.diagnose_defeat_3": "防线失守 可调前排",
   "expedition_deploy_bench_card.init.fixed_txt": " 可驻高台",
   "expedition_report_canvas.draw.initial": "勇",
@@ -711,5 +711,15 @@
   "expedition_artifacts.gunbai_open": "军令",
   "expedition_artifacts.gunbai_close": "收起",
   "race.build": "%s　%s　战技 %s　大招 %s　被动 %s",
-  "race.active_set": "%s ×%d"
+  "race.active_set": "%s ×%d",
+  "idle.books_net": "手札 +%d　自动培养 −%d　现有 %d",
+  "squad.copy": "沿用当前队员、站位和配装",
+  "squad.contents": "%d 人　%s",
+  "squad.gear_hint": "切换时记住配装。装备缺失、锁定或被占用时保留现状。",
+  "report.complete": "远征通关",
+  "report.threat": "主要威胁　%s %d 伤害",
+  "report.totals": "输出 %d　治疗 %d",
+  "report.fall": "第 %d 波　%s",
+  "report.unknown_enemy": "尚未遭遇",
+  "report.order": "第 %d 位倒下"
 }

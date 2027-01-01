@@ -9,7 +9,7 @@ const DIM := Color("#776a56")
 const ICONS := {"basic":"weapon", "tech":"skill", "passive":"doctrine", "ult":"inscription"}
 
 
-static func milestones(parent: Control, breaks := -1, level := 0, specialized := false) -> HBoxContainer:
+static func milestones(parent: Control, breaks := -1, level := 0, specialized := false, base := "") -> HBoxContainer:
 	var track := HBoxContainer.new()
 	track.name = "BreakthroughPath"
 	parent.add_child(track)
@@ -35,6 +35,8 @@ static func milestones(parent: Control, breaks := -1, level := 0, specialized :=
 		var title := CopyFormat.level(int(limits[i]))
 		var unlock_key := "track_%d" % i if i < limits.size() - 1 else "track_end"
 		var target := GameText.career_tree(unlock_key)
+		if i == 3 and base != "" and not GameCatalogView.career_has_talents(base):
+			target = GameText.career_tree("track_cap") % int(limits.back())
 		if not specialized and finished:
 			if i == 1: target = GameText.career_tree("track_ready")
 			if i == 2: target = GameText.career_tree("need_branch")

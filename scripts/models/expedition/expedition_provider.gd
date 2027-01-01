@@ -1372,6 +1372,7 @@ func _settle(snap: Dictionary) -> void:
 		"cleared_before": (not first) if won else model.expedition_cleared(stage_id),
 		"duel": stage == Data.DUEL_STAGE, "rate": Data.REPEAT_RATE,
 		# 「下一关」只在打赢、且下面那关真的打得开时才给。
+		"campaign_complete": won and first and not _background and next_index == Expedition.total_stages(),
 		"has_next": won and has_next,
 		"next_label": Expedition.stage_name_at(next_index) if has_next else "",
 		"codex_new": codex_updates,

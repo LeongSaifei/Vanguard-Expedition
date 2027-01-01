@@ -859,6 +859,17 @@ static func _refresh_enemy_strip(host: Control, entry: Dictionary) -> void:
 			q.add_theme_constant_override("shadow_offset_y", 1)
 			q.add_theme_constant_override("shadow_outline_size", 3)
 			slot.add_child(q)
+		if seen:
+			var profile: Dictionary = GameCatalogView.character_profiles().get(visual, {})
+			var heading := str(names_by_visual.get(visual, ""))
+			if heading.is_empty(): heading = GameCatalogView.character_title(visual)
+			var skill := str(profile.get("skill_name", ""))
+			if not skill.is_empty(): heading += " " + skill
+			var effect := str(profile.get("effect", "")) if m_info.get("defeated", false) else ""
+			slot.accessibility_description = effect
+			slot.accessibility_name = heading
+		else:
+			slot.accessibility_name = GameText.battle_ui("report.unknown_enemy")
 		slot.pressed.connect(func(): host.codex_monster_requested.emit(visual))
 		host.enemy_strip.add_child(slot)
 

@@ -159,22 +159,88 @@ static func travel_gear(panel: Variant, target: String, part: String, item: Stri
 	panel.open()
 
 
+static func _gear_option(panel: Variant, row: Control, field: String, choices: Dictionary) -> void:
+	var picker := OptionButton.new()
+	row.add_child(picker)
+	for caption: String in choices.values(): picker.add_item(caption)
+	picker.select(maxi(0, choices.keys().find(panel.get_meta(field, choices.keys()[0]))))
+	Dossier.style_button(picker, false, true)
+	picker.item_selected.connect(func(i: int) -> void:
+		panel.set_meta(field, choices.keys()[i])
+		panel._dirty())
+
+
+static func _review_gear(panel: Variant, request: String) -> void:
+	panel.set_meta("gear_review", request)
+	panel._dirty()
+
+
+static func _confirm_gear(panel: Variant, request: String) -> void:
+	panel.remove_meta("gear_review")
+	panel._use("five_team_gear", request, GameText.five_class("group.upgrade"))
+
+
+static func _team_gears(panel: Variant, parent: Control) -> void:
+	var bar: Control = panel._row(parent)
+	for mode: String in ["equip", "upgrade"]:
+		var quote: Dictionary = panel.model.availability("five_team_gear", mode)
+		if mode == "upgrade" and not quote.ok: continue
+		var title := GameText.five_class("group.equip" if mode == "equip" else "group.upgrade")
+		if quote.ok: title += GameText.five_class("group.count") % quote.count
+		var request := str(quote.get("token", mode))
+		var review: bool = mode == "upgrade" and request == panel.get_meta("gear_review", "")
+		var callback: Callable = panel._use.bind("five_team_gear", request, title)
+		if mode == "upgrade":
+			callback = _review_gear.bind(panel, "" if review else request)
+		var button: Button = panel._button(bar, title, callback)
+		button.disabled = not quote.ok
+		button.set_meta("growth_action", "five_team_gear")
+		var lines := PackedStringArray()
+		if not quote.ok: lines.append(quote.reason)
+		if mode == "upgrade": lines.append(GameText.five_class("group.upgrade_hint"))
+		for change: Array in quote.get("edits", []):
+			var name := str(panel._member_caption(change[0], false)) + " " + GameText.gear_workshop(change[1])
+			if mode == "upgrade":
+				name += "  %s +%d → %s +%d" % [Dossier.gear_quality_name(change[4]), change[5], Dossier.gear_quality_name(change[6]), change[7]]
+			lines.append(name)
+		button.accessibility_description = "\n".join(lines)
+		if review:
+			var card := Dossier.column(Dossier.paper(parent, Dossier.SAGE, 12, 10), 5)
+			for detail in lines: Dossier.label(card, detail, &"caption", 14, Dossier.PINE, true)
+			panel._button(panel._row(card), GameText.five_class("group.swap_confirm"), _confirm_gear.bind(panel, request))
+	if not BeginnerGuide.allowed(panel.model.state, "enhance"): return
+	var expanded := bool(panel.get_meta("team_forge", false))
+	Dossier.choice(bar, GameText.five_class("group.batch"), expanded, func() -> void:
+		panel.set_meta("team_forge", not expanded)
+		panel._dirty())
+	if not expanded: return
+	var row: Control = panel._row(parent)
+	var members := {"":GameText.five_class("group.all_members")}
+	for uid: String in panel.model.state.party: members[uid] = panel._member_caption(uid, false)
+	if not members.has(panel.get_meta("forge_member", "")): panel.remove_meta("forge_member")
+	_gear_option(panel, row, "forge_member", members)
+	var slots := {"":GameText.five_class("group.all_slots")}
+	for slot: String in ["weapon", "armor", "trinket"]: slots[slot] = GameText.gear_workshop(slot)
+	_gear_option(panel, row, "forge_slot", slots)
+	var ranks := {0:GameText.five_class("group.enhance")}
+	for rank in range(1, 11): ranks[rank] = GameText.five_class("group.rank") % rank
+	_gear_option(panel, row, "forge_rank", ranks)
+	var mode := "enhance:%d:%s:%s" % [panel.get_meta("forge_rank", 0), panel.get_meta("forge_slot", ""), panel.get_meta("forge_member", "")]
+	var plan: Dictionary = panel.model.availability("five_team_gear", mode)
+	if not plan.has("token"):
+		panel._text(row, plan.reason)
+		return
+	var label := GameText.five_class("group.apply_gear") + GameText.five_class("group.count") % plan.count
+	panel._act(row, label, "five_team_gear", plan.token)
+
+
 static func gear(panel: Variant, parent: Control) -> void:
 	if not BeginnerGuide.allowed(panel.model.state, "equip"):
 		panel._text(parent, GameText.five_class("guide.locked"))
 		return
 	var info: Dictionary = panel.model.class_workshop_data(panel.selected)
 	if panel.state.get("guide_tasks", {}).get("learning", "") not in ["equip", "enhance"]:
-		var row := HFlowContainer.new()
-		parent.add_child(row)
-		for mode: String in ["equip", "enhance"]:
-			if not BeginnerGuide.allowed(panel.model.state, mode):
-				continue
-			var quote: Dictionary = panel.model.availability("five_team_gear", mode)
-			var title := GameText.five_class("group.equip") if mode == "equip" else GameText.five_class("group.enhance")
-			if quote.has("count"):
-				title += GameText.five_class("group.count") % quote.count
-			panel._act(row, title, "five_team_gear", quote.get("token", mode))
+		_team_gears(panel, parent)
 	var snap: Dictionary = panel.state.duplicate()
 	snap.merge(info, true)
 	if not panel._gear_entry.is_empty() or not panel._gear_ui.has(panel.selected):
@@ -235,7 +301,8 @@ static func next_action(panel: Variant, page: Dossier, profile: Dictionary) -> v
 			var quote: Dictionary = panel._apt_quote(panel.selected, "promotion", [], int(member.get("aptitude_revision", 0)))
 			ready = quote.ok
 			var next := GameText.five_class(Dossier.TIER_KEYS[quality + 1])
-			reward = GameText.career_tree("max_talent") % int(GameCatalogView.career_point_caps()[quality + 1])
+			if GameCatalogView.career_has_talents(panel.state.roster[panel.selected].archetype):
+				reward = GameText.career_tree("max_talent") % int(GameCatalogView.career_point_caps()[quality + 1])
 			if quote.has("stones"):
 				reward = CopyFormat.meta(reward, GameText.five_class("quality.price") % [panel.state.five_class.promotion_stones, quote.stones])
 			caption = GameText.five_class("quality.promote") % next
@@ -359,8 +426,14 @@ static func squad(panel: Variant, parent: Control, uid: String, profile: Diction
 	var presets: Control = panel._row(stack)
 	for preset in 3:
 		var button: Button = panel._act(presets, GameText.battle_ui("squad.preset") % (preset + 1), "squad_switch", str(preset))
-		if preset == int(panel.state.get("squad_index", 0)):
-			button.disabled = true
+		var saved: Dictionary = panel.model.state.squad_presets[preset]
+		button.disabled = button.disabled or preset == int(panel.state.get("squad_index", 0))
+		var ids: Array = panel.model.state.party if preset == int(panel.state.squad_index) else saved.get("party", [])
+		var names := PackedStringArray()
+		for member: String in ids: names.append(panel._member_caption(member))
+		button.accessibility_description = GameText.battle_ui("squad.copy") if ids.is_empty() else GameText.battle_ui("squad.contents") % [ids.size(), " ".join(names)]
+		button.accessibility_description += "\n" + GameText.battle_ui("squad.gear_hint")
+		if not ids.is_empty(): UI.set_copy(button, CopyFormat.meta(button.text, "%d/%d" % [ids.size(), int(panel.state.party_cap)]))
 	if profile.get("id", "") in ["s8", "cleric4"]:
 		guard_picker(panel, parent, uid, profile.get("guard", ""))
 	var recruit: Button = panel._button(panel._row(parent), GameText.five_class("squad.hire"), panel._push_facility.bind("market"))
@@ -619,7 +692,12 @@ static func _gather_choice(panel: Variant, parent: Control, raw: String) -> void
 	Dossier.space(stack)
 	Dossier.label(stack, rate, &"heading", 23, Dossier.LEAF if active else UI.INK)
 	var stock := CopyFormat.amount_exact(int(panel.state.materials.get(raw, 0)))
-	Dossier.label(stack, GameText.five_class("camp.owned") % stock, &"caption", 15, Dossier.MUTED_INK)
+	var stock_row := Dossier.line(stack, 14)
+	Dossier.label(stock_row, GameText.five_class("camp.owned") % stock, &"caption", 15, Dossier.MUTED_INK)
+	if active:
+		panel.gather_label = Dossier.label(stock_row, "", &"caption", 15, Dossier.PINE)
+		panel.gather_seconds = -1
+		panel._refresh_gather()
 	inset.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for child: Control in inset.find_children("*", "Control", true, false):
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -683,6 +761,12 @@ static func camp_stock(panel: Variant, parent: Control) -> void:
 	parent.draw.connect(Dossier._horizon.bind(parent))
 
 
+static func material_link(panel: Variant, control: Control, raw: String) -> void:
+	if panel == null or raw not in ["gold","wood","iron","hide","dust"]: return
+	var hint := GameText.five_class("material.camp") if raw in ["gold", "wood"] else GameText.five_class("material.get") % Glossary.resource_name(raw)
+	Dossier.clickable(control, panel._push_facility.bind("stock"), hint)
+
+
 static func _cost(panel: Variant, row: Control, button: Button) -> void:
 	var quote: Dictionary = button.get_meta("growth_offer")
 	if not quote.ok and quote.get("code") != "five.resources":
@@ -704,6 +788,7 @@ static func _cost(panel: Variant, row: Control, button: Button) -> void:
 			for child: Control in resource.get_children():
 				child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			UI.ResourceHint.set_shortages(resource, {key: price - have})
+			material_link(panel, resource, key)
 	Dossier.space(row)
 	row.move_child(button, -1)
 
@@ -740,11 +825,21 @@ static func camp_build(panel: Variant, parent: Control) -> void:
 		track.custom_minimum_size.y = 7
 		track.draw.connect(_draw_levels.bind(track, level, limit))
 		var effect: String = panel._building_effect(key, level)
-		if key == "fire": effect = CopyFormat.meta(GameText.five_class("camp.party_slots") % int(panel.state.party_cap), effect)
+		if key == "fire" and level < limit: effect = GameText.five_class("camp.party_slots") % int(panel.state.party_cap)
 		Dossier.label(stack, effect, &"body", 16, UI.INK, true)
 		if level < limit:
 			var next: String = panel._building_effect(key, level + 1)
-			if next != panel._building_effect(key, level):
+			if key == "fire":
+				var now: Dictionary = panel.state.rates
+				var future: Dictionary = panel.model.class_hourly_income(level + 1)
+				var raw: String = panel.state.five_class.gather
+				var gains := PackedStringArray()
+				for resource: String in ["wood", raw]:
+					if is_equal_approx(float(now[resource]), float(future[resource])): continue
+					gains.append(Glossary.resource_name(resource) + " " + CopyFormat.arrow_step(_amount(now[resource]), _amount(future[resource])))
+				if not gains.is_empty():
+					Dossier.label(stack, GameText.five_class("camp.yields") % "　".join(gains), &"section", 15, Dossier.LEAF, true)
+			elif next != panel._building_effect(key, level):
 				Dossier.label(stack, GameText.five_class("camp.stats.next") % next, &"section", 15, Dossier.LEAF, true)
 			if key == "fire":
 				var next_effect := "camp.fire_step.%d" % (level + 1)

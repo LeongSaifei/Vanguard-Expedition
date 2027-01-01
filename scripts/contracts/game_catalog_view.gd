@@ -138,6 +138,10 @@ static func career_routes(base: String) -> Dictionary:
 
 
 ## Character sheets and the folio read the same progression tables as battle.
+static func career_has_talents(base: String) -> bool:
+	return not preload("res://scripts/models/roster/career/talent_tree.gd").definitions(base).is_empty()
+
+
 static func career_milestones() -> Array:
 	var book: Dictionary = preload("res://data/five_class.json").data
 	var levels: Array = book.breakthrough.levels.duplicate()

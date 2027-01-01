@@ -688,8 +688,16 @@ func idle_preview(team: int, id: String) -> Dictionary:
 
 
 func class_drop_data(team: int) -> Dictionary:
-	var index := int(state.five_class.assignments[team])
-	return StageDrops.snapshot(self, team, maxi(1, index + 1))
+	var active := int(idle_status(team).number)
+	var data := StageDrops.snapshot(self, team, maxi(1, active))
+	var f: Dictionary = state.five_class
+	var modes: Array = f.get("progression", {}).get("warehouse", {}).get("auto", [false, false, false, false, false])
+	data.running = active
+	data.direct = Income.rates(self, team).gold
+	data.salvage = StageDrops.salvage_hourly(active, modes) if active > 0 else 0.0
+	data.gaps = StageDrops.gold_gaps(state)
+	data.order = StageDrops.order_status(state)
+	return data
 
 
 func class_snapshot() -> Dictionary:

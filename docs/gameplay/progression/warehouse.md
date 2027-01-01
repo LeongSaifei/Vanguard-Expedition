@@ -3,6 +3,10 @@
 
 [仓库模型](../../../scripts/models/workshop/warehouse/gear_warehouse.gd)提供只读分页、报价和收货计划。[交易入口](../../../scripts/models/actions/progression_transactions.gd)重验版本、余额与容量，在副本上提交，成功后统一通知一次。回归见 [test_warehouse.gd](../../../tests/gameplay/test_warehouse.gd)。
 
+## 金装委托交付
+
+[挂机设置](idle.md)中的委托使用 v20 角色域可选字段 five_class.gold_order。旧档无此字段时按未使用处理，次数依据已首通关卡计算。used 是已成功交付次数，slot 为空表示无待交付订单，job 只在委托武器时记录。存档校验同时检查已交付和预留次数。收货计划只在入库或暂存成功时标记 fulfilled，仓库提交时在同一副本中核销。抽取失败、容量阻塞和预览均不核销。
+
 ## 查询和保护
 
 未穿戴件上限 600。每页 30 件，页码从 0 开始，先按品质、再按强化、最后按入库 UID 的数值降序。页码越界时取最近一页。空仓返回页码 0、总页数 0。筛选条件取交集，省略即不限。
@@ -17,7 +21,7 @@
 
 ## 落盘与领取
 
-five_class.progression.warehouse 缺省为五个自动分解开关全关和空批次。auto 按白、绿、蓝、紫、金排列。batches 以部位、职业、系列、品质用冒号连接作为键。有附魔时键追加词条类型和基点值，批次另存 affix。基础字段为 slot、job、series、q、count，合计最多 2016 件。读取时检查键值一致、数量和类型，恢复 JSON 整数。暂存不分配 UID，领取时按 serial 递增分配，无法穿戴或培养暂存件。
+five_class.progression.warehouse 缺省为五个自动分解开关全关和空批次。auto 按白、绿、蓝、紫、金排列。batches 以部位、职业、系列、品质用冒号连接作为键。有附魔时键追加词条类型和基点值，批次另存 affix。基础字段为 slot、job、series、q、count，合计最多 4032 件（单队七天最多产生 2016 件）。读取时检查键值一致、数量和类型，恢复 JSON 整数。暂存不分配 UID，领取时按 serial 递增分配，无法穿戴或培养暂存件。
 
 | 动作 | 参数 |
 | --- | --- |

@@ -52,7 +52,46 @@ func _trial_commands() -> void:
 	check(clock[0] == 619200 and model.state.game_seconds == start + clock[0], "Single credit and aligned clocks")
 
 
+func _order_panel() -> void:
+	var model := Model.new()
+	for index in 75: model.five_victory(index / 5, index % 5 + 1, 0, false)
+	model.state.gold = 20000
+	var panel := preload("res://scripts/views/residence/certificate_panel.gd").new()
+	panel.size = Vector2(720, 490)
+	root.add_child(panel)
+	panel.setup(model, 0, model.execute)
+	_press(panel, "cert.settings")
+	await process_frame
+	await process_frame
+	var weapon: Button = panel.find_child("Order_weapon", true, false)
+	check(weapon.disabled, "no random profession for paid weapons")
+	var mage: Button = panel.find_child("Prefer_mage", true, false)
+	model.state.five_class.drops.seconds[0] = 127.0
+	mage.pressed.emit()
+	check(panel.reset_warning.text.contains("127"), "show lost progress")
+	model.state.five_class.drops.seconds[0] = 128.0
+	await process_frame
+	await process_frame
+	check(panel.reset_warning.text.contains("128"), "live timer preview")
+	_press(panel, "cert.confirm")
+	await process_frame
+	await process_frame
+	check(model.state.five_class.drops.seconds[0] == 0 and not panel.find_child("Order_weapon", true, false).disabled, "profession enables weapon order")
+	var btn: Button = panel.find_child("Order_armor", true, false)
+	check(btn != null and btn.is_visible_in_tree() and btn.size.x > 0, "late commission controls")
+	check(panel.get_combined_minimum_size().x <= 720, "narrow settings")
+	if btn:
+		btn.pressed.emit()
+		_press(panel, "cert.confirm")
+		check(model.state.gold == 2000 and model.state.five_class.gold_order.slot == "armor", "confirm order")
+		_press(panel, "cert.order_cancel")
+		_press(panel, "cert.confirm")
+		check(model.state.gold == 20000, "cancel order")
+	panel.free()
+
+
 func _run() -> void:
+	await _order_panel()
 	_trial_commands()
 	var model := Model.new()
 	var provider := Provider.new(model)
@@ -123,6 +162,7 @@ func _run() -> void:
 				break
 	check(f.idle_scrolls == 2 and "scroll" in model.state.camp_hub.guide_tasks.done, "confirm through the panel completes the scroll lesson")
 	_press(overlay, "cert.settings")
+	check(overlay.find_child("GoldSources", true, false) != null, "gold breakdown for active stage")
 	var filters := overlay.find_children("*", "OptionButton", true, false)
 	check(filters.size() == 5, "idle management shares five salvage filters")
 	if filters.size() == 5:

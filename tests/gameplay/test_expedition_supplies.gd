@@ -119,7 +119,10 @@ func _test_order(check: Callable) -> void:
 func _test_feast(check: Callable) -> void:
 	var stage_id := Expedition.stage_id_at(0)
 	var ordinary := Model.new()
-	ordinary.state.game_seconds = 1200.0 + 400.0
+	# The host date may grant a real-world festival on an ordinary camp day.
+	ordinary.calendar.real_world_festivals_enabled = false
+	ordinary.state.game_seconds = Data.Calendar.CYCLE + Data.STARTING_DAY_SECONDS
+	check.call(ordinary._camp_hub_context().occasion_kind != "festival", "bento: ordinary camp day")
 	BagShop.add_item(ordinary.state, Supplies.BENTO, 1)
 	var denied: Dictionary = ordinary.execute("bag_use", Supplies.BENTO + "@0:" + stage_id)
 	check.call(not bool(denied.get("ok", true)) and BagShop.item_qty(ordinary.state, Supplies.BENTO) == 1,

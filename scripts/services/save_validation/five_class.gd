@@ -101,6 +101,11 @@ static func validate_slice(source: Dictionary, result: Dictionary) -> bool:
 		if not Rules.migrate_checked(result): return false
 	_integer_fields(result.five_class)
 	if not _normalize_tavern(result.five_class): return false
+	# Keep the v20 drops record closed. Unmodified v20 readers preserve optional roster fields.
+	if result.five_class.has("gold_order"):
+		if not StageDrops.valid_order(result.five_class.gold_order): return false
+		result.five_class.gold_order.used = int(result.five_class.gold_order.used)
+		if StageDrops.order_status(result).remaining < 0: return false
 	const Cert = preload("res://scripts/models/expedition/certificates.gd")
 	if source.version < 20:
 		if not Cert.migrate(result.five_class): return false

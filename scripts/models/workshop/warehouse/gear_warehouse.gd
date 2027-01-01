@@ -229,19 +229,32 @@ static func receive(f: Dictionary, items: Array, source: String, balances: Dicti
 	var held := _held(w)
 	var space := mini(CAPACITY - Rules.bag_size(f), SERIAL_LIMIT - f.serial)
 	var receipt := {"quality": [0, 0, 0, 0, 0], "stored": 0, "held": 0, "paused": 0, "salvaged": 0}
+	var order: Dictionary = f.get("gold_order", {})
+	var waiting: bool = source in ["online", "offline"] and order.get("slot", "") != ""
 	for raw: Variant in items:
 		if not raw is Dictionary or not _valid_roll(raw, 4):
 			return _fail("item")
 		var item := _item(raw)
 		if not item.affix.is_empty(): item.affix.bp = int(item.affix.bp)
 		receipt.quality[item.q] += 1
-		if source in ["online", "offline"] and _auto_matches(w.auto[item.q], item):
+		var overflow := false
+		# Quotes and commits take the same path, including scroll batches.
+		if waiting and item.q == 4:
+			waiting = false
+			if receipt.stored < space or held + receipt.held < PENDING_LIMIT:
+				item.slot = order.slot
+				item.job = order.job
+				result.changes.fulfilled = true
+				receipt.fulfilled = order.slot
+		elif source in ["online", "offline"] and _auto_matches(w.auto[item.q], item):
 			var gain := _gain(item)
 			if _fits(balances, result.gain, gain):
 				_add(result.gain, gain, 1)
 				receipt.salvaged += 1
 				continue
-		elif receipt.stored < space:
+			# Overflow of an automatic refund goes to pending storage.
+			overflow = true
+		if not overflow and receipt.stored < space:
 			result.changes.add.append(item)
 			receipt.stored += 1
 			continue
@@ -276,5 +289,9 @@ static func commit(f: Dictionary, changes: Dictionary) -> bool:
 		f.inventory[str(f.serial)] = item.duplicate(true)
 	if not f.has("progression"):
 		f.progression = {"revision": 0, "blueprints": {}, "free_used": false, "pending": {}}
+	if changes.get("fulfilled", false):
+		f.gold_order.used += 1
+		f.gold_order.slot = ""
+		f.gold_order.job = ""
 	f.progression.warehouse = changes.warehouse.duplicate(true)
 	return true

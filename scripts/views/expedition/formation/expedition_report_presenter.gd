@@ -674,10 +674,14 @@ static func _show_settlement(host: Control, data: Dictionary) -> void:
 	var show_team  = (int(data.get("team", 0)) > 0 or bool(host._last_snapshot.get("dual_active", false))) and not team.is_empty()
 	UI.set_copy(host.settle_title, GameText.battle_ui("expedition_report_presenter.show_settlement.host_settle_title_text") if mutual else (GameText.battle_ui("expedition_report_presenter.show_settlement.host_settle_title_text_2") if won else GameText.battle_ui("expedition_report_presenter.show_settlement.host_settle_title_text_3")))
 	var complete := won and first and bool(data.get("campaign_complete", false))
+	var stage := str(data.get("stage_id", "")).trim_prefix("stage_").to_int()
+	var milestone := first and won and stage in [25, 50, 75] and not mutual
+	if milestone: UI.set_copy(host.settle_title, GameText.battle_ui("report.milestone") % stage)
 	if complete: UI.set_copy(host.settle_title, GameText.battle_ui("report.complete"))
 	if host.settle_seal is TriumphBanner:
 		var seal_glyph  := GameText.battle_ui("expedition_report_presenter.show_settlement.seal_glyph") if mutual else (GameText.battle_ui("expedition_report_presenter.show_settlement.seal_glyph_2") if won else GameText.battle_ui("expedition_report_presenter.show_settlement.seal_glyph_3"))
 		var banner_headline  := GameText.battle_ui("expedition_report_presenter.show_settlement.banner_headline") if mutual else ((GameText.battle_ui("expedition_report_presenter.show_settlement.banner_headline_2") if first else GameText.battle_ui("expedition_report_presenter.show_settlement.banner_headline_3")) if won else GameText.battle_ui("expedition_report_presenter.show_settlement.banner_headline_4"))
+		if milestone: banner_headline = GameText.battle_ui("report.milestone") % stage
 		if complete: banner_headline = GameText.battle_ui("report.complete")
 		var banner_mood  := "mutual" if mutual else ("victory" if won else "defeat")
 		(host.settle_seal as TriumphBanner).configure(seal_glyph, banner_headline, banner_mood, host._motion_enabled)

@@ -91,12 +91,15 @@ static func resolve(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 				if start >= stop: continue
 				reserved[uid] = true
 				var mat: String = Gear.RAW[slot]
+				var saving := 0
 				for rank in range(start, stop):
 					var price := Gear.enhance_cost(slot, item.q, rank)
 					if price.is_empty(): return fail(GameText.five_class("progression.stale"))
-					gold += int(price.gold)
+					var paid := Rules.forge_gold(f, int(price.gold))
+					gold += paid
+					saving += int(price.gold) - paid
 					materials[mat] = int(materials.get(mat, 0)) + int(price.material)
-				edits.append([id, slot, uid, start, stop])
+				edits.append([id, slot, uid, start, stop, saving])
 	if edits.is_empty():
 		var key := "group.empty_" + op
 		return fail(GameText.five_class(key))
@@ -117,7 +120,9 @@ static func resolve(model: RefCounted, raw: String, apply: bool) -> Dictionary:
 		if action == "equip":
 			f.members[edit[0]].items[edit[1]] = edit[2]
 		else:
-			f.inventory[edit[2]].enhance = edit[4]
+			var target_item: Dictionary = f.inventory[edit[2]]
+			target_item.enhance = edit[4]
+			if edit[5] > 0: target_item.forge_saving = int(target_item.get("forge_saving", 0)) + int(edit[5])
 	ledger.revision += 1
 	f.progression = ledger
 	BeginnerGuide.record(s, action)

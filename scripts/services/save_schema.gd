@@ -63,6 +63,13 @@ static func _squads(source: Dictionary, result: Dictionary) -> bool:
 	if not presets is Array or presets.size() != 3: return false
 	if not Format.whole(source.get("squad_index", 0), 0, 2): return false
 	if not source.get("squad_reward_claimed", false) is bool: return false
+	if source.has("solo_wins"):
+		if not Format.whole(source.solo_wins, 0, 3): return false
+		result.solo_wins = int(source.solo_wins)
+	for flag: String in ["solo_streak_earned", "trio_duel", "plain_duel"]:
+		if not source.has(flag): continue
+		if not source[flag] is bool: return false
+		result[flag] = source[flag]
 	result.squad_reward_claimed = source.get("squad_reward_claimed", false)
 	result.squad_index = int(source.get("squad_index", 0))
 	if source.version < 20:

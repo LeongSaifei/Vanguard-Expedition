@@ -65,6 +65,7 @@ func _run() -> void:
 	_test_auto_login_does_not_reset_or_force_download()
 	_test_welcome_register_keeps_welcome_contract()
 	_test_source_login()
+	_test_sync_receipt()
 	print("ACCOUNT_SWITCH_TEST_COMPLETE checks=%d failures=%d" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -197,3 +198,22 @@ func _test_welcome_register_keeps_welcome_contract() -> void:
 		returning.finish_welcome(unstarted)
 		_check(returning.fresh_profiles.size() == int(unstarted), "first install only offers onboarding for unstarted cloud campaigns")
 		returning.queue_free()
+
+
+func _test_sync_receipt() -> void:
+	var host_obj := FakeHost.new()
+	for away in [false, true]:
+		for rev in [4, 5]:
+			var session := _make_session(host_obj)
+			session._cached_name = "player"
+			session._token = "test"
+			session._pending = "info"
+			session._receipt = {"owner":"player".sha256_text(), "revision":4, "stamp":100, "away":away}
+			session._completed(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(),
+				_json_bytes({"revision":rev, "stamp":100, "away":away}))
+			_check(session._linked == (rev == 4 and not away), "resume only an acknowledged local file")
+			_check(session.sent.size() == int(away and rev == 4), "claim only own handoff")
+			if session._auto_claim:
+				session.local_action()
+				_check(session._generation != session._sent_generation, "ignore a delayed claim after player input")
+			session.queue_free()

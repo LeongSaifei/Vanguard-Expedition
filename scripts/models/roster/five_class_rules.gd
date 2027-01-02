@@ -21,7 +21,19 @@ const QUEUE_LIMIT := 99
 static func exchange_seconds(fire: int) -> int:
 	return 12 - clampi(fire, 1, 10)
 
+static func gear_refund(item: Dictionary) -> Dictionary:
+	var slot := String(item.get("slot", ""))
+	var q := int(item.get("q", -1))
+	var rank := int(item.get("enhance", -1))
+	var result := EquipmentRules.refund(slot, q, rank)
+	if not result.is_empty() and item.has("forge_saving"):
+		var basis := int(EquipmentRules.standard_cost(slot, q, rank).gold) - int(item.forge_saving)
+		result.gold = ceili(0.9 * maxi(0, basis))
+	return result
+
+
 static func forge_gold(f: Dictionary, gold: int) -> int:
+	if gold <= 0: return 0
 	var discounts: Array = book.camp_progression.get("forge_discount_pct", [0])
 	var level := clampi(int(f.buildings.get("forge", 0)), 0, discounts.size() - 1)
 	return maxi(1, roundi(float(gold) * (100.0 - float(discounts[level])) / 100.0))

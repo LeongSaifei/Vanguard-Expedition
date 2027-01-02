@@ -243,6 +243,8 @@ func perform(action: String, id: String) -> Dictionary:
 	if refreshed:
 		refresh()
 	if result.ok:
+		if is_instance_valid(online):
+			online.local_action()
 		_queue_save(true)
 	else:
 		view.show_message(result.reason)

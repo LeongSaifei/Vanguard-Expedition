@@ -171,8 +171,17 @@ static func _quote(s: Dictionary, ledger: Dictionary, req: Dictionary, uid: Stri
 		return fail("pending")
 	var equipment := ledger.duplicate()
 	equipment.wallet = f.equipment.wallet
-	return Recipes.plan_recipe(req, {"equipment": equipment, "revision": ledger.revision,
+	var plan := Recipes.plan_recipe(req, {"equipment": equipment, "revision": ledger.revision,
 		"jobs": Rules.book.roles.keys(), "item": item, "unlocked": Rules.cleared_stage(s, WORKSHOP_STAGE)})
+	if plan.ok and action == "refund":
+		plan.gain.gold = Rules.gear_refund(item).gold
+	if plan.ok and action in ["enhance", "craft"] and plan.cost.has("gold"):
+		var raw := int(plan.cost.gold)
+		plan.cost.gold = Rules.forge_gold(f, raw)
+		if raw > plan.cost.gold:
+			var patch: Dictionary = plan.changes.item if action == "craft" else plan.changes.patch
+			patch.forge_saving = int(item.get("forge_saving", 0)) + raw - int(plan.cost.gold)
+	return plan
 
 
 static func _affix_quote(ledger: Dictionary, req: Dictionary, uid: String, item: Dictionary) -> Dictionary:

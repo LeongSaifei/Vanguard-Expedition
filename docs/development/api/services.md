@@ -6,7 +6,7 @@
 本页由 `tools/api_doc_extractor.py` 从 `scripts/services/*.gd` 自动抽取生成，严禁手工编辑生成区块。运行 `python3 tools/sync_docs_generated.py` 同步最新签名。
 
 <!-- GENERATED:BEGIN:api_services -->
-> 以下接口文档由 `python3 tools/sync_docs_generated.py` 直接解析源码强类型签名与 `##` 注释生成（共 **18** 份模块、**10** 个信号、**177** 个公开方法）；严禁手工修改生成区。
+> 以下接口文档由 `python3 tools/sync_docs_generated.py` 直接解析源码强类型签名与 `##` 注释生成（共 **18** 份模块、**10** 个信号、**180** 个公开方法）；严禁手工修改生成区。
 
 跨系统基础设施均通过 `AppServices.of(self)` 获取，严禁 Autoload。持久化细分校验器（`scripts/services/save_validation/`，14 份）与版本迁移链（`scripts/services/save_migrations/`，5 份）由 `SaveStore` / `SaveSchema` 统一调度。
 
@@ -180,6 +180,9 @@
 
 | 公开方法签名 | 说明 |
 | --- | --- |
+| `func sync_receipt(save_path: String) -> Dictionary` | — |
+| `func bind_progress(save_path: String, user: String, revision: int, stamp: int, away: bool) -> void` | — |
+| `func forget_progress() -> void` | — |
 | `func exists() -> bool` | — |
 | `func forget() -> String` | Invalidate in-flight writes before removing the local handle, even while offline. |
 | `func write_task(username: String, token: String) -> Callable` | — |

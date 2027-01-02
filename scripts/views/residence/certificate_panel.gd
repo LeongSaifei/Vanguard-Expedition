@@ -17,6 +17,7 @@ var focus_id := ""
 var settings := false
 var update := {}
 var clock_label: Label
+var space_warning: Label
 var progress: ProgressBar
 var last_tick := -1
 var scroll_count := 0
@@ -118,6 +119,8 @@ func _render() -> void:
 		progress.show_percentage = false
 		Sheet.apply_style(progress, {"background":Sheet.surface(Color("#173831"), 0, 0, false), "fill":Sheet.surface(Sheet.BRASS, 0, 0, false)})
 		status.add_child(progress)
+		space_warning = _line(status, "", 14, UI.IVORY, true)
+		last_tick = -1
 		_process(0)
 		if focus_id != book.active: Sheet.clickable(banner, _select.bind(str(book.active)))
 	elif not book.selected.is_empty():
@@ -329,6 +332,11 @@ func _process(_delta: float) -> void:
 	if not is_instance_valid(clock_label) or not is_visible_in_tree(): return
 	var seconds := int(model.state.five_class.drops.seconds[team])
 	if seconds == last_tick: return
+	if is_instance_valid(space_warning) and (last_tick < 0 or seconds / DROP_SECONDS != last_tick / DROP_SECONDS or seconds == 0):
+		var free: int = model.drop_space()
+		space_warning.visible = free <= 24 * EQUIPMENT_HOURLY
+		if space_warning.visible:
+			UI.set_copy(space_warning, GameText.five_class("storage.full") if free == 0 else GameText.five_class("storage.left") % free)
 	last_tick = seconds
 	var left := DROP_SECONDS - seconds % DROP_SECONDS
 	progress.value = seconds % DROP_SECONDS

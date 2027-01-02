@@ -1003,6 +1003,11 @@ static func prepare_skill_lesson(panel: Variant, slot: String, first_point: bool
 	var highest := -1
 	for uid: String in panel.model.state.five_class.members:
 		if first_point:
+			var hero: Dictionary = panel.model.member_by_id(uid)
+			if int(hero.get("level", 1)) < 10 or not GameCatalogView.career_has_talents(str(hero.get("archetype", ""))): continue
+			if highest < 0:
+				panel.selected = uid
+				highest = 0
 			var tree: Dictionary = panel.model.class_talent_tree(uid)
 			if CareerTree.available_points(tree, "basic") > 0:
 				panel.selected = uid

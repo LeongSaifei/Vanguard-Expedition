@@ -230,18 +230,30 @@ static func _condition(state: Dictionary, name: String, ctx: Dictionary = {}) ->
 	return bool(handler.call(state, ctx)) if handler.is_valid() else false
 
 
+# Only called once per manual terminal frame, before first-clear recruits join.
+static func record_expedition(state: Dictionary, opening: Dictionary, won: bool, duel: bool) -> void:
+	var solo: bool = won and opening.get("cells", {}).size() == 1
+	state.solo_wins = mini(3, int(state.get("solo_wins", 0)) + 1) if solo else 0
+	if not won: return
+	if state.solo_wins == 3: state.solo_streak_earned = true
+	if duel and not opening.is_empty():
+		if state.roster.size() == 3: state.trio_duel = true
+		var plain := true
+		for uid: String in opening.get("equipment", []):
+			if int(state.five_class.inventory.get(uid, {}).get("enhance", -1)) != 0:
+				plain = false
+				break
+		if plain: state.plain_duel = true
+
+
 static func _test_lone_wolf(state: Dictionary, _ctx: Dictionary) -> bool:
+	if state.has("five_class"): return state.get("solo_streak_earned", false)
 	var deployed := (state.get("party", []) as Array).size() + (state.get("party_b", []) as Array).size()
 	return deployed == 1 and (state.get("cleared", []) as Array).size() >= 3
 
 
 static func _test_bare_hands(state: Dictionary, ctx: Dictionary) -> bool:
-	if state.has("five_class"):
-		var f: Dictionary = state.five_class
-		for progress: Dictionary in f.get("members", {}).values():
-			for uid: String in progress.get("items", {}).values():
-				if int(f.get("inventory", {}).get(uid, {}).get("enhance", 0)) > 0: return false
-		return _cleared_duel(state, ctx)
+	if state.has("five_class"): return state.get("plain_duel", false)
 	return _count_any_gear(state, ctx) == 0 and _cleared_duel(state, ctx)
 
 
@@ -316,10 +328,13 @@ static func _test_peerless(state: Dictionary, _ctx: Dictionary) -> bool:
 
 
 static func _test_minimalist(state: Dictionary, ctx: Dictionary) -> bool:
+	if state.has("five_class"): return state.get("trio_duel", false)
 	return (state.get("roster", []) as Array).size() == 3 and _cleared_duel(state, ctx)
 
 
 static func _test_hearth_keeper(state: Dictionary, _ctx: Dictionary) -> bool:
+	if state.has("five_class"):
+		return int(state.get("camp", 1)) >= Data.CAMP_CAP_BASE and "stage_030" in state.get("cleared", [])
 	return int(state.get("camp", 1)) >= Data.CAMP_CAP_BASE and (state.get("cleared", []) as Array).is_empty()
 
 

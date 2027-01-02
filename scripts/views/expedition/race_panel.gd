@@ -199,7 +199,7 @@ func present(data: Dictionary) -> void:
 	_refresh.visible = data.message in ["network", "missing", "already", "busy", "invalid", "turn", "closed"]
 	var live_watch := bool(data.get("live_watch", false))
 	var screen := str([_phase, data.user, _room.get("code", ""), _room.get("round", 1),
-		_room.get("bans", []), _room.has("mine"), data.watch, live_watch, _room.get("present", [])])
+		_room.get("bans", []), _room.has("mine"), data.watch, live_watch, _room.get("present", []), _room.get("offer", {}), data.get("stats", {})])
 	if _screen != screen:
 		_screen = screen
 		_rebuild()
@@ -216,7 +216,7 @@ func present(data: Dictionary) -> void:
 		var btn := _body.find_child(key, true, false) as Button
 		if btn != null:
 			btn.disabled = busy
-	for key in ["RematchPlan", "RematchBan"]:
+	for key in ["RematchPlan", "RematchBan", "AcceptOffer"]:
 		var btn := _body.find_child(key, true, false) as Button
 		if btn != null:
 			btn.disabled = busy or not opponent_here
@@ -224,10 +224,10 @@ func present(data: Dictionary) -> void:
 		if _invite != null:
 			_invite.editable = not busy
 		for btn: Button in _buttons.values():
-			btn.disabled = busy
+			btn.disabled = busy or _room.has("offer")
 		var rand_btn := _body.find_child("Random", true, false) as Button
 		if rand_btn != null:
-			rand_btn.disabled = busy
+			rand_btn.disabled = busy or _room.has("offer")
 	if is_instance_valid(_commit):
 		_commit.disabled = busy or (_phase == "ban" and _picked.is_empty())
 
@@ -325,10 +325,16 @@ func _lobby() -> void:
 		var here := _opponent_present()
 		var opp_name := str(_room.names[other]) if _room.get("names", []).size() == 2 else ""
 		_label(right, (_t("opponent_present") % opp_name) if here else _t("opponent_left"), 16, GREEN if here else RED, true)
-		if here:
-			_label(right, _t("room_stay"), 14, MUTED, true)
-		_button(right, _t("rematch_plan"), _rematch.bind("plan"), true, "RematchPlan").custom_minimum_size.y = 44
-		_button(right, _t("rematch_ban"), _rematch.bind("ban"), false, "RematchBan").custom_minimum_size.y = 42
+		if here and _room.has("offer"):
+			var offer: Dictionary = _room.offer
+			_select_map(int(offer.stage))
+			var invited := int(offer.seat) == other
+			_label(right, _t("invited" if invited else "inviting") % [_cat.maps[str(_stage)], _t("rematch_" + str(offer.mode))], 16, GREEN, true)
+			if invited:
+				_button(right, _t("accept_offer"), _rematch.bind(str(offer.mode), true), true, "AcceptOffer").custom_minimum_size.y = 44
+		else:
+			_button(right, _t("rematch_plan"), _rematch.bind("plan"), true, "RematchPlan").custom_minimum_size.y = 44
+			_button(right, _t("rematch_ban"), _rematch.bind("ban"), false, "RematchBan").custom_minimum_size.y = 42
 		var bottom := _row(right)
 		_button(bottom, _t("view_last"), _emit.bind("show_results"), false, "ViewLast").size_flags_horizontal = SIZE_EXPAND_FILL
 		_button(bottom, _t("leave_room"), _emit.bind("leave"), false, "LeaveRoom").size_flags_horizontal = SIZE_EXPAND_FILL
@@ -384,6 +390,13 @@ func _select_map(n: int) -> void:
 		Sheet.style_button(choice, n == key, true)
 		choice.disabled = n == key
 	_show_map(n)
+	var stats: Dictionary = _data.get("stats", {}).get(str(n), {})
+	if not stats.is_empty():
+		var recent := PackedStringArray()
+		for outcome: String in stats.recent:
+			recent.append(_t("result_" + outcome))
+		var best := _t("time") % (float(stats.best) / 60.0) if int(stats.best) > 0 else _t("failed")
+		UI.set_copy(_map_stats, _t("record") % [int(stats.games), int(stats.wins), best, " ".join(recent)])
 
 
 func _random_map() -> void:
@@ -397,8 +410,8 @@ func _create() -> void:
 	_emit("create", {"stage": _stage})
 
 
-func _rematch(mode: String) -> void:
-	_emit("rematch", {"mode": mode, "stage": _stage})
+func _rematch(mode: String, accept := false) -> void:
+	_emit("rematch", {"mode": mode, "stage": _stage, "accept": accept})
 
 
 func _join() -> void:
@@ -717,6 +730,8 @@ func _results() -> void:
 		var lead := (float(_room.scores[1-winner].ticks) - float(_room.scores[winner].ticks)) / 60.0
 		_label(_body, _t("lead") % lead, 18, GREEN).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label(_body, _t("timing"), 14, MUTED).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if _room.has("offer") and int(_room.offer.seat) != int(_room.seat):
+		_label(_body, _t("invited") % [_cat.maps[str(int(_room.offer.stage))], _t("rematch_" + str(_room.offer.mode))], 16, GREEN, true)
 	var footer := _row(_body)
 	var back_btn := _button(footer, _t("return"), _emit.bind("room_lobby"), true, "Return")
 	back_btn.size_flags_horizontal = SIZE_EXPAND_FILL

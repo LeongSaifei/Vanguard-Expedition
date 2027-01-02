@@ -45,6 +45,9 @@ var _watched_match := ""
 var _room_lobby := false
 var _sample := 0.0
 var _message := ""
+var _stats := {}
+var _receipt := {}
+var _auto_claim := false
 var _linked := false
 var _away := false
 var _dirty := false
@@ -86,7 +89,8 @@ func shutdown() -> void:
 
 func _clear_user() -> void:
 	_auth_status_only = false
-	detach_progress()
+	_stats = {}
+	detach_progress(false)
 	_session_id += 1
 	_reading = false
 	_cached_name = ""
@@ -111,6 +115,7 @@ func _restore_login() -> void:
 	if workers == null or _reading or _welcome or not _login_allowed() or not _token.is_empty() \
 			or not _pending.is_empty() or not _store.exists():
 		return
+	_receipt = _store.sync_receipt(Store.DEFAULT_PATH) if _cloud_allowed() else {}
 	_reading = true
 	_owns_login = true
 	if workers.submit(_store.read, _login_read.bind(_session_id), "restore game login") < 0:
@@ -242,7 +247,10 @@ func command(action: String, args: Dictionary) -> void:
 		"logout":
 			if _pending in ["register", "login", "download", "logout"] or _logout_after_upload:
 				return
-			if _linked and _dirty and _pending.is_empty() and not _token.is_empty() and _cloud_allowed():
+			if not _pending.is_empty():
+				_feedback("busy_wait")
+				return
+			if _linked and _dirty and not _token.is_empty() and _cloud_allowed():
 				_logout_after_upload = true
 				_upload(true, false)
 				return
@@ -301,7 +309,7 @@ func command(action: String, args: Dictionary) -> void:
 		return
 	if not _pending.is_empty():
 		if (_pending in ["status", "info"] or _silent) and _queued.is_empty():
-			_queued = {"action": action, "args": args.duplicate(true), "code": _room.get("code", "")}
+			_queued = {"action": action, "args": args.duplicate(true), "round": _room.get("round", 1), "code": _room.get("code", "")}
 		return
 	_message = ""
 	var body := {"code": _room.get("code", "")}
@@ -330,6 +338,8 @@ func command(action: String, args: Dictionary) -> void:
 			_room_lobby = false
 			_stop()
 		"rematch":
+			body.round = int(_room.get("round", 1))
+			body.accept = bool(args.get("accept", false))
 			body.mode = str(args.get("mode", "ban"))
 			body.stage = int(args.get("stage", _room.get("stage", 0)))
 		"lock":
@@ -378,14 +388,27 @@ func _login_allowed() -> bool:
 func _cloud_allowed() -> bool:
 	return not _local_only and _login_allowed()
 
-func detach_progress() -> void:
+func detach_progress(forget := true) -> void:
+	if forget and not _local_only:
+		_store.forget_progress()
+	_receipt = {}
+	_auto_claim = false
 	_generation += 1
 	_linked = false
 	_dirty = false
 	_queued = {}
 
+func local_action() -> void:
+	# Never replace player input while an automatic account restore is in flight.
+	_receipt = {}
+	if _auto_claim:
+		detach_progress()
+
+
 func local_saved() -> void:
 	_dirty = _linked
+	if _linked and _cloud_allowed():
+		_store.bind_progress(Store.DEFAULT_PATH, _username, _revision, _stamp, false)
 
 func sync_tick(delta: float) -> void:
 	if not _linked or _leaving:
@@ -401,7 +424,7 @@ func upload_on_exit() -> bool:
 	_queued = {}
 	get_tree().paused = true
 	_exit_attempt += 1
-	get_tree().create_timer(12.0, true).timeout.connect(_exit_timeout.bind(_exit_attempt))
+	get_tree().create_timer(90.0, true).timeout.connect(_exit_timeout.bind(_exit_attempt))
 	if _pending.is_empty():
 		_upload.call_deferred(true, true)
 	return true
@@ -435,7 +458,7 @@ func _upload(silent: bool, away: bool) -> void:
 		if _leaving:
 			_finish_exit(false)
 		elif _logout_after_upload:
-			_perform_logout()
+			_logout_after_upload = false
 		return
 	_dirty = false
 	_silent = silent
@@ -466,8 +489,10 @@ func _send(action: String, body: Dictionary) -> void:
 	_pending = action
 	_sent_generation = _generation
 	_poll = 1.5
+	_http.timeout = 85.0 if action in ["upload", "download"] else 35.0
 	if _http.request(url, headers, HTTPClient.METHOD_POST, JSON.stringify(body, "", true, true)) != OK:
 		_auth_status_only = false
+		_auto_claim = false
 		_pending = ""
 		_silent = false
 		_dirty = _linked
@@ -475,7 +500,7 @@ func _send(action: String, body: Dictionary) -> void:
 		if _leaving:
 			_finish_exit(false)
 		elif _logout_after_upload:
-			_perform_logout()
+			_logout_after_upload = false
 	elif action not in ["status", "info"] and not _silent:
 		_feedback("busy_wait")
 	elif action in ["info", "status"] and not _cached_name.is_empty():
@@ -499,6 +524,8 @@ func _completed(result: int, code: int, _headers: PackedStringArray, bytes: Pack
 			_auth_status_only = true
 			_send("status", {})
 			return
+	if action == "download":
+		_auto_claim = false
 	if action in ["download", "upload"] and _sent_generation != _generation:
 		_revision = -1
 		_feedback("conflict")
@@ -535,7 +562,7 @@ func _completed(result: int, code: int, _headers: PackedStringArray, bytes: Pack
 		if _leaving:
 			_finish_exit(false)
 		elif _logout_after_upload:
-			_perform_logout()
+			_logout_after_upload = false
 		return
 	if action in ["register", "login"]:
 		_fresh_account = not _local_only and action == "register"
@@ -555,6 +582,8 @@ func _completed(result: int, code: int, _headers: PackedStringArray, bytes: Pack
 			return
 		_username = _cached_name
 		_cached_name = ""
+	if data.get("stats") is Dictionary:
+		_stats = data.stats
 	if action == "download":
 		if not _cloud_allowed() or int(data.get("source_revision", data.revision)) != _revision:
 			_feedback("conflict")
@@ -584,6 +613,18 @@ func _completed(result: int, code: int, _headers: PackedStringArray, bytes: Pack
 			detach_progress()
 		elif action in ["upload", "download"]:
 			_linked = not _away
+			_timer = 60.0
+			_store.bind_progress(Store.DEFAULT_PATH, _username, _revision, _stamp, _away)
+		elif restoring and not _welcome and _cloud_allowed() and _revision > 0 and _receipt == {
+				"owner": _username.sha256_text(), "revision": _revision, "stamp": _stamp, "away": _away}:
+			_receipt = {}
+			if _away:
+				_auto_claim = true
+				_send("download", {"revision": _revision})
+				_publish()
+				return
+			_linked = true
+			_dirty = true
 			_timer = 60.0
 		elif action == "info" and not _welcome and not switch_mode.is_empty() and _cloud_allowed():
 			if switch_mode == "login" and _revision > 0:
@@ -625,7 +666,7 @@ func _completed(result: int, code: int, _headers: PackedStringArray, bytes: Pack
 	if not _queued.is_empty():
 		var item := _queued
 		_queued = {}
-		if item.code == _room.get("code", ""):
+		if item.code == _room.get("code", "") and int(item.round) == int(_room.get("round", 1)):
 			command(item.action, item.args)
 
 func _accept_room(next: Dictionary) -> void:
@@ -707,7 +748,7 @@ func _publish() -> void:
 		return
 	var data := {"user": _username, "revision": _revision, "stamp": _stamp, "message": _message,
 		"linked": _linked, "away": _away, "cloud": _cloud_allowed(), "local_only": _local_only}
-	data.restoring = _reading or (not _cached_name.is_empty() and _pending in ["info", "status"])
+	data.restoring = _auto_claim or _reading or (not _cached_name.is_empty() and _pending in ["info", "status"])
 	if data.restoring:
 		data.message = "auto_login"
 	if _welcome or _account_open:
@@ -715,7 +756,7 @@ func _publish() -> void:
 		data.remembered = _owns_login and not _username.is_empty() and _store.exists() and _write_task < 0
 		presented.emit(data)
 		return
-	data.merge({"room": _room, "plan": _plan, "catalog": _catalog, "watch": _watch,
+	data.merge({"stats": _stats, "room": _room, "plan": _plan, "catalog": _catalog, "watch": _watch,
 		"live_watch": _live_watch, "room_lobby": _room_lobby,
 		"pending": _pending if _pending in ["create", "join", "ban", "lock", "leave", "rematch"] else ""})
 	if _room.get("phase") == "plan" and not _plan.is_empty():

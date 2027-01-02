@@ -301,7 +301,16 @@ class Rooms(unittest.TestCase):
         self.assertEqual(self.do("b", "status")["winner"], -1)
         # Keep the room alive for rematch: re-plan with same heroes on a new map, then re-ban.
         same_heroes = self.do("a", "status")["heroes"]
-        replan = self.do("a", "rematch", mode="plan", stage=20)
+        offer = self.do("a", "rematch", mode="plan", stage=20, round=1)
+        self.assertEqual(offer["phase"], "done")
+        service.recover_rooms()
+        self.assertEqual(self.do("b", "status")["offer"], offer["offer"])
+        with self.assertRaises(HTTPException):
+            self.do("a", "rematch", mode="plan", stage=20, round=1, accept=True)
+        with self.assertRaises(HTTPException):
+            self.do("b", "rematch", mode="ban", stage=20, round=1, accept=True)
+        self.assertEqual(service.player_stats("a")[str(offer["stage"])]["games"], 1)
+        replan = self.do("b", "rematch", mode="plan", stage=20, round=1, accept=True)
         self.assertEqual(replan["phase"], "plan")
         self.assertEqual(replan["stage"], 20)
         self.assertEqual(replan["round"], 2)
@@ -310,7 +319,10 @@ class Rooms(unittest.TestCase):
         service.rooms[self.code]["phase"] = "done"
         service.rooms[self.code]["winner"] = 0
         service.rooms[self.code]["scores"] = [{"clear": True, "ticks": 90}, {"clear": True, "ticks": 100}]
-        reban = self.do("b", "rematch", mode="ban", stage=24)
+        self.do("b", "rematch", mode="ban", stage=24, round=2)
+        reban = self.do("a", "rematch", mode="ban", stage=24, round=2, accept=True)
+        self.assertEqual(service.player_stats("a")["20"]["best"], 90)
+        self.assertEqual(service.player_stats("b")["20"]["recent"][0], "loss")
         self.assertEqual(reban["phase"], "ban")
         self.assertEqual(reban["stage"], 24)
         self.assertEqual(reban["round"], 3)
@@ -388,7 +400,7 @@ class Rooms(unittest.TestCase):
         def simulate(body):
             progress = body["state"]
             if "start" in body:
-                progress["ticks"] += body["end"] - body["start"]
+                progress["ticks"] += body["income_end"] - body["start"]
             return dict(valid=True, state=progress, runs=body["runs"])
 
         state = {"version": service.SAVE_VERSION, "five_class": {}, "ticks": 0}
@@ -402,18 +414,22 @@ class Rooms(unittest.TestCase):
             now.return_value = 225
             delayed, = service.due_jobs(225)
             with self.assertRaises(HTTPException):
-                service.cloud("a", with_state=True, expected=1)
-            claimed = service.cloud("a", with_state=True, expected=2)
+                service.cloud("a", with_state=True, expected=0)
+            claimed = service.cloud("a", with_state=True, expected=1)
             self.assertEqual(claimed["state"]["ticks"], 125)
             self.assertFalse(service.advance_one(delayed, 225))
             self.assertEqual(service.due_jobs(400), [])
-            self.assertEqual(service.cloud("a")["revision"], 3)
+            self.assertEqual(service.cloud("a")["revision"], 2)
             service.cloud("b", {"revision": 0, "state": state, "away": True})
             now.return_value += 50000
             held = service.cloud("b", with_state=True, expected=1)
-            self.assertEqual(held["state"]["ticks"], 28800)
+            self.assertEqual(held["state"]["ticks"], 50000)
             self.assertEqual(held["state"]["last_seen"], now.return_value)
             self.assertEqual(service.cloud("b", with_state=True)["state"], held["state"])
+            service.cloud("c", {"revision": 0, "state": state, "away": True})
+            now.return_value += 10 * 86400
+            capped = service.cloud("c", with_state=True, expected=1)
+            self.assertEqual(capped["state"]["ticks"], 7 * 86400)
 
     def test_scoring(self):
         quick, slow, lost = {"clear":True,"ticks":32}, {"clear":True,"ticks":33}, {"clear":False,"ticks":2}

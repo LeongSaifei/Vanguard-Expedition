@@ -1254,6 +1254,8 @@ func _settle(snap: Dictionary) -> void:
 	var certified: bool = model.state.has("five_class")
 	var first: bool = won and not _background and not model.expedition_cleared(stage_id)
 	var certification := {}
+	if certified and not _background:
+		model.record_challenge(_opening, won, first, stage == Data.DUEL_STAGE)
 	if certified and won and not _background and not _opening.is_empty():
 		certification = IdleCommand.record_victory(model, team, _opening, seconds, first)
 	var payout: Dictionary = _payout(first) if won and (first or not certified) else {"gold": 0, "wood": 0, "metals": 0}
@@ -1366,12 +1368,10 @@ func _settle(snap: Dictionary) -> void:
 		"arrival": model.class_label(payout.recruits[0]) if not payout.get("recruits", []).is_empty() else "",
 		"squad": payout.get("squad", false),
 		"unlock_notice": unlock_notice, "unit_stats": unit_stats,
-		# 面板标题要写清是哪一队打下来的；两队并行时"胜利"两个字不够。
 		"team": team, "team_label": _team_label(),
 		# 「重玩」在已经通关的关卡上就是刷关，按钮文案要跟着变。
 		"cleared_before": (not first) if won else model.expedition_cleared(stage_id),
 		"duel": stage == Data.DUEL_STAGE, "rate": Data.REPEAT_RATE,
-		# 「下一关」只在打赢、且下面那关真的打得开时才给。
 		"campaign_complete": won and first and not _background and next_index == Expedition.total_stages(),
 		"has_next": won and has_next,
 		"next_label": Expedition.stage_name_at(next_index) if has_next else "",

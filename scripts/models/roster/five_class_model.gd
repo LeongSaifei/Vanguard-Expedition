@@ -212,6 +212,11 @@ func _settlement(region: int, stage: int, first: bool, clock: Dictionary, team: 
 		"materials": Rules.stage_materials(region, stage, first, total, clock.drops),
 	}
 
+func record_challenge(opening: Dictionary, won: bool, first: bool, duel: bool) -> void:
+	Achievements.record_expedition(state, opening, won, duel)
+	if won and not first: _check_achievements()
+
+
 ## A manual repeat may claim the daily account reward, never a second stream of idle drops.
 func claim_daily_challenge(team: int) -> Dictionary:
 	if team != 0: return {}
@@ -517,9 +522,17 @@ func class_next_style(slot: String, style: int, role: String) -> int:
 	return Rules.next_style(slot, style, role)
 
 ## Page and tree requests stay outside the global snapshot hot path.
+func drop_space() -> int:
+	const Storage = Operations.Transactions.Warehouse
+	var f: Dictionary = state.five_class
+	var used := Storage._held(Storage._warehouse(f)) + Rules.bag_size(f)
+	return maxi(0, Storage.CAPACITY + Storage.PENDING_LIMIT - used)
+
+
 func class_warehouse_page(filters: Dictionary = {}, page_index: int = 0) -> Dictionary:
 	var f: Dictionary = state.five_class
 	var page := Operations.Transactions.Warehouse.page(f, filters, page_index, Operations.Transactions.occupied(f))
+	page.remaining = drop_space()
 	page.revision = int(f.get("progression", {}).get("revision", 0))
 	return page
 
@@ -732,12 +745,12 @@ func class_snapshot() -> Dictionary:
 	var gear_refunds := {}
 	for uid: String in state.five_class.inventory:
 		var item: Dictionary = state.five_class.inventory[uid]
-		var refund := EquipmentRules.refund(String(item.get("slot", "")), int(item.get("q", -1)), int(item.get("enhance", -1)))
+		var refund := Rules.gear_refund(item)
 		if not refund.is_empty():
 			gear_refunds[uid] = refund.duplicate()
 	var gather_rates := {}
 	var rates := _production_rates(-1, gather_rates)
-	return {"tavern": Tavern.snapshot(self), "core_enabled":preload("res://scripts/models/expedition/core_switch.gd").enabled(), "payments":payments, "gear_refunds":gear_refunds,
+	return {"tavern_bonus": Tavern.daily_bonus(state.five_class, int(progression_time())), "tavern": Tavern.snapshot(self), "core_enabled":preload("res://scripts/models/expedition/core_switch.gd").enabled(), "payments":payments, "gear_refunds":gear_refunds,
 		"gold":state.gold,"wood":state.wood,"metals":state.metals,"materials":state.materials.duplicate(),"unlocked":state.unlocked,"band":Rules.band(state.unlocked),"roster":rows,
 		"squad_gift_available":Rules.cleared_stage(state, 30) and not state.get("squad_reward_claimed", false),
 		"squad_index":state.squad_index,"party_next_stage":Rules.next_squad_stage(state),

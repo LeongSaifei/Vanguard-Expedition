@@ -765,7 +765,11 @@ func _storage_nav() -> void:
 		var key := "Inventory" if tab == "Warehouse" else tab
 		var active: bool = ui.tab == tab
 		_button(bar, text, _choose.bind("tab", tab), key, active).disabled = active
-	_caption(bar, _t("stock") % [stock.used, stock.capacity], 14, UI.MUTED, true).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var tight := int(stock.get("remaining", 9999)) <= 288
+	var status := _t("stock") % [stock.used, stock.capacity]
+	if tight:
+		status = GameText.five_class("storage.full") if int(stock.remaining) == 0 else GameText.five_class("storage.left") % int(stock.remaining)
+	_caption(bar, status, 14, UI.SEAL if tight else UI.MUTED, true).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	if ui.tab == "Warehouse":
 		var open: bool = ui.get("open_filters", false)
 		var title := _t("filters") if ui.filters.is_empty() else _t("filter_count") % ui.filters.size()

@@ -745,7 +745,7 @@ func class_snapshot() -> Dictionary:
 	var gear_refunds := {}
 	for uid: String in state.five_class.inventory:
 		var item: Dictionary = state.five_class.inventory[uid]
-		var refund := Rules.gear_refund(item)
+		var refund := EquipmentRules.refund(String(item.get("slot", "")), int(item.get("q", -1)), int(item.get("enhance", -1)))
 		if not refund.is_empty():
 			gear_refunds[uid] = refund.duplicate()
 	var gather_rates := {}

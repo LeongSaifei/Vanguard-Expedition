@@ -227,9 +227,6 @@ static func _valid_items(f: Dictionary) -> bool:
 		if not Format.whole(item.get("style"),0,1 if item.slot=="weapon" else 2): return false
 		if item.slot=="weapon" and not Rules.book.roles.has(item.get("job")): return false
 		if is_v14:
-			if item.has("forge_saving"):
-				if not Format.whole(item.forge_saving, 0, 1000000): return false
-				item.forge_saving = int(item.forge_saving)
 			if item.has("paid_gold") or item.has("paid_material"): return false
 			if not item.has("enhance") or not Format.whole(item.get("enhance"), 0, EquipmentRules.MAX_RANK): return false
 		elif int(f.version) >= 13:

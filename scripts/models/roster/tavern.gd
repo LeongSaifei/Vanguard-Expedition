@@ -95,8 +95,7 @@ static func _resolve(model: RefCounted, action: String, id: String, apply: bool)
 		"five_hire":
 			if row.is_empty(): return _fail("tavern.stale")
 			if Rules.next_member_id(s,row.origin).is_empty(): return _fail("market.roster_full")
-			var discount := int(Rules.book.camp_progression.direct_discount_pct[int(f.buildings.tavern)])
-			r.cost = roundi(int(Rules.book.market.recruit) * (1 << int(row.quality)) * (100 - discount) / 100.0)
+			r.cost = int(Rules.book.market.recruit) * (1 << int(row.quality))
 		_: return _fail("tavern.stale")
 	if s.gold < r.cost:
 		r.ok = false

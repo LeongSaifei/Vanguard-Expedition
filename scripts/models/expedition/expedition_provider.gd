@@ -1254,7 +1254,7 @@ func _settle(snap: Dictionary) -> void:
 	var certified: bool = model.state.has("five_class")
 	var first: bool = won and not _background and not model.expedition_cleared(stage_id)
 	var certification := {}
-	if certified and not _background:
+	if certified and not _background and not _opening.is_empty():
 		model.record_challenge(_opening, won, first, stage == Data.DUEL_STAGE)
 	if certified and won and not _background and not _opening.is_empty():
 		certification = IdleCommand.record_victory(model, team, _opening, seconds, first)

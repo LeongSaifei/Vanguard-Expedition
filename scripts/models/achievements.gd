@@ -232,11 +232,12 @@ static func _condition(state: Dictionary, name: String, ctx: Dictionary = {}) ->
 
 # Only called once per manual terminal frame, before first-clear recruits join.
 static func record_expedition(state: Dictionary, opening: Dictionary, won: bool, duel: bool) -> void:
-	var solo: bool = won and opening.get("cells", {}).size() == 1
+	if opening.get("cells", {}).is_empty(): return
+	var solo: bool = won and opening.cells.size() == 1
 	state.solo_wins = mini(3, int(state.get("solo_wins", 0)) + 1) if solo else 0
 	if not won: return
 	if state.solo_wins == 3: state.solo_streak_earned = true
-	if duel and not opening.is_empty():
+	if duel:
 		if state.roster.size() == 3: state.trio_duel = true
 		var plain := true
 		for uid: String in opening.get("equipment", []):

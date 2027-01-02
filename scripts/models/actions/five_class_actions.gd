@@ -491,7 +491,7 @@ static func gear_action(model: RefCounted,action: String,parts: PackedStringArra
 				"five_salvage":
 					if item.get("locked",false): return fail(GameText.five_class("gear.locked"),"locked")
 					if owner!="": return fail(GameText.five_class("action.gear_action.11"))
-					refund_quote = Rules.gear_refund(item)
+					refund_quote = EquipmentRules.refund(slot, q, int(item.get("enhance", -1)))
 					if refund_quote.is_empty():
 						return fail(GameText.five_class("action.gear_action.8"))
 					if not _refund_fits(s, f, raw, refund_quote):
@@ -507,9 +507,6 @@ static func gear_action(model: RefCounted,action: String,parts: PackedStringArra
 						if quantity == 0 or payment in s.get("inventory",{}).get("locked_items",[]) or int(s.get("inventory",{}).get("items",{}).get(payment,0)) < quantity:
 							return fail(GameText.five_class("gear.style_stock"), "stock")
 				_: return fail(GameText.five_class("action.resolve.25"))
-	var full_price := gold
-	if action in ["five_craft", "five_enhance"]:
-		gold = Rules.forge_gold(f, gold)
 	var result:=price(s,gold,wood,apply,materials)
 	if action == "five_salvage":
 		result.refund = refund_quote.duplicate()
@@ -520,7 +517,6 @@ static func gear_action(model: RefCounted,action: String,parts: PackedStringArra
 			result.uid=Rules.new_item(f,slot,style,q,Rules.job(id))
 			var created: Dictionary = f.inventory[result.uid]
 			created.enhance = 0
-			if full_price > gold: created.forge_saving = full_price - gold
 			created.erase("paid_gold")
 			created.erase("paid_material")
 			if action=="five_gift":
@@ -529,7 +525,6 @@ static func gear_action(model: RefCounted,action: String,parts: PackedStringArra
 		"five_remove": d.items[slot]=""
 		"five_enhance":
 			item.enhance = int(item.get("enhance", 0)) + 1
-			if full_price > gold: item.forge_saving = int(item.get("forge_saving", 0)) + full_price - gold
 		"five_wear": d.items[slot]=uid
 		"five_style":
 			if quantity > 0 and not Bag.remove_item(s, payment, quantity): return fail(GameText.five_class("gear.style_stock"), "stock")

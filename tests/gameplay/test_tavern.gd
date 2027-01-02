@@ -33,7 +33,10 @@ func _test_buildings_and_records() -> void:
 	var roll := m.execute("five_tavern_refresh", str(f.tavern.serial))
 	check(roll.ok and roll.cost == 0 and f.tavern.offers.size() == 12, "tavern applies daily bonus and capacity")
 	var offer := str(f.tavern.offers.keys()[0])
-	check(m.availability("five_hire", offer).cost == roundi(0.8 * int(Rules.book.market.recruit)), "hire discount")
+	check(m.availability("five_hire", offer).cost == int(Rules.book.market.recruit), "standard tavern price")
+	var before := m.export_state().duplicate(true)
+	m.record_challenge({}, false, false, false)
+	check(before == m.export_state(), "absent encounter has no effect on the streak")
 	var solo := {"cells":{"rogue":[1,1]}, "equipment":[]}
 	m.record_challenge(solo, true, false, false)
 	m.record_challenge(solo, true, false, false)

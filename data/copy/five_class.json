@@ -124,8 +124,8 @@
   "panel.recruit.5": "指定招募",
   "panel.camp.1": "每小时　金币 %d　木材 %d　　离线最多 7 天",
   "panel.camp.2": "提升营地产量，解锁建筑升级。",
-  "panel.camp.3": "增加候选和免费刷新，降低招募费用。",
-  "panel.camp.4": "降低打造和强化的金币消耗。",
+  "panel.camp.3": "增加候选与每日免费刷新。",
+  "panel.camp.4": "紫装换款与营地庆典。",
   "panel.camp.5": "常驻生产旅团手札，[[level:0]] 有基础产量，每级常驻加成 +5%。",
   "panel.camp.7": "后备训练",
   "panel.camp.8": "退出训练",
@@ -322,9 +322,9 @@
   "gear.forge_v": "需要锻造坊 V",
   "gear.required": "先强化至 +%d",
   "camp.stats.fire": "木材 +%d%%，采集 +%d%%",
-  "camp.stats.tavern": "每轮 %d 人　每日额外刷新 %d 次　招募省 %d%%",
+  "camp.stats.tavern": "每轮 %d 人　每日额外刷新 %d 次",
   "camp.stats.training": "%s　派遣手札 +%d%%",
-  "camp.stats.forge": "打造、强化省 %d%% 金币",
+  "camp.stats.forge": "锻造坊 IV 开放紫装换款",
   "camp.stats.next": "→　%s",
   "member.indexed": "%s #%d",
   "market.owned_count": "已有 %d 人",
@@ -707,5 +707,7 @@
   "group.strengthened": "已强化 %d 件装备",
   "group.swap_confirm": "确认换装",
   "storage.left": "仓库及暂存还可收 %d 件",
-  "storage.full": "仓库和暂存已满，先清理装备"
+  "storage.full": "仓库和暂存已满，先清理装备",
+  "camp.stats.forge_ready": "已开放紫装换款",
+  "camp.stats.forge_max": "已开放紫装换款　庆典建设达标"
 }

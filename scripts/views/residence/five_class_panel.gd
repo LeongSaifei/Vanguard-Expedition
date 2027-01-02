@@ -1146,9 +1146,11 @@ func _building_effect(key: String, level: int) -> String:
 	var args := []
 	match key:
 		"fire": args = [p.wood_bonus_pct[level-1], p.gather_bonus_pct[level-1]]
-		"tavern": args = [maxi(5, 2 + level), int(p.free_refreshes[level]) - 1, p.direct_discount_pct[level]]
+		"tavern": args = [maxi(5, 2 + level), int(p.free_refreshes[level]) - 1]
 		"training": args = [CopyFormat.level(level), level * 5]
-		"forge": args = [p.forge_discount_pct[level]]
+		"forge":
+			if level < 4: return GameText.five_class("camp.stats.forge")
+			return GameText.five_class("camp.stats.forge_ready" if level < 10 else "camp.stats.forge_max")
 	var effect_key := "camp.stats.%s" % key
 	return GameText.five_class(effect_key) % args
 

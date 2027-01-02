@@ -716,9 +716,16 @@ func check_race_flow(game: Control, account: Control) -> void:
  check(lobby._phase=="room_lobby" and session.sent.size()==sent_before,"returning to lobby after a match keeps the room alive")
  lobby.find_child("Stage20",true,false).pressed.emit()
  lobby.find_child("RematchPlan",true,false).pressed.emit()
- check(session.sent.back()==["rematch",{"code":"AB23CD","mode":"plan","stage":20}],"rematch plan sends selected map without recreating room")
+ check(session.sent.back()==["rematch",{"code":"AB23CD","mode":"plan","stage":20,"round":1,"accept":false}],"rematch plan sends selected map without recreating room")
  lobby.find_child("RematchBan",true,false).pressed.emit()
- check(session.sent.back()==["rematch",{"code":"AB23CD","mode":"ban","stage":20}],"rematch ban starts a new ban round on selected map")
+ check(session.sent.back()==["rematch",{"code":"AB23CD","mode":"ban","stage":20,"round":1,"accept":false}],"rematch ban proposes the selected map")
+ room.offer={"seat":0,"mode":"ban","stage":20}
+ session.receive(room)
+ check(lobby.find_child("AcceptOffer",true,false)==null and lobby.find_child("Stage20",true,false).disabled,"proposer waits and keeps the score")
+ room.offer.seat=1
+ session.receive(room)
+ lobby.find_child("AcceptOffer",true,false).pressed.emit()
+ check(session.sent.back()==["rematch",{"code":"AB23CD","mode":"ban","stage":20,"round":1,"accept":true}],"only the invited player confirms the map and mode")
  lobby.find_child("LeaveRoom",true,false).pressed.emit()
  check(session.sent.back()[0]=="leave","leave room explicitly exits the room")
  session.receive({})

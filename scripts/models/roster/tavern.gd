@@ -15,6 +15,16 @@ static func ensure(s: Dictionary, now: int) -> void:
 	_roll(s, s.five_class.tavern)
 
 
+static func capacity(f: Dictionary) -> int:
+	return maxi(5, 2 + int(f.buildings.tavern))
+
+
+static func daily_bonus(f: Dictionary, now: int) -> int:
+	# The first free refresh is already included in the replenishing stock.
+	var used := 0 if now >= int(f.refresh_at) else int(f.get("refresh_used", 1))
+	return maxi(0, int(Rules.book.camp_progression.free_refreshes[int(f.buildings.tavern)]) - 1 - used)
+
+
 static func _roll(s: Dictionary, t: Dictionary) -> void:
 	var pool := Rules.candidates(s)
 	if pool.is_empty(): pool = Rules.book.heroes.keys()
@@ -25,7 +35,7 @@ static func _roll(s: Dictionary, t: Dictionary) -> void:
 	var cap := 0
 	for gate: int in [2,5,10]:
 		if Rules.cleared_stage(s, gate): cap += 1
-	for i in 5 - t.offers.size():
+	for i in capacity(s.five_class) - t.offers.size():
 		var draw := rng.randi_range(1,100)
 		var q := mini(cap, 3 if draw <= 2 else 2 if draw <= 10 else 1 if draw <= 35 else 0)
 		t.serial += 1
@@ -76,8 +86,8 @@ static func _resolve(model: RefCounted, action: String, id: String, apply: bool)
 	var row: Dictionary = t.offers.get(id,{})
 	match action:
 		"five_tavern_refresh":
-			if id != str(t.serial) or t.serial > MAX_SERIAL-5: return _fail("tavern.stale")
-			if t.free == 0: r.cost = int(Rules.book.market.refresh)
+			if id != str(t.serial) or t.serial > MAX_SERIAL-capacity(f): return _fail("tavern.stale")
+			if t.free == 0 and daily_bonus(f, int(model.progression_time())) == 0: r.cost = int(Rules.book.market.refresh)
 		"five_tavern_lock":
 			if row.is_empty(): return _fail("tavern.stale")
 			if not row.locked and t.offers.values().filter(func(v: Dictionary) -> bool: return v.locked).size() >= 2:
@@ -96,7 +106,12 @@ static func _resolve(model: RefCounted, action: String, id: String, apply: bool)
 	match action:
 		"five_tavern_refresh":
 			s.lobby_rolled = mini(1000000000, int(s.get("lobby_rolled", 0)) + 1)
-			if t.free > 0: t.free -= 1
+			var now := int(model.progression_time())
+			if daily_bonus(f, now) > 0:
+				f.refresh_used = 1 if now >= int(f.refresh_at) else int(f.get("refresh_used", 1)) + 1
+				f.refresh_at = (floori(now / 86400.0) + 1) * 86400
+			elif t.free > 0:
+				t.free -= 1
 			_roll(s,t)
 		"five_tavern_lock": row.locked = not row.locked
 		"five_hire":

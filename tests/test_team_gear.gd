@@ -56,5 +56,12 @@ func _initialize() -> void:
 	assert(m.execute("squad_switch", "1").ok and f.members[second].items.armor == extra)
 	f.inventory[extra].locked = true
 	assert(m.execute("squad_switch", "0").ok and f.members[second].items.armor == extra)
+	f.buildings.forge = 10
+	var raw := int(Model.Rules.EquipmentRules.enhance_cost("armor", 1, 4).gold)
+	var single := m.availability("five_enhance", first + "@armor@" + keep)
+	var bulk := m.availability(ACTION, "enhance:5:armor:" + first)
+	assert(single.ok and single.cost == raw and bulk.cost == raw)
+	assert(m.execute(ACTION, bulk.token).ok)
+	assert(f.inventory[keep].enhance == 5)
 	print("TEAM_GEAR_PASS")
 	quit()

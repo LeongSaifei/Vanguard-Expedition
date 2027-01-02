@@ -20,6 +20,34 @@ func _init(path := PATH) -> void:
 	_path = path
 
 
+# The receipt never travels with exported saves. A replaced or recovered file
+# must be linked explicitly, even if the last account is still signed in.
+func sync_receipt(save_path: String) -> Dictionary:
+	var cfg := ConfigFile.new()
+	if not FileAccess.file_exists(save_path) or cfg.load(_path + ".sync") != OK:
+		return {}
+	var digest := FileAccess.get_sha256(save_path)
+	if digest.is_empty() or cfg.get_value("sync", "file", "") != digest:
+		return {}
+	var receipt: Variant = cfg.get_value("sync", "receipt", {})
+	return receipt if receipt is Dictionary else {}
+
+
+func bind_progress(save_path: String, user: String, revision: int, stamp: int, away: bool) -> void:
+	if user.is_empty() or revision < 1 or not FileAccess.file_exists(save_path):
+		return
+	var cfg := ConfigFile.new()
+	cfg.set_value("sync", "file", FileAccess.get_sha256(save_path))
+	cfg.set_value("sync", "receipt", {"owner": user.sha256_text(), "revision": revision, "stamp": stamp, "away": away})
+	if cfg.save(_path + ".sync") != OK:
+		forget_progress()
+
+
+func forget_progress() -> void:
+	if FileAccess.file_exists(_path + ".sync"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(_path + ".sync"))
+
+
 func exists() -> bool:
 	return FileAccess.file_exists(_path)
 
@@ -35,6 +63,7 @@ func _record() -> String:
 
 ## Invalidate in-flight writes before removing the local handle, even while offline.
 func forget() -> String:
+	forget_progress()
 	_guard.lock()
 	_serial += 1
 	var old := _record()

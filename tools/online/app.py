@@ -200,6 +200,19 @@ def initialize_database():
         db.execute("CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, payload TEXT, expires REAL)")
 
 
+        db.execute("""CREATE TABLE IF NOT EXISTS race_stats (
+            uid TEXT, version INTEGER, stage INTEGER, games INTEGER, wins INTEGER,
+            best INTEGER, recent TEXT, PRIMARY KEY(uid,version,stage))""")
+
+
+def player_stats(uid):
+    with closing(connect()) as db:
+        rows = db.execute("SELECT stage,games,wins,best,recent FROM race_stats WHERE uid=? AND version=?",
+                          (uid, RULES["race_version"])).fetchall()
+    return {str(stage): dict(games=games, wins=wins, best=best or 0, recent=json.loads(recent))
+            for stage, games, wins, best, recent in rows}
+
+
 def store_progress(db, uid, rev, stamp, content, runs, through, until):
     db.execute("INSERT INTO saves VALUES(?,?,?,?)", (uid, rev, stamp, content))
     db.execute("DELETE FROM saves WHERE uid=? AND rev<=?", (uid, rev - 5))
@@ -210,6 +223,10 @@ def encode_state(state):
     raw = json.dumps(state, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     require(len(raw.encode()) <= 1024 * 1024, "save", 413)
     return raw
+
+
+BATTLE_WINDOW = 8 * 3600
+INCOME_WINDOW = 7 * 24 * 3600
 
 
 def advance_one(row, now, claim=False):
@@ -228,11 +245,14 @@ def advance_one(row, now, claim=False):
             if claim:
                 return dict(outcome, revision=rev, stamp=through, away=False)
             return True
-    target = max(through, min(now, until, through + (28800 if runs == "[]" else 120)))
+    target = max(through, min(now, until, through + (BATTLE_WINDOW if runs == "[]" else 120)))
+    income_end = target
     if claim:
         require(target >= min(now, until), "busy", 503)
-    if target > through:
-        outcome = worker({**outcome, "start": through, "end": target})
+        # Stop replaying battles at 8h. Settle the remaining idle time once, at claim.
+        income_end = max(target, min(now, until - BATTLE_WINDOW + INCOME_WINDOW))
+    if income_end > through:
+        outcome = worker({**outcome, "start": through, "end": target, "income_end": income_end})
         if not isinstance(outcome, dict) or not outcome.get("valid") or not isinstance(outcome.get("state"), dict) \
                 or not isinstance(outcome.get("runs"), list) or outcome["state"].get("version") != version:
             raise RuntimeError("save")
@@ -241,12 +261,17 @@ def advance_one(row, now, claim=False):
     content = encode_state(outcome["state"])
     with closing(connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        if db.execute("SELECT rev FROM journeys WHERE uid=?", (uid,)).fetchone() != (rev,):
+        # A timer tick advances the cursor, not the player revision. An upload or a
+        # claim changes the revision. Check both before publishing a worker result.
+        if db.execute("SELECT rev,through,until_ts FROM journeys WHERE uid=?", (uid,)).fetchone() != (rev, through, until):
             return False
-        store_progress(db, uid, rev + 1, now, content, outcome["runs"], target, 0 if claim else until)
         if claim:
+            store_progress(db, uid, rev + 1, now, content, outcome["runs"], income_end, 0)
             return {"source_revision": rev, "revision": rev + 1, "stamp": now, "away": False,
                     "state": outcome["state"], "runs": outcome["runs"]}
+        db.execute("UPDATE saves SET payload=? WHERE uid=? AND rev=?", (content, uid, rev))
+        db.execute("UPDATE journeys SET runs=?,through=? WHERE uid=? AND rev=?",
+                   (json.dumps(outcome["runs"]), target, uid, rev))
         return True
 
 
@@ -328,7 +353,7 @@ def cloud(uid, data=None, with_state=False, expected=None):
             require(base == rev, "conflict", 409)
             rev, stamp, content = rev + 1, int(time.time()), raw
             active = data.get("away") is True and "five_class" in state
-            until = stamp + 28800 if version == SAVE_VERSION else stamp
+            until = stamp + BATTLE_WINDOW if version == SAVE_VERSION else stamp
             store_progress(db, uid, rev, stamp, content, runs, stamp, until if active else 0)
         result = {"revision": rev, "stamp": stamp, "away": active}
         if with_state:
@@ -341,6 +366,14 @@ def cloud(uid, data=None, with_state=False, expected=None):
         limit((uid, "claim"), 6)
         try:
             result = advance_one((uid, rev, *prior, content), int(time.time()), claim=True)
+            if not result:
+                # A timer won the write race. Retry only the identical player revision.
+                with closing(connect()) as db:
+                    fresh = db.execute("""SELECT uid,rev,runs,through,until_ts,payload FROM journeys
+                        JOIN saves USING(uid,rev) WHERE uid=? AND rev=? AND until_ts>0""", (uid, rev)).fetchone()
+                if fresh:
+                    result = advance_one(fresh, int(time.time()), claim=True)
+                    require(result, "busy", 503)
         except (OSError, ValueError, TypeError, KeyError, OverflowError, RuntimeError, subprocess.SubprocessError) as exc:
             raise HTTPException(503, "busy") from exc
         require(result, "conflict", 409)
@@ -396,11 +429,29 @@ def decide(scores):
 def persist_room(room):
     with closing(connect()) as db, db:
         db.execute("DELETE FROM rooms WHERE expires<=?", (time.time(),))
+        recorded = room.get("recorded", 0)
+        if room["phase"] == "done" and recorded != room.get("round", 1):
+            recorded = room.get("round", 1)
+            for seat, uid in enumerate(room["uids"]):
+                if not uid:
+                    continue
+                key = (uid, room["race_version"], room["stage"])
+                games, wins, best, recent = db.execute(
+                    "SELECT games,wins,best,recent FROM race_stats WHERE uid=? AND version=? AND stage=?",
+                    key).fetchone() or (0, 0, None, "[]")
+                score = room["scores"][seat]
+                if score["clear"] and (best is None or score["ticks"] < best):
+                    best = score["ticks"]
+                won = room["winner"] == seat
+                result = "win" if won else ("loss" if room["winner"] >= 0 else "draw")
+                db.execute("INSERT OR REPLACE INTO race_stats VALUES(?,?,?,?,?,?,?)",
+                           (*key, games + 1, wins + int(won), best, json.dumps(([result] + json.loads(recent))[:5])))
         if any(room["uids"]):
             db.execute("INSERT OR REPLACE INTO rooms VALUES(?,?,?)",
-                       (room["code"], json.dumps(room), room["expires"]))
+                       (room["code"], json.dumps(dict(room, recorded=recorded)), room["expires"]))
         else:
             db.execute("DELETE FROM rooms WHERE code=?", (room["code"],))
+    room["recorded"] = recorded
     unsaved_results.discard(room["code"])
 
 
@@ -492,6 +543,8 @@ def public(room, index):
         result["mine"] = room["plans"][index]
     if room["phase"] in ("running", "done"):
         result.update(plans=room["plans"], seed=room["seed"])
+    if "offer" in room:
+        result["offer"] = room["offer"]
     if room["phase"] == "done":
         result.update(winner=room["winner"], scores=room["scores"])
     return result
@@ -546,6 +599,7 @@ def room_action(uid, username, action, data, tasks):
     seat = current["uids"].index(uid)
     phase = current["phase"]
     if action == "leave":
+        current.pop("offer", None)
         if phase in ("done", "error", "closed"):
             current["uids"][seat] = None
         elif phase == "running":
@@ -580,7 +634,18 @@ def room_action(uid, username, action, data, tasks):
         require(len(current["uids"]) == 2 and all(current["uids"]), "closed", 409)
         mode = data.get("mode", "ban")
         require(mode in ("ban", "plan"))
-        current["stage"] = pick_stage(data.get("stage", current["stage"]))
+        require(data.get("round") == current.get("round", 1), "turn", 409)
+        stage = pick_stage(data.get("stage", current["stage"]))
+        offer = current.get("offer")
+        if not offer:
+            require(data.get("accept") is not True, "turn", 409)
+            current.update(offer=dict(seat=seat, stage=stage, mode=mode), expires=now + TTL)
+            persist_room(current)
+            rooms[code] = current
+            return public(current, seat)
+        require(data.get("accept") is True and offer == dict(seat=1-seat, stage=stage, mode=mode), "turn", 409)
+        current.pop("offer")
+        current["stage"] = stage
         current["round"] = int(current.get("round", 1)) + 1
         current["plans"] = [None, None]
         current.pop("scores", None)
@@ -632,6 +697,10 @@ def dispatch(action: str, data: dict, tasks: BackgroundTasks, authorization: str
             with mutex:
                 # Cloud saves remain accessible even when this device predates the active room.
                 result["room"] = room_action(uid, public_name(user), "status", data, tasks)
+            result["stats"] = player_stats(uid)
         return result
     with mutex:
-        return {"room": room_action(uid, public_name(user), action, data, tasks)}
+        result = {"room": room_action(uid, public_name(user), action, data, tasks)}
+        if action in ("status", "leave") and not result["room"]:
+            result["stats"] = player_stats(uid)
+        return result

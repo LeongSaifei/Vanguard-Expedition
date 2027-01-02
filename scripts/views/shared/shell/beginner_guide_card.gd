@@ -1035,6 +1035,11 @@ func _present_task(on_map: bool, deploying: bool) -> void:
 		UI.set_copy(_dismiss_btn, GameText.interface("beginner_guide.cancel"))
 		_dismiss_btn.show()
 		return
+	if step.status == "locked" and step.id == "talent":
+		_destination = "level"
+		UI.set_copy(_hint_lbl, GameText.interface("beginner_guide.talent_locked"))
+		UI.set_copy(_primary_btn, GameText.interface("beginner_guide.step.level.title"))
+		return
 	if step.status == "locked":
 		_destination = "map"
 		UI.set_copy(_hint_lbl, GameText.interface("beginner_guide.locked") % [step.stage, hint])

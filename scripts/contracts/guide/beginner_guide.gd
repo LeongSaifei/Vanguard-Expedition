@@ -72,8 +72,11 @@ static func _reached(state: Dictionary, index: int) -> bool:
 	if index == LESSONS.find("talent"):
 		var tasks: Dictionary = state.get("camp_hub", {}).get("guide_tasks", {})
 		if "talent" in tasks.get("done", []) or "talent" in tasks.get("claimed", []): return true
+		# Resolve lazily. The catalog itself builds the camp and bag models.
+		var catalog: Script = load("res://scripts/contracts/game_catalog_view.gd")
 		for hero: Dictionary in state.get("roster", []):
-			if int(hero.get("level", 1)) >= 10: return true
+			var base := str(hero.get("archetype", hero.get("id", "")))
+			if int(hero.get("level", 1)) >= 10 and catalog.career_has_talents(base): return true
 		return false
 	return index == 0 or "stage_%03d" % index in state.get("cleared", [])
 

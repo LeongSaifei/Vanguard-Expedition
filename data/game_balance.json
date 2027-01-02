@@ -821,7 +821,7 @@
     {
       "id": "hearth_keeper",
       "name": "大本营钉子户",
-      "desc": "[[term:CAMPFIRE_NAME]]升到 [[level:12]]，却一关[[term:PAGE_NAMES/expedition]]也没打过",
+      "desc": "首通第 30 关，[[term:CAMPFIRE_NAME]]达到 [[level:12]]",
       "test": "hearth_keeper",
       "goal": 1,
       "stage": 4,

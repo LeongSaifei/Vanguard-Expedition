@@ -15,7 +15,7 @@ func _initialize() -> void:
 		var records: Variant = request.get("runs", [])
 		result.valid = not checked.is_empty() and EconomyLedger.detect_pollution(checked).is_empty() and Journey.valid(checked, records)
 		if result.valid and request.has("start"):
-			result = _advance(checked, records, int(request.start), int(request.end))
+			result = _advance(checked, records, int(request.start), int(request.end), int(request.get("income_end", request.end)))
 	else:
 		var results := []
 		for plan: Dictionary in request.plans:
@@ -34,8 +34,10 @@ func _initialize() -> void:
 	quit()
 
 
-func _advance(state: Dictionary, records: Array, start: int, end: int) -> Dictionary:
-	if not state.has("five_class") or end <= start or end - start > (28800 if records.is_empty() else 120):
+func _advance(state: Dictionary, records: Array, start: int, end: int, income_end: int) -> Dictionary:
+	if income_end < end or income_end <= start or income_end - start > Model.Income.OFFLINE_CAP:
+		return {"valid": false}
+	if not state.has("five_class") or end < start or end - start > (28800 if records.is_empty() else 120):
 		return {"valid": false}
 	var model := Model.new()
 	model.restore_state(state)
@@ -57,6 +59,8 @@ func _advance(state: Dictionary, records: Array, start: int, end: int) -> Dictio
 					while not provider.run.has_playback_time(provider.playback_speed / 15.0):
 						OS.delay_usec(250)
 					provider.tick(1.0 / 15.0)
+	if ok and income_end > end:
+		model.advance_offline(end, income_end)
 	var progress := model.export_state()
 	var next := Journey.capture(teams)
 	for provider: Journey.Provider in teams:

@@ -23,7 +23,33 @@ func check(ok: bool, label: String) -> void:
 		push_error(label)
 
 
+func _test_buildings_and_records() -> void:
+	var m := Model.new()
+	var s: Dictionary = m.state
+	var f: Dictionary = s.five_class
+	s.camp_hub.erase("guide_tasks")
+	f.buildings.tavern = 10
+	f.tavern.free = 0
+	var roll := m.execute("five_tavern_refresh", str(f.tavern.serial))
+	check(roll.ok and roll.cost == 0 and f.tavern.offers.size() == 12, "tavern applies daily bonus and capacity")
+	var offer := str(f.tavern.offers.keys()[0])
+	check(m.availability("five_hire", offer).cost == int(Rules.book.market.recruit), "standard tavern price")
+	var before := m.export_state().duplicate(true)
+	m.record_challenge({}, false, false, false)
+	check(before == m.export_state(), "absent encounter has no effect on the streak")
+	var solo := {"cells":{"rogue":[1,1]}, "equipment":[]}
+	m.record_challenge(solo, true, false, false)
+	m.record_challenge(solo, true, false, false)
+	m.record_challenge(solo, false, false, false)
+	for i in 2: m.record_challenge(solo, true, false, false)
+	check("lone_wolf" not in s.achievements, "a loss resets the solo streak")
+	m.record_challenge(solo, true, false, true)
+	check("lone_wolf" in s.achievements and "bare_hands" in s.achievements, "real victories award the streak and duel")
+	check("minimalist" not in s.achievements, "duel uses roster at settlement")
+
+
 func _initialize() -> void:
+	_test_buildings_and_records()
 	const Validation = preload("res://scripts/services/save_validation/five_class.gd")
 	var history := {"breaks":4, "break_stones":{"break_1":1, "break_2":1, "break_3":1, "break_4":1}}
 	for paid in [39000, 39600, 44400, 45000, 66000, 71400, 72000]:

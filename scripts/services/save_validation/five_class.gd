@@ -337,7 +337,7 @@ static func _normalize_tavern(f: Dictionary) -> bool:
 		if not _valid_break_payment(member): return false
 	if not f.has("tavern"): return true
 	var t: Variant = f.tavern
-	if not t is Dictionary or not t.get("offers") is Dictionary or t.offers.size() > 5: return false
+	if not t is Dictionary or not t.get("offers") is Dictionary or t.offers.size() > Tavern.capacity(f): return false
 	if not Format.whole(t.get("at"),0,4102444800) or not Format.whole(t.get("free"),0,12): return false
 	if not Format.whole(t.get("serial"),5,Tavern.MAX_SERIAL): return false
 	for field in ["at","free","serial"]: t[field] = int(t[field])

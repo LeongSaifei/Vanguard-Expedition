@@ -43,7 +43,7 @@ static func render(panel: CanvasLayer, parent: Control) -> void:
 			var button: Button = panel._act(rewards, panel.catalog.roles[job].name, "five_squad_gift", job)
 			button.name = "SquadGift_" + job
 	var t: Dictionary = panel.state.tavern
-	Dossier.label(header, GameText.five_class("tavern.stock") % t.free, &"caption", 15, Dossier.MUTED_INK)
+	Dossier.label(header, GameText.five_class("tavern.stock") % [t.free, panel.state.get("tavern_bonus", 0)], &"caption", 15, Dossier.MUTED_INK)
 	panel._act(header,GameText.five_class("tavern.refresh"),"five_tavern_refresh",str(t.serial))
 	if not panel.state.five_class.first_used:
 		var first := Dossier.column(Dossier.paper(parent, Dossier.SAGE, 13, 9), 5)

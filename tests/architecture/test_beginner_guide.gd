@@ -451,6 +451,9 @@ func _test_class_progression() -> void:
 	var balance := int(state.gold)
 	_check(model.execute("beginner_guide_claim", "all").ok and state.gold == balance + 200, "batch pays four available rewards before mage")
 	_check(not model.execute("beginner_guide_claim", "level").ok, "batch and individual claims cannot overlap")
+	state.roster[1].level = 10
+	if not GameCatalogView.career_has_talents(state.roster[1].archetype):
+		_check(not BeginnerGuide.allowed(state, "talent"), "placeholder points cannot start the talent lesson")
 	state.roster[0].level = 10
 	_check(BeginnerGuide.allowed(state, "talent"), "white level ten opens talent lesson")
 	for n in range(4, 16): state.cleared.append("stage_%03d" % n)
